@@ -112,7 +112,7 @@ public class SpawnsTreeWindow
     private SpawnTreeNode? pendingScrollNode;
 
     // guid -> live SpawnInstance for the currently loaded map (tree click -> 3D selection)
-    private int? instanceLookupMap;
+    private int instanceLookupRevision = -1;
     private readonly Dictionary<SpawnRef, SpawnInstance> instanceLookup = new();
 
     public void RenderGUI()
@@ -1016,7 +1016,7 @@ public class SpawnsTreeWindow
         if (spawnsContainer.LoadedMap != map)
             return null;
 
-        if (instanceLookupMap != spawnsContainer.LoadedMap)
+        if (instanceLookupRevision != spawnsContainer.Revision)
         {
             RebuildInstanceLookup();
         }
@@ -1040,7 +1040,7 @@ public class SpawnsTreeWindow
     private void RebuildInstanceLookup()
     {
         instanceLookup.Clear();
-        instanceLookupMap = spawnsContainer.LoadedMap;
+        instanceLookupRevision = spawnsContainer.Revision;
         spawnsScratch.Clear();
         spawnsContainer.Spawns.GetChildren(spawnsScratch);
         foreach (var s in spawnsScratch)
@@ -1187,6 +1187,13 @@ public class SpawnsTreeWindow
     }
 
     // full (re)load: pull all spawns from the DB, cache them, then build the tree.
+    /// <summary>The spawns in the database changed. A tree which was never opened is not built for that.</summary>
+    public void Reload()
+    {
+        if (roots != null)
+            StartBuild();
+    }
+
     private void StartBuild()
     {
         if (building)

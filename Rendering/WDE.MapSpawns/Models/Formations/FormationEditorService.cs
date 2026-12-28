@@ -35,6 +35,7 @@ public class FormationEditorService : IFormationEditorService
 
     // guid -> creature spawn, rebuilt per map; endpoint positions are read live from these.
     private readonly Dictionary<uint, CreatureSpawnInstance> creatureByGuid = new();
+    private int indexedRevision;
 
     // formations loaded off-thread land here first, merged into LoadedFormations on the engine thread.
     private readonly ConcurrentQueue<EditableFormation> pendingAdds = new();
@@ -131,12 +132,7 @@ public class FormationEditorService : IFormationEditorService
         // load doubles as Revert - discarded edits must not stay undoable
         history.Clear();
 
-        creatureByGuid.Clear();
-        spawnsScratch.Clear();
-        spawnsContainer.Spawns.GetChildren(spawnsScratch);
-        foreach (var spawn in spawnsScratch)
-            if (spawn is CreatureSpawnInstance creature)
-                creatureByGuid[creature.Guid] = creature;
+        RebuildIndex();
 
         var all = await databaseProvider.GetCreatureFormations();
         foreach (var row in all)
@@ -149,8 +145,24 @@ public class FormationEditorService : IFormationEditorService
         }
     }
 
+    private void RebuildIndex()
+    {
+        indexedRevision = spawnsContainer.Revision;
+        creatureByGuid.Clear();
+        spawnsScratch.Clear();
+        spawnsContainer.Spawns.GetChildren(spawnsScratch);
+        foreach (var spawn in spawnsScratch)
+        {
+            if (spawn is CreatureSpawnInstance creature)
+                creatureByGuid[creature.Guid] = creature;
+        }
+    }
+
     public void PumpPendingLoads()
     {
+        // a spawn which was read again is another instance
+        if (indexedRevision != spawnsContainer.Revision)
+            RebuildIndex();
         while (pendingAdds.TryDequeue(out var f))
         {
             if (LoadedFormations.Any(x => x.MemberGuid == f.MemberGuid))

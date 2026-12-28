@@ -26,7 +26,7 @@ using WDE.MpqReader.Structures;
 
 namespace WDE.MapSpawns.Rendering;
 
-public class SpawnViewer : IGameModule
+public partial class SpawnViewer : IGameModule
 {
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly ISpawnsContainer spawnsContainer;
@@ -170,8 +170,13 @@ public class SpawnViewer : IGameModule
         Models.SpawnGroups.ISpawnGroupEditorService spawnGroupEditorService,
         Models.Pools.IPoolEditorService poolEditorService,
         SpawnEditorKeymap keymap,
-        Models.Phases.ISpawnPhaseService phases)
+        Models.Phases.ISpawnPhaseService phases,
+        WorldDataChanges worldData)
     {
+        this.worldData = worldData;
+        // what was changed before the view was opened is read with the map
+        shownSpawnsRevision = seenSpawnsRevision = worldData.Spawns;
+        shownQuestRelationsRevision = worldData.QuestRelations;
         this.phases = phases;
         this.keymap = keymap;
         this.spawnGroupEditorService = spawnGroupEditorService;
@@ -346,6 +351,7 @@ public class SpawnViewer : IGameModule
         spawnContextMenu.PublishSelectedSpawnTransform(spawnSelectionService.SelectedSpawn.Value);
 
         UpdateSpawnsData();
+        UpdateFromDatabase(delta);
 
         UpdateSelectionDecal();
 
@@ -1092,6 +1098,7 @@ public class SpawnViewer : IGameModule
         if (cancellationToken.IsCancellationRequested)
             return;
 
+        loadedChunks.Add((chunkX, chunkZ));
         // snapshot: a spawn placed from the picker while this coroutine is suspended would otherwise
         // invalidate the enumerator (AddExternalSpawn appends to the same per-chunk list)
         foreach (var spawn in spawnsContainer.SpawnsPerChunk[chunkX, chunkZ]!.ToArray())
@@ -1124,11 +1131,7 @@ public class SpawnViewer : IGameModule
 
         if (spawn is CreatureSpawnInstance creatureSpawnInstance)
         {
-            var template = databaseProvider.GetCachedCreatureTemplate(spawn.Entry);
-
-            if (template == null)
-                return;
-
+            var template = creatureSpawnInstance.CreatureTemplate;
             var creatureInstance = new CreatureInstance(gameContext, template, null, renderLayer);
 
             await creatureInstance.Load();
@@ -1160,11 +1163,7 @@ public class SpawnViewer : IGameModule
         }
         else if (spawn is GameObjectSpawnInstance gameObjectSpawnInstance)
         {
-            var template = databaseProvider.GetCachedGameObjectTemplate(spawn.Entry);
-
-            if (template == null)
-                return;
-
+            var template = gameObjectSpawnInstance.GameObjectTemplate;
             var gameobjectInstance = new GameObjectInstance(gameContext, template, null, renderLayer);
 
             await gameobjectInstance.Load();
@@ -1268,6 +1267,7 @@ public class SpawnViewer : IGameModule
 
     public async ValueTask UnloadChunk(int chunkX, int chunkZ)
     {
+        loadedChunks.Remove((chunkX, chunkZ));
         if (spawnsContainer.SpawnsPerChunk[chunkX, chunkZ] is not { Count: > 0 } spawns || !chunksUnloading.Add((chunkX, chunkZ)))
             return;
         try

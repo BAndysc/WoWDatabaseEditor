@@ -78,7 +78,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
             this.parameterFactory = parameterFactory;
             eventAggregator.GetEvent<DatabaseTableChanged>().Subscribe(tableName =>
             {
-                if (tableName == DatabaseTable.WorldTable("creature_template"))
+                if (tableName == DatabaseTable.WorldTable("creature_template") || tableName == DatabaseTable.WorldTable("creature_template_model"))
                 {
                     Interlocked.Increment(ref pendingCreatureTemplateChanges);
                     Refresh(RefreshCreatureTemplate);

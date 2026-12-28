@@ -236,6 +236,31 @@ public class WaypointEditorService : IWaypointEditorService
         }
     }
 
+    public async Task ReloadSelected()
+    {
+        if (SelectedPath is not { IsDirty: false } path)
+            return;
+        var points = await LoadPoints(path.Source, path.Key, path.Key2);
+        if (!ReferenceEquals(SelectedPath, path) || path.IsDirty || HasPoints(path, points))
+            return;
+        Unload(path);
+        if (points is { Count: > 0 })
+            await LoadPath(path.Source, path.Key, path.AutoLoadedFromCreatureGuid, path.Key2);
+    }
+
+    private static bool HasPoints(EditablePath path, List<UniversalWaypoint>? points)
+    {
+        if (path.Points.Count != (points?.Count ?? 0))
+            return false;
+        for (int i = 0; i < path.Points.Count; ++i)
+        {
+            var (mine, stored) = (path.Points[i], points![i]);
+            if (mine.X != stored.X || mine.Y != stored.Y || mine.Z != stored.Z)
+                return false;
+        }
+        return true;
+    }
+
     private Task<List<UniversalWaypoint>?> LoadPoints(WaypointSource source, uint key, uint key2 = 0) =>
         WaypointDbLoader.LoadPoints(databaseProvider, source, key, key2);
 

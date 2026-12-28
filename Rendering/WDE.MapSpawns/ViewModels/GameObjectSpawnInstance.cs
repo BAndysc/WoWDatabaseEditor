@@ -10,6 +10,7 @@ public class GameObjectSpawnInstance : SpawnInstance
 {
     public IGameObjectTemplate GameObjectTemplate { get; }
     private readonly IGameObject data;
+    public IGameObject Data => data;
     public override uint Guid => data.Guid;
     public override uint Entry => data.Entry;
     public override Vector3 Position => new Vector3(data.X, data.Y, data.Z);

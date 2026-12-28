@@ -252,6 +252,9 @@ public class StatusIconsManager : System.IDisposable
         }
     }
 
+    /// <summary>Who starts and ends quests changed in the database.</summary>
+    public void ReloadQuestRelations() => questsRequested = false;
+
     private async Task LoadQuestRelations()
     {
         var starters = await databaseProvider!.GetAllQuestStarters();

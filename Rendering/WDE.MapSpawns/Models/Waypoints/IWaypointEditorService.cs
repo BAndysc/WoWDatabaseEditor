@@ -57,6 +57,10 @@ public interface IWaypointEditorService
 
     void Unload(EditablePath path);
 
+    /// <summary>The paths changed in the database: opens the selected one again if its points are others now. Unsaved
+    /// edits stay, and so does the undo of a path which was saved from here.</summary>
+    Task ReloadSelected();
+
     /// <summary>Which optional columns the source's table actually has on the active core - the
     /// panel only offers fields that really save (velocity is Cata+, move_type is per-point on
     /// Wrath but path-level on master, script_waypoint has no orientation, ...).</summary>

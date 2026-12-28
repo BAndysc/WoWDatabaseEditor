@@ -22,6 +22,10 @@ public interface ISpawnsContainer
     PerChunkHolder<List<SpawnInstance>> SpawnsPerChunk { get; }
     FlatTreeList<SpawnEntry, SpawnInstance> Spawns { get; }
     void Clear();
+    /// <summary>Changes with every spawn which comes or goes: for lists which are made of the spawns.</summary>
+    int Revision { get; }
+    /// <summary>Reads the map again and compares it with the spawns which are shown. Changes nothing itself.</summary>
+    Task<List<SpawnDifference>> FindChanges(int mapId, IReadOnlyList<SpawnInstance> shown);
 
     /// <summary>Adds a spawn that doesn't come from the DB map load (e.g. one placed this session) into
     /// the tree + per-chunk lists, so it behaves like any other spawn (selection, chunk unload, tree).</summary>
@@ -38,6 +42,7 @@ public class SpawnsContainer : ISpawnsContainer
     public bool IsLoading { get; private set; }
     public int? LoadedMap { get; private set; }
     public CreatureLooks? Looks { get; private set; }
+    public int Revision { get; private set; }
 
     private ObservableCollection<SpawnEntry> entries = new();
     private PerChunkHolder<List<SpawnInstance>> spawnsPerChunk = new();
@@ -51,18 +56,18 @@ public class SpawnsContainer : ISpawnsContainer
         this.databaseProvider = databaseProvider;
         spawns = new FlatTreeList<SpawnEntry, SpawnInstance>(entries);
     }
-    
+
     public void LoadMap(int mapId)
     {
         if (mapId == LoadedMap)
             return;
-        
+
         if (IsLoading)
             throw new Exception("Another load in progress");
 
         LoadModelsTasks(mapId).ListenErrors();
     }
-    
+
     public void Clear()
     {
         for (int chunkX = 0; chunkX < Constants.Blocks; chunkX++)
@@ -82,6 +87,7 @@ public class SpawnsContainer : ISpawnsContainer
         entries.Clear();
         spawnsPerChunk.Clear();
         LoadedMap = null;
+        Revision++;
     }
 
     public void AddExternalSpawn(SpawnInstance instance, ICreatureTemplate? creatureTemplate, IGameObjectTemplate? gameObjectTemplate)
@@ -95,6 +101,7 @@ public class SpawnsContainer : ISpawnsContainer
         }
         entry.Spawns.Add(instance);
         spawnsPerChunk[instance.Chunk]!.Add(instance);
+        Revision++;
     }
 
     public void RemoveExternalSpawn(SpawnInstance instance)
@@ -103,6 +110,7 @@ public class SpawnsContainer : ISpawnsContainer
         var entry = entries.FirstOrDefault(e => e.Type == type && e.Entry == instance.Entry);
         entry?.Spawns.Remove(instance);
         spawnsPerChunk[instance.Chunk]?.Remove(instance);
+        Revision++;
     }
 
     private async Task LoadModelsTasks(int mapId)
@@ -111,77 +119,8 @@ public class SpawnsContainer : ISpawnsContainer
         try
         {
             Clear();
-            
-            // The queries and everything which is made of their rows run on the thread pool. Awaited straight from
-            // here, the rows of a query were read in pieces on the game loop (an await inside the provider comes back
-            // to the thread which started it) and the spawns of a whole map were made there in one go: both stopped
-            // the frame for a hundred milliseconds and more.
-            var (builtEntries, builtInstances, looks) = await Task.Run(async () =>
-            {
-                var builtEntries = new List<SpawnEntry>();
-                var builtInstances = new List<SpawnInstance>();
-                var creatureSpawns = await databaseProvider.GetCreaturesByMapAsync(mapId);
-                var gameObjectSpawns = await databaseProvider.GetGameObjectsByMapAsync(mapId);
 
-                var creatureEvents = (await databaseProvider.GetGameEventCreaturesAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
-                var gameObjectEvents = (await databaseProvider.GetGameEventGameObjectsAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
-
-                var creatureAddons = (await databaseProvider.GetCreatureAddons()).ToDictionary(x => x.Guid);
-
-                var looks = new CreatureLooks(await databaseProvider.GetCreatureTemplateAddons(),
-                    await databaseProvider.GetCreatureEquipmentTemplates(),
-                    await databaseProvider.GetMangosCreatureEquipmentTemplates(),
-                    vehicleAccessories == null ? null : await vehicleAccessories.GetAll(),
-                    databaseProvider.GetCachedCreatureTemplate);
-
-                foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
-                {
-                    var template = await databaseProvider.GetCreatureTemplate(creatureEntry.Key);
-                
-                    if (template == null)
-                        continue;
-                
-                    var entry = new SpawnEntry(template);
-
-                    foreach (var creatureData in creatureEntry)
-                    {
-                        var instance = new CreatureSpawnInstance(creatureData, template);
-
-                        if (creatureEvents.TryGetValue(creatureData.Guid, out var events))
-                            instance.GameEvents = events;
-                    
-                        creatureAddons.TryGetValue(creatureData.Guid, out var creatureAddon);
-                        looks.Dress(instance, creatureData, template, creatureAddon);
-
-                        entry.Spawns.Add(instance);
-                        builtInstances.Add(instance);
-                    }
-                    builtEntries.Add(entry);
-                }
-
-                foreach (var gameObjectEntry in gameObjectSpawns.GroupBy(c => c.Entry))
-                {
-                    var template = await databaseProvider.GetGameObjectTemplate(gameObjectEntry.Key);
-                
-                    if (template == null)
-                        continue;
-                
-                    var entry = new SpawnEntry(template);
-                    foreach (var gameobjectData in gameObjectEntry)
-                    {
-                        var instance = new GameObjectSpawnInstance(gameobjectData, template);
-                        if (gameObjectEvents.TryGetValue(gameobjectData.Guid, out var events))
-                            instance.GameEvents = events;
-                    
-                        entry.Spawns.Add(instance);
-                    
-                        builtInstances.Add(instance);
-                    }
-                    builtEntries.Add(entry);
-                }
-
-                return (builtEntries, builtInstances, looks);
-            });
+            var (builtEntries, builtInstances, looks) = await ReadMap(mapId);
 
             // in one go, on the game loop: nobody sees a half of a map
             foreach (var instance in builtInstances)
@@ -191,10 +130,100 @@ public class SpawnsContainer : ISpawnsContainer
 
             Looks = looks;
             LoadedMap = mapId;
+            Revision++;
         }
         finally
         {
             IsLoading = false;
         }
     }
+
+    public async Task<List<SpawnDifference>> FindChanges(int mapId, IReadOnlyList<SpawnInstance> shown)
+    {
+        var (differences, looks) = await Task.Run(async () =>
+        {
+            // all at once: just after a change the cache has none, and would ask for them one by one
+            var creatureTemplates = (await databaseProvider.GetCreatureTemplatesAsync()).ToDictionary(x => x.Entry);
+            var gameObjectTemplates = (await databaseProvider.GetGameObjectTemplatesAsync()).ToDictionary(x => x.Entry);
+            var now = await ReadMap(mapId, creatureTemplates, gameObjectTemplates);
+            return (SpawnDifferences.Find(shown, now.Instances), now.Looks);
+        });
+        if (LoadedMap == mapId)
+            Looks = looks;
+        return differences;
+    }
+
+    private sealed record MapSpawns(List<SpawnEntry> Entries, List<SpawnInstance> Instances, CreatureLooks Looks);
+
+    // The queries and everything which is made of their rows run on the thread pool. Awaited straight from
+    // the game loop, the rows of a query were read in pieces there (an await inside the provider comes back
+    // to the thread which started it) and the spawns of a whole map were made there in one go: both stopped
+    // the frame for a hundred milliseconds and more.
+    private Task<MapSpawns> ReadMap(int mapId, Dictionary<uint, ICreatureTemplate>? creatureTemplates = null,
+        Dictionary<uint, IGameObjectTemplate>? gameObjectTemplates = null) => Task.Run(async () =>
+    {
+        var builtEntries = new List<SpawnEntry>();
+        var builtInstances = new List<SpawnInstance>();
+        var creatureSpawns = await databaseProvider.GetCreaturesByMapAsync(mapId);
+        var gameObjectSpawns = await databaseProvider.GetGameObjectsByMapAsync(mapId);
+
+        var creatureEvents = (await databaseProvider.GetGameEventCreaturesAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
+        var gameObjectEvents = (await databaseProvider.GetGameEventGameObjectsAsync()).GroupBy(x => x.Guid).ToDictionary(x => x.Key, x => x.ToList());
+
+        var creatureAddons = (await databaseProvider.GetCreatureAddons()).ToDictionary(x => x.Guid);
+
+        var looks = new CreatureLooks(await databaseProvider.GetCreatureTemplateAddons(),
+            await databaseProvider.GetCreatureEquipmentTemplates(),
+            await databaseProvider.GetMangosCreatureEquipmentTemplates(),
+            vehicleAccessories == null ? null : await vehicleAccessories.GetAll(),
+            creatureTemplates == null ? databaseProvider.GetCachedCreatureTemplate : creatureTemplates.GetValueOrDefault);
+
+        foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
+        {
+            var template = creatureTemplates == null ? await databaseProvider.GetCreatureTemplate(creatureEntry.Key) : creatureTemplates.GetValueOrDefault(creatureEntry.Key);
+
+            if (template == null)
+                continue;
+
+            var entry = new SpawnEntry(template);
+
+            foreach (var creatureData in creatureEntry)
+            {
+                var instance = new CreatureSpawnInstance(creatureData, template);
+
+                if (creatureEvents.TryGetValue(creatureData.Guid, out var events))
+                    instance.GameEvents = events;
+
+                creatureAddons.TryGetValue(creatureData.Guid, out var creatureAddon);
+                looks.Dress(instance, creatureData, template, creatureAddon);
+
+                entry.Spawns.Add(instance);
+                builtInstances.Add(instance);
+            }
+            builtEntries.Add(entry);
+        }
+
+        foreach (var gameObjectEntry in gameObjectSpawns.GroupBy(c => c.Entry))
+        {
+            var template = gameObjectTemplates == null ? await databaseProvider.GetGameObjectTemplate(gameObjectEntry.Key) : gameObjectTemplates.GetValueOrDefault(gameObjectEntry.Key);
+
+            if (template == null)
+                continue;
+
+            var entry = new SpawnEntry(template);
+            foreach (var gameobjectData in gameObjectEntry)
+            {
+                var instance = new GameObjectSpawnInstance(gameobjectData, template);
+                if (gameObjectEvents.TryGetValue(gameobjectData.Guid, out var events))
+                    instance.GameEvents = events;
+
+                entry.Spawns.Add(instance);
+
+                builtInstances.Add(instance);
+            }
+            builtEntries.Add(entry);
+        }
+
+        return new MapSpawns(builtEntries, builtInstances, looks);
+    });
 }

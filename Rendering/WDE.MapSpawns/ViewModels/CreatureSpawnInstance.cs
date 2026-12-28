@@ -10,6 +10,7 @@ public class CreatureSpawnInstance : SpawnInstance
 {
     public ICreatureTemplate CreatureTemplate { get; }
     private readonly ICreature data;
+    public ICreature Data => data;
     public override uint Guid => data.Guid;
     public override uint Entry => data.Entry;
     public override Vector3 Position => new Vector3(data.X, data.Y, data.Z);

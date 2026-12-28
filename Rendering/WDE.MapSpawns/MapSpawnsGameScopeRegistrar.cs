@@ -26,6 +26,7 @@ public class MapSpawnsGameScopeRegistrar : IGameScopeRegistrar
 {
     public void RegisterScopedTypes(IContainerRegistry gameScope)
     {
+        gameScope.RegisterSingleton<WorldDataChanges>();
         gameScope.RegisterSingleton<ISpawnsContainer, SpawnsContainer>();
         gameScope.RegisterSingleton<ISpawnSelectionService, SpawnSelectionService>();
         gameScope.RegisterSingleton<ISpawnEditorToolService, SpawnEditorToolService>();

@@ -73,6 +73,8 @@ public class WaypointEditorModule : IGameModule
     private uint previewKey;
     private Task<IReadOnlyList<Vector3>?>? previewTask;
     private WaypointPreviewPath? selectionPreview;
+    private readonly WorldDataChanges worldData;
+    private int shownPathsRevision;
 
     private EditablePath? dragPath;
     private int dragIndex = -1;
@@ -126,8 +128,11 @@ public class WaypointEditorModule : IGameModule
         IGameViewOverlayService overlays,
         ISpawnScriptsService spawnScriptsService,
         IGameNotificationService notifications,
-        IEventAggregator eventAggregator)
+        IEventAggregator eventAggregator,
+        WorldDataChanges worldData)
     {
+        this.worldData = worldData;
+        shownPathsRevision = worldData.Paths;
         this.eventAggregator = eventAggregator;
         this.engine = engine;
         this.gameContext = gameContext;
@@ -191,6 +196,12 @@ public class WaypointEditorModule : IGameModule
         }
 
         service.PumpPendingLoads();
+        if (worldData.Paths is var pathsRevision && pathsRevision != shownPathsRevision)
+        {
+            shownPathsRevision = pathsRevision;
+            lastSelection = null; // the preview is read again
+            service.ReloadSelected().ListenErrors();
+        }
         UpdateSelectionPreview();
         ProcessCreatureActions();
         ProcessImportRequests();

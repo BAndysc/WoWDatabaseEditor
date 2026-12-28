@@ -43,7 +43,8 @@ public class SpawnGroupVisualizer
     private bool initialized;
 
     // current-map guid -> live instance
-    private int? instanceLookupMap;
+    private int instanceLookupRevision = -1;
+    private int builtForSpawns = -1;
     private readonly Dictionary<SpawnRef, SpawnInstance> instanceLookup = new();
     private readonly List<SpawnGroupMember> memberScratch = new(); // reused so Update stays alloc-free
 
@@ -102,6 +103,7 @@ public class SpawnGroupVisualizer
         builtForSelection = null;
         builtForRevision = -1;
         builtForMap = null;
+        builtForSpawns = -1;
         capped = false;
         CapNotice = null;
         if (decalTexture != null)
@@ -118,6 +120,7 @@ public class SpawnGroupVisualizer
         if (!ReferenceEquals(sel, builtForSelection) ||
             groupService.Revision != builtForRevision ||
             spawnsContainer.LoadedMap != builtForMap ||
+            spawnsContainer.Revision != builtForSpawns ||
             // capped set: which members are "closest" depends on the camera - re-pick when it moved far
             (capped && Vector3.DistanceSquared(CameraPosition, builtForCameraPos) >
                 CapRefreshDistance * CapRefreshDistance))
@@ -125,6 +128,7 @@ public class SpawnGroupVisualizer
             builtForSelection = sel;
             builtForRevision = groupService.Revision;
             builtForMap = spawnsContainer.LoadedMap;
+            builtForSpawns = spawnsContainer.Revision;
             RebuildActiveDecals(sel);
         }
 
@@ -216,10 +220,10 @@ public class SpawnGroupVisualizer
 
     private void EnsureInstanceLookup()
     {
-        if (instanceLookupMap == spawnsContainer.LoadedMap)
+        if (instanceLookupRevision == spawnsContainer.Revision)
             return;
         instanceLookup.Clear();
-        instanceLookupMap = spawnsContainer.LoadedMap;
+        instanceLookupRevision = spawnsContainer.Revision;
         if (spawnsContainer.LoadedMap == null)
             return;
         spawnsScratch.Clear();
