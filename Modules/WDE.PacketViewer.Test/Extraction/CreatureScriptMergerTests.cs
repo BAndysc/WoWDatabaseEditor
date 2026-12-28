@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -74,6 +75,19 @@ public class CreatureScriptMergerTests
         var plan = CreatureScriptMerger.Plan(Script((0, Bolt)), check, Script((0, Bolt), (1, Shield)));
         Assert.That(Taken(plan), Is.EqualTo(taken));
         Assert.That(plan.Notes, Has.Count.EqualTo(taken == "" ? 1 : 0));
+    }
+
+    [TestCase(CombatCast.LowHealth, 0, "", Description = "nobody saw when the fight began")]
+    [TestCase(CombatCast.LowHealth, 1, "0->0")]
+    [TestCase(CombatCast.Timed, 1, "", Description = "from 6 to 28 s would be any time")]
+    [TestCase(CombatCast.Timed, 2, "0->0")]
+    public void OneCastDoesNotTellNewTimes(CombatCast cast, int first, string taken)
+    {
+        var script = new ScriptedCreature { Origin = ScriptOrigin.Database, Events = 1 };
+        script.Casts.Add(new ScriptedCast(Event(0), 100, Bolt, new CombatSpell { Spell = Bolt, Cast = cast, FirstMin = 16000, FirstMax = 28000 }));
+        var check = Check((Event(0), VerificationResult.Differs));
+        check = check with { Checks = [check.Checks[0] with { Faults = ScriptFaults.FirstTime, Seen = new SeenTimes { Count = Math.Max(1, first), FirstCount = first, First = SeenRange.Of([6000]) } }] };
+        Assert.That(Taken(CreatureScriptMerger.Plan(script, check, Script((0, Bolt)))), Is.EqualTo(taken));
     }
 
     [Test]

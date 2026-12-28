@@ -192,8 +192,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private JsonObject Corrected(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen)
     {
         var isOfAggro = IsAggroWithRepeat(old, draft, faults, seen);
-        var isTimerOfBeginning = IsTimerOfBeginning(old, draft, faults) && seen?.First != null;
-        if ((int)old[Id]! != (int)draft[Id]! && !isTimerOfBeginning && !CanStay(old, draft, faults))
+        var isOnlyOtherStart = IsOnlyOtherStart(old, draft, faults) && seen?.First != null;
+        if ((int)old[Id]! != (int)draft[Id]! && !isOnlyOtherStart && !CanStay(old, draft, faults))
             faults |= ScriptFaults.Moment;
         var isSameMoment = (faults & ScriptFaults.Moment) == 0 && HasUsualSlots((int)old[Id]!);
         var result = old.DeepClone().AsObject();
@@ -209,7 +209,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         {
             var (values, better) = (ParametersOf(old), ParametersOf(draft));
             if ((faults & ScriptFaults.FirstTime) != 0)
-                values = WithRange(values, FirstMin, isTimerOfBeginning ? Around(seen!.First!.Value) : BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
+                values = WithRange(values, FirstMin, isOnlyOtherStart ? Around(seen!.First!.Value) : BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
             if ((faults & ScriptFaults.Repeat) != 0)
                 values = WithRange(values, RepeatMin, BetterOf(RangeAt(values, RepeatMin), RangeAt(better, RepeatMin), seen?.Repeat, seen?.RepeatCount ?? 0));
             result[Params] = values.ToIndexedJson();
@@ -229,9 +229,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         return result;
     }
 
-    /// <summary>The draft casts it once, at the beginning of the fight. But the sniff has nothing against the pauses of the user: its fights were too short for them.</summary>
-    private bool IsTimerOfBeginning(JsonObject old, JsonObject draft, ScriptFaults faults) => (int)draft[Id]! == AggroEvent && (faults & (ScriptFaults.Moment | ScriptFaults.Repeat)) == 0 &&
-        (faults & ScriptFaults.FirstTime) != 0 && HasRepeat(old);
+    /// <summary>The draft has another event, e.g. the one of the aggro. But the sniff has only the first time of the timer against it: that one gets the seen times.</summary>
+    private bool IsOnlyOtherStart(JsonObject old, JsonObject draft, ScriptFaults faults) => (int)old[Id]! != (int)draft[Id]! &&
+        (faults & (ScriptFaults.Moment | ScriptFaults.Repeat | ScriptFaults.Health)) == 0 && (faults & ScriptFaults.FirstTime) != 0 && HasRepeat(old);
 
     /// <summary>The script casts it once, at the beginning of the fight, and the draft again and again. No fight was seen from its beginning, so that one stays.</summary>
     private bool IsAggroWithRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen) => (int)old[Id]! == AggroEvent && (int)draft[Id]! != HealthEvent &&

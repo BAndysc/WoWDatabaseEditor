@@ -132,6 +132,8 @@ public sealed class CreatureScriptMerger
             notes.Add($"Event {index} is kept, change it by hand: {why}");
         else if (differing.All(IsSeldomAndLate))
             notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
+        else if (differing.All(IsOnlyHint))
+            notes.Add($"Event {index} is kept, but {why}. One cast does not tell better times: look at more fights");
         else if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
             taken.Add(new TakenEvent(draftEvent, index, subjects, ReasonOf(differing), differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
             {
@@ -156,6 +158,16 @@ public sealed class CreatureScriptMerger
 
     /// <summary>What the script does now, and what is wrong with that.</summary>
     private static string ReasonOf(IReadOnlyList<ScriptCheck> differing) => string.Join("; ", differing.Select(d => $"{d.What}{CreatureDraft.Because}{d.Why}"));
+
+    /// <summary>One cast is against the event, but new times would be a guess.</summary>
+    private bool IsOnlyHint(ScriptCheck differing) => script.Casts.FirstOrDefault(c => c.Place == differing.Place)?.How is { } how && differing.Seen is { } seen && (how.Cast, differing.Faults) switch
+    {
+        (CombatCast.LowHealth, _) => seen is { Count: 1, FirstCount: 0 },
+        // (what comes at once is of the aggro)
+        (CombatCast.Timed, ScriptFaults.FirstTime) => seen is { FirstCount: 1, First.Min: > OfAggroMs and var first } && how.FirstMax > MuchWider * first,
+        _ => false
+    };
+    private const int OfAggroMs = 2000, MuchWider = 4;
 
     private bool IsSeldomAndLate(ScriptCheck differing)
     {
@@ -232,8 +244,9 @@ public sealed class CreatureScriptMerger
     private bool IsPlayedElsewhere(AmbientAction action) => action.Kind switch
     {
         AmbientKind.Emotes => action.Emotes.Any(script.EmotesElsewhere.Contains),
-        AmbientKind.Spell => script.CastsElsewhere.Contains(action.Spell),
-        _ => false
+        // (another event casts it for a reason of its own)
+        AmbientKind.Spell => script.CastsElsewhere.Contains(action.Spell) || script.Casts.Any(c => c.Spell == action.Spell && c is { How: null, InPhase: null }),
+        _ => action.Line?.Texts.Any(text => script.Started.Values.Any(s => s.Lines.Exists(line => SceneText.Same(line, text)))) == true
     };
 
     private bool HasSpell(uint spell) => script.CastsElsewhere.Contains(spell) || script.Casts.Any(c => c.Spell == spell) || script.Ambient.Any(a => a.Action.Spell == spell);

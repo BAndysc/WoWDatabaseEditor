@@ -116,7 +116,7 @@ public class CreatureDrafter
             native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, false, changed.Select(c => c.Index).ToHashSet()) { SpellsOnCreatures = onCreatures }, drafts);
             changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
                 .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
-                .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}" +
+                .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}{NewTarget(merged, c)}" +
                     (c.Taken.IsCorrection ? CreatureDraft.Before + c.Taken.Why : ""))];
             shortChanges = [.. changed.GroupBy(c => c.Taken.IsCorrection).OrderByDescending(c => c.Key)
                 .Select(c => $"{(c.Key ? "corrects" : "adds")} {string.Join(", ", c.SelectMany(e => e.Taken.Subjects).Select(NameOf).Distinct())}"),
@@ -174,6 +174,10 @@ public class CreatureDrafter
         var saidNow = existing.Check.Missing.Select(m => m.Text).OfType<string>().Where(text => !stillMissing.Contains(text)).Distinct().ToList();
         return saidNow.Count > 0 ? new KeptScript(script, check, texts, saidNow) : existing;
     }
+
+    /// <summary>The rest of the event can be the same.</summary>
+    private static string NewTarget(ScriptedCreature script, ChangedEvent changed) =>
+        changed.Taken.Faults.HasFlag(ScriptFaults.Target) && script.Casts.Find(c => c.Place == new ScriptPlace(ScriptPart.Event, changed.Index))?.How is { } how ? $" on {how.Target.Describe()}" : "";
 
     /// <summary>What the event does, with the times and the texts.</summary>
     private string Describe(ScriptedCreature script, int index, IReadOnlyList<ScriptSubject> subjects)

@@ -26,6 +26,16 @@ public static class ScriptDescriptions
         { } how => $"for a friend without the aura{Repeats(how)} casts"
     };
 
+    public static string Describe(this CombatTarget target) => target switch
+    {
+        CombatTarget.Victim => "its victim",
+        CombatTarget.Self => "itself",
+        CombatTarget.Friend => "the friend",
+        CombatTarget.RandomEnemy => "a random enemy",
+        CombatTarget.RandomEnemyButVictim => "a random enemy, but not its victim",
+        _ => "nobody"
+    };
+
     private static string Repeats(CombatSpell how) => how.RepeatMax > 0 ? $", every {new TimeRange(how.RepeatMin, how.RepeatMax)}," : "";
 
     public static string Describe(this AmbientAction action, IDbcSpellService spells, EmoteNames emotes, bool alsoInFights = false) =>
