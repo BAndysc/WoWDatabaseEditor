@@ -264,7 +264,7 @@ public sealed class AmbientObserver
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
                     break;
                 case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs)
-                                                   && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell):
+                                                   && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell) && !BeginsFight(e, unit):
                     if (AddSeen(unit, e, AmbientKey.Of(spell)) is { } cast)
                         AddCast(e, spell, unit, cast);
                     break;
@@ -278,6 +278,10 @@ public sealed class AmbientObserver
                     break;
             }
         }
+
+        /// <summary>The packet with the combat flag can be after the cast. (a hit makes some creatures cast, and hostile)</summary>
+        private bool BeginsFight(SniffEvent e, Unit unit) =>
+            fightsOf[unit.Guid].Any(start => start - e.TimeMs is >= 0 and <= SameUpdateMs) && !unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs).Any();
 
         /// <summary>How long after the spells of the creature it comes.</summary>
         private static void AddPauses(SniffEvent e, AmbientKey key, Unit unit)

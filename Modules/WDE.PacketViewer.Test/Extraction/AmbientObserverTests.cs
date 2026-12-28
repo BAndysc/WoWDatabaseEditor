@@ -42,6 +42,16 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
     }
 
+    [TestCase(20000, 0)]
+    [TestCase(60000, 1)]
+    public void WhatComesWithTheFightIsOfTheFight(long fight, int casts)
+    {
+        Add(SniffEventType.InRange, 0);
+        Add(SniffEventType.SpellCast, 20000, spell: Butchering);
+        Add(SniffEventType.CombatEnter, fight);
+        Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Of(Butchering))?.Count ?? 0, Is.EqualTo(casts));
+    }
+
     [TestCase(700, 1, true)]
     [TestCase(30000, 1, false)]
     [TestCase(700, 3, false, Description = "the last one of a timer")]

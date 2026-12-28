@@ -44,6 +44,9 @@ internal sealed class AmbientPlanner
     private readonly IDbcSpellService spells;
     private readonly ICachedDatabaseProvider database;
     private readonly IReadOnlySet<uint> addonAuras;
+    private readonly int spawnCount;
+    /// <summary>A creature with so many spawns does many things, e.g. an invisible one for all purposes.</summary>
+    private const int ManySpawns = 50;
 
     private readonly Dictionary<AmbientKey, AmbientObservation> isDrafted;
     /// <summary>Always so long after a spell.</summary>
@@ -64,10 +67,11 @@ internal sealed class AmbientPlanner
     /// <param name="spells">for what the spells do</param>
     /// <param name="database">for the names of the targets</param>
     /// <param name="addonAuras">what the creature gets without a script</param>
+    /// <param name="spawnCount">how many spawns of the creature the database has</param>
     public AmbientPlanner(AmbientRecord record, IReadOnlyList<KeyValuePair<AmbientKey, AmbientObservation>> repeated, AmbientNamer namer,
-        IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras)
+        IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras, int spawnCount)
     {
-        (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras) = (record, repeated, namer, spells, database, addonAuras);
+        (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras, this.spawnCount) = (record, repeated, namer, spells, database, addonAuras, spawnCount);
         isDrafted = repeated.Where(r => (record.IsOfEntry(r.Key, r.Value) || record.OnceAfterSpawn(r.Key, r.Value, spells) != null) && record.BuffDurationOf(r.Key, r.Value, spells) == null
             && !(r.Key.Kind == AmbientKind.Spell && record.Parts.ContainsKey(r.Key.Spell))).ToDictionary(r => r.Key, r => r.Value);
         next = record.Follows.Where(f => isDrafted.ContainsKey(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => new NextStep(f.Key, f.Value.DelayMs, f.Value.Times));
@@ -184,6 +188,8 @@ internal sealed class AmbientPlanner
         if (!record.IsOfEntry(key, seen))
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
+        if (seen.Units.Count == 1 && spawnCount >= ManySpawns)
+            return $"Only one creature did it, and the database has {spawnCount} spawns: with a script of the entry all of them would do it. A script of this spawn is right";
         if (seen.IsFarewell)
             return $"{seen.BeforeDespawn} creatures did it right before they despawned (first in packet {seen.Packets[0]}): a step of what makes them leave, and no timer";
         if (seen.AfterDeath is { } after)
