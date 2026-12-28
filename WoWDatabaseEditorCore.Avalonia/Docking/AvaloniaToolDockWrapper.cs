@@ -1,5 +1,6 @@
 ﻿using System;
 using Dock.Controls.DeferredContentControl;
+using Dock.Model.Core;
 using Dock.Model.Mvvm.Controls;
 using WDE.Common.Managers;
 using WDE.Common.Windows;
@@ -38,7 +39,8 @@ namespace WoWDatabaseEditorCore.Avalonia.Docking
 
         public override void OnSelected()
         {
-            if (ViewModel is IFocusableTool focusable)
+            // a tool is selected also when the layout is restored: without the focus it doesn't take the place of the open document
+            if (ViewModel is IFocusableTool focusable && Owner is IDock { IsActive: true })
                 documentManager.ActiveTool = focusable;
             documentManager.SelectedTool = ViewModel;
         }
