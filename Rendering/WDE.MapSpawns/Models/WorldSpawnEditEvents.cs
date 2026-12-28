@@ -34,7 +34,7 @@ public readonly record struct SpawnsDuplicateRequest(IReadOnlyList<SpawnDuplicat
 /// <summary>Sets the phase of spawns, one undo step for all of them.</summary>
 public class SpawnPhaseUpdateRequestedEvent : PubSubEvent<SpawnPhaseUpdateRequest> { }
 
-public readonly record struct SpawnPhaseUpdateRequest(IReadOnlyList<(bool isCreature, uint guid)> Spawns, SpawnPhase Phase, string Description);
+public readonly record struct SpawnPhaseUpdateRequest(IReadOnlyList<SpawnRef> Spawns, SpawnPhase Phase, string Description);
 
 /// <summary>Global pending-changes command (one Save / Undo / Redo across the hosted documents).</summary>
 public class WorldEditCommandRequestedEvent : PubSubEvent<WorldEditCommand> { }
@@ -95,7 +95,7 @@ public readonly record struct PendingMove(Vector3 Position, float Orientation, Q
 public sealed class WorldSpawnEditState
 {
     public bool Available { get; init; }
-    public IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes { get; init; } = System.Collections.Immutable.ImmutableHashSet<(bool, uint)>.Empty;
+    public IReadOnlySet<SpawnRef> PendingDeletes { get; init; } = System.Collections.Immutable.ImmutableHashSet<SpawnRef>.Empty;
     public IReadOnlyList<PendingSpawn> NewSpawns { get; init; } = System.Array.Empty<PendingSpawn>();
 
     /// <summary>Pending (unsaved) transform overrides of EXISTING database spawns, keyed by guid.
@@ -103,12 +103,12 @@ public sealed class WorldSpawnEditState
     /// The game mirrors these onto the live world instances on revision changes (that is what makes
     /// undo/redo of a move visibly reposition the 3D object); a key disappearing means the move was
     /// undone back to the DB transform, which the spawn's backing data still holds.</summary>
-    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves { get; init; } =
-        System.Collections.Immutable.ImmutableDictionary<(bool isCreature, uint guid), PendingMove>.Empty;
+    public IReadOnlyDictionary<SpawnRef, PendingMove> PendingMoves { get; init; } =
+        System.Collections.Immutable.ImmutableDictionary<SpawnRef, PendingMove>.Empty;
 
     /// <summary>Unsaved phases, also of <see cref="NewSpawns"/>.</summary>
-    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingPhase> PendingPhases { get; init; } =
-        System.Collections.Immutable.ImmutableDictionary<(bool isCreature, uint guid), PendingPhase>.Empty;
+    public IReadOnlyDictionary<SpawnRef, PendingPhase> PendingPhases { get; init; } =
+        System.Collections.Immutable.ImmutableDictionary<SpawnRef, PendingPhase>.Empty;
 
     public bool HasChanges { get; init; }
     public bool CanUndo { get; init; }
@@ -126,7 +126,7 @@ public sealed class WorldSpawnEditState
     /// <see cref="LastSaveDeleted"/> were committed as DELETEs (remove their world instances), and any
     /// previously pending <see cref="NewSpawns"/> became real DB rows (keep their instances).</summary>
     public int SaveCounter { get; init; }
-    public IReadOnlyList<(bool isCreature, uint guid)> LastSaveDeleted { get; init; } = System.Array.Empty<(bool, uint)>();
+    public IReadOnlyList<SpawnRef> LastSaveDeleted { get; init; } = System.Array.Empty<SpawnRef>();
 
     public static readonly WorldSpawnEditState Empty = new();
 }

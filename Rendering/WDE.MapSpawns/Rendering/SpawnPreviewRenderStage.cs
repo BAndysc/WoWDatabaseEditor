@@ -16,6 +16,7 @@ using WDE.Common.Utils;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
 using WDE.MpqReader.Structures;
+using WDE.MapSpawns.Models;
 
 namespace WDE.MapSpawns.Rendering;
 
@@ -39,7 +40,7 @@ public sealed class SpawnPreviewRenderStage : IRenderStage
 
     private WorldObjectInstance? model;
     private bool modelReady;
-    private (bool isCreature, uint entry)? current;
+    private SpawnEntryKey? current;
     private int generation;
     private float previewStartTime; // engine time when the current template was selected (turntable reset)
 
@@ -66,9 +67,9 @@ public sealed class SpawnPreviewRenderStage : IRenderStage
 
     public void SetTemplate(bool isCreature, uint entry)
     {
-        if (current is { } c && c.isCreature == isCreature && c.entry == entry)
+        if (current is { } c && c == new SpawnEntryKey(isCreature, entry))
             return;
-        current = (isCreature, entry);
+        current = new SpawnEntryKey(isCreature, entry);
         modelReady = false;
         rendered = false;
         previewStartTime = (float)gameContext.Engine.TotalTime; // reset the turntable

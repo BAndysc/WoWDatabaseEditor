@@ -33,24 +33,24 @@ public interface IWorldSpawnEditService
     string? NextRedo { get; }
 
     bool IsPendingDelete(bool isCreature, uint guid);
-    IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes { get; }
+    IReadOnlySet<SpawnRef> PendingDeletes { get; }
     IReadOnlyList<PendingSpawn> NewSpawns { get; }
 
     /// <inheritdoc cref="WorldSpawnEditState.PendingMoves"/>
-    IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves { get; }
+    IReadOnlyDictionary<SpawnRef, PendingMove> PendingMoves { get; }
 
     /// <inheritdoc cref="WorldSpawnEditState.PendingPhases"/>
-    IReadOnlyDictionary<(bool isCreature, uint guid), PendingPhase> PendingPhases { get; }
+    IReadOnlyDictionary<SpawnRef, PendingPhase> PendingPhases { get; }
 
     /// <summary>The phase which new and duplicated spawns get, null: the default one, or the one of the source.</summary>
     SpawnPhase? PhaseOfNewSpawns { get; set; }
 
     /// <summary>Sets the phase of all these spawns as one undoable edit.</summary>
-    void SetSpawnPhase(IReadOnlyList<(bool isCreature, uint guid)> spawns, SpawnPhase phase, string description);
+    void SetSpawnPhase(IReadOnlyList<SpawnRef> spawns, SpawnPhase phase, string description);
 
     /// <inheritdoc cref="WorldSpawnEditState.SaveCounter"/>
     int SaveCounter { get; }
-    IReadOnlyList<(bool isCreature, uint guid)> LastSaveDeleted { get; }
+    IReadOnlyList<SpawnRef> LastSaveDeleted { get; }
 
     void ToggleDelete(bool isCreature, uint entry, uint guid, int map);
     void CreateSpawn(bool isCreature, uint entry, int map, Vector3 position, float orientation);
@@ -112,14 +112,14 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
     public string? NextUndo => state.NextUndo;
     public string? NextRedo => state.NextRedo;
 
-    public bool IsPendingDelete(bool isCreature, uint guid) => state.PendingDeletes.Contains((isCreature, guid));
-    public IReadOnlySet<(bool isCreature, uint guid)> PendingDeletes => state.PendingDeletes;
+    public bool IsPendingDelete(bool isCreature, uint guid) => state.PendingDeletes.Contains(new SpawnRef(isCreature, guid));
+    public IReadOnlySet<SpawnRef> PendingDeletes => state.PendingDeletes;
     public IReadOnlyList<PendingSpawn> NewSpawns => state.NewSpawns;
-    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingMove> PendingMoves => state.PendingMoves;
-    public IReadOnlyDictionary<(bool isCreature, uint guid), PendingPhase> PendingPhases => state.PendingPhases;
+    public IReadOnlyDictionary<SpawnRef, PendingMove> PendingMoves => state.PendingMoves;
+    public IReadOnlyDictionary<SpawnRef, PendingPhase> PendingPhases => state.PendingPhases;
     public SpawnPhase? PhaseOfNewSpawns { get; set; }
     public int SaveCounter => state.SaveCounter;
-    public IReadOnlyList<(bool isCreature, uint guid)> LastSaveDeleted => state.LastSaveDeleted;
+    public IReadOnlyList<SpawnRef> LastSaveDeleted => state.LastSaveDeleted;
 
     public void ToggleDelete(bool isCreature, uint entry, uint guid, int map) =>
         eventAggregator.GetEvent<SpawnDeleteToggleRequestedEvent>().Publish(new SpawnEditRef(isCreature, entry, guid, map));
@@ -147,7 +147,7 @@ public class WorldSpawnEditClient : IWorldSpawnEditService
     public void DuplicateSpawns(IReadOnlyList<SpawnDuplicateRequest> spawns, string description) =>
         eventAggregator.GetEvent<SpawnsDuplicateRequestedEvent>().Publish(new SpawnsDuplicateRequest(spawns, description));
 
-    public void SetSpawnPhase(IReadOnlyList<(bool isCreature, uint guid)> spawns, SpawnPhase phase, string description) =>
+    public void SetSpawnPhase(IReadOnlyList<SpawnRef> spawns, SpawnPhase phase, string description) =>
         eventAggregator.GetEvent<SpawnPhaseUpdateRequestedEvent>().Publish(new SpawnPhaseUpdateRequest(spawns, phase, description));
 
     public void Save() => eventAggregator.GetEvent<WorldEditCommandRequestedEvent>().Publish(WorldEditCommand.Save);

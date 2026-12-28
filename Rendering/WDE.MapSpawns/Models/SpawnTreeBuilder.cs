@@ -7,6 +7,7 @@ using TheMaths;
 using WDE.Common.Database;
 using WDE.MapRenderer.Managers;
 using WDE.MpqReader;
+using WDE.MapSpawns.Models.Pools;
 
 namespace WDE.MapSpawns.Models;
 
@@ -40,12 +41,19 @@ internal readonly struct SpawnRow
     }
 }
 
+/// <summary>Spawn group membership snapshot for the tree build, from the same places as <see cref="PoolOverlay"/>.</summary>
+internal sealed class GroupOverlay
+{
+    public required Dictionary<SpawnRef, uint> MemberToGroup { get; init; }
+    public required Dictionary<uint, string> GroupNames { get; init; }
+}
+
 /// <summary>Pool membership snapshot for the tree build (from the pool editor when loaded, else the
 /// DB): direct guid members, entry-wide pooled entries, the mother links and display names.</summary>
 internal sealed class PoolOverlay
 {
-    public required Dictionary<(bool isCreature, uint guid), uint> MemberToPool { get; init; }
-    public required Dictionary<(bool isCreature, uint entry), uint> EntryToPool { get; init; }
+    public required Dictionary<SpawnRef, uint> MemberToPool { get; init; }
+    public required Dictionary<PoolEntryKey, uint> EntryToPool { get; init; }
     public required Dictionary<uint, uint> MotherOf { get; init; }
     public required Dictionary<uint, string> PoolNames { get; init; }
 
@@ -118,8 +126,7 @@ internal static class SpawnTreeBuilder
 
     /// <summary>Loads the spawn-group membership straight from the DB (guid->group + id->name),
     /// for use when the in-memory editor overlay isn't available yet.</summary>
-    public static async Task<(Dictionary<(bool, uint), uint> memberToGroup, Dictionary<uint, string> names)>
-        LoadDbGroupOverlayAsync(IDatabaseProvider db)
+    public static async Task<GroupOverlay> LoadDbGroupOverlayAsync(IDatabaseProvider db)
     {
         var templates = (await db.GetSpawnGroupTemplatesAsync())
             .GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First());
@@ -127,17 +134,16 @@ internal static class SpawnTreeBuilder
             .Where(t => t.Type == SpawnGroupTemplateType.Creature)
             .Select(t => t.Id).ToHashSet();
 
-        var memberToGroup = new Dictionary<(bool, uint), uint>();
+        var memberToGroup = new Dictionary<SpawnRef, uint>();
         foreach (var gs in await db.GetSpawnGroupSpawnsAsync())
         {
             var type = gs.Type == SpawnGroupTemplateType.Any
                 ? (creatureGroupIds.Contains(gs.TemplateId) ? SpawnGroupTemplateType.Creature : SpawnGroupTemplateType.GameObject)
                 : gs.Type;
-            memberToGroup[(type == SpawnGroupTemplateType.Creature, gs.Guid)] = gs.TemplateId;
+            memberToGroup[new SpawnRef(type == SpawnGroupTemplateType.Creature, gs.Guid)] = gs.TemplateId;
         }
 
-        var names = templates.ToDictionary(x => x.Key, x => x.Value.Name);
-        return (memberToGroup, names);
+        return new GroupOverlay { MemberToGroup = memberToGroup, GroupNames = templates.ToDictionary(x => x.Key, x => x.Value.Name) };
     }
 
     /// <summary>Loads the pool membership straight from the DB, for use when the in-memory pool
@@ -159,22 +165,22 @@ internal static class SpawnTreeBuilder
 
         foreach (var c in await db.GetPoolCreaturesAsync() ?? (IReadOnlyList<IPoolCreatureMember>)Array.Empty<IPoolCreatureMember>())
         {
-            overlay.MemberToPool[(true, c.Guid)] = c.PoolEntry;
+            overlay.MemberToPool[new SpawnRef(true, c.Guid)] = c.PoolEntry;
             EnsureName(c.PoolEntry);
         }
         foreach (var g in await db.GetPoolGameObjectsAsync() ?? (IReadOnlyList<IPoolGameObjectMember>)Array.Empty<IPoolGameObjectMember>())
         {
-            overlay.MemberToPool[(false, g.Guid)] = g.PoolEntry;
+            overlay.MemberToPool[new SpawnRef(false, g.Guid)] = g.PoolEntry;
             EnsureName(g.PoolEntry);
         }
         foreach (var e in await db.GetPoolCreatureEntryPoolsAsync() ?? (IReadOnlyList<IPoolCreatureEntryMember>)Array.Empty<IPoolCreatureEntryMember>())
         {
-            overlay.EntryToPool[(true, e.Entry)] = e.PoolEntry;
+            overlay.EntryToPool[new PoolEntryKey(true, e.Entry)] = e.PoolEntry;
             EnsureName(e.PoolEntry);
         }
         foreach (var e in await db.GetPoolGameObjectEntryPoolsAsync() ?? (IReadOnlyList<IPoolGameObjectEntryMember>)Array.Empty<IPoolGameObjectEntryMember>())
         {
-            overlay.EntryToPool[(false, e.Entry)] = e.PoolEntry;
+            overlay.EntryToPool[new PoolEntryKey(false, e.Entry)] = e.PoolEntry;
             EnsureName(e.PoolEntry);
         }
         foreach (var n in await db.GetPoolNestingsAsync() ?? (IReadOnlyList<IPoolNesting>)Array.Empty<IPoolNesting>())
@@ -204,22 +210,20 @@ internal static class SpawnTreeBuilder
     /// </summary>
     public static List<SpawnTreeNode> BuildTree(
         IReadOnlyList<SpawnRow> rows, DbcManager dbc,
-        IReadOnlyDictionary<(bool isCreature, uint guid), uint> memberToGroup,
-        IReadOnlyDictionary<uint, string> groupNames,
-        PoolOverlay pools)
+        GroupOverlay groups, PoolOverlay pools)
     {
         var groupSizes = new Dictionary<uint, int>();
-        foreach (var gid in memberToGroup.Values)
+        foreach (var gid in groups.MemberToGroup.Values)
             groupSizes[gid] = groupSizes.GetValueOrDefault(gid) + 1;
 
         // the spawns of a huge group don't belong together: they stay in their zones
         uint? GroupOf(in SpawnRow r) =>
-            memberToGroup.TryGetValue((r.IsCreature, r.Guid), out var gid) && groupNames.ContainsKey(gid) &&
+            groups.MemberToGroup.TryGetValue(new SpawnRef(r.IsCreature, r.Guid), out var gid) && groups.GroupNames.ContainsKey(gid) &&
             groupSizes[gid] <= SpawnGroups.ISpawnGroupEditorService.MaxMembersOfRealGroup
                 ? gid : (uint?)null;
 
         uint? PoolOf(in SpawnRow r) =>
-            pools.MemberToPool.TryGetValue((r.IsCreature, r.Guid), out var pid) && pools.PoolNames.ContainsKey(pid)
+            pools.MemberToPool.TryGetValue(new SpawnRef(r.IsCreature, r.Guid), out var pid) && pools.PoolNames.ContainsKey(pid)
                 ? pid : (uint?)null;
 
         uint? MotherOf(uint pid) =>
@@ -285,7 +289,7 @@ internal static class SpawnTreeBuilder
         var maps = new Dictionary<int, SpawnTreeNode>();
         var zones = new Dictionary<(int, int), SpawnTreeNode>();
         var areas = new Dictionary<(int, int), SpawnTreeNode>();
-        var groups = new Dictionary<(uint, SpawnTreeNode), SpawnTreeNode>();
+        var groupNodes = new Dictionary<(uint, SpawnTreeNode), SpawnTreeNode>();
         var poolNodes = new Dictionary<(uint, SpawnTreeNode), SpawnTreeNode>();
         var entries = new Dictionary<(SpawnTreeNode, bool, uint), SpawnTreeNode>();
         var roots = new List<SpawnTreeNode>();
@@ -334,11 +338,11 @@ internal static class SpawnTreeBuilder
         SpawnTreeNode GetGroup(uint gid, SpawnTreeNode anchorNode)
         {
             var key = (gid, anchorNode);
-            if (!groups.TryGetValue(key, out var n))
+            if (!groupNodes.TryGetValue(key, out var n))
             {
-                var name = groupNames.TryGetValue(gid, out var t) && !string.IsNullOrEmpty(t) ? t : $"Group {gid}";
+                var name = groups.GroupNames.TryGetValue(gid, out var t) && !string.IsNullOrEmpty(t) ? t : $"Group {gid}";
                 n = new SpawnTreeNode { Kind = SpawnNodeKind.SpawnGroup, Entry = gid, Label = name, Parent = anchorNode };
-                groups[key] = n;
+                groupNodes[key] = n;
                 anchorNode.EnsureChildren().Add(n);
             }
             return n;
@@ -425,7 +429,7 @@ internal static class SpawnTreeBuilder
             // badge leaves that belong to a pool but sit elsewhere (grouped, or entry-wide pooled)
             if (!underPoolNode)
                 leaf.PoolId = directPool
-                    ?? (pools.EntryToPool.TryGetValue((r.IsCreature, r.Entry), out var ep) && pools.PoolNames.ContainsKey(ep) ? ep : 0);
+                    ?? (pools.EntryToPool.TryGetValue(new PoolEntryKey(r.IsCreature, r.Entry), out var ep) && pools.PoolNames.ContainsKey(ep) ? ep : 0);
             entryNode.EnsureChildren().Add(leaf);
         }
 
@@ -434,9 +438,9 @@ internal static class SpawnTreeBuilder
         // node never materialized (no direct member anywhere) simply skip these. ---
         if (pools.EntryToPool.Count > 0 && poolNodes.Count > 0)
         {
-            var entryNames = new Dictionary<(bool, uint), string>();
+            var entryNames = new Dictionary<PoolEntryKey, string>();
             foreach (var r in rows)
-                entryNames.TryAdd((r.IsCreature, r.Entry), r.EntryName);
+                entryNames.TryAdd(new PoolEntryKey(r.IsCreature, r.Entry), r.EntryName);
 
             foreach (var ((isCreature, entry), pid) in pools.EntryToPool)
             {
@@ -444,7 +448,7 @@ internal static class SpawnTreeBuilder
                 {
                     if (nodePid != pid)
                         continue;
-                    var name = entryNames.TryGetValue((isCreature, entry), out var n) ? n : "";
+                    var name = entryNames.TryGetValue(new PoolEntryKey(isCreature, entry), out var n) ? n : "";
                     poolNode.EnsureChildren().Add(new SpawnTreeNode
                     {
                         Kind = isCreature ? SpawnNodeKind.CreatureEntry : SpawnNodeKind.GameObjectEntry,

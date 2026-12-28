@@ -104,16 +104,16 @@ public class SpawnsTreeWindow
     private readonly ClampNote offMapNote = new(); // "that spawn is on another map" click feedback
 
     // sync with the 3D selection (ISpawnSelectionService)
-    private Dictionary<(bool isCreature, uint guid), SpawnTreeNode> guidLookup = new();
+    private Dictionary<SpawnRef, SpawnTreeNode> guidLookup = new();
     // made together with the tree on the background task: with a few hundred thousand spawns it takes too long
     // for the frame in which the tree is taken over
-    private volatile Dictionary<(bool isCreature, uint guid), SpawnTreeNode>? builtGuidLookup;
+    private volatile Dictionary<SpawnRef, SpawnTreeNode>? builtGuidLookup;
     private SpawnInstance? lastExternalSelection;
     private SpawnTreeNode? pendingScrollNode;
 
     // guid -> live SpawnInstance for the currently loaded map (tree click -> 3D selection)
     private int? instanceLookupMap;
-    private readonly Dictionary<(bool isCreature, uint guid), SpawnInstance> instanceLookup = new();
+    private readonly Dictionary<SpawnRef, SpawnInstance> instanceLookup = new();
 
     public void RenderGUI()
     {
@@ -163,7 +163,7 @@ public class SpawnsTreeWindow
             // carry the selection over too: re-resolve the selected spawn among the fresh nodes
             // and keep it scrolled into view (nodes may have moved to another group/pool)
             if (previousSelection is { IsLeaf: true } &&
-                guidLookup.TryGetValue((previousSelection.Kind == SpawnNodeKind.CreatureSpawn, previousSelection.Guid), out var reselected))
+                guidLookup.TryGetValue(new SpawnRef(previousSelection.Kind == SpawnNodeKind.CreatureSpawn, previousSelection.Guid), out var reselected))
                 RevealNode(reselected);
             ApplyFilter();
             flatDirty = true;
@@ -507,7 +507,7 @@ public class SpawnsTreeWindow
     private int lastSpliceSaveCounter = -1;
     private IReadOnlyList<PendingSpawn> prevNewSpawns = Array.Empty<PendingSpawn>();
     private readonly List<PendingSpawn> spliceAdds = new();
-    private readonly List<(bool isCreature, uint guid)> spliceDeletes = new();
+    private readonly List<SpawnRef> spliceDeletes = new();
 
     private void SyncCommittedEdits()
     {
@@ -533,7 +533,7 @@ public class SpawnsTreeWindow
             if (spliceDeletes.Count > 0)
             {
                 var deleted = spliceDeletes.ToHashSet();
-                changed |= rows.RemoveAll(r => deleted.Contains((r.IsCreature, r.Guid))) > 0;
+                changed |= rows.RemoveAll(r => deleted.Contains(new SpawnRef(r.IsCreature, r.Guid))) > 0;
             }
             foreach (var s in spliceAdds)
             {
@@ -936,7 +936,7 @@ public class SpawnsTreeWindow
             return;
         }
 
-        if (guidLookup.TryGetValue((ext is CreatureSpawnInstance, ext.Guid), out var node))
+        if (guidLookup.TryGetValue(new SpawnRef(ext is CreatureSpawnInstance, ext.Guid), out var node))
             RevealNode(node);
         else
         {
@@ -975,11 +975,11 @@ public class SpawnsTreeWindow
             CollectLeaves(r, guidLookup);
     }
 
-    private static void CollectLeaves(SpawnTreeNode n, Dictionary<(bool isCreature, uint guid), SpawnTreeNode> lookup)
+    private static void CollectLeaves(SpawnTreeNode n, Dictionary<SpawnRef, SpawnTreeNode> lookup)
     {
         if (n.IsLeaf)
         {
-            lookup[(n.Kind == SpawnNodeKind.CreatureSpawn, n.Guid)] = n;
+            lookup[new SpawnRef(n.Kind == SpawnNodeKind.CreatureSpawn, n.Guid)] = n;
             return;
         }
         if (n.Children != null)
@@ -993,17 +993,17 @@ public class SpawnsTreeWindow
 
     /// <summary>Runs on a background task: the tree, and where each spawn is in it.</summary>
     private List<SpawnTreeNode> BuildTreeAndLookup(List<SpawnRow> rows, DbcManager dbc,
-        Dictionary<(bool, uint), uint> overlay, Dictionary<uint, string> names, PoolOverlay pools,
+        GroupOverlay groups, PoolOverlay pools,
         Dictionary<string, ExpandState> expand, int expandVersion)
     {
-        var built = SpawnTreeBuilder.BuildTree(rows, dbc, overlay, names, pools);
+        var built = SpawnTreeBuilder.BuildTree(rows, dbc, groups, pools);
         if (expand.Count > 0)
         {
             foreach (var root in built)
                 RestoreExpand(root, "", expand);
         }
         builtExpandVersion = expandVersion;
-        var lookup = new Dictionary<(bool isCreature, uint guid), SpawnTreeNode>(rows.Count);
+        var lookup = new Dictionary<SpawnRef, SpawnTreeNode>(rows.Count);
         foreach (var root in built)
             CollectLeaves(root, lookup);
         builtGuidLookup = lookup;
@@ -1021,14 +1021,14 @@ public class SpawnsTreeWindow
             RebuildInstanceLookup();
         }
 
-        if (instanceLookup.TryGetValue((isCreature, guid), out var inst))
+        if (instanceLookup.TryGetValue(new SpawnRef(isCreature, guid), out var inst))
             return inst;
 
         // the lookup snapshots the map's instances - a spawn placed after it was built misses
         if (refreshOnMiss)
         {
             RebuildInstanceLookup();
-            if (instanceLookup.TryGetValue((isCreature, guid), out inst))
+            if (instanceLookup.TryGetValue(new SpawnRef(isCreature, guid), out inst))
                 return inst;
         }
         return null;
@@ -1044,7 +1044,7 @@ public class SpawnsTreeWindow
         spawnsScratch.Clear();
         spawnsContainer.Spawns.GetChildren(spawnsScratch);
         foreach (var s in spawnsScratch)
-            instanceLookup[(s is CreatureSpawnInstance, s.Guid)] = s;
+            instanceLookup[new SpawnRef(s is CreatureSpawnInstance, s.Guid)] = s;
     }
 
     // collapses clicked during the CURRENT search - honored; collapses that predate the search are
@@ -1196,14 +1196,11 @@ public class SpawnsTreeWindow
         CaptureExpand();
         int groupRevision = groupEditor.StructureRevision;
         int poolRevision = poolEditor.StructureRevision;
-        var (overlay, names, useDbGroups) = SnapshotGroupOverlay();
-        var (pools, useDbPools) = SnapshotPoolOverlay();
-        FullBuildAsync(groupRevision, poolRevision, overlay, names, useDbGroups, pools, useDbPools).ListenErrors();
+        FullBuildAsync(groupRevision, poolRevision, SnapshotGroupOverlay(), SnapshotPoolOverlay()).ListenErrors();
     }
 
     private async Task FullBuildAsync(int groupRevision, int poolRevision,
-        Dictionary<(bool, uint), uint> overlay, Dictionary<uint, string> names, bool useDbGroups,
-        PoolOverlay pools, bool useDbPools)
+        GroupOverlay? groups, PoolOverlay? pools)
     {
         try
         {
@@ -1221,16 +1218,14 @@ public class SpawnsTreeWindow
             buildStage = "loading groups and pools";
             buildTotal = 0;
             // on the thread pool, or the rows of the queries are read on the game loop
-            if (useDbGroups)
-                (overlay, names) = await Task.Run(() => SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider));
-            if (useDbPools)
-                pools = await Task.Run(() => SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider));
+            groups ??= await Task.Run(() => SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider));
+            pools ??= await Task.Run(() => SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider));
             buildStage = "building the tree";
             // pure CPU over local snapshots + immutable DBC stores - keep it off the game loop
             // (same as RegroupAsync) or it freezes the frame for seconds on big databases
             var expandSnapshot = new Dictionary<string, ExpandState>(savedExpand);
             int expandVersion = savedExpandVersion;
-            builtRoots = await Task.Run(() => BuildTreeAndLookup(rows, dbc, overlay, names, pools, expandSnapshot, expandVersion));
+            builtRoots = await Task.Run(() => BuildTreeAndLookup(rows, dbc, groups, pools, expandSnapshot, expandVersion));
             builtForGroupRevision = groupRevision;
             builtForPoolRevision = poolRevision;
             buildError = null; // a stale error must not outlive a successful build
@@ -1263,26 +1258,21 @@ public class SpawnsTreeWindow
         CaptureExpand();
         int groupRevision = groupEditor.StructureRevision;
         int poolRevision = poolEditor.StructureRevision;
-        var (overlay, names, useDbGroups) = SnapshotGroupOverlay();
-        var (pools, useDbPools) = SnapshotPoolOverlay();
-        RegroupAsync(rows, groupRevision, poolRevision, overlay, names, useDbGroups, pools, useDbPools).ListenErrors();
+        RegroupAsync(rows, groupRevision, poolRevision, SnapshotGroupOverlay(), SnapshotPoolOverlay()).ListenErrors();
     }
 
     private async Task RegroupAsync(List<SpawnRow> rows, int groupRevision, int poolRevision,
-        Dictionary<(bool, uint), uint> overlay, Dictionary<uint, string> names, bool useDbGroups,
-        PoolOverlay pools, bool useDbPools)
+        GroupOverlay? groups, PoolOverlay? pools)
     {
         try
         {
             var dbc = gameContext.DbcManager;
             // on the thread pool, or the rows of the queries are read on the game loop
-            if (useDbGroups)
-                (overlay, names) = await Task.Run(() => SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider));
-            if (useDbPools)
-                pools = await Task.Run(() => SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider));
+            groups ??= await Task.Run(() => SpawnTreeBuilder.LoadDbGroupOverlayAsync(databaseProvider));
+            pools ??= await Task.Run(() => SpawnTreeBuilder.LoadDbPoolOverlayAsync(databaseProvider));
             var expandSnapshot = new Dictionary<string, ExpandState>(savedExpand);
             int expandVersion = savedExpandVersion;
-            builtRoots = await Task.Run(() => BuildTreeAndLookup(rows, dbc, overlay, names, pools, expandSnapshot, expandVersion));
+            builtRoots = await Task.Run(() => BuildTreeAndLookup(rows, dbc, groups, pools, expandSnapshot, expandVersion));
             buildError = null; // a stale error must not outlive a successful regroup
         }
         catch (Exception e)
@@ -1300,46 +1290,45 @@ public class SpawnsTreeWindow
     }
 
     // snapshot the editors' in-memory grouping/pooling (DB + unsaved edits) on the engine thread,
-    // so the background build reads an immutable copy. useDb=true when that editor hasn't loaded
-    // yet - the flags are independent (one editor can be loaded while the other isn't).
-    private (Dictionary<(bool, uint), uint> overlay, Dictionary<uint, string> names, bool useDb) SnapshotGroupOverlay()
+    // so the background build reads an immutable copy. null when that editor hasn't loaded yet: the
+    // build then reads the DB (one editor can be loaded while the other isn't).
+    private GroupOverlay? SnapshotGroupOverlay()
     {
-        var overlay = new Dictionary<(bool, uint), uint>();
-        var names = new Dictionary<uint, string>();
         if (!groupEditor.HasData)
-            return (overlay, names, true);
+            return null;
 
+        var groups = new GroupOverlay { MemberToGroup = new(), GroupNames = new() };
         var scratch = new List<SpawnGroupMember>();
         foreach (var (id, name) in groupEditor.GroupNames)
         {
-            names[id] = name;
+            groups.GroupNames[id] = name;
             groupEditor.CollectMembers(id, scratch);
             foreach (var m in scratch)
-                overlay[(m.IsCreature, m.Guid)] = id;
+                groups.MemberToGroup[new SpawnRef(m.IsCreature, m.Guid)] = id;
         }
-        return (overlay, names, false);
+        return groups;
     }
 
-    private (PoolOverlay pools, bool useDb) SnapshotPoolOverlay()
+    private PoolOverlay? SnapshotPoolOverlay()
     {
-        var pools = PoolOverlay.Empty;
         if (!poolEditor.HasData)
-            return (pools, true);
+            return null;
 
+        var pools = PoolOverlay.Empty;
         var scratch = new List<PoolMember>();
         foreach (var (id, name) in poolEditor.PoolNames)
         {
             pools.PoolNames[id] = name;
             poolEditor.CollectMembers(id, scratch);
             foreach (var m in scratch)
-                pools.MemberToPool[(m.IsCreature, m.Guid)] = id;
+                pools.MemberToPool[new SpawnRef(m.IsCreature, m.Guid)] = id;
             if (poolEditor.MotherOf(id) is { } mother)
                 pools.MotherOf[id] = mother;
             if (poolEditor.GetDetails(id) is { } details)
                 foreach (var entry in details.EntryMembers.Keys)
-                    pools.EntryToPool[(entry.IsCreature, entry.Entry)] = id;
+                    pools.EntryToPool[entry] = id;
         }
-        return (pools, false);
+        return pools;
     }
 
     // --- filtering ---

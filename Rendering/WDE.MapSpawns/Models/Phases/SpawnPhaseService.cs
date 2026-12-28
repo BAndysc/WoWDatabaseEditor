@@ -170,7 +170,7 @@ public class SpawnPhaseService : ISpawnPhaseService
     {
         if (spawnsToChange.Count == 0)
             return;
-        editService.SetSpawnPhase(spawnsToChange.Select(s => (s is CreatureSpawnInstance, s.Guid)).ToArray(), phase, description);
+        editService.SetSpawnPhase(spawnsToChange.Select(s => new SpawnRef(s is CreatureSpawnInstance, s.Guid)).ToArray(), phase, description);
     }
 
     public void ShowOnly(IReadOnlyList<uint> phases)

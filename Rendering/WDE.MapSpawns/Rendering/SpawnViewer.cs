@@ -736,12 +736,12 @@ public class SpawnViewer : IGameModule
     private int lastEditRevision = -1;
     private int lastSaveCounter;
     // spawns created this session (pending until Save): live SpawnInstance + its mutable backing data
-    private readonly Dictionary<(bool isCreature, uint guid), (SpawnInstance instance, object data)> pendingSpawnInstances = new();
-    private readonly HashSet<(bool isCreature, uint guid)> pendingSpawnLoads = new();
+    private readonly Dictionary<SpawnRef, (SpawnInstance instance, object data)> pendingSpawnInstances = new();
+    private readonly HashSet<SpawnRef> pendingSpawnLoads = new();
     // existing spawns whose live instance currently reflects a pending (unsaved) move - when the
     // bridge drops a key (undo back to the DB transform) we restore from the spawn's backing data
-    private readonly HashSet<(bool isCreature, uint guid)> appliedPendingMoves = new();
-    private readonly List<(bool isCreature, uint guid)> pendingMovesScratch = new();
+    private readonly HashSet<SpawnRef> appliedPendingMoves = new();
+    private readonly List<SpawnRef> pendingMovesScratch = new();
 
     // after a Save: pending new spawns became real DB rows (keep their instances, stop tracking) and
     // pending deletes were committed (remove those spawns from the world + tree).
@@ -768,7 +768,7 @@ public class SpawnViewer : IGameModule
         // restores to the just-saved transform, not the stale one
         foreach (var key in appliedPendingMoves)
         {
-            if (FindSpawn(key.isCreature, key.guid) is { } moved)
+            if (FindSpawn(key.IsCreature, key.Guid) is { } moved)
                 ReloadSpawn(moved).ListenErrors();
         }
         appliedPendingMoves.Clear();
@@ -792,7 +792,7 @@ public class SpawnViewer : IGameModule
         {
             appliedPendingMoves.Remove(key);
             // undone back to the DB transform - the spawn's backing data still holds it
-            if (FindSpawn(key.isCreature, key.guid) is not { } spawn || ReferenceEquals(spawn, dragged))
+            if (FindSpawn(key.IsCreature, key.Guid) is not { } spawn || ReferenceEquals(spawn, dragged))
                 continue;
             if (spawn.WorldObject is { } worldObject)
                 worldObject.Position = spawn.Position;
@@ -805,7 +805,7 @@ public class SpawnViewer : IGameModule
         foreach (var pair in moves)
         {
             appliedPendingMoves.Add(pair.Key);
-            if (FindSpawn(pair.Key.isCreature, pair.Key.guid) is not { } spawn || ReferenceEquals(spawn, dragged))
+            if (FindSpawn(pair.Key.IsCreature, pair.Key.Guid) is not { } spawn || ReferenceEquals(spawn, dragged))
                 continue;
             var move = pair.Value;
             if (spawn.WorldObject is { } worldObject)
@@ -824,7 +824,7 @@ public class SpawnViewer : IGameModule
         spawnsContainer.Spawns.GetChildren(spawnsScratch);
         foreach (var spawn in spawnsScratch)
         {
-            if (pending.TryGetValue((spawn is CreatureSpawnInstance, spawn.Guid), out var phase))
+            if (pending.TryGetValue(new SpawnRef(spawn is CreatureSpawnInstance, spawn.Guid), out var phase))
                 spawn.SetPendingPhase(phase);
             else if (spawn.HasPendingPhase)
                 spawn.SetPendingPhase(null);
@@ -846,7 +846,7 @@ public class SpawnViewer : IGameModule
 
         foreach (var key in pendingSpawnInstances.Keys.ToList())
         {
-            if (!wanted.Any(s => s.IsCreature == key.isCreature && s.Guid == key.guid))
+            if (!wanted.Any(s => s.IsCreature == key.IsCreature && s.Guid == key.Guid))
             {
                 RemoveSpawnFromWorld(pendingSpawnInstances[key].instance);
                 pendingSpawnInstances.Remove(key);
@@ -855,7 +855,7 @@ public class SpawnViewer : IGameModule
 
         foreach (var spawn in wanted)
         {
-            var key = (spawn.IsCreature, spawn.Guid);
+            var key = new SpawnRef(spawn.IsCreature, spawn.Guid);
             if (pendingSpawnInstances.TryGetValue(key, out var live))
                 ApplyPendingTransform(live, spawn);
             else if (!pendingSpawnLoads.Contains(key))
@@ -869,7 +869,7 @@ public class SpawnViewer : IGameModule
     private async Task CreatePendingSpawn(PendingSpawn s)
     {
         Console.WriteLine($"[SpawnViewer] creating live instance for pending {(s.IsCreature ? "creature" : "gameobject")} {s.Entry} (guid {s.Guid})");
-        var key = (s.IsCreature, s.Guid);
+        var key = new SpawnRef(s.IsCreature, s.Guid);
         try
         {
             SpawnInstance instance;
@@ -975,8 +975,8 @@ public class SpawnViewer : IGameModule
     private void RefreshPendingEditVisuals()
     {
         var newSpawns = editService.NewSpawns;
-        HashSet<(bool isCreature, uint guid)>? pendingNew = newSpawns.Count > 0
-            ? newSpawns.Select(s => (s.IsCreature, s.Guid)).ToHashSet()
+        HashSet<SpawnRef>? pendingNew = newSpawns.Count > 0
+            ? newSpawns.Select(s => new SpawnRef(s.IsCreature, s.Guid)).ToHashSet()
             : null;
         spawnsScratch.Clear();
         spawnsContainer.Spawns.GetChildren(spawnsScratch);
@@ -984,7 +984,7 @@ public class SpawnViewer : IGameModule
         {
             bool isCreature = spawn is CreatureSpawnInstance;
             spawn.WorldObject?.SetTranslucent(IsGhost(spawn) || editService.IsPendingDelete(isCreature, spawn.Guid)
-                || (pendingNew?.Contains((isCreature, spawn.Guid)) ?? false));
+                || (pendingNew?.Contains(new SpawnRef(isCreature, spawn.Guid)) ?? false));
         }
     }
 
@@ -1119,7 +1119,7 @@ public class SpawnViewer : IGameModule
             return; // already loaded (e.g. placed this session, then its chunk load ran too)
 
         // the change can be older than this instance (another map, a reloaded spawn)
-        if (editService.PendingPhases.TryGetValue((spawn is CreatureSpawnInstance, spawn.Guid), out var pendingPhase))
+        if (editService.PendingPhases.TryGetValue(new SpawnRef(spawn is CreatureSpawnInstance, spawn.Guid), out var pendingPhase))
             spawn.SetPendingPhase(pendingPhase);
 
         if (spawn is CreatureSpawnInstance creatureSpawnInstance)

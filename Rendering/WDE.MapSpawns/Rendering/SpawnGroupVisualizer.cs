@@ -44,7 +44,7 @@ public class SpawnGroupVisualizer
 
     // current-map guid -> live instance
     private int? instanceLookupMap;
-    private readonly Dictionary<(bool isCreature, uint guid), SpawnInstance> instanceLookup = new();
+    private readonly Dictionary<SpawnRef, SpawnInstance> instanceLookup = new();
     private readonly List<SpawnGroupMember> memberScratch = new(); // reused so Update stays alloc-free
 
     // the decal set only depends on (selected spawn, group membership revision, loaded map); it is
@@ -169,7 +169,7 @@ public class SpawnGroupVisualizer
                 {
                     if (m == selMember)
                         continue; // the selected member keeps the aqua selection decal
-                    if (!instanceLookup.TryGetValue((m.IsCreature, m.Guid), out var inst))
+                    if (!instanceLookup.TryGetValue(new SpawnRef(m.IsCreature, m.Guid), out var inst))
                         continue; // not present on the current map
 
                     var pos = inst.WorldObject?.Position ?? inst.Position;
@@ -225,7 +225,7 @@ public class SpawnGroupVisualizer
         spawnsScratch.Clear();
         spawnsContainer.Spawns.GetChildren(spawnsScratch);
         foreach (var s in spawnsScratch)
-            instanceLookup[(s is CreatureSpawnInstance, s.Guid)] = s;
+            instanceLookup[new SpawnRef(s is CreatureSpawnInstance, s.Guid)] = s;
     }
 
     private Entity EnsureDecal(int index)

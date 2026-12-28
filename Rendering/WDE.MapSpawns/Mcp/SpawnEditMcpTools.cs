@@ -65,11 +65,11 @@ internal static class SpawnEditHelpers
 
     /// <summary>The guid of the pending new spawn that was not in <paramref name="known"/> before the
     /// create/duplicate request - i.e. the guid the bridge just allocated.</summary>
-    public static uint? FindNewGuid(IWorldSpawnEditService service, bool isCreature, HashSet<(bool IsCreature, uint Guid)> known)
+    public static uint? FindNewGuid(IWorldSpawnEditService service, bool isCreature, HashSet<SpawnRef> known)
     {
         foreach (var s in service.NewSpawns)
         {
-            if (s.IsCreature == isCreature && !known.Contains((s.IsCreature, s.Guid)))
+            if (s.IsCreature == isCreature && !known.Contains(new SpawnRef(s.IsCreature, s.Guid)))
                 return s.Guid;
         }
         return null;
@@ -120,7 +120,7 @@ public class SpawnCreateTool : McpTool<SpawnCreateInput, SpawnCreateOutput>
             throw new McpToolException("Entry must be a valid creature_template/gameobject_template entry (non-zero).");
         var service = await gateway.Value.RequireAvailable(token);
         var revision = service.Revision;
-        var known = service.NewSpawns.Select(s => (s.IsCreature, s.Guid)).ToHashSet();
+        var known = service.NewSpawns.Select(s => new SpawnRef(s.IsCreature, s.Guid)).ToHashSet();
 
         service.CreateSpawn(input.IsCreature, input.Entry, input.Map,
             new Vector3(input.X, input.Y, input.Z), input.Orientation);
@@ -185,7 +185,7 @@ public class SpawnDuplicateTool : McpTool<SpawnDuplicateInput, SpawnCreateOutput
     {
         var service = await gateway.Value.RequireAvailable(token);
         var revision = service.Revision;
-        var known = service.NewSpawns.Select(s => (s.IsCreature, s.Guid)).ToHashSet();
+        var known = service.NewSpawns.Select(s => new SpawnRef(s.IsCreature, s.Guid)).ToHashSet();
 
         service.DuplicateSpawn(input.IsCreature, input.SourceGuid, input.Entry, input.Map,
             new Vector3(input.X, input.Y, input.Z), input.Orientation);

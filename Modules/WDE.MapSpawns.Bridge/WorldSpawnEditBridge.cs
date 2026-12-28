@@ -62,27 +62,27 @@ public class WorldSpawnEditBridge
     private readonly Lazy<WDE.Common.Managers.IWindowManager> windowManager;
     private readonly Lazy<WDE.Common.Managers.IDocumentManager> documentManager;
     private readonly Lazy<WDE.Common.Solution.ISolutionItemEditorRegistry> editorRegistry;
-    private readonly Dictionary<(bool creature, uint entry), WDE.Common.Managers.IAbstractWindowView> templateWindows = new();
+    private readonly Dictionary<SpawnEntryKey, WDE.Common.Managers.IAbstractWindowView> templateWindows = new();
     private readonly WDE.Common.Tasks.IMainThread uiThread;
 
     private bool activated;
     private bool saveInProgress; // UI-thread only (all handlers arrive on the UI thread)
     private int revision;
     private int saveCounter;
-    private IReadOnlyList<(bool isCreature, uint guid)> lastSaveDeleted = Array.Empty<(bool, uint)>();
+    private IReadOnlyList<SpawnRef> lastSaveDeleted = Array.Empty<SpawnRef>();
 
     // per-table hosted document (key: isCreature). null value = table unsupported by the active core.
     private readonly Dictionary<bool, SingleRowDbTableEditorViewModel?> docs = new();
     private readonly Dictionary<bool, Task<SingleRowDbTableEditorViewModel?>> docLoads = new();
 
     // reusable synthetic (existInDatabase) entities for existing rows we delete/move but never loaded.
-    private readonly Dictionary<(bool isCreature, uint guid), DatabaseEntity> syntheticRows = new();
+    private readonly Dictionary<SpawnRef, DatabaseEntity> syntheticRows = new();
 
-    private readonly HashSet<(bool isCreature, uint guid)> pendingDeletes = new();
+    private readonly HashSet<SpawnRef> pendingDeletes = new();
     private readonly List<PendingSpawn> newSpawns = new();
     // pending transform overrides of EXISTING db spawns (session-created ones mirror through
     // newSpawns instead) - published so the game repositions live instances on undo/redo
-    private readonly Dictionary<(bool isCreature, uint guid), PendingMove> pendingMoves = new();
+    private readonly Dictionary<SpawnRef, PendingMove> pendingMoves = new();
 
     private readonly List<EditOp> undoStack = new();
     private readonly List<EditOp> redoStack = new();
@@ -365,7 +365,7 @@ public class WorldSpawnEditBridge
         if (doc == null)
             return;
 
-        var key = (r.IsCreature, r.Guid);
+        var key = new SpawnRef(r.IsCreature, r.Guid);
 
         // toggling a spawn we created (still unsaved this session) removes its row entirely: the
         // export then contains nothing for it (self-created delete keys are export-omitted), while
@@ -430,7 +430,7 @@ public class WorldSpawnEditBridge
         // the live instance on undo/redo; undoing the FIRST move removes the key entirely - the
         // game then restores from its own backing data (the synthetic doc row holds no real
         // transform to restore from)
-        var key = (r.IsCreature, r.Guid);
+        var key = new SpawnRef(r.IsCreature, r.Guid);
         bool isNewSpawn = newSpawns.Any(s => s.IsCreature == r.IsCreature && s.Guid == r.Guid);
         bool hadPendingMove = pendingMoves.TryGetValue(key, out var previousMove);
 
@@ -609,14 +609,14 @@ public class WorldSpawnEditBridge
             documentManager.Value.ActiveDocument = openTab;
             return;
         }
-        if (templateWindows.TryGetValue((r.IsCreature, r.Entry), out var openWindow))
+        if (templateWindows.TryGetValue(new SpawnEntryKey(r.IsCreature, r.Entry), out var openWindow))
         {
             openWindow.Activate();
             return;
         }
         var document = editorRegistry.Value.GetEditor(item);
         var window = windowManager.Value.ShowStandaloneDocument(document, out var closed);
-        templateWindows[(r.IsCreature, r.Entry)] = window;
+        templateWindows[new SpawnEntryKey(r.IsCreature, r.Entry)] = window;
         // the other direction: opening the same template from quick access/solution explorer activates this window
         var registration = documentManager.Value.RegisterStandaloneDocument(item, document, () => window.Activate());
         try
@@ -626,7 +626,7 @@ public class WorldSpawnEditBridge
         finally
         {
             registration.Dispose();
-            templateWindows.Remove((r.IsCreature, r.Entry));
+            templateWindows.Remove(new SpawnEntryKey(r.IsCreature, r.Entry));
             (document as IDisposable)?.Dispose();
         }
     }
@@ -747,12 +747,12 @@ public class WorldSpawnEditBridge
         var columns = PhaseColumns(r.Phase).Select(c => (column: ColumnFullName.Parse(c.column), c.value)).ToArray();
         var rows = new List<(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, bool needsInsert)>();
         var changes = new List<(IDatabaseField cell, object? value, bool wasNull, object? previous)>();
-        foreach (var kind in r.Spawns.GroupBy(s => s.isCreature))
+        foreach (var kind in r.Spawns.GroupBy(s => s.IsCreature))
         {
             var doc = await EnsureDoc(kind.Key);
             if (doc == null)
                 continue;
-            var entities = kind.Select(s => FindRowByGuid(doc, s.guid) ?? GetOrCreateSyntheticRow(kind.Key, s.guid)).ToArray();
+            var entities = kind.Select(s => FindRowByGuid(doc, s.Guid) ?? GetOrCreateSyntheticRow(kind.Key, s.Guid)).ToArray();
             await LoadStoredValues(kind.Key, entities, columns.Select(c => c.column).ToArray());
             foreach (var entity in entities)
             {
@@ -813,17 +813,17 @@ public class WorldSpawnEditBridge
             TrySetLong(entity, column, (long)value);
     }
 
-    private ImmutableDictionary<(bool isCreature, uint guid), PendingPhase> CollectPendingPhases()
+    private ImmutableDictionary<SpawnRef, PendingPhase> CollectPendingPhases()
     {
         if (phaseProvider == null)
-            return ImmutableDictionary<(bool isCreature, uint guid), PendingPhase>.Empty;
+            return ImmutableDictionary<SpawnRef, PendingPhase>.Empty;
 
         long? Value(DatabaseEntity entity, string? column) =>
             column != null && entity.GetCell(ColumnFullName.Parse(column)) is DatabaseField<long> cell && (cell.IsModified || !entity.ExistInDatabase)
                 ? cell.Current.Value
                 : null;
 
-        var result = ImmutableDictionary.CreateBuilder<(bool isCreature, uint guid), PendingPhase>();
+        var result = ImmutableDictionary.CreateBuilder<SpawnRef, PendingPhase>();
         foreach (var (isCreature, doc) in docs)
         {
             if (doc == null)
@@ -832,7 +832,7 @@ public class WorldSpawnEditBridge
             {
                 var phase = new PendingPhase((uint?)Value(entity, phaseProvider.MaskColumn), (int?)Value(entity, phaseProvider.PhaseIdColumn), (int?)Value(entity, phaseProvider.PhaseGroupColumn));
                 if (!phase.IsEmpty)
-                    result[(isCreature, (uint)entity.Key[0])] = phase;
+                    result[new SpawnRef(isCreature, (uint)entity.Key[0])] = phase;
             }
         }
         return result.ToImmutable();
@@ -1012,7 +1012,7 @@ public class WorldSpawnEditBridge
 
     // deleted=true: ensure the guid is queued for DELETE (removedKeys) via ForceRemoveEntity of a
     // non-phantom row; deleted=false: re-insert the row (which clears removedKeys) leaving it inert.
-    private void SetDeleted(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, (bool, uint) key, bool deleted)
+    private void SetDeleted(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, SpawnRef key, bool deleted)
     {
         if (deleted)
         {
@@ -1238,7 +1238,7 @@ public class WorldSpawnEditBridge
 
     private DatabaseEntity GetOrCreateSyntheticRow(bool isCreature, uint guid)
     {
-        var key = (isCreature, guid);
+        var key = new SpawnRef(isCreature, guid);
         if (syntheticRows.TryGetValue(key, out var e))
             return e;
         var definition = definitionProvider.GetDefinitionByTableName(WorldTable(isCreature))!;
