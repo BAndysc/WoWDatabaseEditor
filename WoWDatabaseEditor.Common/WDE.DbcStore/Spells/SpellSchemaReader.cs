@@ -19,12 +19,7 @@ public class SpellSchemaReader
         schema = new(() => provider.Database is { } database ? SpellSchema.TryCreate(database) : null);
     }
 
-    public TimeSpan? DurationOf(uint spellId) => schema.Value?.DurationMs((int)spellId) switch
-    {
-        null or 0 => null,
-        < 0 => TimeSpan.MaxValue,
-        { } duration => TimeSpan.FromMilliseconds(duration)
-    };
+    public TimeSpan? DurationOf(uint spellId) => schema.Value?.DurationMs((int)spellId) is { } duration ? SpellDurations.FromMilliseconds(duration) : null;
 
     public SpellRange? RangeOf(uint spellId) => schema.Value?.RangeOf((int)spellId) is var (min, max) ? new SpellRange(min, max) : null;
 

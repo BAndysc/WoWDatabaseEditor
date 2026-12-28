@@ -248,7 +248,7 @@ namespace WDE.DbcStore.Spells.Wrath
 
         public T GetAttributes<T>(uint spellId) where T : unmanaged, Enum
         {
-            if (spellIndices.TryGetValue(spellId, out var spellIndex))
+            if (!spellIndices.TryGetValue(spellId, out var spellIndex))
                 return default;
 
             ref readonly var spell = ref spells[spellIndex];

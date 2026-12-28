@@ -159,7 +159,7 @@ public class RetailSpellService : IDbcSpellService, IDbcSpellLoader
     public TimeSpan? GetSpellDuration(uint spellId)
     {
         if (spells.TryGetValue(spellId, out var spell))
-            return spell.Duration == null ? null : TimeSpan.FromMilliseconds(spell.Duration.Value.Duration);
+            return spell.Duration == null ? null : SpellDurations.FromMilliseconds((int)spell.Duration.Value.Duration);
         return null;
     }
 
