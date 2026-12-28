@@ -191,62 +191,79 @@ public partial class SmartScriptSceneReader
                 if (target is { Id: SmartTargetType.ClosestCreature } && target.Params[1] is > 0 and var yards)
                     scene.Searches.Add(new ScriptedSearch(place, self.Entry, (uint)target.Params[0], (int)yards, time));
             var actor = action.Id == SmartActionType.Talk ? action.Source.SpeakerOf(self) : action.Source.ActorOf(self);
+            if (!await Steer(action, place, self, actor, time, isOptional, depth))
+                await AddStep(action, place, self, actor, time, isOptional, depth);
+        }
+
+        /// <summary>What nobody sees by itself: it starts other events and lists, or changes how the next steps look.</summary>
+        /// <returns>false = it is none of these</returns>
+        private async Task<bool> Steer(SmartAction action, ScriptRow place, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)
+        {
             switch (action.Id)
             {
                 case SmartActionType.CallTimedActionList when actor.Entry != 0:
                     await CallTimedList(action, actor, time, isOptional, depth);
-                    return;
+                    return true;
                 case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList when actor.Entry != 0:
                     foreach (var list in action.RandomLists())
                         await AddTimedList(list, actor, time, true, depth + 1);
-                    return;
+                    return true;
                 case SmartActionType.StoreTarget when ReceiverOf(action) is { } toStore:
                     stored[(self, action.Params[0])] = toStore;
-                    return;
+                    return true;
                 case SmartActionType.SetData:
-                    var receiver = ReceiverOf(action);
-                    if (receiver.GameObjectOf() is { } gameObject)
-                    {
-                        await SendToGameObject(action, place, self, gameObject, time);
-                        return;
-                    }
-                    var receivedBy = receiver.ActorOf(self);
-                    if ((await Start(receivedBy, SmartEventType.DataSet, e => IsDataOf(e, action), time, isOptional, depth)).Count == 0)
-                    {
-                        var who = receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry.ToString();
-                        TellNobodyWaits(action, place, self, who, time);
-                    }
-                    return;
+                    await SendData(action, place, self, time, isOptional, depth);
+                    return true;
                 case SmartActionType.CreateTimedEvent:
                     await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0],
                         time.Later(new TimeRange((int)action.Params[1], (int)action.Params[2])), isOptional || action.Params[5] is > 0 and < Always, depth);
-                    return;
+                    return true;
                 case SmartActionType.TriggerTimedEvent:
                     await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], time, isOptional, depth);
-                    return;
+                    return true;
                 case SmartActionType.WaypointStart when actor.Entry != 0:
                     runs[actor] = library.RunsOnPath(action) ?? runs.GetValueOrDefault(actor);
                     if (action.Params[2] != 0)
                         scene.Notes.Add($"The path {action.Params[1]} is walked again and again, only the first time is compared");
                     newWalks.Enqueue(walks[actor] = new Walk { Actor = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi,
                         IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
-                    return;
+                    return true;
                 case SmartActionType.MovementPathStart when actor.Entry != 0:
                     newWalks.Enqueue(walks[actor] = new Walk
                     {
                         Actor = actor, Path = (uint)action.Params[0], IsEscort = false, Source = (SmartPathSource)action.Params[2], IsOptional = isOptional,
                         Runs = runs.GetValueOrDefault(actor), From = Leave(actor), GoesAt = time
                     });
-                    return;
+                    return true;
                 case SmartActionType.WaypointPause when walks.TryGetValue(actor, out var walk):
                     walk.GoesAt = time.Later((int)action.Params[0]);
-                    return;
+                    return true;
                 case SmartActionType.SetRun:
                     runs[actor] = action.Params[0] != 0;
                     if (current?.Actor == actor)
                         current.Runs = runs[actor];
-                    return;
+                    return true;
             }
+            return false;
+        }
+
+        private async Task SendData(SmartAction action, ScriptRow place, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            var receiver = ReceiverOf(action);
+            if (receiver.GameObjectOf() is { } gameObject)
+            {
+                await SendToGameObject(action, place, self, gameObject, time);
+                return;
+            }
+            var receivedBy = receiver.ActorOf(self);
+            if ((await Start(receivedBy, SmartEventType.DataSet, e => IsDataOf(e, action), time, isOptional, depth)).Count > 0)
+                return;
+            var who = receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry.ToString();
+            TellNobodyWaits(action, place, self, who, time);
+        }
+
+        private async Task AddStep(SmartAction action, ScriptRow place, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)
+        {
             // the source is the one who gets it, or what appears
             if (action.Id is SmartActionType.CallKilledMonster or SmartActionType.RespawnObject)
                 actor = self;
@@ -276,6 +293,12 @@ public partial class SmartScriptSceneReader
             scene.Steps.Add(step);
             if (action.Id == SmartActionType.SetNpcFlags)
                 scene.Steps.Add(step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [~(uint)action.Params[0]], IsOptional = true });
+            await StartFollowing(action, step, self, actor, time, isOptional, depth);
+        }
+
+        /// <summary>The events which the step causes: the end of a line, the summoned one appears, the spell hits.</summary>
+        private async Task StartFollowing(SmartAction action, ScriptedStep step, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)
+        {
             if (action.Id == SmartActionType.Talk && !isOptional)
                 await Start(self, SmartEventType.TextOver, e => e.Params[0] == action.Params[0] && (e.Params[1] == 0 || e.Params[1] == actor.Entry),
                     time.Later((int)action.Params[1]), isOptional, depth);

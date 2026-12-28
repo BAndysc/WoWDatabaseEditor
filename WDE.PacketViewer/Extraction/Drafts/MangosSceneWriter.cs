@@ -174,6 +174,9 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             case SceneStepKind.Despawn:
                 Despawn(roles);
                 break;
+            default:
+                notes.Add(SceneNotes.NotWritten(step));
+                break;
         }
     }
 

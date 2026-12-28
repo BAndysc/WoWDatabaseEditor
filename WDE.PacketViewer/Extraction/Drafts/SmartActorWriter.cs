@@ -162,6 +162,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.Despawn:
                 Add(SmartActionType.Despawn, [0]);
                 break;
+            default:
+                notes.Add(SceneNotes.NotWritten(step));
+                break;
         }
     }
 
