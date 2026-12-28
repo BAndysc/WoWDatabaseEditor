@@ -16,8 +16,13 @@ public class SpokenLanguagesTests
     [TestCase(SpokenLanguage.Common, CharacterRaces.Orc, false)]
     [TestCase(SpokenLanguage.Common, CharacterRaces.Gnome, true)]
     [TestCase(SpokenLanguage.Orcish, CharacterRaces.Gnome, false)]
+    [TestCase(SpokenLanguage.Darnassian, CharacterRaces.Tauren, false)]
+    [TestCase(SpokenLanguage.Darnassian, CharacterRaces.NightElf, true)]
+    [TestCase(SpokenLanguage.Darnassian, CharacterRaces.None, false, Description = "most players don't speak it")]
+    [TestCase(SpokenLanguage.Gutterspeak, CharacterRaces.Orc, false, Description = "of the same faction")]
+    [TestCase((SpokenLanguage)11, CharacterRaces.Orc, true, Description = "of no race")]
     [TestCase(SpokenLanguage.Universal, CharacterRaces.Gnome, true)]
     [TestCase(SpokenLanguage.Orcish, CharacterRaces.None, true, Description = "not known")]
-    public void OnlyTheOtherFactionIsNotUnderstood(SpokenLanguage language, CharacterRaces race, bool isUnderstood) =>
+    public void OnlyTheLanguageOfOthersIsNotUnderstood(SpokenLanguage language, CharacterRaces race, bool isUnderstood) =>
         Assert.That(SpokenLanguages.IsUnderstood(language, race), Is.EqualTo(isUnderstood));
 }
