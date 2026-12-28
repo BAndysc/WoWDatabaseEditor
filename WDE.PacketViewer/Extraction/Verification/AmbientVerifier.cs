@@ -24,9 +24,9 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     public void Verify()
     {
         foreach (var scripted in script.Ambient)
-            VerifyAction(comparison.Part(scripted.Place, scripted.Action.Describe(spells, scripted.AlsoInFights)), scripted);
+            VerifyAction(comparison.Part(scripted.Place, scripted.Action.Describe(spells, comparison.Emotes, scripted.AlsoInFights)), scripted);
         foreach (var answer in script.EmotesOfHits)
-            VerifyAnswer(comparison.Part(answer.Place, answer.Describe(spells)), answer);
+            VerifyAnswer(comparison.Part(answer.Place, answer.Describe(spells, comparison.Emotes)), answer);
         if (ambient != null)
             AddMissing(ambient);
     }
@@ -116,7 +116,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                 return $"says {string.Join(", ", lines.Take(ShownTexts).Select(line => $"'{line}'"))}{(lines.Count > ShownTexts ? $" and {lines.Count - ShownTexts} more" : "")}";
             case AmbientKind.Emotes when seen.Emotes.Keys.Where(emote => !actions.Exists(a => a.Emotes.Contains(emote))).ToList() is { Count: > 0 } emotes:
                 var unknown = emotes.Where(emote => !IsPlayed(emote)).ToList();
-                return $"plays the emotes {string.Join(", ", emotes)}{(unknown.Count > 0 ? $" (nothing in the script plays {string.Join(", ", unknown)})" : "")}";
+                return $"plays the emotes {comparison.Emotes.Of(emotes)}{(unknown.Count > 0 ? $" (nothing in the script plays {string.Join(", ", unknown)})" : "")}";
             default:
                 return null;
         }
@@ -254,7 +254,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     private string Describe(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {
         AmbientKind.Spell => $"casts {spells.Named(key.Spell)}",
-        AmbientKind.Emotes => $"plays the emotes {string.Join(", ", seen.Emotes.Keys)}",
+        AmbientKind.Emotes => $"plays the emotes {comparison.Emotes.Of(seen.Emotes.Keys)}",
         _ => $"says {ScriptDescriptions.OneOf(seen.Lines.Keys)}"
     };
 

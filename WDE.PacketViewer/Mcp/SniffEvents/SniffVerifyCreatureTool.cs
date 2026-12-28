@@ -10,6 +10,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 
@@ -73,6 +74,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<IDbcSpellService> spells;
+    private readonly EmoteNames emotes;
     private readonly Lazy<SpellTargetCheck> spellTargets;
     private readonly ISniffScriptReader? reader;
     private readonly ISniffSceneReader? sceneReader;
@@ -80,7 +82,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly ISniffScriptUsageProvider? scriptUsage;
 
     public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index,
-        Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders,
+        Lazy<IDbcSpellService> spells, EmoteNames emotes, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders,
         IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools)
     {
         this.tools = tools;
@@ -89,6 +91,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         this.documentManager = documentManager;
         this.index = index;
         this.spells = spells;
+        this.emotes = emotes;
         this.spellTargets = spellTargets;
         reader = readers.FirstOrDefault();
         sceneReader = sceneReaders.FirstOrDefault();
@@ -120,7 +123,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
             documents.Add(new SniffDocument(document, await SniffQueryHelpers.Load(documentManager, index, document, token)));
         List<SniffEventCollector> sniffs = [.. documents.Select(d => d.Sniff)];
         await database.WaitForCache();
-        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, reader, token);
+        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, emotes, reader, token);
         var skipped = new List<string>();
         if (entries != null)
         {

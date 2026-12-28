@@ -13,9 +13,9 @@ public static class CreatureVerifier
     private const int ShownCasts = 6;
     private const int ShownLines = 3;
 
-    public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells)
+    public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells, EmoteNames emotes)
     {
-        var comparison = new CreatureComparison(script.In(fights.Modes), fights, ambient, spells);
+        var comparison = new CreatureComparison(script.In(fights.Modes), fights, ambient, spells, emotes);
         var events = new EventVerifier(comparison);
         events.VerifyDifficulties();
         new CastVerifier(comparison).Verify();

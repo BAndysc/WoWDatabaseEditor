@@ -11,12 +11,12 @@ using WDE.PacketViewer.Extraction.Verification;
 namespace WDE.PacketViewer.Extraction.Combat;
 
 /// <summary>Names the repeated things for people.</summary>
-internal sealed class AmbientNamer(IDbcSpellService spells, IParameterFactory parameters)
+internal sealed class AmbientNamer(IDbcSpellService spells, EmoteNames emotes)
 {
     public string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {
         AmbientKind.Spell => spells.Named(key.Spell),
-        AmbientKind.Emotes => "emotes " + string.Join(", ", seen.Emotes.Keys.Select(e => parameters.Named("EmoteParameter", e))),
+        AmbientKind.Emotes => $"emotes {emotes.Of(seen.Emotes.Keys)}",
         _ => $"'{seen.Lines.MaxBy(l => l.Value.Count).Key}'" + (seen.Lines.Count > 1 ? $" and {seen.Lines.Count - 1} other line(s)" : "")
     };
 }

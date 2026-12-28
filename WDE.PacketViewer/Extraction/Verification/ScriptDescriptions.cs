@@ -28,15 +28,16 @@ public static class ScriptDescriptions
 
     private static string Repeats(CombatSpell how) => how.RepeatMax > 0 ? $", every {new TimeRange(how.RepeatMin, how.RepeatMax)}," : "";
 
-    public static string Describe(this AmbientAction action, IDbcSpellService spells, bool alsoInFights = false) =>
+    public static string Describe(this AmbientAction action, IDbcSpellService spells, EmoteNames emotes, bool alsoInFights = false) =>
         $"{(alsoInFights ? "in and out of fights" : "outside of fights")} {(action.IsOnce ? "once, and again after a fight," : $"every {new TimeRange(action.RepeatMin, action.RepeatMax)}")} " + action.Kind switch
         {
             AmbientKind.Spell => $"casts {spells.Named(action.Spell)}",
-            AmbientKind.Emotes => $"plays the emotes {string.Join(", ", action.Emotes)}",
+            AmbientKind.Emotes => $"plays the emotes {emotes.Of(action.Emotes)}",
             _ => $"says {OneOf((action.Line?.Texts ?? []).Take(VerificationLimits.ShownTexts))}"
         };
 
-    public static string Describe(this ScriptedEmoteAnswer answer, IDbcSpellService spells) => $"plays one of the emotes {string.Join(", ", answer.Emotes)} when {spells.Named(answer.Hit)} hits it";
+    public static string Describe(this ScriptedEmoteAnswer answer, IDbcSpellService spells, EmoteNames emotes) =>
+        $"plays one of the emotes {emotes.Of(answer.Emotes)} when {spells.Named(answer.Hit)} hits it";
 
     /// <summary>'one text' or 'another'</summary>
     internal static string OneOf(IEnumerable<string> texts) => string.Join(" or ", texts.Select(t => $"'{t}'"));

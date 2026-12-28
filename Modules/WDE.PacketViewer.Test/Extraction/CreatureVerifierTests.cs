@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
@@ -19,6 +21,7 @@ public class CreatureVerifierTests
     private const int FightLength = 30000;
 
     private readonly IDbcSpellService spells = Substitute.For<IDbcSpellService>();
+    private readonly EmoteNames emotes = new(Substitute.For<IParameterFactory>());
     private CombatRecord fights = null!;
     private ScriptedCreature script = null!;
 
@@ -55,7 +58,7 @@ public class CreatureVerifierTests
         Spell = Bolt, Cast = CombatCast.Timed, Target = CombatTarget.Victim, FirstMin = firstMin, FirstMax = firstMax, RepeatMin = repeatMin, RepeatMax = repeatMax
     };
 
-    private CreatureVerification Verify() => CreatureVerifier.Verify(script, fights, null, spells);
+    private CreatureVerification Verify() => CreatureVerifier.Verify(script, fights, null, spells, emotes);
 
     [TestCase(CombatTarget.Friend, VerificationResult.Confirmed)]
     [TestCase(CombatTarget.Self, VerificationResult.Differs)]
@@ -276,7 +279,7 @@ public class CreatureVerifierTests
     public void AChannelOnItselfIsNotMissingInTheScript(uint? target, int missing, int notes)
     {
         var record = new AmbientRecord { Entry = Entry, EndlessChannels = [new EndlessChannel(Bolt, target, ["c"], 0, 2, 3, null, 60000, [5])] };
-        var result = CreatureVerifier.Verify(script, fights, record, spells);
+        var result = CreatureVerifier.Verify(script, fights, record, spells, emotes);
         Assert.That((result.Missing.Count, result.Notes.Count(n => n.StartsWith("Keeps up the channel"))), Is.EqualTo((missing, notes)));
     }
 
@@ -290,7 +293,7 @@ public class CreatureVerifierTests
         if (isScripted)
             script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, [text]));
         var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Lines] = seen } };
-        Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Notes.Count(n => n.StartsWith("Also says")), Is.EqualTo(notes));
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells, emotes).Notes.Count(n => n.StartsWith("Also says")), Is.EqualTo(notes));
     }
 
     [TestCase(5, false, 1)]
@@ -451,7 +454,7 @@ public class CreatureVerifierTests
             script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = 5000, RepeatMax = 6000 }, true) { AtMs = atMs });
         Add(Bolt, 5000);
         Add(Shield, 5000 + pause);
-        var checks = CreatureVerifier.Verify(script, fights, record, spells).Checks;
+        var checks = CreatureVerifier.Verify(script, fights, record, spells, emotes).Checks;
         Assert.That(checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Plausible, expected }));
     }
 
@@ -461,7 +464,7 @@ public class CreatureVerifierTests
     {
         var record = new AmbientRecord { Entry = Entry, EmotesOfHits = new EmoteAnswer(Bolt, 9, 10, new AmbientObservation { Count = 9, Emotes = { [43] = 9 } }) };
         script.EmotesOfHits.Add(new ScriptedEmoteAnswer(new ScriptPlace(ScriptPart.Event, 0), awaited, [43]));
-        var report = CreatureVerifier.Verify(script, fights, record, spells);
+        var report = CreatureVerifier.Verify(script, fights, record, spells, emotes);
         Assert.That((report.Checks.Single().Result, report.Missing.Count), Is.EqualTo((expected, 0)));
     }
 
@@ -475,7 +478,7 @@ public class CreatureVerifierTests
         seen.SilentAfter.Add(silence);
         var action = kind == AmbientKind.Lines ? ScriptedAmbient.Saying(["Onward!"], 5000, 6000) : new AmbientAction { Kind = kind, Spell = Bolt, RepeatMin = 5000, RepeatMax = 6000 };
         script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), action, true));
-        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [new AmbientKey(kind, action.Spell)] = seen } }, spells).Checks.Single();
+        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [new AmbientKey(kind, action.Spell)] = seen } }, spells, emotes).Checks.Single();
         Assert.That(check.Result, Is.EqualTo(expected));
         Assert.That(check.Why, Is.Not.Null);
     }
@@ -487,7 +490,7 @@ public class CreatureVerifierTests
         seen.Intervals.AddRange([5000, 6000, 5500, 5500]);
         CastsOf(0, Timed(1000, 2000, 5000, 6000));
         spells.Exists(Bolt).Returns(true);
-        Assert.That(CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } }, spells).Missing.Single().Spell, Is.EqualTo(Bolt));
+        Assert.That(CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } }, spells, emotes).Missing.Single().Spell, Is.EqualTo(Bolt));
     }
 
     [TestCase(Shield, 1000, VerificationResult.Confirmed)]
@@ -501,7 +504,7 @@ public class CreatureVerifierTests
         spells.Exists(Bolt).Returns(true);
         if (hit is { } by)
             script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { Answers = new SpellAnswer(by, new TimeRange(afterMs, afterMs)) });
-        var verification = CreatureVerifier.Verify(script, fights, record, spells);
+        var verification = CreatureVerifier.Verify(script, fights, record, spells, emotes);
         Assert.That(verification.Checks.SingleOrDefault()?.Result, Is.EqualTo(expected));
         Assert.That(verification.Missing, Has.Count.EqualTo(hit == null ? 1 : 0));
     }
@@ -517,7 +520,7 @@ public class CreatureVerifierTests
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { Answers = new SpellAnswer(Shield, new TimeRange(0, 0)) });
         if (hasOtherEvent)
             script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 1), 100, Bolt, null));
-        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry }, spells).Checks[0];
+        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry }, spells, emotes).Checks[0];
         Assert.That(check.Result, Is.EqualTo(expected));
         Assert.That(check.Why, Does.Contain("never hit it"));
     }
@@ -529,7 +532,7 @@ public class CreatureVerifierTests
         (seen.Emotes[1], seen.Emotes[5], seen.Emotes[6]) = (3, 3, 3);
         script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [1], RepeatMin = 5000, RepeatMax = 6000 }, true));
         script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 1), new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [5], RepeatMin = 5000, RepeatMax = 6000 }, true));
-        var first = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells).Checks[0];
+        var first = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells, emotes).Checks[0];
         Assert.That(first.Result, Is.EqualTo(VerificationResult.Confirmed));
         Assert.That(first.Why, Does.Contain("plays the emotes 5, 6 (nothing in the script plays 6)"));
     }
@@ -551,7 +554,7 @@ public class CreatureVerifierTests
             spells.GetSpellEffectTargetType(Bolt, 0).Returns((SpellTarget.UnitTargetAny, SpellTarget.NoTarget));
         }
         script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, TargetEntry = target, RepeatMin = 5000, RepeatMax = 6000 }, true) { KnowsTarget = true });
-        Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells, emotes).Checks.Single().Result, Is.EqualTo(expected));
     }
 
     [TestCase(70000, VerificationResult.CantTell, Description = "one fight tells too little, but it is told")]
@@ -661,7 +664,7 @@ public class CreatureVerifierTests
         seen.Intervals.AddRange([5000, 6000, 5500]);
         var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } };
         script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 5000, RepeatMax = 6000 }, true) { AlsoInFights = alsoInFights });
-        Assert.That(CreatureVerifier.Verify(script, fights, record, spells).Checks.Single().Result, Is.EqualTo(expected));
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells, emotes).Checks.Single().Result, Is.EqualTo(expected));
     }
 
     private void CastsOf(int index, CombatSpell how) => script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, index), 100, how.Spell, how));
@@ -1033,7 +1036,7 @@ public class CreatureVerifierTests
         foreach (uint emote in (uint[])[1, 22])
             script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0),
                 new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [emote], RepeatMin = 20000, RepeatMax = 30000 }, false));
-        var checks = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells).Checks;
+        var checks = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells, emotes).Checks;
         Assert.That(checks.Select(c => c.Result), Has.All.EqualTo(expected));
     }
 }

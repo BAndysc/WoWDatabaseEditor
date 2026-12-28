@@ -18,22 +18,24 @@ public sealed class CreatureChecker
     private readonly ISniffScriptReader reader;
     private readonly IDatabaseProvider database;
     private readonly IDbcSpellService spells;
+    private readonly EmoteNames emotes;
 
     private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader,
-        IDatabaseProvider database, IDbcSpellService spells)
+        IDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes)
     {
         this.fights = fights;
         this.ambient = ambient;
         this.reader = reader;
         this.database = database;
         this.spells = spells;
+        this.emotes = emotes;
     }
 
     public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database,
-        IDbcSpellService spells, ISniffScriptReader reader, CancellationToken token) =>
+        IDbcSpellService spells, EmoteNames emotes, ISniffScriptReader reader, CancellationToken token) =>
         Task.Run(() => new CreatureChecker(
             new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry),
-            new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, database, spells), token);
+            new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, database, spells, emotes), token);
 
     /// <summary>The ones which fought, spoke or died.</summary>
     public IEnumerable<uint> Entries => fights.Keys.Order();
@@ -58,7 +60,7 @@ public sealed class CreatureChecker
     public ScriptedCreature OfSeenDifficulties(uint entry, ScriptedCreature script) => script.In(fights.GetValueOrDefault(entry)?.Modes);
 
     public CreatureVerification Verify(uint entry, ScriptedCreature script) =>
-        CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells);
+        CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells, emotes);
 
     /// <summary>The scripts of spawns have negative ids.</summary>
     public static long ScriptIdOf(uint entry, uint? spawnGuid) => spawnGuid is { } guid ? -(long)guid : entry;

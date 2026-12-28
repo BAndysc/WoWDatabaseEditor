@@ -32,16 +32,18 @@ public class CreatureDrafter
     private readonly ICachedDatabaseProvider database;
     private readonly SniffExtractionService extraction;
     private readonly IDbcSpellService spells;
+    private readonly EmoteNames emotes;
     private readonly SpellTargetCheck spellTargets;
     private readonly ISniffScriptReader? reader;
     private readonly ISniffScriptComposer? composer;
 
-    public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, SpellTargetCheck spellTargets,
+    public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, EmoteNames emotes, SpellTargetCheck spellTargets,
         IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers)
     {
         this.database = database;
         this.extraction = extraction;
         this.spells = spells;
+        this.emotes = emotes;
         this.spellTargets = spellTargets;
         reader = readers.FirstOrDefault();
         composer = composers.FirstOrDefault();
@@ -58,7 +60,7 @@ public class CreatureDrafter
         var entries = request.Entries;
         var only = entries is { Count: 1 } ? entries.First() : (uint?)null;
         var candidates = await Task.Run(() => extraction.ExtractToMerge(sniffs, Kinds, only, true, token), token);
-        var checker = await CreatureChecker.Create(sniffs, only, database, spells, reader, token);
+        var checker = await CreatureChecker.Create(sniffs, only, database, spells, emotes, reader, token);
 
         var summons = new PlayerSummons(sniffs);
         var creatures = new List<CreatureDraft>();
@@ -178,8 +180,8 @@ public class CreatureDrafter
     {
         var place = new ScriptPlace(ScriptPart.Event, index);
         var casts = script.Casts.Where(c => c.Place == place).ToList();
-        var ambient = script.Ambient.Where(a => a.Place == place).Select(a => a.Action.Describe(spells))
-            .Concat(script.EmotesOfHits.Where(e => e.Place == place).Select(e => e.Describe(spells))).ToList();
+        var ambient = script.Ambient.Where(a => a.Place == place).Select(a => a.Action.Describe(spells, emotes))
+            .Concat(script.EmotesOfHits.Where(e => e.Place == place).Select(e => e.Describe(spells, emotes))).ToList();
         var does = casts.Select(c => $"{c.Describe()} {spells.Named(c.Spell)}")
             .Concat(ambient).Concat(subjects.Where(s => s.Kind is not (ScriptSubjectKind.Spell or ScriptSubjectKind.Credit) && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
         var lines = script.Lines.Where(l => l.Place == place).ToList();

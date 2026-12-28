@@ -69,7 +69,7 @@ internal sealed class EventVerifier(CreatureComparison comparison)
                 // (somebody can come with the aura of a cast which nobody saw)
                 (fights.AllCasts.Contains(spell) || fights.Auras.Contains(spell) || comparison.Ambient?.EndlessChannels.Any(c => c.Spell == spell) == true ? seen : unseen).Add(spells.Named(spell));
             foreach (var emote in started.Emotes)
-                (WasPlayed(emote) ? seen : unseen).Add($"emote {emote}");
+                (WasPlayed(emote) ? seen : unseen).Add($"emote {comparison.Emotes.Of(emote)}");
             foreach (var text in started.Lines)
                 (fights.Said.Keys.Any(said => SceneText.Same(text, said)) ? seen : unseen).Add($"'{text}'");
 

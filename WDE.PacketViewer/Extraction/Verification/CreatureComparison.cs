@@ -7,7 +7,7 @@ using WDE.PacketViewer.Extraction.Drafts;
 namespace WDE.PacketViewer.Extraction.Verification;
 
 /// <summary>The script of a creature, what the creatures did in the sniffs, and the differences which were found so far.</summary>
-internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells)
+internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells, EmoteNames emotes)
 {
     private const int ShownPackets = 5;
 
@@ -18,6 +18,7 @@ internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord f
     public CombatRecord Fights { get; } = fights;
     public AmbientRecord? Ambient { get; } = ambient;
     public IDbcSpellService Spells { get; } = spells;
+    public EmoteNames Emotes { get; } = emotes;
     public IReadOnlyList<ScriptCheck> Checks => checks;
     public IReadOnlyList<MissingInScript> Missing => missing;
 

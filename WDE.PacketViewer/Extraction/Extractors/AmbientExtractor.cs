@@ -25,9 +25,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly AmbientObserver observer;
 
-    public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters, IEnumerable<ISniffScriptDraftWriter> writers)
+    public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IEnumerable<ISniffScriptDraftWriter> writers)
     {
-        namer = new AmbientNamer(spells, parameters);
+        namer = new AmbientNamer(spells, emotes);
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
