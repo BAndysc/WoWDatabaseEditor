@@ -34,7 +34,7 @@ public static class SceneNotes
         IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
-        for (int i = SceneTrigger.LowerBound(events, startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
+        for (int i = events.FirstAt(startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
                 yield return $"{e.Entry} is spawned {(startMs - e.TimeMs).Seconds()} before the first step (packet {e.Packet}): " + (objects
                     .GetValueOrDefault(guid)?.CreatedBySpell is > 0 and var spell
@@ -169,9 +169,17 @@ public static class SceneNotes
         // (the spells of a fight are no answers to a scene)
         var fightsFrom = events.Where(e => e.Type == SniffEventType.CombatEnter && e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid))
             .Select(e => e.TimeMs - AnswerMs).DefaultIfEmpty(long.MaxValue).Min();
-        for (int i = SceneTrigger.LowerBound(events, startMs + SceneBuilder.SameMomentMs); i < events.Count && events[i].Packet <= toPacket; ++i)
-            if (events[i] is var e && e.Packet >= fromPacket && !(SceneTrigger.IsSpellOfPlayer(e) && e.TimeMs >= fightsFrom) && DescribeOfPlayer(e, actors) is { } what && HasAnswer(i))
+        SniffEvent? item = null;
+        for (int i = events.FirstAt(startMs + SceneBuilder.SameMomentMs); i < events.Count && events[i].Packet <= toPacket; ++i)
+        {
+            var e = events[i];
+            if (e.Type == SniffEventType.PlayerUseItem)
+                item = e;
+            // (nobody fights with the item of a quest)
+            var isOfItem = SceneTrigger.IsSpellOfPlayer(e) && item?.Spell == e.Spell && e.TimeMs - item!.TimeMs <= SceneTrigger.MaxDelay;
+            if (e.Packet >= fromPacket && (isOfItem || !(SceneTrigger.IsSpellOfPlayer(e) && e.TimeMs >= fightsFrom)) && DescribeOfPlayer(e, actors, isOfItem) is { } what && HasAnswer(i))
                 found.Add((what, e));
+        }
         foreach (var same in found.GroupBy(f => f.What, f => f.Event).Take(MaxShown))
         {
             var times = string.Join(", ", same.Take(MaxShown).Select(e => $"{e.TimeMs - startMs} ms (packet {e.Packet})"));
@@ -186,6 +194,23 @@ public static class SceneNotes
                     return true;
             return false;
         }
+    }
+
+    /// <summary>Other actors which the player hits with the spell of the start, before they do anything: they don't wait for the main one.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene</param>
+    /// <param name="actors">the guids, the main one first</param>
+    /// <param name="trigger">what starts the scene, null = not known</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    public static IEnumerable<string> OfOwnStarts(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlyList<string> actors, SceneTrigger? trigger, long startMs)
+    {
+        if (trigger is not { Kind: SceneTriggerKind.UseItem, Id: var spell, HitsMainActor: true })
+            yield break;
+        foreach (var actor in actors.Skip(1))
+            if (steps.FirstOrDefault(s => s.Actor == actor) is { } first && events.FirstOrDefault(e => SceneTrigger.IsSpellOfPlayer(e) && e.Spell == spell && e.IsOn(actor)
+                    && startMs + first.Time - e.TimeMs is >= 0 and <= SceneTrigger.MaxDelay) is { } hit)
+                yield return $"The player casts {spell} on {first.Entry}, too (packet {hit.Packet}, {hit.TimeMs - startMs} ms): it answers its own hit and does not wait for the main actor. " +
+                    "Draft it as a scene of its own";
     }
 
     /// <summary>A script can let the player say a line, or see one of a boss: no creature is in the packet, so the lines are no steps.</summary>
@@ -204,11 +229,14 @@ public static class SceneNotes
 
     private static bool IsOfQuest(SniffEvent e) => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward;
 
+    /// <param name="e">of the player</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="alsoInFights">a spell counts in a fight, too</param>
     /// <returns>null = it has nothing to do with the actors</returns>
-    internal static string? DescribeOfPlayer(SniffEvent e, IReadOnlySet<string> actors)
+    internal static string? DescribeOfPlayer(SniffEvent e, IReadOnlySet<string> actors, bool alsoInFights = false)
     {
         if (SceneTrigger.IsSpellOfPlayer(e))
-            return e.InCombat != true && (e.Target ?? e.Targets?.FirstOrDefault(actors.Contains)) is { } target && actors.Contains(target) ? $"The player casts {e.Spell} on an actor" : null;
+            return (alsoInFights || e.InCombat != true) && actors.Any(e.IsOn) ? $"The player casts {e.Spell} on an actor" : null;
         // (the packet does not tell who gives the quest)
         if (!(IsOfQuest(e) && e.Guid == null) && (e.Guid == null || !actors.Contains(e.Guid)) || SceneTrigger.Of(e) is not { Kind: not SceneTriggerKind.Spawn } action)
             return null;
@@ -326,6 +354,35 @@ public static class SceneNotes
         foreach (var casts in inScene.Where(e => e is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, InCombat: true, Spell: not null }).GroupBy(e => e.Entry!.Value).Take(MaxShown))
             yield return $"{casts.Key} fights in these packets and casts {string.Join(", ", casts.Select(c => c.Spell!.Value).Distinct())} in the fight: " +
                 "rather the script of its fights casts them (sniff_creature_draft), leave them out of the scene";
+    }
+
+    /// <summary>The actors which change how they look, e.g. to an invisible trigger: that is no step of a draft.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">their guids</param>
+    /// <param name="fromPacket">the first packet</param>
+    /// <param name="toPacket">the last packet</param>
+    /// <param name="startMs">when the scene starts</param>
+    public static IEnumerable<string> OfLooks(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
+        (from e in events
+        where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type == SniffEventType.DisplayChanged && e.Guid != null && actors.Contains(e.Guid)
+        select $"{e.Entry} looks like display {e.Id} from {e.TimeMs - startMs} ms on (packet {e.Packet}): the draft doesn't change it, find out which aura or script does").Take(MaxShown);
+
+    /// <summary>Objects close to the actors which come or go during the scene, and at no other time.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="objects">all of the sniff by the guid</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="startMs">when the draft starts in the sniff</param>
+    public static IEnumerable<string> OfObjectsNearby(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    {
+        var places = actors.Select(a => objects.GetValueOrDefault(a)).OfType<SniffObjectInfo>().Where(o => o.FirstPosition != null).Select(o => (o.Map, At: PositionOf(o))).ToList();
+        return events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e is { ObjectType: UniversalHighGuid.GameObject, Guid: not null, Type: SniffEventType.Spawn or SniffEventType.Despawn }
+                && objects.GetValueOrDefault(e.Guid) is { FirstPosition: not null } info && places.Any(p => p.Map == info.Map && Vector3.Distance(p.At, PositionOf(info)) < NearActors))
+            .GroupBy(e => (e.Entry, e.Type)).Take(MaxShown)
+            .Select(same => $"The object {same.Key.Entry} close to the actors {(same.Key.Type == SniffEventType.Spawn ? "appears" : "disappears")}{(same.Count() > 1 ? $" ({same.Count()} of them)" : "")} " +
+                $"at {same.First().TimeMs - startMs} ms (packet {same.First().Packet}): it is not in the draft");
     }
 
     /// <summary>The actors which get on or off a vehicle: that is no step of a draft.</summary>

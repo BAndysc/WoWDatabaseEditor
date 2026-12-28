@@ -69,7 +69,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     private void VerifySeen(CheckedPart part, ScriptedAmbient scripted, AmbientObservation seen)
     {
         // its other lines and emotes have pauses of their own
-        var others = OthersOf(scripted.Action, seen);
+        var others = OthersOf(scripted, seen);
         var problems = ProblemsOf(scripted, seen, others == null).ToList();
         var when = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals), RepeatCount = seen.Intervals.Count };
         if (problems.Count > 0)
@@ -78,15 +78,16 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             part.Confirm(others == null ? scripted.IsRegular ? seen.Intervals.Count == 0 ? NoPauses : FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
     }
 
-    /// <summary>What it does as well and this event does not.</summary>
+    /// <summary>What it does as well and this event does not. The event can have several actions, and choose one of them.</summary>
     /// <returns>null = nothing</returns>
-    private string? OthersOf(AmbientAction action, AmbientObservation seen)
+    private string? OthersOf(ScriptedAmbient scripted, AmbientObservation seen)
     {
-        switch (action.Kind)
+        var actions = script.Ambient.Where(a => a.Place == scripted.Place && a.Action.Kind == scripted.Action.Kind).Select(a => a.Action).ToList();
+        switch (scripted.Action.Kind)
         {
-            case AmbientKind.Lines when seen.Lines.Keys.Where(line => !Says(action, line)).ToList() is { Count: > 0 } lines:
+            case AmbientKind.Lines when seen.Lines.Keys.Where(line => !actions.Exists(a => Says(a, line))).ToList() is { Count: > 0 } lines:
                 return $"says {string.Join(", ", lines.Take(ShownTexts).Select(line => $"'{line}'"))}{(lines.Count > ShownTexts ? $" and {lines.Count - ShownTexts} more" : "")}";
-            case AmbientKind.Emotes when seen.Emotes.Keys.Where(emote => !action.Emotes.Contains(emote)).ToList() is { Count: > 0 } emotes:
+            case AmbientKind.Emotes when seen.Emotes.Keys.Where(emote => !actions.Exists(a => a.Emotes.Contains(emote))).ToList() is { Count: > 0 } emotes:
                 var unknown = emotes.Where(emote => !script.EmotesElsewhere.Contains(emote) && !script.Ambient.Any(a => a.Action.Emotes.Contains(emote))).ToList();
                 return $"plays the emotes {string.Join(", ", emotes)}{(unknown.Count > 0 ? $" (nothing in the script plays {string.Join(", ", unknown)})" : "")}";
             default:
@@ -115,9 +116,10 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     {
         var action = scripted.Action;
         var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
+        var isOnlyOne = script.Ambient.All(a => a.Place == scripted.Place || a.Action.Kind != action.Kind || a.Action.Spell != action.Spell);
         if (!scripted.IsRegular)
-            return TimerComparison.TooOftenAgain(seen.Intervals, timer, scripted.Chance) is { } often ? new CastProblem(ScriptFaults.Chance, often) : null;
-        var isOnlyOne = script.Ambient.Count(a => a.Action.Kind == action.Kind && a.Action.Spell == action.Spell) == 1;
+            return TimerComparison.TooOftenAgain(seen.Intervals, timer, scripted.Chance) is { } often ? new CastProblem(ScriptFaults.Chance, often)
+                : isOnlyOne && TimerComparison.TooEarly(seen.Intervals, timer) is { } early ? new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {early}") : null;
         if (isOnlyOne && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
             return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {wrong}");
         if (isOnlyOne && seen.Intervals.Count == 0 && action.Kind != AmbientKind.Lines && seen.SilentAfter.Count > 0 && TimerComparison.IsNeverRepeated(seen.SilentAfter.Max(), action.RepeatMax))

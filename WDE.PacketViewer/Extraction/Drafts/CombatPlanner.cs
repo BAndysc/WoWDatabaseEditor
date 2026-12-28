@@ -60,6 +60,8 @@ public static class CombatPlanner
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (repeat.Max > 0 && chance == CombatSpell.Always && seen.Stops(repeat.Max))
             notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: rather it belongs to a phase of the fight, or to a condition");
+        if (cast == CombatCast.Range && seen.First.Count > 0 && seen.First.Min() >= LateMs)
+            notes.Add($"{name}: the first one came {TimeRange.Of(seen.First)} after the start of the fight, the draft casts it from the beginning: rather it belongs to a later phase of the fight");
         if (seen.IsTwice)
             notes.Add($"{name}: cast twice in the same moment, {seen.Twice} of {seen.OnSelf + seen.OnOthers} times. The draft does it once: add the same event again if that is meant");
         if (target == CombatTarget.Victim && seen is { OnVictim: 0, OnOtherEnemy: > 0 })
@@ -212,6 +214,8 @@ public static class CombatPlanner
     }
 
     private const int HealthStep = 5;
+    /// <summary>What comes only so long after the start of the fight is not what the creature fights with.</summary>
+    private const int LateMs = 10000;
 
     private static int HealthOf(CombatObservation seen) => (int)MathF.Ceiling(seen.Health.Max() / HealthStep) * HealthStep;
 

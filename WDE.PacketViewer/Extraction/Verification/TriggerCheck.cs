@@ -24,8 +24,9 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>It has at most so much health, in percent.</summary>
     public int HealthPct { get; init; }
 
-    /// <summary>What the player does, and the packet tells the moment.</summary>
-    public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject;
+    /// <summary>The packet tells the moment when the script begins.</summary>
+    public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject
+        or SceneTriggerKind.Spawn or SceneTriggerKind.Death;
 
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
@@ -184,7 +185,7 @@ public sealed record TriggerCheck
     private static Found Search(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
     {
         SniffEvent? same = null, sameKind = null, other = null;
-        for (int i = SceneTrigger.LowerBound(events, startMs - NearMs); i < events.Count && events[i].TimeMs <= startMs + NearMs; ++i)
+        for (int i = events.FirstAt(startMs - NearMs); i < events.Count && events[i].TimeMs <= startMs + NearMs; ++i)
         {
             var e = events[i];
             if (IsHit(trigger, e, mainActor))
@@ -214,7 +215,7 @@ public sealed record TriggerCheck
     /// <summary>It happens to the main actor, and is no trigger of a draft.</summary>
     internal static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind switch
     {
-        SceneTriggerKind.UseItem => e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true),
+        SceneTriggerKind.UseItem => e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && e.IsOn(mainActor),
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
         SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
         SceneTriggerKind.GossipHello => e.Type == SniffEventType.GossipHello && e.Guid == mainActor,

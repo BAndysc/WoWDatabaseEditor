@@ -17,7 +17,7 @@ public sealed partial class SceneVerifier
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
     private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKitState
-        or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction;
+        or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction or SceneStepKind.RemoveAura;
 
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {

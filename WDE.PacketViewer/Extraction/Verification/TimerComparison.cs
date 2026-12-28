@@ -39,12 +39,16 @@ public static class TimerComparison
     {
         if (seen.Count == 0)
             return null;
-        var early = seen.Count(s => s < timer.Min - EarlyMs);
-        if (early * EarlyOutliers > seen.Count)
-            return $"{early} of {seen.Count} came earlier, after {seen.Min().Seconds()}";
+        if (TooEarly(seen, timer) is { } early)
+            return early;
         var late = seen.Count(s => s > timer.Max + LateMs);
         return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came later, after up to {seen.Max().Seconds()}" : null;
     }
+
+    /// <summary>A timer never comes before its shortest time, also when only a chance decides what it does.</summary>
+    /// <returns>what is wrong, null = the timer can be the one of the sniff</returns>
+    public static string? TooEarly(IReadOnlyCollection<int> seen, TimeRange timer) =>
+        seen.Count(s => s < timer.Min - EarlyMs) is var early && early * EarlyOutliers > seen.Count ? $"{early} of {seen.Count} came earlier, after {seen.Min().Seconds()}" : null;
 
     /// <summary>Less than this is no accident.</summary>
     private const double Unlikely = 0.01;

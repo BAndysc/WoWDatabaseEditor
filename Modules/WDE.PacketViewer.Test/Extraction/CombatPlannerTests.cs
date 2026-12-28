@@ -273,4 +273,13 @@ public class CombatPlannerTests
             (CombatCast.LowHealth, CombatTarget.Self, 45), (CombatCast.HurtFriend, CombatTarget.Friend, 60)
         }));
     }
+
+    /// <summary>The others cast it more often than this creature did.</summary>
+    [TestCase(12000, 14000)]
+    [TestCase(20000, 20000)]
+    public void TheTimesOfOthersHaveToFit(int longestWithout, int expectedMax)
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = 1, LongestWithout = longestWithout }, Other(5, CombatCast.Timed));
+        Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((10000, expectedMax)));
+    }
 }

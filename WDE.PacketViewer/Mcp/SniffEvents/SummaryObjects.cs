@@ -75,7 +75,7 @@ internal sealed class SummaryObjects(IReadOnlyList<SniffEvent> window, ICachedDa
 
     private static bool IsLine(SniffEvent e) => e.Type == SniffEventType.Chat && e.Text != null;
 
-    private static bool IsOn(SniffEvent cast, string? player) => player != null && (cast.Target == player || cast.Targets?.Contains(player) == true);
+    private static bool IsOn(SniffEvent cast, string? player) => player != null && cast.IsOn(player);
 
     private List<SummaryLine> LinesOf(IReadOnlyList<SniffEvent> events, IReadOnlyList<ICreatureText> texts) => [.. events.Where(IsLine).GroupBy(e => e.Text!).Select(same =>
     {

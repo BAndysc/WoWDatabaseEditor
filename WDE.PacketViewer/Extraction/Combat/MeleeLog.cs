@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using WDE.Common.Utils;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
@@ -28,7 +29,7 @@ public sealed class MeleeLog
     {
         if (!swings.TryGetValue(attacker, out var list))
             return null;
-        var after = FirstFrom(list, timeMs);
+        var after = list.FirstFrom(timeMs, static swing => swing.TimeMs);
         var next = after;
         while (next < list.Count && !list[next].IsAttack)
             next++;
@@ -45,7 +46,7 @@ public sealed class MeleeLog
         if (!swings.TryGetValue(unit, out var list))
             return false;
         string? first = null;
-        for (int i = FirstFrom(list, timeMs - EnemyMs); i < list.Count && list[i].TimeMs <= timeMs + EnemyMs; ++i)
+        for (int i = list.FirstFrom(timeMs - EnemyMs, static swing => swing.TimeMs); i < list.Count && list[i].TimeMs <= timeMs + EnemyMs; ++i)
         {
             first ??= list[i].Other;
             if (list[i].Other != first)
@@ -66,26 +67,11 @@ public sealed class MeleeLog
     private string? FirstIn(string unit, long fromMs, long untilMs, bool isAttack)
     {
         if (swings.TryGetValue(unit, out var list))
-            for (int i = FirstFrom(list, fromMs); i < list.Count && list[i].TimeMs <= untilMs; ++i)
+            for (int i = list.FirstFrom(fromMs, static swing => swing.TimeMs); i < list.Count && list[i].TimeMs <= untilMs; ++i)
                 if (list[i].IsAttack == isAttack)
                     return list[i].Other;
         return null;
     }
 
     private List<Swing> ListOf(string unit) => swings.TryGetValue(unit, out var list) ? list : swings[unit] = [];
-
-    /// <returns>the index of the first swing at this time or later</returns>
-    private static int FirstFrom(List<Swing> list, long timeMs)
-    {
-        int low = 0, high = list.Count;
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (list[middle].TimeMs < timeMs)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
-    }
 }

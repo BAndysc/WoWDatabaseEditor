@@ -669,4 +669,66 @@ public class SceneVerifierTests
         script.Steps.Add(Step(script, 6000, SceneStepKind.Talk) with { Place = new ScriptRow("started", 0), Texts = ["Three"] });
         Assert.That(Verify().Steps[2].Why, Does.Contain("1.5 s later"));
     }
+
+    /// <summary>The next change tells what it was before: the script did not run.</summary>
+    [TestCase(35u, VerificationResult.CantTell)]
+    [TestCase(14u, VerificationResult.Differs)]
+    public void TheNextChangeTellsTheStateBefore(uint before, VerificationResult expected)
+    {
+        ScriptSays(1000, "a");
+        script.Steps.Add(Step(script, 5000, SceneStepKind.Faction) with { Ids = [35] });
+        Says(1000, "a");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Faction, Entry = Actor, Time = 12000, Id = 113, Previous = before });
+        Assert.That(Verify().Steps[1].Result, Is.EqualTo(expected));
+    }
+
+    /// <summary>What comes after the range is not compared, also when it is done only sometimes.</summary>
+    [TestCase(3000, "only sometimes")]
+    [TestCase(90000, "wider range")]
+    public void ARareStepAfterTheRangeNeedsAWiderRange(int time, string why)
+    {
+        ScriptSays(0, "a");
+        script.Steps.Add(Step(script, time, SceneStepKind.Emote) with { Ids = [Bow], IsOptional = true });
+        Says(0, "a");
+        Says(5000, "b");
+        Assert.That(Verify().Steps[1].Why, Does.Contain(why));
+    }
+
+    /// <summary>The same walk at another time is no step which is missing.</summary>
+    [TestCase(0, VerificationResult.Confirmed, 0)]
+    [TestCase(15000, VerificationResult.Differs, 0)]
+    [TestCase(60000, VerificationResult.NotSeen, 1, Description = "that is another walk")]
+    public void AWalkCanStartLater(int late, VerificationResult expected, int missing)
+    {
+        ScenePosition from = new(0, 0, 0), to = new(60, 0, 0);
+        Says(0, "Go!");
+        ScriptSays(0, "Go!");
+        script.Steps.Add(Step(script, 1000, SceneStepKind.Move) with { Route = [from, to], Position = to, Arrival = new TimeRange(9000, 9000) });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = 1000 + late, Position = [60, 0, 0], Route = new SceneRoute(from, [to], 0, 7, false) });
+        Emotes(90000, Bow);
+        var result = Verify();
+        Assert.That(result.Steps[1].Result, Is.EqualTo(expected));
+        Assert.That(result.Missing.Count(m => m.Kind == SceneStepKind.Move), Is.EqualTo(missing));
+    }
+
+    [Test]
+    public void ALineOfATimerIsSaidAgain([Values] bool isRepeated)
+    {
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["one", "two"], IsRepeated = isRepeated });
+        Says(0, "one");
+        Says(14000, "two");
+        Assert.That(Verify().Missing.Single().DoneBy, isRepeated ? Is.EqualTo(script.Steps[0].Place) : Is.Null);
+    }
+
+    [TestCase(113u, VerificationResult.Differs)]
+    [TestCase(0u, VerificationResult.CantTell, Description = "back to its own, which can be the same one")]
+    public void TheLastChangeTellsTheState(uint before, VerificationResult expected)
+    {
+        ScriptSays(0, "a");
+        script.Steps.Add(Step(script, 5000, SceneStepKind.Faction) with { Ids = [250] });
+        Says(0, "a");
+        seen.Insert(0, new SceneStep { Kind = SceneStepKind.Faction, Entry = Actor, Time = 0, Id = before });
+        Says(9000, "b");
+        Assert.That(Verify().Steps[1].Result, Is.EqualTo(expected));
+    }
 }

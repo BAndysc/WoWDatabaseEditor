@@ -64,4 +64,28 @@ public class SceneStepReaderTests
         var step = SceneStepReader.Read([cast], new HashSet<string> { "a" }, objects, 0, 10, spells, null).Single();
         Assert.That((step.TargetsSelf, step.TargetEntry), Is.EqualTo((!isOnHit, isOnHit ? Rat : (uint?)null)));
     }
+
+    /// <summary>The summoned creature goes away on its own after the scene: the script gave it the time.</summary>
+    [TestCase(SniffEventType.Despawn, 66200, 65000)]
+    [TestCase(SniffEventType.Despawn, 8000, null, Description = "a step of the scene does it")]
+    [TestCase(SniffEventType.OutOfRange, 66200, null, Description = "the player went away")]
+    [TestCase(SniffEventType.Death, 66200, null)]
+    public void ASummonStaysAsLongAsInTheSniff(SniffEventType end, int endsAt, int? expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature }, ["b"] = new() { Entry = 8, ObjectType = UniversalHighGuid.Creature, SummonedBy = "a" }
+        };
+        List<SniffEvent> events =
+        [
+            new() { Packet = 1, TimeMs = 1000, Type = SniffEventType.Chat, Guid = "a", Entry = 7, Text = "Come!", ObjectType = UniversalHighGuid.Creature },
+            new() { Packet = 2, TimeMs = 1200, Type = SniffEventType.Spawn, Guid = "b", Entry = 8, Position = [1, 2, 3], ObjectType = UniversalHighGuid.Creature },
+            new() { Packet = endsAt, TimeMs = endsAt, Type = end, Guid = "b", Entry = 8, ObjectType = UniversalHighGuid.Creature }
+        ];
+        // (the corpse)
+        if (end == SniffEventType.Death)
+            events.Add(new() { Packet = 90000, TimeMs = 90000, Type = SniffEventType.Despawn, Guid = "b", Entry = 8, ObjectType = UniversalHighGuid.Creature });
+        var read = SceneStepReader.Read(events, new HashSet<string> { "a", "b" }, objects, 0, 10000, Substitute.For<IDbcSpellService>(), "a");
+        Assert.That(read.Single(s => s.Kind == SceneStepKind.Summon).StaysMs, Is.EqualTo(expected));
+    }
 }

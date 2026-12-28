@@ -82,6 +82,8 @@ public sealed record ScriptedStep
     public bool? Runs { get; init; }
     /// <summary>It is done only sometimes: under a condition or with a chance.</summary>
     public bool IsOptional { get; init; }
+    /// <summary>The timer which does it runs again and again: the step is only the first time.</summary>
+    public bool IsRepeated { get; init; }
     /// <summary>Why the server skips it, None = it doesn't.</summary>
     public LostReason Lost { get; init; }
     /// <summary>In yards per second, null = the script does not tell it.</summary>

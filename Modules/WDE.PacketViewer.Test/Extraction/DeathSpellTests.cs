@@ -139,4 +139,16 @@ public class DeathSpellTests
         Assert.That(found.Select(d => d.Spell), Does.Not.Contain(blood));
         Assert.That(found.Of(1, always, DeathSpellReason.Death) is { Deaths: 6 });
     }
+
+    [TestCase(3, DeathSpellReason.NeedsAura)]
+    [TestCase(1, DeathSpellReason.Death, Description = "one death without it can be an accident")]
+    public void ItNeedsTheAuraOfSomebodyElse(int without, DeathSpellReason reason)
+    {
+        const uint soul = 20, totem = 30;
+        var events = Enumerable.Range(0, 5 + without).SelectMany(i => Fight(1, $"c{i}", i * 10000, 10, i < 5 ? soul : null)).ToList();
+        for (int i = 0; i < 5; ++i)
+            events.Add(new SniffEvent { Type = SniffEventType.AuraApplied, TimeMs = i * 10000 + 4000, Guid = $"c{i}", Entry = 1, ObjectType = UniversalHighGuid.Creature, Spell = totem });
+        var found = DeathSpells.Find([events.OrderBy(e => e.TimeMs).ToList()], _ => false, _ => true).Single();
+        Assert.That((found.Reason, found.Aura), Is.EqualTo((reason, reason == DeathSpellReason.NeedsAura ? totem : (uint?)null)));
+    }
 }

@@ -160,4 +160,10 @@ public class ActorPlacesTests
         Assert.That(Step(71).SearchDistance, Is.EqualTo(90));
         Assert.That(new SceneStep { Kind = SceneStepKind.Cast, Entry = 7, Time = 0, ToTarget = 68 }.TargetSearchDistance, Is.EqualTo(80));
     }
+
+    [TestCase(20f, 0, true)]
+    [TestCase(20f, 9000, false)]
+    [TestCase(120f, 30000, true)]
+    public void WhoWalksAwayIsNotThereAnyMore(float x, int time, bool isThere) =>
+        Assert.That(Places().IsAt(Other, new ScenePosition(x, 0, 0), time, 2), Is.EqualTo(isThere));
 }

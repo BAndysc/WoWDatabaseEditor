@@ -182,4 +182,36 @@ public class SpellReactionsTests
         Assert.That(record.WasHitBy(Hit));
         Assert.That(record.WasHitBy(Answer), Is.False);
     }
+
+    /// <summary>It casts again and again, always the same time after another creature.</summary>
+    [TestCase(0, 0, 1)]
+    [TestCase(300, 0, 0, Description = "it has its own timer")]
+    [TestCase(0, 1, 0, Description = "it began before the first hit")]
+    public void AnswersCanComeWithoutAPause(int drift, int alone, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < alone; ++i)
+            record.AddCast("a", Answer, i);
+        for (int i = 1; i < 8; ++i)
+        {
+            record.AddHit("a", Hit, i * 1000);
+            record.AddCast("a", Answer, i * 1000 + 500 + i % 3 * 50 + i % 2 * drift);
+        }
+        Assert.That(record.Find().Count(), Is.EqualTo(reactions));
+    }
+
+    [TestCase(1000, 1)]
+    [TestCase(4000, 0, Description = "the missile was there long before")]
+    public void OneItemIsEnough(int after, int reactions)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.GetMissileSpeed(Hit).Returns(10);
+        spells.GetSpellRange(Hit).Returns(new SpellRange(0, 20));
+        var record = new SpellReactions();
+        var hits = new SpellHitObserver(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 1 } }, _ => record, spells, withPlayers: false);
+        hits.Add(new SniffEvent { Type = SniffEventType.PlayerUseItem, Spell = Hit });
+        hits.Add(new SniffEvent { TimeMs = 100, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = Hit, Target = "a" });
+        record.AddCast("a", Answer, 100 + after);
+        Assert.That(record.Find().Count(r => r.Source == HitSource.Item && r.SinceLaunch == new TimeRange(after, after)), Is.EqualTo(reactions));
+    }
 }

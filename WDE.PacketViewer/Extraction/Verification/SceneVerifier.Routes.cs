@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -7,7 +8,10 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <content>Walks on a path: the sniff can have one of them in several moves.</content>
 public sealed partial class SceneVerifier
 {
-    private SceneStepCheck CheckRoute(SceneStepCheck check, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset)
+    /// <summary>A walk which starts much earlier or later than in the script is still the same walk.</summary>
+    private const int MaxRouteShift = 20000;
+
+    private SceneStepCheck CheckRoute(SceneStepCheck check, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset, bool canShift = true)
     {
         SceneStep? first = null;
         var way = new List<ScenePosition>();
@@ -26,6 +30,14 @@ public sealed partial class SceneVerifier
             else
                 way.Add(to);
         }
+        if (first == null && canShift && FindShiftedWalk(step, route, offset) is { } shift)
+        {
+            var shifted = CheckRoute(check, step, route, offset + shift, false);
+            if (shifted.SeenAt == null)
+                return Unmatched(check, step, offset);
+            var late = $"It comes {Math.Abs(shift).Seconds()} {(shift > 0 ? "later" : "earlier")} in the sniff";
+            return shifted with { Result = VerificationResult.Differs, Why = shifted.Why is { } other ? $"{late}; {other}" : late };
+        }
         if (first == null)
             return Unmatched(check, step, offset);
         // when the scene goes on after the walk, all of it was seen
@@ -40,6 +52,18 @@ public sealed partial class SceneVerifier
             Result = why != null ? VerificationResult.Differs : VerificationResult.Confirmed, Why = why,
             SeenAt = first.Time, Packet = first.Packet != 0 ? first.Packet : null
         };
+    }
+
+    /// <returns>how much later than in the script the closest walk to the end of the route begins, null = there is none, or another walk of the script is at this time</returns>
+    private long? FindShiftedWalk(ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset)
+    {
+        long? closest = null;
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i] is { Kind: SceneStepKind.Move } move && move.Entry == step.Entry && ScenePosition.Of(move.Position) is { } to && to.DistanceTo(route[^1]) <= SameMoveYards && IsOn(route, to)
+                && move.Time - offset - MiddleOf(step.Time) is var shift && Math.Abs(shift) <= MaxRouteShift && Math.Abs(shift) < Math.Abs(closest ?? long.MaxValue)
+                && !scripted.Any(other => other != step && other.Route is { } way && IsOnRoute(i, other, way, offset)))
+                closest = shift;
+        return closest;
     }
 
     private bool IsOnRoute(int index, ScriptedStep step, IReadOnlyList<ScenePosition> route, long offset) =>

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Verification;
+using WDE.Common.Utils;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
@@ -38,17 +39,6 @@ public static class FightEmotes
         }
     }
 
-    private static bool IsAfter(IReadOnlyList<long> deaths, long time)
-    {
-        int low = 0, high = deaths.Count;
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (deaths[middle] <= time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low > 0 && time - deaths[low - 1] <= AfterDeathMs;
-    }
+    private static bool IsAfter(IReadOnlyList<long> deaths, long time) =>
+        deaths.LastUntil(time, static death => death) is >= 0 and var last && time - deaths[last] <= AfterDeathMs;
 }

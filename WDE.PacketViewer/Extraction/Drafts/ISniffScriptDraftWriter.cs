@@ -84,7 +84,9 @@ public enum SceneStepKind
     /// <summary>The player gets the credit for a creature.</summary>
     KillCredit,
     /// <summary>It begins to fight with its target.</summary>
-    Attack
+    Attack,
+    /// <summary>It loses an aura which it had for as long as it wants.</summary>
+    RemoveAura
 }
 
 /// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly
@@ -152,8 +154,12 @@ public sealed class SceneStep
     /// <summary>All lines, the most frequent one first.</summary>
     public IEnumerable<SpokenLine> Lines => Text == null ? [] : Others.Prepend(new SpokenLine(Text, Id, Voice, ChatType, Language));
     public float[]? Position { get; init; }
-    /// <summary>The stand state before.</summary>
+    /// <summary>The stand state or the faction before.</summary>
     public uint Previous { get; init; }
+    /// <summary>Of a summon: the creature goes away on its own so long after it, null = not known, or the scene despawns it.</summary>
+    public int? StaysMs { get; set; }
+    /// <summary>How long a script lets a summoned creature stay when the sniff doesn't tell it.</summary>
+    public const int UsualStayMs = 300000;
     /// <summary>The guid of the summoned creature in the sniff.</summary>
     public string? SummonedActor { get; init; }
     /// <summary>It appeared, but the sniff doesn't tell that somebody summoned it: it can be a respawn.</summary>

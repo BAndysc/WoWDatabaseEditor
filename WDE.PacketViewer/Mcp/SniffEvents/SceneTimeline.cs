@@ -14,7 +14,7 @@ internal static class SceneTimeline
         if (hasNumber)
             text.Append($" #{step.Number}");
         text.Append($": {step.Kind} ");
-        if (step.Kind == SceneStepKind.Cast)
+        if (step.Kind is SceneStepKind.Cast or SceneStepKind.RemoveAura)
             text.Append($"{step.Id} {spells.GetName(step.Id)}");
         else if (step.Id != 0)
             text.Append(step.Kind == SceneStepKind.Talk ? $"with emote {step.Id}: " : step.Id.ToString());

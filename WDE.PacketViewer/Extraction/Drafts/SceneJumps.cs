@@ -38,11 +38,11 @@ public static class SceneJumps
     private static uint? FindSpell(string actor, long time, IReadOnlyList<SniffEvent> events, IDbcSpellService spells)
     {
         uint? found = null;
-        for (int i = SceneTrigger.LowerBound(events, time - MissileMs); i < events.Count && events[i].TimeMs <= time + SceneBuilder.SameMomentMs; ++i)
+        for (int i = events.FirstAt(time - MissileMs); i < events.Count && events[i].TimeMs <= time + SceneBuilder.SameMomentMs; ++i)
         {
             if (events[i] is not { Type: SniffEventType.SpellCast, Spell: { } spell } cast)
                 continue;
-            var isThrown = (cast.Target == actor || cast.Targets?.Contains(actor) == true) && spells.ThrowsTarget(spell);
+            var isThrown = cast.IsOn(actor) && spells.ThrowsTarget(spell);
             if (isThrown || cast.Guid == actor && Math.Abs(cast.TimeMs - time) <= SceneBuilder.SameMomentMs && spells.MovesCaster(spell))
                 found = spell;
         }

@@ -52,6 +52,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         /// <summary>When its last fight went on after a short break.</summary>
         public long? WentOnAt;
         public long? SpawnedAt;
+        /// <summary>Since then the player sees it: what it began before is not known. null = it was seen since its spawn, or since the beginning of the sniff.</summary>
+        public long? SeenSince;
         /// <summary>When a player chose an option of its gossip.</summary>
         public long? AnsweredAt;
         /// <summary>When it saw an enemy the last time.</summary>
@@ -195,6 +197,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         moments.All++;
         if (unit.Fight == null && !unit.IsAtReaction(e) && (e.TimeMs - unit.FoughtUntil <= AfterFightMs && IsOnSelf(e) || !IsRightBeforeFight(e)))
             moments.InPeace++;
+        if (unit.Fight == null && !unit.IsAtReaction(e) && IsOnSelf(e) && NextFight(e) - e.TimeMs is >= OpeningMs and <= OpensFightMs)
+            moments.BeforeFight++;
         if (begunAt - unit.SpawnedAt <= AtSpawnMs)
             moments.AtSpawn++;
         if (IsOnSelf(e))
@@ -203,12 +207,15 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         unit.LastCasts.Add(new TimedCast(spell, e.TimeMs));
     }
 
-    private bool IsRightBeforeFight(SniffEvent e)
+    private bool IsRightBeforeFight(SniffEvent e) => NextFight(e) - e.TimeMs <= OpensFightMs;
+
+    /// <returns>when the next fight begins, null = there is none</returns>
+    private long? NextFight(SniffEvent e)
     {
         foreach (var start in fightsOf[e.Guid!])
-            if (start >= e.TimeMs && start - e.TimeMs <= OpensFightMs)
-                return true;
-        return false;
+            if (start >= e.TimeMs)
+                return start;
+        return null;
     }
 
     private void CountLastCasts(Unit unit, uint entry, SniffEvent end)
@@ -245,6 +252,10 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 break;
             case SniffEventType.Spawn:
                 unit.SpawnedAt = e.TimeMs;
+                unit.SeenSince = null;
+                break;
+            case SniffEventType.InRange:
+                unit.SeenSince = e.TimeMs;
                 break;
             case SniffEventType.AiReaction:
                 unit.ReactedAt = e.TimeMs;
@@ -344,7 +355,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         if (e.Type == SniffEventType.SpellCast)
         {
             if (!unit.Started.Remove(spell))
-                AddCast(RecordOf(entry), fight, e, spell);
+                AddCast(RecordOf(entry), fight, e, spell, StartOf(unit, e, spell));
             else if (fight.Casts.FindLastIndex(c => c.Spell == spell) is >= 0 and var index)
                 fight.Casts[index] = WithEnd(RecordOf(entry), fight.Casts[index], e, spell);
             return;
@@ -353,8 +364,15 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         if (unit.Started.TryGetValue(spell, out var before) && (e.CastTimeMs == 0 || e.TimeMs - before <= RestartMs))
             return;
         unit.Started[spell] = e.TimeMs;
-        AddCast(RecordOf(entry), fight, e, spell);
+        AddCast(RecordOf(entry), fight, e, spell, e.TimeMs);
     }
+
+    /// <summary>The client data has much more for some spells, which means something else.</summary>
+    private const int LongestBarMs = 10000;
+
+    /// <summary>When a cast began whose end was seen: before the player came close enough to see it.</summary>
+    private long StartOf(Unit unit, SniffEvent end, uint spell) =>
+        spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && end.TimeMs - unit.SeenSince < bar ? end.TimeMs - bar : end.TimeMs;
 
     /// <summary>Whom the casts of the fight are for.</summary>
     private void AddAims(Fight fight)
@@ -374,7 +392,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     private static bool IsOnSelf(SniffEvent cast) => cast.Target == null ? cast.Targets is not { Count: > 0 } targets || targets is [var only] && only == cast.Guid : cast.Target == cast.Guid;
 
-    private void AddCast(CombatRecord record, Fight fight, SniffEvent e, uint spell)
+    private void AddCast(CombatRecord record, Fight fight, SniffEvent e, uint spell, long startMs)
     {
         for (int i = fight.Casts.Count - 1; i >= 0 && e.TimeMs - fight.Casts[i].TimeMs < SameCastMs; --i)
             if (fight.Casts[i] is var before && before.Spell == spell)
@@ -385,7 +403,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 return;
             }
         var target = TargetOf(record, e, spell);
-        fight.Casts.Add(new FightCast(spell, e.TimeMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature,
+        fight.Casts.Add(new FightCast(spell, startMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature,
             e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e)));
     }
 

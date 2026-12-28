@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -66,6 +67,42 @@ public sealed class CombatObservation
     public bool IsNeverOnVictim => IsOnRandomEnemy && OnVictim == 0;
     /// <summary>There were others, but it was never cast on them.</summary>
     public bool IsOnlyOnVictim => OnOtherEnemy * SeldomOnOthers <= OnVictimOfSeveral && OnVictimOfSeveral >= EnoughOfSeveral;
+
+    /// <summary>Everything about one cast but its time.</summary>
+    public void Add(in FightCast cast)
+    {
+        if (cast.IsTwice)
+            Twice++;
+        if (cast.HealthPct is { } health)
+        {
+            Health.Add(health);
+            if (cast.OnSelf)
+                HealthOnSelf.Add(health);
+        }
+        if (cast.OnSelf)
+            OnSelf++;
+        else
+            OnOthers++;
+        if (cast.HasNoTarget)
+            WithoutTarget++;
+        if (cast.OnCreature)
+            OnCreatures++;
+        if (cast.HasBar)
+            WithBar++;
+        switch (cast.Aim)
+        {
+            case CastAim.Victim:
+                OnVictim++;
+                break;
+            case CastAim.VictimOfSeveral:
+                OnVictim++;
+                OnVictimOfSeveral++;
+                break;
+            case CastAim.SomebodyElse:
+                OnOtherEnemy++;
+                break;
+        }
+    }
 
     /// <summary>The casts on a target which still had to have the aura of the one before.</summary>
     public int OverOwnAura { get; set; }

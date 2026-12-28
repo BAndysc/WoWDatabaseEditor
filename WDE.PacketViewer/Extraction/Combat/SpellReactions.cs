@@ -11,7 +11,9 @@ public enum HitSource
     Creature,
     Player,
     /// <summary>A player who clicked the creature.</summary>
-    Click
+    Click,
+    /// <summary>An item which a player used on the creature.</summary>
+    Item
 }
 
 /// <summary>A creature casts it because a spell of somebody else hit it, and not by a timer.</summary>
@@ -41,6 +43,7 @@ public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After
     {
         HitSource.Click => "the player who clicks it",
         HitSource.Player => "the player",
+        HitSource.Item => "the player who uses an item",
         _ => "another creature"
     };
     public bool GoesOn => Casts > Count + Count / RareAgain;
@@ -81,6 +84,15 @@ internal sealed class SpellReactions
     private const int MinCountOfPlayers = 2;
     private const int SameMomentMs = 100;
 
+    /// <summary>With an item once is enough, but only right after the hit.</summary>
+    private const int MinCountOfItems = 1;
+    private const int AnswerToItemMs = 500;
+
+    /// <summary>It casts all the time, but always after a new hit: two timers would not keep the same step.</summary>
+    private const int MinSteps = 5;
+    private const int MinStepsOfPlayers = 3;
+    private const int MaxStepSpreadMs = 250;
+
     private readonly record struct Pair(uint Spell, uint To);
 
     /// <summary>What a creature cast after a hit, and when it did it last.</summary>
@@ -107,6 +119,8 @@ internal sealed class SpellReactions
         public int Early;
         /// <summary>With the ones after the first.</summary>
         public int Casts;
+        /// <summary>From the last hit to the cast, only when there was no other cast since that hit.</summary>
+        public readonly List<int> StepsMs = new();
     }
 
     private readonly Dictionary<string, Creature> creatures = new();
@@ -117,12 +131,28 @@ internal sealed class SpellReactions
     /// <summary>Of the spells which creatures don't cast.</summary>
     private readonly Dictionary<uint, HitSource> sources = new();
     private readonly Dictionary<Pair, Answers> answers = new();
+    /// <summary>The items whose missiles fly for a time which nobody knows: the longest it can be.</summary>
+    private readonly Dictionary<uint, long> unknownFlights = new();
 
     /// <summary>The spell of a player who clicked it.</summary>
     public void AddClick(string guid, uint spell, long timeMs)
     {
         sources[spell] = HitSource.Click;
         AddHit(guid, spell, timeMs);
+    }
+
+    /// <summary>The spell of an item which a player used.</summary>
+    /// <param name="guid">of the creature</param>
+    /// <param name="spell">of the item</param>
+    /// <param name="launchMs">when it was cast</param>
+    /// <param name="flightMs">of its missile, null = unknown</param>
+    /// <param name="longestFlightMs">over the whole range of the spell</param>
+    public void AddItem(string guid, uint spell, long launchMs, long? flightMs, long longestFlightMs)
+    {
+        sources[spell] = HitSource.Item;
+        if (flightMs == null)
+            unknownFlights[spell] = longestFlightMs;
+        AddHit(guid, spell, launchMs, flightMs ?? 0);
     }
 
     /// <summary>A spell of a player hit it, or will hit it when its missile arrives.</summary>
@@ -158,7 +188,8 @@ internal sealed class SpellReactions
         if (!creatures.TryGetValue(guid, out var creature))
             creature = creatures[guid] = new Creature();
         // what it does all the time comes after every hit, too
-        var isGoingOn = creature.Casts.TryGetValue(spell, out var lastMs) && timeMs - lastMs <= AgainMs;
+        var hasCast = creature.Casts.TryGetValue(spell, out var lastMs);
+        var isGoingOn = hasCast && timeMs - lastMs <= AgainMs;
         creature.Casts[spell] = timeMs;
         foreach (var (to, (launchMs, hitMs)) in creature.Hits)
         {
@@ -169,6 +200,8 @@ internal sealed class SpellReactions
             if (!answers.TryGetValue(pair, out var known))
                 known = answers[pair] = new Answers();
             known.Casts++;
+            if (lastMs < launchMs || !hasCast)
+                known.StepsMs.Add((int)Math.Max(0, timeMs - hitMs));
             if (index != -1)
                 creature.Chains[index] = new Chain(pair, timeMs);
             else
@@ -201,8 +234,11 @@ internal sealed class SpellReactions
                     best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
                 else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= MinCountOf(SourceOf(pair))
                     && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
-                    after.Max <= (SourceOf(pair) == HitSource.Player ? SameMomentMs : ExactAnswerMs) && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
+                    after.Max <= LongestAnswerTo(pair) && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
+                    best = new SpellReaction(pair.Spell, pair.To, unknownFlights.ContainsKey(pair.To) ? default : after, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts)
+                        { SinceLaunch = unknownFlights.ContainsKey(pair.To) ? after : null };
+                else if (IsInStep(pair, known) && TimeRange.Of(known.StepsMs) is { } step && (best == null || step.Max < best.Value.After.Max))
+                    best = new SpellReaction(pair.Spell, pair.To, step, known.StepsMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
             if (best is { } reaction)
                 yield return reaction;
         }
@@ -210,12 +246,28 @@ internal sealed class SpellReactions
 
     private HitSource SourceOf(Pair pair) => sources.GetValueOrDefault(pair.To, HitSource.Creature);
 
+    private long LongestAnswerTo(Pair pair) => SourceOf(pair) switch
+    {
+        HitSource.Player => SameMomentMs,
+        HitSource.Item => AnswerToItemMs + unknownFlights.GetValueOrDefault(pair.To),
+        _ => ExactAnswerMs
+    };
+
+    /// <summary>Every cast came after its own hit, and always after the same time.</summary>
+    private bool IsInStep(Pair pair, Answers known)
+    {
+        var isOfPlayer = SourceOf(pair) != HitSource.Creature;
+        return known.StepsMs.Count == casts[pair.Spell] && known.StepsMs.Count >= (isOfPlayer ? MinStepsOfPlayers : MinSteps) && known.StepsMs.Count * 3 >= hits[pair.To] * 2 &&
+               known.StepsMs.Max() - known.StepsMs.Min() <= MaxStepSpreadMs && known.StepsMs.Max() <= (isOfPlayer ? SameMomentMs : ExactAnswerMs);
+    }
+
     private static int MinCountOf(HitSource source) => source switch
     {
         HitSource.Click => MinCountOfClicks,
         HitSource.Player => MinCountOfPlayers,
+        HitSource.Item => MinCountOfItems,
         _ => MinCount
     };
 
-    private bool IsAfterMost(Pair pair, Answers known) => SourceOf(pair) != HitSource.Player && known.FirstMs.Count >= ManyAnswers && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];
+    private bool IsAfterMost(Pair pair, Answers known) => SourceOf(pair) is not (HitSource.Player or HitSource.Item) && known.FirstMs.Count >= ManyAnswers && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];
 }

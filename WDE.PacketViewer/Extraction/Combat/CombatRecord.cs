@@ -46,6 +46,8 @@ public sealed class CombatRecord
     internal SpellPackets CastsOnBystanders { get; } = new();
     /// <summary>The spells which are cast only in that way, so they are no part of the fight.</summary>
     public IReadOnlyList<uint> SpellsBeforeFights { get; internal set; } = [];
+    /// <summary>On itself, some time before each fight: what starts the fight makes it cast them, too.</summary>
+    public IReadOnlyList<uint> PreparingSpells { get; internal set; } = [];
     /// <summary>The packets of the casts which an aura or another spell made.</summary>
     public SpellPackets TriggeredCasts { get; } = new();
     /// <summary>The spell which made it cast the other one, as the packets tell it.</summary>
@@ -132,6 +134,8 @@ internal sealed class CastMoments
     public int All;
     /// <summary>Far from any fight, or right after one.</summary>
     public int InPeace;
+    /// <summary>On itself, too long before a fight to be a part of it.</summary>
+    public int BeforeFight;
     public int AtSpawn;
     public int OnSelf;
     /// <summary>Right before the creature despawned or died.</summary>

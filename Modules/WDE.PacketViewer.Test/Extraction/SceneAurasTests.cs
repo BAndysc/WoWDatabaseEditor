@@ -1,0 +1,63 @@
+using System.Collections.Generic;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SceneAurasTests
+{
+    private const string Actor = "actor", Player = "player";
+    private const uint Spell = 28892, OtherSpell = 100;
+    private const int EndPacket = 10;
+
+    private static HashSet<int> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Spell).Returns(true);
+        spells.GetAttributes<SpellAttr1>(Spell).Returns(isChannel ? SpellAttr1.IsChannelled : default);
+        List<SniffEvent> events = [];
+        if (isCast)
+            events.Add(Event(1, 1000, SniffEventType.SpellCast, Actor, Spell));
+        var applied = Event(2, 1000, SniffEventType.AuraApplied, Actor, Spell);
+        applied.DurationMs = durationMs;
+        events.Add(applied);
+        if (atTheEnd != null)
+            events.Add(atTheEnd);
+        events.Add(Event(EndPacket, 9000, SniffEventType.AuraRemoved, Actor, Spell));
+        return SceneAuras.EndedByScript(events, new HashSet<string> { Actor }, 1, EndPacket, spells);
+    }
+
+    private static SniffEvent Event(int packet, long time, SniffEventType type, string guid, uint? spell = null) => new()
+    {
+        Packet = packet, TimeMs = time, Type = type, Guid = guid, Spell = spell, ObjectType = guid == Player ? UniversalHighGuid.Player : UniversalHighGuid.Creature
+    };
+
+    [Test]
+    public void AnEndlessAuraIsTakenOffByTheScript() => Assert.That(EndedByScript(null), Is.EquivalentTo(new[] { EndPacket }));
+
+    [Test]
+    public void AnAuraWithATimeEndsAlone() => Assert.That(EndedByScript(null, durationMs: 8000), Is.Empty);
+
+    [Test]
+    public void AnAuraOfTheTemplateIsNotOfTheScript() => Assert.That(EndedByScript(null, isCast: false), Is.Empty);
+
+    [TestCase(SniffEventType.Death, false, true)]
+    [TestCase(SniffEventType.CombatEnter, false, true)]
+    [TestCase(SniffEventType.Move, true, true)]
+    [TestCase(SniffEventType.Move, false, false, Description = "only a channel ends with the next step")]
+    public void SomethingElseEndsIt(SniffEventType type, bool isChannel, bool isExplained) =>
+        Assert.That(EndedByScript(Event(9, 8990, type, Actor), isChannel), Has.Count.EqualTo(isExplained ? 0 : 1));
+
+    [TestCase(Actor, 0)]
+    [TestCase("other", 1)]
+    public void AHitEndsIt(string target, int ended)
+    {
+        var hit = Event(9, 8990, SniffEventType.SpellCast, Player, OtherSpell);
+        hit.Targets = [target];
+        Assert.That(EndedByScript(hit), Has.Count.EqualTo(ended));
+    }
+}

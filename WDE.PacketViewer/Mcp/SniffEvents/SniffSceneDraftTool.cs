@@ -72,6 +72,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             draft.Notes.Insert(0, $"{scene.MainEntry} spawns only after {trigger!.Description}: {trigger.Entry}, which was there, is the main actor of this draft");
             return draft;
         }
+        scene.QuestsOfOthers = await starts.FindQuestsOfOthers(scene);
         var toPacket = CutAtNextStart(scene, trigger, seen);
         ShortenBarrages(scene, seen);
         var repeat = SceneStartFinder.FindRepeat(scene, trigger);
@@ -103,6 +104,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfLinesOfPlayer(events, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfOthersNearby(events, scene.Content.Objects, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfVehicles(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        notes.AddRange(SceneNotes.OfLooks(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        notes.AddRange(SceneNotes.OfObjectsNearby(events, scene.Content.Objects, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfSpawnsBefore(events, scene.Content.Actors, scene.Steps, scene.Content.Objects, spells.Value, scene.StartMs));
         notes.AddRange(SceneNotes.OfCastsBefore(events, actors, input.FromPacket, input.ToPacket, spells.Value));
         notes.AddRange(SceneNotes.OfLaterDespawns(events, scene.Steps, actors, input.ToPacket));
@@ -112,6 +115,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private async Task AddNotesOfSteps(DraftedScene scene, SceneTrigger? trigger, int toPacket)
     {
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
+        notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs));
         notes.AddRange(SceneNotes.OfOtherPlaces(events, steps, scene.Content.Objects));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneNotes.OfRepeats(steps));
@@ -131,7 +135,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     /// <returns>the last packet of the scene</returns>
     private static int CutAtNextStart(DraftedScene scene, SceneTrigger? trigger, List<SceneStep> seen)
     {
-        if (SceneEnd.RemoveNext(scene.Steps, scene.Sniff.Events, scene.Content.Actors, trigger, scene.Input.ToPacket) is not { } next)
+        if (SceneEnd.RemoveNext(scene.Steps, scene.Sniff.Events, scene.Content.Actors, trigger, scene.Input.ToPacket, scene.QuestsOfOthers) is not { } next)
             return scene.Input.ToPacket;
         seen.RemoveAll(s => s.Packet > next.Packet);
         scene.Notes.Insert(0, $"{next.What} at packet {next.Packet}, and only then {string.Join(", ", next.Actors)} acts: that is another start, so the draft ends there. " +

@@ -173,6 +173,14 @@ public sealed class ActorPlaces
         return closest;
     }
 
+    /// <summary>One of the entry is there.</summary>
+    /// <param name="entry">of the actor</param>
+    /// <param name="place">to compare</param>
+    /// <param name="time">in the scene</param>
+    /// <param name="yards">so far away is still there</param>
+    public bool IsAt(uint entry, ScenePosition place, long time, float yards) =>
+        actors.Exists(a => a.Entry == entry && PlaceOf(a, time) is { } at && at.DistanceTo(place) <= yards);
+
     /// <summary>Of the two moments: a script looks for an actor at the start, or when the actor has to do something.</summary>
     public float? FarthestOf(uint a, uint b, long start, long time) => (DistanceOf(a, b, start), DistanceOf(a, b, time)) switch
     {

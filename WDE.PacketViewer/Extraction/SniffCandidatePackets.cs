@@ -22,7 +22,7 @@ public static class SniffCandidatePackets
         // the one where this packet is about the same creature
         foreach (var packet in packets)
             for (int i = 0; i < sniffs.Count; ++i)
-                for (int j = FirstOf(sniffs[i], packet); j < sniffs[i].Count && sniffs[i][j].Packet == packet; ++j)
+                for (int j = sniffs[i].FirstOfPacket(packet); j < sniffs[i].Count && sniffs[i][j].Packet == packet; ++j)
                     if (sniffs[i][j] is var e && (e.Guid != null && candidate.SniffGuids.Contains(e.Guid) || candidate.Entry != null && e.Entry == candidate.Entry))
                         return new PacketOfSniff(i, packet);
         // not about a creature, e.g. a phase: enough when only one of them has something in this packet
@@ -31,7 +31,7 @@ public static class SniffCandidatePackets
             int? only = null;
             int count = 0;
             for (int i = 0; i < sniffs.Count; ++i)
-                if (FirstOf(sniffs[i], packet) is var j && j < sniffs[i].Count && sniffs[i][j].Packet == packet)
+                if (sniffs[i].FirstOfPacket(packet) is var j && j < sniffs[i].Count && sniffs[i][j].Packet == packet)
                 {
                     only = i;
                     count++;
@@ -46,7 +46,7 @@ public static class SniffCandidatePackets
     public static string? FindGuid(IReadOnlyList<SniffEvent> events, SniffCandidate candidate, int packet)
     {
         string? ofEntry = null;
-        for (int j = FirstOf(events, packet); j < events.Count && events[j].Packet == packet; ++j)
+        for (int j = events.FirstOfPacket(packet); j < events.Count && events[j].Packet == packet; ++j)
         {
             if (events[j].Guid is not { } guid)
                 continue;
@@ -56,20 +56,5 @@ public static class SniffCandidatePackets
                 ofEntry ??= guid;
         }
         return ofEntry ?? (candidate.SniffGuids.Count > 0 ? candidate.SniffGuids[0] : null);
-    }
-
-    // the events are in the order of the packets
-    private static int FirstOf(IReadOnlyList<SniffEvent> events, int packet)
-    {
-        int low = 0, high = events.Count;
-        while (low < high)
-        {
-            int middle = (low + high) / 2;
-            if (events[middle].Packet < packet)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
     }
 }

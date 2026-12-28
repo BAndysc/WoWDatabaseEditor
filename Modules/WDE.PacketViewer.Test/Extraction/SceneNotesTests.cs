@@ -105,4 +105,37 @@ public class SceneNotesTests
         SniffEvent[] events = [new() { Packet = 5, TimeMs = 1500, Type = SniffEventType.Chat, ObjectType = UniversalHighGuid.Player, Guid = "P", Target = "P", Text = "I think it needs...", ChatType = (int)type }];
         Assert.That(SceneNotes.OfLinesOfPlayer(events, 1, 9, 1000).Count(), Is.EqualTo(notes));
     }
+
+    /// <summary>The player throws the item of a quest at a creature which fights: that is no fight of the player.</summary>
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public void AnItemIsNoSpellOfTheFight(bool isItem, int notes)
+    {
+        var cast = Cast(4, 5000, "a");
+        cast.InCombat = true;
+        List<SniffEvent> events = [Of(1, 0, SniffEventType.Chat), Of(2, 100, SniffEventType.CombatEnter), cast, Of(5, 5100, SniffEventType.Chat)];
+        if (isItem)
+            events.Insert(2, new SniffEvent { Packet = 3, TimeMs = 4900, Type = SniffEventType.PlayerUseItem, Spell = Spell });
+        Assert.That(NotesOf([.. events]), Has.Count.EqualTo(notes));
+    }
+
+    [TestCase(6000, 1)]
+    [TestCase(20000, 0, Description = "too late for an answer")]
+    public void WhoIsHitByTheSameSpellHasItsOwnScene(long answersAt, int notes)
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = Spell, HitsMainActor = true, TimeMs = 0, Description = "" };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Talk, Entry = 7, Actor = "a", Time = 0 }, new() { Kind = SceneStepKind.Talk, Entry = 8, Actor = "b", Time = answersAt }];
+        List<SniffEvent> events = [Cast(1, 0, "a"), Cast(2, 5000, "b")];
+        Assert.That(SceneNotes.OfOwnStarts(events, steps, ["a", "b"], trigger, 0).Count(), Is.EqualTo(notes));
+    }
+
+    [TestCase(10f, 1)]
+    [TestCase(90f, 0, Description = "far away")]
+    public void AnObjectWhichDisappearsIsTold(float distance, int notes)
+    {
+        const string wreck = "wreck";
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", FirstPosition = [0, 0, 0] }, [wreck] = new() { Guid = wreck, FirstPosition = [distance, 0, 0] } };
+        var gone = new SniffEvent { Packet = 5, TimeMs = 1500, Type = SniffEventType.Despawn, Guid = wreck, Entry = 9, ObjectType = UniversalHighGuid.GameObject };
+        Assert.That(SceneNotes.OfObjectsNearby([gone], objects, new HashSet<string> { "a" }, 1, 10, 1000).Count(), Is.EqualTo(notes));
+    }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -18,6 +19,8 @@ public enum DeathSpellReason
     KillsCreature,
     /// <summary>Only those cast it which cast another spell before: that one ends with the death, and casts it.</summary>
     EndOfSpell,
+    /// <summary>Only those cast it which died with an aura of somebody else.</summary>
+    NeedsAura,
     /// <summary>Nothing tells it: they are too few, or the fight had just begun, too.</summary>
     Unclear
 }
@@ -69,7 +72,7 @@ public sealed class DeathSpell(uint entry, uint spell)
         dead.Add(guid);
         IsAlwaysTriggered &= cast.Triggered == true;
         OnSelf = cast.Target == guid || cast.Target == null && cast.Targets is null or { Count: 0 };
-        IsNeverOnSelf &= !OnSelf && cast.Target != guid && cast.Targets?.Contains(guid) != true;
+        IsNeverOnSelf &= !OnSelf && !cast.IsOn(guid);
     }
 
     /// <summary>The spell which casts it when it ends, with <see cref="DeathSpellReason.EndOfSpell"/>.</summary>
@@ -90,6 +93,35 @@ public sealed class DeathSpell(uint entry, uint spell)
         return null;
     }
 
+    /// <summary>The aura of somebody else without which it does not come, with <see cref="DeathSpellReason.NeedsAura"/>.</summary>
+    public uint? Aura { get; internal set; }
+
+    /// <summary>With fewer deaths without the spell it can be an accident that they had not the aura.</summary>
+    private const int MinOthers = 2;
+
+    /// <summary>Of an aura which all had which died with the spell, and nobody else.</summary>
+    /// <param name="deaths">all of the entry</param>
+    internal uint? FindAura(IReadOnlyList<Dying> deaths)
+    {
+        HashSet<uint>? always = null;
+        var others = new HashSet<uint>();
+        var without = 0;
+        foreach (var death in deaths)
+            if (!death.Casts.Contains(spell))
+            {
+                without++;
+                others.UnionWith(death.Auras);
+            }
+            else if (always == null)
+                always = [.. death.Auras];
+            else
+                always.IntersectWith(death.Auras);
+        if (without < MinOthers || always == null)
+            return null;
+        always.ExceptWith(others);
+        return always.Count > 0 ? always.Min() : null;
+    }
+
     /// <summary>In no other death than that one.</summary>
     internal bool ComesOnlyWith(DeathSpell other) => dead.IsSubsetOf(other.dead);
     internal bool NeverComesWith(DeathSpell other) => !dead.Overlaps(other.dead);
@@ -99,6 +131,57 @@ public sealed class DeathSpell(uint entry, uint spell)
     /// <summary>In percent, of a script which does it in as many of the deaths. With a few deaths nobody can tell.</summary>
     public int ChanceIn(int deaths) => deaths < FewDeaths || Deaths * CombatSpell.Always >= deaths * MostDeaths ? CombatSpell.Always
         : Math.Max(ChanceStep, (int)Math.Round((double)CombatSpell.Always * Deaths / deaths / ChanceStep) * ChanceStep);
+}
+
+/// <summary>One death.</summary>
+/// <param name="Auras">of others, which it had then</param>
+/// <param name="Casts">what it cast in this moment</param>
+internal readonly record struct Dying(IReadOnlySet<uint> Auras, IReadOnlySet<uint> Casts);
+
+/// <summary>The auras which each creature has, or had until a moment ago.</summary>
+internal sealed class DyingWatch
+{
+    private const long HasIt = long.MaxValue;
+
+    private sealed class Life
+    {
+        /// <summary>By the spell, until when.</summary>
+        public readonly Dictionary<uint, long> Auras = new();
+        public readonly List<TimedCast> Casts = new();
+    }
+
+    private readonly Dictionary<string, Life> lives = new();
+    private readonly List<(uint Entry, long TimeMs, Life Life)> deaths = new();
+
+    private Life LifeOf(string guid) => lives.TryGetValue(guid, out var life) ? life : lives[guid] = new Life();
+
+    public void Add(SniffEvent e, string guid, uint entry)
+    {
+        switch (e)
+        {
+            case { Type: SniffEventType.AuraApplied, Spell: { } aura }:
+                LifeOf(guid).Auras[aura] = HasIt;
+                break;
+            // (what it loses with its death it had)
+            case { Type: SniffEventType.AuraRemoved, Spell: { } gone } when lives.TryGetValue(guid, out var life) && life.Auras.ContainsKey(gone):
+                life.Auras[gone] = e.TimeMs;
+                break;
+            case { Type: SniffEventType.SpellCast, Spell: { } cast }:
+                LifeOf(guid).Casts.Add(new TimedCast(cast, e.TimeMs));
+                break;
+            case { Type: SniffEventType.Death }:
+                deaths.Add((entry, e.TimeMs, LifeOf(guid)));
+                break;
+            case { Type: SniffEventType.Spawn or SniffEventType.InRange }:
+                lives.Remove(guid);
+                break;
+        }
+    }
+
+    /// <param name="nearMs">so close to the death is in its moment</param>
+    public ILookup<uint, Dying> Deaths(int nearMs) => deaths.ToLookup(d => d.Entry, d => new Dying(
+        d.Life.Auras.Where(a => a.Value >= d.TimeMs - nearMs && !d.Life.Casts.Exists(c => c.Spell == a.Key)).Select(a => a.Key).ToHashSet(),
+        d.Life.Casts.Where(c => Math.Abs(c.TimeMs - d.TimeMs) <= nearMs).Select(c => c.Spell).ToHashSet()));
 }
 
 /// <summary>What creatures cast only in the moment they die.</summary>
@@ -142,14 +225,17 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
         var deathsOfEntry = new Dictionary<uint, int>();
         var deadOfEntry = new Dictionary<uint, HashSet<string>>();
         var castBy = new Dictionary<string, HashSet<uint>>();
+        var dyings = new List<ILookup<uint, Dying>>();
         foreach (var events in sniffs)
         {
             var deaths = events.Where(e => e.Type == SniffEventType.Death && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
             var reactions = new Dictionary<string, long>();
+            var watch = new DyingWatch();
             foreach (var e in events)
             {
                 if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature)
                     continue;
+                watch.Add(e, e.Guid, entry);
                 if (e.Type == SniffEventType.Death)
                 {
                     deathsOfEntry[entry] = deathsOfEntry.GetValueOrDefault(entry) + 1;
@@ -182,6 +268,7 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                     }
                 }
             }
+            dyings.Add(watch.Deaths(DeathMs));
         }
 
         var ofDeaths = cast.Values.Where(s => s.IsOnlyOfDeaths).ToList();
@@ -204,6 +291,8 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
         foreach (var death in ofDeaths.Where(s => s is { Reason: DeathSpellReason.Death, IsOneOfSeveral: false }))
             if (death.FindCause(deadOfEntry[death.Entry], castBy) is { } cause)
                 (death.Reason, death.EndOf) = (DeathSpellReason.EndOfSpell, cause);
+            else if (death.Deaths >= ManyDeaths && death.FindAura(dyings.SelectMany(d => d[death.Entry]).ToList()) is { } aura)
+                (death.Reason, death.Aura) = (DeathSpellReason.NeedsAura, aura);
         return new DeathSpells(ofDeaths);
     }
 

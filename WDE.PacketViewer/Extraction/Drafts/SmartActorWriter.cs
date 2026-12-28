@@ -23,8 +23,6 @@ internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScene
 /// <param name="toStart">the actors which it starts, as soon as they are there</param>
 internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget player, long startsAt, Queue<SceneStep> toStart)
 {
-    private const int SummonedFor = 300000;
-
     private readonly List<string> notes = scene.Notes;
     private readonly List<SmartAction> actions = [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0])];
     private long time = startsAt;
@@ -135,9 +133,12 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = player });
                 break;
             case SceneStepKind.Summon when step.Position is { } p:
-                Add(SmartActionType.Summon, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, SummonedFor]);
+                Add(SmartActionType.Summon, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, step.StaysMs ?? SceneStep.UsualStayMs]);
                 if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
                     actions.Add(SetData(step.Id, scene.LastSignal + step.SummonedNumber, yards: appeared.SearchDistance));
+                break;
+            case SceneStepKind.RemoveAura:
+                Add(SmartActionType.RemoveAura, [step.Id]);
                 break;
             case SceneStepKind.Attack:
                 Add(SmartActionType.AttackStart, player, default);

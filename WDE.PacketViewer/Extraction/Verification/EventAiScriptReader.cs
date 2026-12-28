@@ -54,7 +54,7 @@ public class EventAiScriptReader : ISniffScriptReader
             // (one of the actions is done at random)
             if (events[i].Actions?.Count >= EventAiEvent.MaxActions || events[i].Flags?.HasFlag(EventAiEventFlags.RandomAction) == true)
                 creature.EventsWithoutRoom.Add(i);
-            await Read(creature, events[i], new ScriptPlace(ScriptPart.Event, i), drafts);
+            await Read(creature, new PlacedEvent(events[i], new ScriptPlace(ScriptPart.Event, i)), drafts);
         }
         foreach (var (index, reason) in DeadEventsOf(events))
             creature.EventsWhichNeverRun[index] = reason;
@@ -93,105 +93,144 @@ public class EventAiScriptReader : ISniffScriptReader
                 yield return new DeadEvent(i, DeadEventReason.Phase);
     }
 
-    private async Task Read(ScriptedCreature creature, EventAiEvent e, ScriptPlace place, ScriptDrafts drafts)
+    /// <summary>An event with its place, and what makes that its actions do not come each time.</summary>
+    private readonly record struct PlacedEvent(EventAiEvent Event, ScriptPlace Place)
     {
-        var chance = e.Chance ?? EventAiEvent.Always;
-        var isInPhase = e.PhaseMask is not (null or 0);
-        var isRandom = e.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
+        public int Chance => Event.Chance ?? EventAiEvent.Always;
+        public bool IsInPhase => Event.PhaseMask is not (null or 0);
+        /// <summary>One of its actions is chosen.</summary>
+        public bool IsRandom => Event.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
+        public bool IsRepeated => Event.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true;
+        /// <summary>Nothing but the event itself decides if the actions come, maybe by its chance.</summary>
+        public bool IsPlain => !IsInPhase && !IsRandom;
+        public TimeRange Repeat => new((int)Event.Params[2], (int)Event.Params[3]);
+
+        public ScriptedAmbient Ambient(AmbientAction action) => new(Place, action, IsPlain && Chance == EventAiEvent.Always) { Chance = IsPlain ? Chance : 0 };
+    }
+
+    private async Task Read(ScriptedCreature creature, PlacedEvent placed, ScriptDrafts drafts)
+    {
+        var (e, place) = placed;
         foreach (var action in e.Actions ?? [])
         {
             switch (action.Id)
             {
                 case EventAiActionType.Cast or EventAiActionType.Emote or EventAiActionType.RandomEmote when e.Id is EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer:
-                    if (e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
-                        creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction
-                        {
-                            Kind = action.Id == EventAiActionType.Cast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = action.Id == EventAiActionType.Cast ? (uint)action.Params[0] : 0,
-                            Emotes = action.Id == EventAiActionType.Cast ? [] : [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()],
-                            RepeatMin = (int)e.Params[2], RepeatMax = (int)e.Params[3]
-                        }, !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance,
-                            AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
+                    if (placed.IsRepeated)
+                        creature.Ambient.Add(placed.Ambient(TimedAction(action, placed.Repeat)) with
+                            { AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     break;
                 case EventAiActionType.Cast:
-                    var how = isInPhase || isRandom ? null : e.Id == EventAiEventType.Death
-                        ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Death }
-                        : e.Id == EventAiEventType.Spawned ? new CombatSpell { Spell = (uint)action.Params[0], Cast = CombatCast.Spawn } : ScriptedSpells.Read(e, action);
-                    creature.Casts.Add(new ScriptedCast(place, chance, (uint)action.Params[0], how) { Answers = AnswerOf(e, 0),
-                        InPhase = isInPhase && !isRandom ? ScriptedSpells.Read(e, action) : null });
+                    creature.Casts.Add(new ScriptedCast(place, placed.Chance, (uint)action.Params[0], placed.IsPlain ? HowIsCast(e, action) : null) { Answers = AnswerOf(e, 0),
+                        InPhase = placed is { IsInPhase: true, IsRandom: false } ? ScriptedSpells.Read(e, action) : null });
                     break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
-                    var texts = new List<string>();
-                    var ids = await executor.TextIdsOf(action);
-                    if (ids.Count == 0)
-                        creature.Notes.Add($"Event {place.Index} has a text action without a text: the row can be broken");
-                    foreach (var id in ids)
-                    {
-                        var said = await database.TextsOf(id);
-                        texts.AddRange(said);
-                        if (said.Count == 0)
-                            creature.Notes.Add($"Event {place.Index} says the text {id}, which is not in broadcast_text");
-                    }
-                    if (texts.Count > 0 && e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true)
-                        creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(texts, (int)e.Params[2], (int)e.Params[3]),
-                            !isInPhase && !isRandom && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance });
-                    else if (texts.Count > 0 && !texts.Contains(CombatTalk.FleeText))
-                        creature.Lines.Add(new ScriptedLine(place, chance, isInPhase || isRandom ? null : e.Id switch
-                        {
-                            EventAiEventType.Aggro => CombatCast.Aggro,
-                            EventAiEventType.Death => CombatCast.Death,
-                            EventAiEventType.Spawned => CombatCast.Spawn,
-                            _ when ScriptedStart.Of(e) is { IsAtSpawn: true } => CombatCast.Spawn,
-                            _ => null
-                        }, texts)
-                        {
-                            Health = e.Id == EventAiEventType.Health && !isInPhase && !isRandom ? new HealthRange((int)e.Params[1], (int)e.Params[0]) : null,
-                            RepeatInFights = e.Id == EventAiEventType.TimerInCombat && !isInPhase && !isRandom && e.Params[3] > 0
-                                && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? new TimeRange((int)e.Params[2], (int)e.Params[3]) : null
-                        });
+                    AddLine(creature, placed, await TextsOf(creature, place, action));
                     break;
                 case EventAiActionType.Flee:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));
                     break;
-                case EventAiActionType.StartRelayScript when e.Id == EventAiEventType.TimerOutOfCombat && e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true &&
-                                                             action.Params[0] > 0 && (EventAiTarget)action.Params[1] == EventAiTarget.Self
-                                                                 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } timed:
-                    foreach (var cast in timed)
-                        creature.Ambient.Add(new ScriptedAmbient(place, cast.Action, !isInPhase && !isRandom
-                            && chance == EventAiEvent.Always) { Chance = isInPhase || isRandom ? 0 : chance, KnowsTarget = true, AtMs = cast.AtMs });
-                    break;
-                case EventAiActionType.StartRelayScript when AnswerOf(e, 0) != null && action.Params[0] > 0 && ReadTimedCasts(await RowsOf(action.Params[0], drafts), e) is { Count: > 0 } late:
-                    foreach (var cast in late)
-                        creature.Casts.Add(new ScriptedCast(place, chance, cast.Action.Spell, null) { Answers = AnswerOf(e, cast.AtMs) });
-                    break;
                 case EventAiActionType.StartRelayScript:
-                    creature.EventsWithMore.Add(place.Index);
-                    creature.Notes.Add($"Event {place.Index} starts the relay {action.Params[0]}: compare it with sniff_verify_scene");
-                    await ReadRelay(creature.StartedBy(place), action.Params[0], drafts, []);
+                    await AddRelay(creature, placed, action, drafts);
                     break;
                 case EventAiActionType.None:
                     break;
                 default:
-                    if (action.Id == EventAiActionType.KillCredit)
-                        creature.Credits.Add(new ScriptedCredit(place, (uint)action.Params[0]));
-                    // a credit alone can be replaced by the spell which gives it
-                    if (action.Id != EventAiActionType.KillCredit || e.Actions!.Count(a => a.Id != EventAiActionType.None) > 1)
-                        creature.EventsWithMore.Add(place.Index);
-                    creature.Dies |= action.Id == EventAiActionType.Die;
-                    int? comesAfter = chance != EventAiEvent.Always || isInPhase || isRandom ? null : e.Id switch
-                    {
-                        EventAiEventType.Aggro => 0,
-                        EventAiEventType.TimerInCombat => (int)e.Params[1],
-                        _ => null
-                    };
-                    creature.Others.Add(new ScriptedOther(place, NameOf(action), action.Id switch
-                    {
-                        EventAiActionType.Die or EventAiActionType.Evade => comesAfter,
-                        EventAiActionType.Despawn => comesAfter + (int)action.Params[0],
-                        _ => null
-                    }));
+                    AddOther(creature, placed, action);
                     break;
             }
         }
+    }
+
+    private static AmbientAction TimedAction(EventAiAction action, TimeRange repeat) => action.Id == EventAiActionType.Cast
+        ? new AmbientAction { Kind = AmbientKind.Spell, Spell = (uint)action.Params[0], Emotes = [], RepeatMin = repeat.Min, RepeatMax = repeat.Max }
+        : new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()], RepeatMin = repeat.Min, RepeatMax = repeat.Max };
+
+    private static CombatSpell? HowIsCast(EventAiEvent e, EventAiAction cast) => e.Id switch
+    {
+        EventAiEventType.Death => new CombatSpell { Spell = (uint)cast.Params[0], Cast = CombatCast.Death },
+        EventAiEventType.Spawned => new CombatSpell { Spell = (uint)cast.Params[0], Cast = CombatCast.Spawn },
+        _ => ScriptedSpells.Read(e, cast)
+    };
+
+    private async Task<IReadOnlyList<string>> TextsOf(ScriptedCreature creature, ScriptPlace place, EventAiAction action)
+    {
+        var texts = new List<string>();
+        var ids = await executor.TextIdsOf(action);
+        if (ids.Count == 0)
+            creature.Notes.Add($"Event {place.Index} has a text action without a text: the row can be broken");
+        foreach (var id in ids)
+        {
+            var said = await database.TextsOf(id);
+            texts.AddRange(said);
+            if (said.Count == 0)
+                creature.Notes.Add($"Event {place.Index} says the text {id}, which is not in broadcast_text");
+        }
+        return texts;
+    }
+
+    private static void AddLine(ScriptedCreature creature, PlacedEvent placed, IReadOnlyList<string> texts)
+    {
+        var (e, place) = placed;
+        if (texts.Count == 0)
+            return;
+        if (e.Id == EventAiEventType.TimerOutOfCombat && placed.IsRepeated)
+            creature.Ambient.Add(placed.Ambient(ScriptedAmbient.Saying(texts, placed.Repeat.Min, placed.Repeat.Max)));
+        else if (!texts.Contains(CombatTalk.FleeText))
+            creature.Lines.Add(new ScriptedLine(place, placed.Chance, placed.IsPlain ? e.Id switch
+            {
+                EventAiEventType.Aggro => CombatCast.Aggro,
+                EventAiEventType.Death => CombatCast.Death,
+                EventAiEventType.Spawned => CombatCast.Spawn,
+                _ when ScriptedStart.Of(e) is { IsAtSpawn: true } => CombatCast.Spawn,
+                _ => null
+            } : null, texts)
+            {
+                Health = e.Id == EventAiEventType.Health && placed.IsPlain ? new HealthRange((int)e.Params[1], (int)e.Params[0]) : null,
+                RepeatInFights = e.Id == EventAiEventType.TimerInCombat && placed is { IsPlain: true, IsRepeated: true, Repeat.Max: > 0 } ? placed.Repeat : null
+            });
+    }
+
+    private async Task AddRelay(ScriptedCreature creature, PlacedEvent placed, EventAiAction start, ScriptDrafts drafts)
+    {
+        var (e, place) = placed;
+        var relay = start.Params[0];
+        var isTimed = e.Id == EventAiEventType.TimerOutOfCombat && placed.IsRepeated && (EventAiTarget)start.Params[1] == EventAiTarget.Self;
+        if (relay > 0 && (isTimed || AnswerOf(e, 0) != null) && ReadTimedCasts(await RowsOf(relay, drafts), e) is { Count: > 0 } casts)
+        {
+            foreach (var cast in casts)
+                if (isTimed)
+                    creature.Ambient.Add(placed.Ambient(cast.Action) with { KnowsTarget = true, AtMs = cast.AtMs });
+                else
+                    creature.Casts.Add(new ScriptedCast(place, placed.Chance, cast.Action.Spell, null) { Answers = AnswerOf(e, cast.AtMs) });
+            return;
+        }
+        creature.EventsWithMore.Add(place.Index);
+        creature.Notes.Add($"Event {place.Index} starts the relay {relay}: compare it with sniff_verify_scene");
+        await ReadRelay(creature.StartedBy(place), relay, drafts, []);
+    }
+
+    private static void AddOther(ScriptedCreature creature, PlacedEvent placed, EventAiAction action)
+    {
+        var (e, place) = placed;
+        if (action.Id == EventAiActionType.KillCredit)
+            creature.Credits.Add(new ScriptedCredit(place, (uint)action.Params[0]));
+        // a credit alone can be replaced by the spell which gives it
+        if (action.Id != EventAiActionType.KillCredit || e.Actions!.Count(a => a.Id != EventAiActionType.None) > 1)
+            creature.EventsWithMore.Add(place.Index);
+        creature.Dies |= action.Id == EventAiActionType.Die;
+        int? comesAfter = !placed.IsPlain || placed.Chance != EventAiEvent.Always ? null : e.Id switch
+        {
+            EventAiEventType.Aggro => 0,
+            EventAiEventType.TimerInCombat => (int)e.Params[1],
+            _ => null
+        };
+        creature.Others.Add(new ScriptedOther(place, NameOf(action), action.Id switch
+        {
+            EventAiActionType.Die or EventAiActionType.Evade => comesAfter,
+            EventAiActionType.Despawn => comesAfter + (int)action.Params[0],
+            _ => null
+        }));
     }
 
     /// <returns>null = the event is not the one of a hit</returns>

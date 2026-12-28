@@ -4,6 +4,7 @@ using System.Numerics;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
+using WDE.Common.Utils;
 
 namespace WDE.PacketViewer.Processing.Processors.ActionReaction;
 
@@ -65,6 +66,7 @@ public sealed class RelatedSceneFinder
     private const int CombatLineTime = 3000;
 
     private readonly IReadOnlyList<SniffEvent> events;
+    private readonly Func<int, long> timeOfEvent;
     private readonly Dictionary<string, SniffObjectInfo> objects = new();
     private readonly Dictionary<string, List<int>> eventsOf = new();
     private readonly Dictionary<(string guid, SniffEventType type, uint id), bool> habits = new();
@@ -77,6 +79,7 @@ public sealed class RelatedSceneFinder
         IReadOnlyList<(long time, Vector3 at)>? playerPath = null)
     {
         this.events = events;
+        timeOfEvent = index => events[index].TimeMs;
         this.player = player;
         this.playerPath = playerPath ?? Array.Empty<(long, Vector3)>();
         foreach (var info in objects)
@@ -102,7 +105,7 @@ public sealed class RelatedSceneFinder
     {
         var search = new Search(this, time);
         bool any = false;
-        for (int i = FirstOfPacket(packet); i < events.Count && events[i].Packet == packet; ++i)
+        for (int i = events.FirstOfPacket(packet); i < events.Count && events[i].Packet == packet; ++i)
         {
             var e = events[i];
             any = true;
@@ -123,7 +126,7 @@ public sealed class RelatedSceneFinder
             return null;
         }
 
-        int first = FirstAt(search.From), last = FirstAt(search.To + 1) - 1;
+        int first = events.FirstAt(search.From), last = events.FirstAt(search.To + 1) - 1;
         failure = RelatedSceneFailure.None;
         return new RelatedScene
         {
@@ -197,7 +200,7 @@ public sealed class RelatedSceneFinder
         /// the packet the search began with.</summary>
         private void FindOpponents()
         {
-            for (int i = finder.FirstAt(From); i < events.Count && events[i].TimeMs <= To && Actors.Count + Opponents.Count < MaxActors; ++i)
+            for (int i = events.FirstAt(From); i < events.Count && events[i].TimeMs <= To && Actors.Count + Opponents.Count < MaxActors; ++i)
             {
                 var e = events[i];
                 if (e.Guid == null || e.Target == null && e.Targets == null || !IsScripted(e.Type) || !finder.eventsOf.TryGetValue(e.Guid, out var own))
@@ -277,7 +280,7 @@ public sealed class RelatedSceneFinder
         {
             bool changed = false;
             // who joins in after a pause is still of the scene, as what the actors do then is
-            for (int i = finder.FirstAt(From - MaxPause); i < events.Count && events[i].TimeMs <= To + MaxPause; ++i)
+            for (int i = events.FirstAt(From - MaxPause); i < events.Count && events[i].TimeMs <= To + MaxPause; ++i)
             {
                 var e = events[i];
                 if (e.Guid == null || !IsScripted(e.Type))
@@ -356,7 +359,7 @@ public sealed class RelatedSceneFinder
         /// <summary>The last thing the player did right before the scene, with whom.</summary>
         private bool FindTrigger()
         {
-            int first = finder.FirstAt(From);
+            int first = events.FirstAt(From);
             for (int i = first - 1; i >= 0 && events[i].TimeMs >= From - TriggerDelay; --i)
             {
                 var e = events[i];
@@ -581,63 +584,10 @@ public sealed class RelatedSceneFinder
         return info.FirstPosition is { } first ? new Vector3(first[0], first[1], first[2]) : null;
     }
 
-    private Vector3? PlayerAt(long time)
-    {
-        int low = 0, high = playerPath.Count;
-        while (low < high)
-        {
-            int middle = (low + high) / 2;
-            if (playerPath[middle].time <= time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low > 0 ? playerPath[low - 1].at : playerPath.Count > 0 ? playerPath[0].at : null;
-    }
+    private Vector3? PlayerAt(long time) => playerPath.Count == 0 ? null : playerPath[Math.Max(0, playerPath.LastUntil(time, static p => p.time))].at;
 
-    private int FirstOfPacket(int packet)
-    {
-        int low = 0, high = events.Count;
-        while (low < high)
-        {
-            int middle = (low + high) / 2;
-            if (events[middle].Packet < packet)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
-    }
-
-    /// <summary>The first event at that time or later.</summary>
-    private int FirstAt(long time)
-    {
-        int low = 0, high = events.Count;
-        while (low < high)
-        {
-            int middle = (low + high) / 2;
-            if (events[middle].TimeMs < time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
-    }
-
-    /// <summary>The same in the events of one object.</summary>
-    private int FirstOf(List<int> own, long time)
-    {
-        int low = 0, high = own.Count;
-        while (low < high)
-        {
-            int middle = (low + high) / 2;
-            if (events[own[middle]].TimeMs < time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
-    }
+    /// <summary>The first one of the events of one object at that time or later.</summary>
+    private int FirstOf(List<int> own, long time) => own.FirstFrom(time, timeOfEvent);
 
     private static int IndexIn(List<int> own, int index) => own.BinarySearch(index);
 

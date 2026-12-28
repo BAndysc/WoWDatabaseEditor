@@ -229,7 +229,7 @@ public static class SceneBuilder
         // in the other play, together with its line
         bool IsSaidIn(SceneStep line, SniffEvent other)
         {
-            for (int i = SceneTrigger.LowerBound(events, other.TimeMs - SameLineMs); i < events.Count && events[i].TimeMs <= other.TimeMs + SameLineMs; ++i)
+            for (int i = events.FirstAt(other.TimeMs - SameLineMs); i < events.Count && events[i].TimeMs <= other.TimeMs + SameLineMs; ++i)
                 if (events[i].Type == SniffEventType.Chat && events[i].Entry == other.Entry && line.Texts.Contains(events[i].Text))
                     return true;
             return false;

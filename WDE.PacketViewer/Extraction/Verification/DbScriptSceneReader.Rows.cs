@@ -209,6 +209,8 @@ public partial class DbScriptSceneReader
                         Orientation = row[DbScriptParameters.O] is not 0 and var facing ? (float)facing : null };
                 case DbScriptCommand.Cast or DbScriptCommand.CastWithValues:
                     return step with { Kind = SceneStepKind.Cast, Ids = OneOf(DbScriptParameters.Spell, DbScriptParameters.RandomSpell) };
+                case DbScriptCommand.RemoveAura when row[DbScriptParameters.Mode] == 0:
+                    return step with { Kind = SceneStepKind.RemoveAura, Ids = [Id(DbScriptParameters.Spell)] };
                 case DbScriptCommand.Sound when row.Variant == null:
                     return step with { Kind = SceneStepKind.Sound, Ids = [Id(DbScriptParameters.Sound)] };
                 case DbScriptCommand.AttackStart:

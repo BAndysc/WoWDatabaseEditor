@@ -44,10 +44,11 @@ public partial class DbScriptSceneReader
                 AddChance(i, e);
                 var time = e.Id == EventAiEventType.Spawned ? default : new TimeRange((int)e.Params[0], (int)Math.Max(e.Params[0], e.Params[1]));
                 var isOptional = (e.Chance ?? EventAiEvent.Always) < EventAiEvent.Always || e.PhaseMask is not (null or 0) || e.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
+                var isRepeated = ScriptedStart.Of(e) is { Repeats: true };
                 var actions = e.Actions ?? [];
                 for (int a = 0; a < actions.Count; ++a)
                     await AddAction(actions[a], new ScriptedStep { Place = new ScriptRow(scene.Name, i, a), Entry = actor.Entry, Runner = actor.Entry,
-                        Time = time, IsOptional = isOptional, Kind = default }, actor, summoner, 0);
+                        Time = time, IsOptional = isOptional, IsRepeated = isRepeated, Kind = default }, actor, summoner, 0);
             }
         }
 

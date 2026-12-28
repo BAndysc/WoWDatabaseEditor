@@ -57,12 +57,12 @@ public sealed record SceneTrigger
 
     /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
     public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer
-        || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind is SceneTriggerKind.LowHealth or SceneTriggerKind.Death;
+        || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.LowHealth || Kind == SceneTriggerKind.Death && Entry == mainEntry;
 
     /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
     public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
     {
-        if (Kind is SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth or SceneTriggerKind.Death || HitsMainActor || !IsGameObject && Entry is { } entry && entries.Contains(entry))
+        if (Kind is SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth || HitsMainActor || !IsGameObject && Entry is { } entry && entries.Contains(entry))
             return true;
         // the packet has no quest giver
         return Entry == null && Kind switch
@@ -83,17 +83,22 @@ public sealed record SceneTrigger
         if (FindDeath(events, mainActor, start) is { } death)
             return death;
         SceneTrigger? spawn = null, otherSpawn = null, action = null, beforeObject = null;
+        SniffEvent? killed = null, hit = null;
         string? usedObject = null;
         var isOfOtherActor = false;
-        for (int i = LowerBound(events, start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
+        for (int i = events.FirstAt(start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
         {
             var e = events[i];
+            if (e is { Type: SniffEventType.Death, IsOfCreature: true, Guid: { } dead } && !actors.Contains(dead) && start - e.TimeMs <= MaxAnswerMs)
+                killed = e;
+            if (IsSpellOfPlayer(e) && e.IsOn(mainActor))
+                hit = e;
             if (Of(e) is not { } found)
             {
                 // it was only opened for what is in it
                 if (e.Type == SniffEventType.Loot && usedObject != null && e.Guid == usedObject && action?.Kind == SceneTriggerKind.UseGameObject)
                     (action, usedObject) = (beforeObject, null);
-                if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is SniffEventType.SpellCast && (e.Target == mainActor || e.Targets?.Contains(mainActor) == true))
+                if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is SniffEventType.SpellCast && e.IsOn(mainActor))
                     action = item with { HitsMainActor = true, TimeMs = e.TimeMs }; // the event of the script comes with the hit
             }
             else if (found.Kind != SceneTriggerKind.Spawn)
@@ -113,7 +118,12 @@ public sealed record SceneTrigger
         if (!isOfOtherActor)
             spawn ??= FindLateSpawn(events, mainActor, start);
         if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } used)
-            action = FindLateHit(events, used, mainActor, start) ?? action;
+            // (the player used the item on somebody else once more)
+            action = FindLateHit(events, used, mainActor, start) ?? (hit?.Spell == used.Id ? used with { HitsMainActor = true, TimeMs = hit.TimeMs } : used);
+        // e.g. the player shoots again and again, but the scene comes when the enemy is dead
+        if (spawn == null && killed != null && (action == null || action is { Kind: SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick, HitsMainActor: false }
+            && !isOfOtherActor && start - action.TimeMs > MaxAnswerMs))
+            return OfDeath(killed);
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start);
@@ -123,10 +133,10 @@ public sealed record SceneTrigger
     /// <returns>null = it does not hit it, or the main actor speaks already</returns>
     private static SceneTrigger? FindLateHit(IReadOnlyList<SniffEvent> events, SceneTrigger item, string mainActor, long start)
     {
-        for (int i = LowerBound(events, start); i < events.Count && events[i].TimeMs <= item.TimeMs + MaxDelay; ++i)
+        for (int i = events.FirstAt(start); i < events.Count && events[i].TimeMs <= item.TimeMs + MaxDelay; ++i)
             if (events[i] is { Type: SniffEventType.Chat } line && line.Guid == mainActor)
                 return null;
-            else if (IsSpellOfPlayer(events[i]) && events[i] is var hit && hit.Spell == item.Id && (hit.Target == mainActor || hit.Targets?.Contains(mainActor) == true))
+            else if (IsSpellOfPlayer(events[i]) && events[i] is var hit && hit.Spell == item.Id && hit.IsOn(mainActor))
                 return item with { HitsMainActor = true, TimeMs = hit.TimeMs };
         return null;
     }
@@ -135,18 +145,21 @@ public sealed record SceneTrigger
     private static SceneTrigger? FindDeath(IReadOnlyList<SniffEvent> events, string mainActor, long start)
     {
         SniffEvent? death = null;
-        for (int i = LowerBound(events, start - MaxAnswerMs); i < events.Count && events[i].TimeMs <= start + SceneBuilder.SameMomentMs; ++i)
+        for (int i = events.FirstAt(start - MaxAnswerMs); i < events.Count && events[i].TimeMs <= start + SceneBuilder.SameMomentMs; ++i)
             if (events[i].Guid == mainActor)
                 death = events[i].Type switch { SniffEventType.Death => events[i], SniffEventType.Spawn => null, _ => death };
-        return death == null ? null : new SceneTrigger { Kind = SceneTriggerKind.Death, Id = 0, Entry = death.Entry, TimeMs = death.TimeMs, Description = $"{death.Entry} dies" };
+        return death == null ? null : OfDeath(death);
     }
+
+    private static SceneTrigger OfDeath(SniffEvent death) =>
+        new() { Kind = SceneTriggerKind.Death, Id = 0, Entry = death.Entry, TimeMs = death.TimeMs, Description = $"{death.Entry} dies" };
 
     /// <summary>The client is told about a new creature with the next update of the map, but its first line comes at once.</summary>
     private const int LateSpawnMs = 500;
 
     private static SceneTrigger? FindLateSpawn(IReadOnlyList<SniffEvent> events, string mainActor, long start)
     {
-        for (int i = LowerBound(events, start); i < events.Count && events[i].TimeMs <= start + LateSpawnMs; ++i)
+        for (int i = events.FirstAt(start); i < events.Count && events[i].TimeMs <= start + LateSpawnMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn } e && e.Guid == mainActor)
                 return Of(e)! with { TimeMs = start };
         return null;
@@ -199,7 +212,7 @@ public sealed record SceneTrigger
     private static bool StartsItAgain(IReadOnlyList<SniffEvent> events, SceneTrigger area, string mainActor, long start)
     {
         string? line = null;
-        for (int i = LowerBound(events, start); i < events.Count && events[i].TimeMs <= start + SceneBuilder.SameMomentMs && line == null; ++i)
+        for (int i = events.FirstAt(start); i < events.Count && events[i].TimeMs <= start + SceneBuilder.SameMomentMs && line == null; ++i)
             if (events[i] is { Type: SniffEventType.Chat } said && said.Guid == mainActor)
                 line = said.Text;
         if (string.IsNullOrEmpty(line))
@@ -217,10 +230,10 @@ public sealed record SceneTrigger
     private static SceneTrigger? FindSpell(IReadOnlyList<SniffEvent> events, string mainActor, long line)
     {
         SniffEvent? spell = null, step = null;
-        for (int i = LowerBound(events, line - MaxDelay); i < events.Count && events[i].TimeMs <= line; ++i)
+        for (int i = events.FirstAt(line - MaxDelay); i < events.Count && events[i].TimeMs <= line; ++i)
         {
             var e = events[i];
-            if (IsSpellOfPlayer(e) && e.Target == mainActor)
+            if (IsSpellOfPlayer(e) && e.IsOn(mainActor))
                 (spell, step) = (e, null);
             else if (e.Guid == mainActor && SceneBuilder.IsStep(e))
                 step ??= e;
@@ -238,7 +251,7 @@ public sealed record SceneTrigger
     {
         if (actor.SummonedByPlayer || actor.CreatedBySpell is not (> 0 and var spell))
             return actor.SummonedByPlayer;
-        for (int i = LowerBound(events, spawnTime - MaxDelay); i < events.Count && events[i].TimeMs <= spawnTime; ++i)
+        for (int i = events.FirstAt(spawnTime - MaxDelay); i < events.Count && events[i].TimeMs <= spawnTime; ++i)
             if (events[i].Spell == spell && (events[i].Type == SniffEventType.PlayerUseItem
                 || events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, ObjectType: UniversalHighGuid.Player }))
                 return true;
@@ -267,19 +280,5 @@ public sealed record SceneTrigger
             Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null,
             IsGameObject = e.ObjectType == UniversalHighGuid.GameObject, TimeMs = e.TimeMs, Description = f.text
         };
-    }
-
-    public static int LowerBound(IReadOnlyList<SniffEvent> events, long time)
-    {
-        int low = 0, high = events.Count;
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (events[middle].TimeMs < time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low;
     }
 }

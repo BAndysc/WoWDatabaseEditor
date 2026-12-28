@@ -26,6 +26,10 @@ public sealed class SniffEvent
     /// <summary>It tells that a creature of the entry fights.</summary>
     public bool IsFightOf(uint entry) => Entry == entry && Type is SniffEventType.CombatEnter or SniffEventType.AiReaction;
 
+    /// <summary>The cast was aimed at the object, or hit it.</summary>
+    /// <param name="guid">of the object</param>
+    public bool IsOn(string guid) => Target == guid || Targets?.Contains(guid) == true;
+
     public int Packet { get; set; }
     public long TimeMs { get; set; }
     public required SniffEventType Type { get; set; }

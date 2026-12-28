@@ -40,6 +40,10 @@ public class LootExtractor : ISniffCandidateExtractor
     public string Kind => "loot";
     public string Description => "Items a creature (corpse, skinning, pickpocketing) or a chest dropped in the sniff, but can't drop in the database";
 
+    /// <param name="Id">of the item or the currency</param>
+    /// <param name="IsCurrency">they have numbers of their own</param>
+    public readonly record struct DroppedItem(int Id, bool IsCurrency);
+
     public sealed class SeenItem
     {
         public int Times { get; set; }
@@ -51,7 +55,7 @@ public class LootExtractor : ISniffCandidateExtractor
     {
         /// <summary>How many corpses or chests were opened.</summary>
         public int Openings { get; set; }
-        public Dictionary<(int Item, bool IsCurrency), SeenItem> Items { get; } = new();
+        public Dictionary<DroppedItem, SeenItem> Items { get; } = new();
         public uint MinCoins { get; set; } = uint.MaxValue;
         public uint MaxCoins { get; set; }
         public List<int> Packets { get; } = new();
@@ -80,7 +84,7 @@ public class LootExtractor : ISniffCandidateExtractor
             // items of an opened again corpse are the same places of the same list
             var items = opening.SelectMany(l => l.Items.Select(i => (Place: (l.LootObject, i.ListId, i.Item, i.IsCurrency), i.Quantity)))
                 .GroupBy(i => i.Place).Select(g => (g.Key.Item, g.Key.IsCurrency, Quantity: g.Max(i => i.Quantity)));
-            foreach (var item in items.GroupBy(i => (i.Item, i.IsCurrency)))
+            foreach (var item in items.GroupBy(i => new DroppedItem(i.Item, i.IsCurrency)))
             {
                 if (!result.Items.TryGetValue(item.Key, out var seen))
                     seen = result.Items[item.Key] = new SeenItem();
@@ -112,6 +116,32 @@ public class LootExtractor : ISniffCandidateExtractor
         };
     }
 
+    /// <summary>What a creature or a chest dropped, compared with its loot in the database.</summary>
+    private sealed record Findings(uint Entry, LootSourceType Type, string Name, SeenLoot Seen)
+    {
+        public bool IsGameObject => Type == LootSourceType.GameObject;
+        /// <summary>The ids of its loot in the database. Empty = it has none.</summary>
+        public required IReadOnlyList<uint> LootIds { get; init; }
+        public required IReadOnlySet<DroppedItem> Known { get; init; }
+        /// <summary>The most dropped one first.</summary>
+        public required IReadOnlyList<KeyValuePair<DroppedItem, SeenItem>> Missing { get; init; }
+        /// <summary>The missing ones which quests want.</summary>
+        public required IReadOnlySet<int> QuestItems { get; init; }
+        /// <summary>It dropped money, but has none in the database.</summary>
+        public required bool SetMoney { get; init; }
+        public required LeftOutItems LeftOut { get; init; }
+
+        public uint LootId => LootIds.Count > 0 ? LootIds[0] : Entry;
+        public bool SetLootId => LootIds.Count == 0 && Missing.Count > 0;
+        public bool HasNews => Missing.Count > 0 || SetMoney;
+    }
+
+    /// <summary>How many missing items can't be added.</summary>
+    /// <param name="Unknown">the client of the editor does not have them</param>
+    /// <param name="Taken">a reference in the loot has the same number</param>
+    /// <param name="Currencies">the core has none in loot</param>
+    private readonly record struct LeftOutItems(int Unknown, int Taken, int Currencies);
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         if (rows == null)
@@ -122,95 +152,104 @@ public class LootExtractor : ISniffCandidateExtractor
         foreach (var group in loots)
         {
             token.ThrowIfCancellationRequested();
-            var (entry, type) = group.Key;
-            var isGameObject = type == LootSourceType.GameObject;
-            var name = isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name;
-            if (name == null)
-                continue;
-            var seen = Count(group.GroupBy(l => l.Sniff).Select(g => (IReadOnlyList<SniffedLoot>)g.Select(l => l.Loot).ToList()), isGameObject);
-            var ids = await GetLootIds(entry, type);
-            if (ids == null)
-                continue; // not something with a loot table
-            var known = new HashSet<(int, bool)>();
-            foreach (var id in ids)
-                await Collect(type, id, known, new HashSet<uint>());
-
-            var missing = seen.Items.Where(i => !known.Contains(i.Key)).OrderByDescending(i => i.Value.Times).ToList();
-            var unknown = missing.RemoveAll(i => !Exists(i.Key.Item, i.Key.IsCurrency));
-            var currencies = rows.HasCurrencies ? 0 : missing.RemoveAll(i => i.Key.IsCurrency);
-            var taken = 0;
-            if (rows.ReferencesTakeItemNumbers && missing.Count > 0 && ids.Count > 0)
-            {
-                var references = (await database.GetLoot(type, ids[0])).Where(l => l.IsReference()).Select(l => l.ItemOrCurrencyId).ToHashSet();
-                taken = missing.RemoveAll(i => references.Contains(i.Key.Item));
-            }
-            // seen money of a creature which has none
-            var setMoney = type == LootSourceType.Creature && seen.MaxCoins > 0 && await rows.GetMaxMoney(entry) == 0;
-            if (missing.Count == 0 && !setMoney && !context.IncludeExisting)
-                continue;
-
-            var questItems = await rows.GetQuestItems(missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Item).ToList());
-            var newRows = missing.Select(i => new LootRow(i.Key.Item, i.Key.IsCurrency, MathF.Round(100f * i.Value.Times / seen.Openings, 1),
-                rows.KnowsQuestItems && questItems.Contains(i.Key.Item), Math.Clamp(i.Value.MinCount, 1, MaxCount), Math.Clamp(i.Value.MaxCount, 1, MaxCount),
-                NameOf(i.Key.Item, i.Key.IsCurrency))).ToList();
-
-            var what = (isGameObject ? "opening" : type == LootSourceType.Creature ? "corpse" : "creature") + (seen.Openings == 1 ? "" : "s");
-            var notes = new List<string> { $"The chances are of {seen.Openings} {what}: {(seen.Openings < GoodSample ? "only a guess, set them yourself" : "check them")}" };
-            if (known.Count == 0)
-                notes.Add("It has no loot in the database");
-            if (questItems.Count > 0)
-                notes.Add(rows.KnowsQuestItems
-                    ? $"{questItems.Count} quest items: set as dropped only for those who have the quest"
-                    : $"Quests want {string.Join(", ", questItems.Select(i => NameOf(i, false) ?? i.ToString()))}: set QuestRequired when only those who have the quest get it");
-            if (ids.Count > 1)
-                notes.Add($"The difficulties have loot of their own ({string.Join(", ", ids)}) and the sniff does not tell which one it is: the rows go to {ids[0]}");
-            if (unknown > 0)
-                notes.Add($"{unknown} items left out, the editor does not have them");
-            if (taken > 0)
-                notes.Add($"{taken} items left out, a reference in the loot has the same number");
-            if (currencies > 0)
-                notes.Add($"{currencies} currencies left out, this core has none in loot");
-            if (type == LootSourceType.Creature && seen.MaxCoins > 0)
-                notes.Add($"Money: {seen.MinCoins} - {seen.MaxCoins} copper{(setMoney ? ", none in the database. A group shares it" : "")}");
-            if (isGameObject && ids.Count == 0)
-                notes.Add("The template has no loot id: nothing to add the rows to");
-
-            var lootId = ids.Count > 0 ? ids[0] : entry;
-            var setLootId = ids.Count == 0 && missing.Count > 0;
-            if (setLootId && !isGameObject)
-            {
-                // the entry is the usual id, unless another creature has it already
-                var existing = await database.GetLoot(type, entry);
-                if (existing.Count > 0)
-                    notes.Add($"There is loot with the id {entry} already, check whose it is: it will be used");
-            }
-            result.Add(new SniffCandidate
-            {
-                Id = $"loot:{type.ToString().ToLowerInvariant()}:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                Packets = seen.Packets.Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = seen.Openings >= GoodSample ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = $"{name} ({entry}){(type is LootSourceType.Creature or LootSourceType.GameObject ? "" : $", {type.ToString().ToLowerInvariant()}")}: " +
-                        (missing.Count > 0 ? $"{missing.Count} dropped {(missing.Count == 1 ? "item is" : "items are")} not in its loot" : setMoney
-                            ? "has money, but none in the database" : "drops what the database has"),
-                Details = new
-                {
-                    opened = seen.Openings, coins = seen.MaxCoins > 0 ? new[] { seen.MinCoins, seen.MaxCoins } : null, inDatabase = known.Count,
-                    missing = missing.Select(i => new { item = i.Key.Item, currency = i.Key.IsCurrency, name = NameOf(i.Key.Item, i.Key.IsCurrency),
-                        times = i.Value.Times, min = i.Value.MinCount, max = i.Value.MaxCount }).ToList()
-                },
-                CreateQuery = missing.Count == 0 && !setMoney || isGameObject && setLootId ? null : _ =>
-                {
-                    var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-                    if (setLootId)
-                        transaction.Add(rows.SetCreatureLootId(type, entry, lootId));
-                    if (setMoney)
-                        transaction.Add(rows.SetMoney(entry, Math.Max(1, seen.MinCoins), seen.MaxCoins));
-                    if (newRows.Count > 0)
-                        transaction.Add(rows.Insert(type, lootId, newRows));
-                    return Task.FromResult<IQuery?>(transaction.Close());
-                }
-            });
+            var ofSniffs = group.GroupBy(l => l.Sniff).Select(g => (IReadOnlyList<SniffedLoot>)g.Select(l => l.Loot).ToList());
+            if (await Compare(rows, group.Key.Entry, group.Key.Type, ofSniffs) is { } findings && (findings.HasNews || context.IncludeExisting))
+                result.Add(CandidateOf(rows, findings, await NotesOf(rows, findings)));
         }
+    }
+
+    /// <returns>null = it is not in the database, or can't have loot</returns>
+    private async Task<Findings?> Compare(ILootRowProvider rows, uint entry, LootSourceType type, IEnumerable<IReadOnlyList<SniffedLoot>> loots)
+    {
+        var isGameObject = type == LootSourceType.GameObject;
+        var name = isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name;
+        if (name == null || await GetLootIds(entry, type) is not { } ids)
+            return null;
+        var seen = Count(loots, isGameObject);
+        var known = new HashSet<DroppedItem>();
+        foreach (var id in ids)
+            await Collect(type, id, known, new HashSet<uint>());
+
+        var missing = seen.Items.Where(i => !known.Contains(i.Key)).OrderByDescending(i => i.Value.Times).ToList();
+        var unknown = missing.RemoveAll(i => !Exists(i.Key));
+        var currencies = rows.HasCurrencies ? 0 : missing.RemoveAll(i => i.Key.IsCurrency);
+        var taken = 0;
+        if (rows.ReferencesTakeItemNumbers && missing.Count > 0 && ids.Count > 0)
+        {
+            var references = (await database.GetLoot(type, ids[0])).Where(l => l.IsReference()).Select(l => l.ItemOrCurrencyId).ToHashSet();
+            taken = missing.RemoveAll(i => references.Contains(i.Key.Id));
+        }
+        return new Findings(entry, type, name, seen)
+        {
+            LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies),
+            QuestItems = (await rows.GetQuestItems(missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList())).ToHashSet(),
+            SetMoney = type == LootSourceType.Creature && seen.MaxCoins > 0 && await rows.GetMaxMoney(entry) == 0
+        };
+    }
+
+    private async Task<List<string>> NotesOf(ILootRowProvider rows, Findings loot)
+    {
+        var seen = loot.Seen;
+        var what = (loot.IsGameObject ? "opening" : loot.Type == LootSourceType.Creature ? "corpse" : "creature") + (seen.Openings == 1 ? "" : "s");
+        var notes = new List<string> { $"The chances are of {seen.Openings} {what}: {(seen.Openings < GoodSample ? "only a guess, set them yourself" : "check them")}" };
+        if (loot.Known.Count == 0)
+            notes.Add("It has no loot in the database");
+        if (loot.QuestItems.Count > 0)
+            notes.Add(rows.KnowsQuestItems
+                ? $"{loot.QuestItems.Count} quest items: set as dropped only for those who have the quest"
+                : $"Quests want {string.Join(", ", loot.QuestItems.Select(i => NameOf(new DroppedItem(i, false)) ?? i.ToString()))}: set QuestRequired when only those who have the quest get it");
+        if (loot.LootIds.Count > 1)
+            notes.Add($"The difficulties have loot of their own ({string.Join(", ", loot.LootIds)}) and the sniff does not tell which one it is: the rows go to {loot.LootId}");
+        if (loot.LeftOut.Unknown > 0)
+            notes.Add($"{loot.LeftOut.Unknown} items left out, the editor does not have them");
+        if (loot.LeftOut.Taken > 0)
+            notes.Add($"{loot.LeftOut.Taken} items left out, a reference in the loot has the same number");
+        if (loot.LeftOut.Currencies > 0)
+            notes.Add($"{loot.LeftOut.Currencies} currencies left out, this core has none in loot");
+        if (loot.Type == LootSourceType.Creature && seen.MaxCoins > 0)
+            notes.Add($"Money: {seen.MinCoins} - {seen.MaxCoins} copper{(loot.SetMoney ? ", none in the database. A group shares it" : "")}");
+        if (loot.IsGameObject && loot.LootIds.Count == 0)
+            notes.Add("The template has no loot id: nothing to add the rows to");
+        // the entry is the usual id, unless another creature has it already
+        if (loot is { SetLootId: true, IsGameObject: false } && (await database.GetLoot(loot.Type, loot.LootId)).Count > 0)
+            notes.Add($"There is loot with the id {loot.LootId} already, check whose it is: it will be used");
+        return notes;
+    }
+
+    private SniffCandidate CandidateOf(ILootRowProvider rows, Findings loot, List<string> notes)
+    {
+        var (entry, type, seen, missing) = (loot.Entry, loot.Type, loot.Seen, loot.Missing);
+        var typeName = type.ToString().ToLowerInvariant();
+        return new SniffCandidate
+        {
+            Id = $"loot:{typeName}:{entry}", Kind = Kind, Entry = entry, Notes = notes,
+            Packets = seen.Packets.Take(SniffCandidate.MaxPackets).ToList(),
+            Confidence = seen.Openings >= GoodSample ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Title = $"{loot.Name} ({entry}){(type is LootSourceType.Creature or LootSourceType.GameObject ? "" : $", {typeName}")}: " +
+                    (missing.Count > 0 ? $"{missing.Count} dropped {(missing.Count == 1 ? "item is" : "items are")} not in its loot" : loot.SetMoney
+                        ? "has money, but none in the database" : "drops what the database has"),
+            Details = new
+            {
+                opened = seen.Openings, coins = seen.MaxCoins > 0 ? new[] { seen.MinCoins, seen.MaxCoins } : null, inDatabase = loot.Known.Count,
+                missing = missing.Select(i => new { item = i.Key.Id, currency = i.Key.IsCurrency, name = NameOf(i.Key),
+                    times = i.Value.Times, min = i.Value.MinCount, max = i.Value.MaxCount }).ToList()
+            },
+            CreateQuery = !loot.HasNews || loot is { IsGameObject: true, SetLootId: true } ? null : _ => Task.FromResult<IQuery?>(QueryOf(rows, loot))
+        };
+    }
+
+    private IQuery QueryOf(ILootRowProvider rows, Findings loot)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        if (loot.SetLootId)
+            transaction.Add(rows.SetCreatureLootId(loot.Type, loot.Entry, loot.LootId));
+        if (loot.SetMoney)
+            transaction.Add(rows.SetMoney(loot.Entry, Math.Max(1, loot.Seen.MinCoins), loot.Seen.MaxCoins));
+        if (loot.Missing.Count > 0)
+            transaction.Add(rows.Insert(loot.Type, loot.LootId, loot.Missing.Select(i => new LootRow(i.Key.Id, i.Key.IsCurrency,
+                MathF.Round(100f * i.Value.Times / loot.Seen.Openings, 1), rows.KnowsQuestItems && loot.QuestItems.Contains(i.Key.Id),
+                Math.Clamp(i.Value.MinCount, 1, MaxCount), Math.Clamp(i.Value.MaxCount, 1, MaxCount), NameOf(i.Key))).ToList()));
+        return transaction.Close();
     }
 
     /// <summary>Null = it can't have loot, empty = it has none yet.</summary>
@@ -236,12 +275,12 @@ public class LootExtractor : ISniffCandidateExtractor
         return ids.Where(i => i != 0).Distinct().ToList();
     }
 
-    private async Task Collect(LootSourceType type, uint id, HashSet<(int, bool)> items, HashSet<uint> visited)
+    private async Task Collect(LootSourceType type, uint id, HashSet<DroppedItem> items, HashSet<uint> visited)
     {
         foreach (var loot in await database.GetLoot(type, id))
         {
             if (!loot.IsReference() && loot.Reference == 0)
-                items.Add((Math.Abs(loot.ItemOrCurrencyId), loot.IsCurrency() || (int)loot.LootType == MasterCurrencyType));
+                items.Add(new DroppedItem(Math.Abs(loot.ItemOrCurrencyId), loot.IsCurrency() || (int)loot.LootType == MasterCurrencyType));
             else if (visited.Add(loot.Reference))
                 await Collect(LootSourceType.Reference, loot.Reference, items, visited);
         }
@@ -249,8 +288,8 @@ public class LootExtractor : ISniffCandidateExtractor
 
     private Dictionary<long, SelectOption>? OptionsOf(bool isCurrency) => parameters.Factory(isCurrency ? "CurrencyTypeParameter" : "ItemParameter").Items;
 
-    private string? NameOf(int item, bool isCurrency) => OptionsOf(isCurrency) is { } options && options.TryGetValue(item, out var option) && option.Name.Length > 0 ? option.Name : null;
+    private string? NameOf(DroppedItem item) => OptionsOf(item.IsCurrency) is { } options && options.TryGetValue(item.Id, out var option) && option.Name.Length > 0 ? option.Name : null;
 
     // loot of a newer client has items which this one can't show
-    private bool Exists(int item, bool isCurrency) => OptionsOf(isCurrency) is not { Count: > 0 } options || options.ContainsKey(item);
+    private bool Exists(DroppedItem item) => OptionsOf(item.IsCurrency) is not { Count: > 0 } options || options.ContainsKey(item.Id);
 }

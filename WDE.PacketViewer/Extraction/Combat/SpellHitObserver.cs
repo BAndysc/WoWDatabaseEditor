@@ -20,6 +20,9 @@ internal sealed class SpellHitObserver(IReadOnlyDictionary<string, SniffObjectIn
 
     /// <summary>When a player clicked them, the click casts a spell on them.</summary>
     private readonly Dictionary<string, long> clicked = new();
+    /// <summary>The item which a player used last: its spell comes a little later, after its cast bar.</summary>
+    private SniffEvent? usedItem;
+    private const int ItemMs = 12000;
     /// <summary>They run no scripts: what a corpse casts is done by the spell of the player.</summary>
     private readonly HashSet<string> dead = new();
     /// <summary>The last event of each creature which tells where it is.</summary>
@@ -43,6 +46,9 @@ internal sealed class SpellHitObserver(IReadOnlyDictionary<string, SniffObjectIn
             case { Type: SniffEventType.PlayerSpellClick, IsOfCreature: true, Guid: { } creature }:
                 clicked[creature] = e.TimeMs;
                 break;
+            case { Type: SniffEventType.PlayerUseItem }:
+                usedItem = e;
+                break;
             case { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } spell, ByPlayer: not true }:
                 if (e.Targets != null)
                     foreach (var target in e.Targets)
@@ -53,12 +59,23 @@ internal sealed class SpellHitObserver(IReadOnlyDictionary<string, SniffObjectIn
             case { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer }:
                 if (e.Target is { } main && clicked.Remove(main, out var time) && e.TimeMs - time <= ClickMs && objects.TryGetValue(main, out var clickedOne))
                     reactionsOf(clickedOne.Entry)?.AddClick(main, ofPlayer, e.TimeMs);
+                else if (usedItem?.Spell == ofPlayer && e.TimeMs - usedItem.TimeMs <= ItemMs)
+                    AddItem(e, ofPlayer);
                 else if (withPlayers && e is { ObjectType: UniversalHighGuid.Player, InCombat: not true })
                     foreach (var hitOne in e.Targets ?? (e.Target != null ? [e.Target] : []))
                         if (!dead.Contains(hitOne) && objects.TryGetValue(hitOne, out var hit))
                             reactionsOf(hit.Entry)?.AddHitOfPlayer(hitOne, ofPlayer, e.TimeMs, FlightOf(e, hitOne, ofPlayer));
                 break;
         }
+    }
+
+    private void AddItem(SniffEvent cast, uint spell)
+    {
+        var speed = spells.GetMissileSpeed(spell);
+        foreach (var target in cast.Targets ?? (cast.Target != null ? [cast.Target] : []))
+            if (!dead.Contains(target) && objects.TryGetValue(target, out var hit))
+                reactionsOf(hit.Entry)?.AddItem(target, spell, cast.TimeMs, speed > 0 ? null : 0,
+                    speed > 0 && spells.GetSpellRange(spell) is { } range ? (long)(range.Max / speed * MillisecondsInSecond) : 0);
     }
 
     /// <summary>Also the hits which can't be told apart from an accident, e.g. the ones of players in a fight.</summary>

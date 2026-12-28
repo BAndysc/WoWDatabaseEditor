@@ -99,7 +99,7 @@ public static class KillCredits
     private static SniffEvent? FindSpellOfPlayer(SniffEvent credit, IReadOnlyList<SniffEvent> events)
     {
         SniffEvent? found = null;
-        for (int i = SceneTrigger.LowerBound(events, credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
+        for (int i = events.FirstAt(credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
             if (SceneTrigger.IsSpellOfPlayer(events[i]))
                 found = events[i];
         return found;

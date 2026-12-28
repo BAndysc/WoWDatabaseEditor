@@ -15,11 +15,11 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// Collects what happens in a sniff as structured events (one per chat line, spell cast, aura change, path,
 /// spawn/despawn, gossip, quest step...) and an index of the objects seen - the data the story teller narrates,
 /// but queryable: the MCP sniff_* tools filter and page it instead of reading thousands of text lines.
-/// Runs over ALL packets of the sniff once (two-step: the waypoint/chat/aura helpers need the whole sniff).
+/// Runs over ALL packets of the sniff once (two-step: the waypoint/chat helpers need the whole sniff).
 /// </summary>
 [AutoRegister]
 public unsafe partial class SniffEventCollector : CompoundProcessor<bool, IWaypointProcessor, IChatEmoteSoundProcessor, IRandomMovementDetector,
-IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
+IDespawnDetector, ISpellCastProcessor>
 {
     private const int SpellRideVehicleHardcoded = 46598;
 
@@ -80,7 +80,7 @@ IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
         IUpdateObjectFollower updateObjectFollower,
         IPlayerGuidFollower playerGuidFollower,
         IMapAreaStore maps)
-        : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker)
+        : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor)
     {
         this.maps = maps;
         this.waypointProcessor = waypointProcessor;
@@ -99,6 +99,7 @@ IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
     {
         this.gameBuild = (long)gameBuild;
         base.Initialize(gameBuild);
+        auraSlotTracker.Initialize(gameBuild);
         updateObjectFollower.Initialize(gameBuild);
         playerGuidFollower.Initialize(gameBuild);
     }
@@ -110,6 +111,8 @@ IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>
         playerGuidFollower.Process(in packet);
         if (packet.KindCase == PacketHolder.KindOneofCase.None)
             TakeRequest(in packet.BaseData);
+        // (its state is the one of the moment: after the first pass it would know only the end of the sniff)
+        auraSlotTracker.Process(in packet);
         var ret = base.Process(in packet);
         updateObjectFollower.Process(in packet);
         return ret;

@@ -69,15 +69,23 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Ids[0]} is not one of the actors: add it to compare when it comes" };
         if (!actors.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
-        if (step.IsOptional)
-            return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
         if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
             return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
+        if (step.IsOptional)
+            return check with { Result = VerificationResult.CantTell, Why = "Not in this play of the scene, but the script does it only sometimes" };
         if (IsState(step.Kind))
             return OtherStateAt(step, offset) is { } other
                 ? check with { Result = VerificationResult.Differs, Why = $"It changes to something else in the sniff: {Describe(other)}", SeenAt = other.Time,
                     Packet = other.Packet != 0 ? other.Packet : null }
-                : check with { Result = VerificationResult.CantTell, Why = "The sniff shows only changes: it can have been so already" };
+                : LastChange(step, offset) is { } last && !step.Ids.Contains(last.Id) && !(step.Kind == SceneStepKind.Faction && last.Id == 0)
+                ? check with { Result = VerificationResult.Differs, Why = $"It has something else since before in the sniff: {Describe(last)}", SeenAt = last.Time, Packet = last.Packet != 0 ? last.Packet : null }
+                : NextChange(step, offset) is { Previous: > 0 and var before } next && !step.Ids.Contains(before) && !IsReset(step)
+                ? check with { Result = VerificationResult.Differs, Why = $"It was {before} at this time: that is what it has before its next change, {Describe(next)}", SeenAt = next.Time,
+                    Packet = next.Packet != 0 ? next.Packet : null }
+                : check with { Result = VerificationResult.CantTell, Why = step.Kind == SceneStepKind.RemoveAura
+                    ? "The sniff does not show that a script ends the aura: it can have been gone already" : "The sniff shows only changes: it can have been so already" };
+        if (step is { Kind: SceneStepKind.Move, Position: { } goal } && places?.IsAt(step.Entry, goal, MiddleOf(step.Time) + offset, PositionTolerance) == true)
+            return check with { Result = VerificationResult.CantTell, Why = "It stands there already in the sniff, so there is nothing to see" };
         if (TwinOf(step, offset) is var (twin, once))
             return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet),
                 Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
@@ -91,6 +99,35 @@ public sealed partial class SceneVerifier
             if (!isTaken[i] && seen[i].Kind == step.Kind && seen[i].Entry == step.Entry && IsInTime(step, seen[i], offset))
                 return seen[i];
         return null;
+    }
+
+    /// <returns>the last change of a value which the only actor of the entry had before the step, null = none, or it is a kind with several values at once</returns>
+    private SceneStep? LastChange(ScriptedStep step, long offset)
+    {
+        if (step.Kind is not (SceneStepKind.Faction or SceneStepKind.StandState) || seen.Where(s => s.Entry == step.Entry).Select(s => s.Actor).Distinct().Skip(1).Any())
+            return null;
+        return seen.LastOrDefault(s => s.Kind == step.Kind && s.Entry == step.Entry && s.Time <= step.Time.Min + offset);
+    }
+
+    /// <summary>What it has then is only in the template.</summary>
+    private static bool IsReset(ScriptedStep step) => step.Kind == SceneStepKind.Faction && step.Ids.Contains(0u);
+
+    /// <returns>the first change of the same state after the step, null = none, or several actors have the entry</returns>
+    private SceneStep? NextChange(ScriptedStep step, long offset)
+    {
+        SceneStep? next = null;
+        string? actor = null;
+        foreach (var other in seen)
+        {
+            if (other.Entry != step.Entry)
+                continue;
+            if (actor != null && other.Actor != actor)
+                return null;
+            actor = other.Actor;
+            if (next == null && other.Kind == step.Kind && other.Time > step.Time.Max + offset)
+                next = other;
+        }
+        return next;
     }
 
     /// <returns>another creature which appears then at the place of the summon, null = none</returns>

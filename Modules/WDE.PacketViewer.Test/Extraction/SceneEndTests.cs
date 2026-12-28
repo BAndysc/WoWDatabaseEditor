@@ -108,4 +108,28 @@ public class SceneEndTests
         var way = new SceneStep { Kind = SceneStepKind.Move, Entry = A, Actor = "a", Time = 2000, Packet = 20, Position = [5, 0, 0] };
         Assert.That(SceneNotes.OfOtherPlaces([], [way], new Dictionary<string, SniffObjectInfo> { ["a"] = At("a", 0), ["b"] = At("b", distance) }).Any(), Is.EqualTo(isTold));
     }
+
+    /// <summary>The player takes a quest of somebody else while the actors talk.</summary>
+    [TestCase(true, 2)]
+    [TestCase(false, 1)]
+    public void AQuestOfAnotherCreatureDoesNotEndTheScene(bool isOfOther, int left)
+    {
+        const uint quest = 11630;
+        List<SceneStep> steps = [Step(1, A), Step(6, B)];
+        List<SniffEvent> events = [new SniffEvent { Packet = 5, TimeMs = 500, Type = SniffEventType.QuestAccept, Quest = quest }];
+        SceneEnd.RemoveNext(steps, events, ["a", "b"], null, 100, new HashSet<uint>(isOfOther ? [quest] : []));
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
+    /// <summary>The player takes the next quest while the other one is on its way to answer.</summary>
+    [TestCase(20, 1)]
+    [TestCase(80, 2)]
+    public void WhoActsMuchLaterDoesNotAnswer(int packet, int left)
+    {
+        List<SceneStep> steps = [Step(1, A), Step(packet, B)];
+        RemoveNext(steps, Event(1, SniffEventType.Chat), Event(5, SniffEventType.QuestAccept));
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
+    private static void RemoveNext(List<SceneStep> steps, params SniffEvent[] events) => NextOf(steps, null, events);
 }

@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -52,6 +53,22 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         trigger is { Entry: { } starter, IsGameObject: false } && starter != scene.MainEntry && scene.Content.Places.SpawnOf(scene.MainEntry) is { } spawn && spawn + scene.StartMs > trigger.TimeMs &&
         scene.Content.Places.SpawnOf(starter) == null ? scene.Content.Actors.FirstOrDefault(a => scene.Content.Objects[a].Entry == starter) : null;
 
+    /// <summary>The player takes or finishes them in the packets of the scene, and the database knows who has them: none of the actors.</summary>
+    public async Task<IReadOnlySet<uint>> FindQuestsOfOthers(DraftedScene scene)
+    {
+        var actors = scene.Content.Actors.Select(a => scene.Content.Objects[a].Entry).ToHashSet();
+        var quests = new HashSet<uint>();
+        foreach (var e in scene.Sniff.Events)
+            if (e.Packet >= scene.Input.FromPacket && e.Packet <= scene.Input.ToPacket && e is { Type: SniffEventType.QuestAccept or SniffEventType.QuestReward, Guid: null, Quest: { } quest }
+                && !quests.Contains(quest))
+            {
+                var givers = e.Type == SniffEventType.QuestReward ? await database.GetQuestEnders(quest) : await database.GetQuestStarters(quest);
+                if (givers.Count > 0 && !givers.Any(g => g.Type == QuestRelationObjectType.Creature && actors.Contains(g.Entry)))
+                    quests.Add(quest);
+            }
+        return quests;
+    }
+
     /// <summary>The packet of a quest has no quest giver.</summary>
     private async Task<SceneTrigger> WithGiver(SceneTrigger trigger, uint mainEntry)
     {
@@ -69,14 +86,42 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         if (scene.Plays.Count > 1)
         {
             var pauses = PlayPauses.Of(scene.MainActor, [.. scene.Plays.Select(p => p.TimeMs)], scene.Sniff.Events);
-            repeat = pauses.Repeat;
+            // (what is said on the way can come from a timer, but the draft has the way of one play)
+            var places = scene.Steps.Any(s => s.Kind == SceneStepKind.Move && s.Entry == scene.MainEntry) ? PlacesOf(scene) : [];
+            repeat = places.Count > 1 ? null : pauses.Repeat;
+            if (places.Count > 1)
+                scene.Notes.Add($"The scene is played at {places.Count} different places: {string.Join("; ", places)}. A timer would send it to the same place from everywhere: " +
+                                "find out what starts it there, e.g. a waypoint of its path. The moves of the draft are the ones of this play");
             scene.Notes.Add($"The scene is played {scene.Plays.Count} times, it starts at packets {string.Join(", ", scene.Plays.Take(MaxPlays).Select(p => p.Packet))}, {pauses.Describe()}: " +
-                            (trigger == null && !scene.NeedsPlayer ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
+                            (trigger == null && repeat != null && !scene.NeedsPlayer ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
         if (trigger != null || !scene.NeedsPlayer)
             return repeat;
         scene.Notes.Add("Something in the scene happens to the player, but what the player did to start it was not found: start the script with an event which has the player as its target");
         return null;
+    }
+
+    /// <summary>Closer than this it is the same place, in yards.</summary>
+    private const float SamePlaceYards = 10;
+
+    /// <returns>where the main actor is at the start of the plays, each place once</returns>
+    private static List<ScenePosition> PlacesOf(DraftedScene scene)
+    {
+        var places = new List<ScenePosition>();
+        var starts = scene.Plays.Select(p => p.TimeMs).ToList();
+        ScenePosition? last = null;
+        var next = 0;
+        foreach (var e in scene.Sniff.Events)
+        {
+            for (; next < starts.Count && e.TimeMs > starts[next]; ++next)
+                if (last is { } place && !places.Any(p => p.DistanceTo(place) < SamePlaceYards))
+                    places.Add(place);
+            if (next == starts.Count)
+                break;
+            if (e.Guid == scene.MainActor && ScenePosition.Of(e.From ?? e.Position) is { } at)
+                last = at;
+        }
+        return places;
     }
 
     /// <summary>The creatures which appear in sight and don't say what the main actor says.</summary>

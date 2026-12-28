@@ -67,6 +67,7 @@ public enum SmartActionType
     ChangePhase = 23,
     Evade = 24,
     FleeForAssist = 25,
+    RemoveAura = 28,
     RandomPhase = 30,
     RandomPhaseOfRange = 31,
     CallKilledMonster = 33,

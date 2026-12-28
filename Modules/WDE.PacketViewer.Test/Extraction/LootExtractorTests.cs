@@ -29,9 +29,9 @@ public class LootExtractorTests
         Assert.That(loot.Openings, Is.EqualTo(2));
         Assert.That((loot.MinCoins, loot.MaxCoins), Is.EqualTo((30u, 50u)));
         Assert.That(loot.Packets, Is.EqualTo(new[] { 1, 4 }));
-        var seven = loot.Items[(7, false)];
+        var seven = loot.Items[new LootExtractor.DroppedItem(7, false)];
         Assert.That((seven.Times, seven.MinCount, seven.MaxCount), Is.EqualTo((2, 2u, 6u)));
-        Assert.That(loot.Items[(8, false)].Times, Is.EqualTo(1));
+        Assert.That(loot.Items[new LootExtractor.DroppedItem(8, false)].Times, Is.EqualTo(1));
     }
 
     [Test]

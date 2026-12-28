@@ -1000,4 +1000,21 @@ public class CreatureVerifierTests
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = 15 });
         Assert.That(Verify().Checks.Select(c => c.Result), Is.EqualTo(new[] { VerificationResult.Confirmed, VerificationResult.CantTell }));
     }
+
+    /// <summary>The event plays one of its emotes: which one is random, but the timer of the event is not.</summary>
+    [TestCase(10900, VerificationResult.Differs)]
+    [TestCase(24000, VerificationResult.Confirmed)]
+    [TestCase(70000, VerificationResult.Confirmed, Description = "the other action can come several times before")]
+    public void ARandomActionComesNotBeforeTheTimer(int pause, VerificationResult expected)
+    {
+        var seen = new AmbientObservation { Count = 6 };
+        seen.Emotes[1] = 4;
+        seen.Emotes[22] = 2;
+        seen.Intervals.AddRange([pause, pause, pause, pause]);
+        foreach (uint emote in (uint[])[1, 22])
+            script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0),
+                new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [emote], RepeatMin = 20000, RepeatMax = 30000 }, false));
+        var checks = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells).Checks;
+        Assert.That(checks.Select(c => c.Result), Has.All.EqualTo(expected));
+    }
 }

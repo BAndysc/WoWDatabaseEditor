@@ -151,17 +151,7 @@ public sealed class CombatTalk
         switch (e.Type)
         {
             case SniffEventType.Spawn:
-                data.Spawns++;
-                reactions.Remove(guid);
-                var early = Take(guid, e.TimeMs - BeforeSpawnMs);
-                appearances[guid] = new Appearance(e.TimeMs, early?.Text, false);
-                if (early != null)
-                {
-                    data.SaidAfterSpawn.Add(early.Text!);
-                    Count(data.Lines[CombatCast.Spawn], early);
-                }
-                else
-                    spawned[guid] = e.TimeMs;
+                AddSpawn(data, guid, e.TimeMs);
                 break;
             case SniffEventType.GossipSelect or SniffEventType.PlayerSpellClick:
                 asked[guid] = e.TimeMs;
@@ -176,12 +166,7 @@ public sealed class CombatTalk
                     data.SaidInFightFromSpawn.Add(appeared.Line);
                 break;
             case SniffEventType.CombatEnter:
-                data.Fights++;
-                fights[guid] = new Fight { Start = e.TimeMs, IsWithItem = IsHitByItem(guid, e.TimeMs) };
-                if (fights[guid].IsWithItem)
-                    data.FightsWithItem++;
-                if (Take(guid, e.TimeMs - BeforeAggroMs) is { } before)
-                    AddLine(data, fights[guid], before);
+                AddFight(data, guid, e.TimeMs);
                 break;
             case SniffEventType.CombatExit:
                 reactions.Remove(guid);
@@ -189,16 +174,7 @@ public sealed class CombatTalk
                     fights.Remove(guid);
                 break;
             case SniffEventType.Death:
-                data.Deaths++;
-                // killed by one hit: the combat flag never came
-                if (!fights.TryGetValue(guid, out var fight) || fight.Death != null)
-                {
-                    data.Fights++;
-                    fight = fights[guid] = new Fight { Start = reactions.GetValueOrDefault(guid, e.TimeMs) };
-                }
-                fight.Death = e.TimeMs;
-                if (Take(guid, e.TimeMs - BeforeDeathMs) is { } last)
-                    AddLine(data, fight, last);
+                AddDeath(data, guid, e.TimeMs);
                 break;
             case SniffEventType.Chat when e.Text == FleeText:
                 data.Fled++;
@@ -211,27 +187,71 @@ public sealed class CombatTalk
                 CountElsewhere(data, e.Text);
                 break;
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
-                // (a fight can begin with the spawn)
-                if (spawned.TryGetValue(guid, out var since) && e.TimeMs - since <= AfterSpawnMs)
-                    data.SaidAfterSpawn.Add(e.Text);
-                if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
-                    AddLine(data, current, e);
-                else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
-                {
-                    Count(data.Lines[CombatCast.Spawn], e);
-                    if (appearances[guid].IsFighting)
-                        data.SaidInFightFromSpawn.Add(e.Text);
-                }
-                else
-                {
-                    if (IsHitByItem(guid, e.TimeMs))
-                        data.LinesOfItem++;
-                    Forget(guid);
-                    pending[guid] = e;
-                    if (e.TimeMs - since is > AfterSpawnMs and <= LongAfterSpawnMs && since > 0)
-                        pendingSince[guid] = since;
-                }
+                AddLine(data, guid, e);
                 break;
+        }
+    }
+
+    private void AddSpawn(OfEntry data, string guid, long timeMs)
+    {
+        data.Spawns++;
+        reactions.Remove(guid);
+        var early = Take(guid, timeMs - BeforeSpawnMs);
+        appearances[guid] = new Appearance(timeMs, early?.Text, false);
+        if (early != null)
+        {
+            data.SaidAfterSpawn.Add(early.Text!);
+            Count(data.Lines[CombatCast.Spawn], early);
+        }
+        else
+            spawned[guid] = timeMs;
+    }
+
+    private void AddFight(OfEntry data, string guid, long timeMs)
+    {
+        data.Fights++;
+        fights[guid] = new Fight { Start = timeMs, IsWithItem = IsHitByItem(guid, timeMs) };
+        if (fights[guid].IsWithItem)
+            data.FightsWithItem++;
+        if (Take(guid, timeMs - BeforeAggroMs) is { } before)
+            AddLine(data, fights[guid], before);
+    }
+
+    private void AddDeath(OfEntry data, string guid, long timeMs)
+    {
+        data.Deaths++;
+        // killed by one hit: the combat flag never came
+        if (!fights.TryGetValue(guid, out var fight) || fight.Death != null)
+        {
+            data.Fights++;
+            fight = fights[guid] = new Fight { Start = reactions.GetValueOrDefault(guid, timeMs) };
+        }
+        fight.Death = timeMs;
+        if (Take(guid, timeMs - BeforeDeathMs) is { } last)
+            AddLine(data, fight, last);
+    }
+
+    private void AddLine(OfEntry data, string guid, SniffEvent e)
+    {
+        // (a fight can begin with the spawn)
+        if (spawned.TryGetValue(guid, out var since) && e.TimeMs - since <= AfterSpawnMs)
+            data.SaidAfterSpawn.Add(e.Text!);
+        if (fights.TryGetValue(guid, out var current) && (e.TimeMs - current.Start <= AfterAggroMs || e.TimeMs - current.Death <= AfterDeathMs))
+            AddLine(data, current, e);
+        else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
+        {
+            Count(data.Lines[CombatCast.Spawn], e);
+            if (appearances[guid].IsFighting)
+                data.SaidInFightFromSpawn.Add(e.Text!);
+        }
+        else
+        {
+            if (IsHitByItem(guid, e.TimeMs))
+                data.LinesOfItem++;
+            Forget(guid);
+            pending[guid] = e;
+            if (e.TimeMs - since is > AfterSpawnMs and <= LongAfterSpawnMs && since > 0)
+                pendingSince[guid] = since;
         }
     }
 

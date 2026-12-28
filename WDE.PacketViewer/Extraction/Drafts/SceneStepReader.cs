@@ -32,6 +32,9 @@ internal sealed class SceneStepReader
         public long? SpawnedAt { get; set; }
         /// <summary>In the time of the scene, null = it was there from the start.</summary>
         public long? AppearedAt { get; set; }
+        /// <summary>In the time of the sniff: it went away after the scene, and nobody killed it.</summary>
+        public long? LeftAt { get; set; }
+        public bool IsGone { get; set; }
         /// <summary>null = not known since its last move.</summary>
         public Facing? Facing { get; set; }
         public HashSet<uint> Casts { get; } = [];
@@ -72,16 +75,24 @@ internal sealed class SceneStepReader
     {
         var reader = new SceneStepReader(actors, objects, spells, mainActor);
         var interrupted = InterruptedCasts(events, actors, fromPacket, toPacket, spells);
+        var endedAuras = SceneAuras.EndedByScript(events, actors, fromPacket, toPacket, spells);
         foreach (var e in events)
         {
             if (e.Guid == null || !reader.actors.TryGetValue(e.Guid, out var actor))
                 continue;
             if (e.Type == SniffEventType.Spawn)
                 actor.SpawnedAt = e.TimeMs;
+            else if (e.Type is SniffEventType.Death or SniffEventType.Despawn && !actor.IsGone)
+            {
+                actor.IsGone = true;
+                if (e.Type == SniffEventType.Despawn && e.Packet > toPacket)
+                    actor.LeftAt = e.TimeMs;
+            }
             if (e.Packet >= fromPacket && e.Packet <= toPacket && e.Entry != null && !(e.Type == SniffEventType.SpellCastStart && interrupted.Contains(e.Packet)))
-                reader.Add(e, actor);
+                reader.Add(e, actor, e.Type == SniffEventType.AuraRemoved && endedAuras.Contains(e.Packet));
         }
         reader.AddEarlySummons();
+        reader.AddStays();
         return reader.steps;
     }
 
@@ -107,14 +118,14 @@ internal sealed class SceneStepReader
         return interrupted;
     }
 
-    private void Add(SniffEvent e, ActorState actor)
+    private void Add(SniffEvent e, ActorState actor, bool endsAura)
     {
         if (e.Type == SniffEventType.Spawn)
         {
             AddSpawn(e, actor);
             return;
         }
-        switch (SceneBuilder.KindOf(e))
+        switch (endsAura ? SceneStepKind.RemoveAura : SceneBuilder.KindOf(e))
         {
             case null:
             case SceneStepKind.Turn when !Turns(e, actor):
@@ -158,6 +169,14 @@ internal sealed class SceneStepReader
     {
         if (start is { } first)
             steps.InsertRange(0, early.Select(e => SummonOf(e, SummonerOf(e)!, e.TimeMs - first)));
+    }
+
+    /// <summary>Scripts have whole seconds.</summary>
+    private void AddStays()
+    {
+        foreach (var step in steps)
+            if (step.SummonedActor is { } summoned && actors[summoned] is { LeftAt: { } left, SpawnedAt: { } spawned })
+                step.StaysMs = Math.Max(1, (int)Math.Round((left - spawned) / (double)Amounts.MsPerSecond)) * Amounts.MsPerSecond;
     }
 
     /// <returns>The actor which summons it, null = no script does: a spell summons on its own.</returns>
@@ -253,7 +272,7 @@ internal sealed class SceneStepReader
             Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language,
             Position = e.Position,
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
-            Previous = kind == SceneStepKind.StandState ? (uint)(e.OldValue ?? 0) : 0,
+            Previous = kind is SceneStepKind.StandState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
             Route = isMove ? SceneRoute.Of(e) : null,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,
@@ -269,7 +288,7 @@ internal sealed class SceneStepReader
 
     private static uint IdOf(SniffEvent e, SceneStepKind kind, SniffObjectInfo? actor) => kind switch
     {
-        SceneStepKind.Cast => e.Spell ?? 0,
+        SceneStepKind.Cast or SceneStepKind.RemoveAura => e.Spell ?? 0,
         SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
         SceneStepKind.Sound => e.Sound ?? 0,
         SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState => e.Id ?? 0,

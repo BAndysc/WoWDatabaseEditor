@@ -18,19 +18,26 @@ public static class SceneEnd
     /// <param name="actors">the guids, the main one first</param>
     /// <param name="trigger">what starts the scene, null = not known</param>
     /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="questsOfOthers">no actor gives or takes them</param>
     /// <returns>null = it is one scene</returns>
-    public static NextScene? RemoveNext(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, SceneTrigger? trigger, int toPacket)
+    public static NextScene? RemoveNext(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, SceneTrigger? trigger, int toPacket, IReadOnlySet<uint>? questsOfOthers = null)
     {
         if (steps.Count < 2)
             return null;
-        var (guids, main, first, last) = (actors.ToHashSet(), actors[0], steps.Min(s => s.Packet), steps.Max(s => s.Packet));
+        var (guids, main, first, last) = (actors.ToHashSet(), actors[0], steps.MinBy(s => s.Packet)!, steps.Max(s => s.Packet));
+        var start = 0L;
         foreach (var e in events)
         {
-            if (e.Packet <= first)
+            if (e.Packet <= first.Packet)
+            {
+                start = e.TimeMs - first.Time;
                 continue;
+            }
             // (the spells of a fight are no starts)
             if (e.Packet >= last || e.Packet > toPacket || e.Type == SniffEventType.CombatEnter && e.Guid != null && guids.Contains(e.Guid))
                 return null;
+            if (e.Quest is { } quest && questsOfOthers?.Contains(quest) == true)
+                continue;
             if (SceneNotes.DescribeOfPlayer(e, guids) is not { } what || !IsSameStart(e, trigger) && !IsOfOthers(e))
                 continue;
             var next = steps.Where(s => s.Packet > e.Packet).ToList();
@@ -39,11 +46,14 @@ public static class SceneEnd
         }
         return null;
 
-        // only actors which had no part in it before go on
+        // only actors which had no part in it before go on, and at once
         bool IsOfOthers(SniffEvent e)
         {
             var before = steps.Where(s => s.Packet <= e.Packet).ToList();
-            var after = steps.Where(s => s.Packet > e.Packet).Select(s => s.Entry).ToHashSet();
+            var rest = steps.Where(s => s.Packet > e.Packet).ToList();
+            if (rest.Min(s => s.Time) + start - e.TimeMs > SceneTrigger.MaxDelay)
+                return false;
+            var after = rest.Select(s => s.Entry).ToHashSet();
             return before.Exists(s => s.Actor == main) && !before.Exists(s => after.Contains(s.Entry) || s.TargetEntry is { } target && after.Contains(target)
                 || s.Kind == SceneStepKind.Summon && after.Contains(s.Id));
         }

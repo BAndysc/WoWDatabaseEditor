@@ -150,7 +150,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         List<SceneStep> steps, long start, int toPacket)
     {
         var known = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
-        for (int i = SceneTrigger.LowerBound(sniff.Events, start - SceneTrigger.MaxDelay); i < sniff.Events.Count && sniff.Events[i].Packet <= toPacket; ++i)
+        for (int i = sniff.Events.FirstAt(start - SceneTrigger.MaxDelay); i < sniff.Events.Count && sniff.Events[i].Packet <= toPacket; ++i)
             if (sniff.Events[i] is { Type: SniffEventType.Spawn, Guid: { } guid, Entry: { } entry } e && actors.Contains(guid) && known.Add(guid))
                 yield return new SceneStep
                 {

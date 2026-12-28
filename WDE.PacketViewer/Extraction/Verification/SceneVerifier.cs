@@ -85,11 +85,12 @@ public sealed partial class SceneVerifier
         verifier.Match(start);
         var checks = verifier.Check(start);
         if (places != null)
-            checks.AddRange(FailedSearches(script.Searches, places, start));
+            checks.AddRange(verifier.FailedSearches(script.Searches, places, start));
         checks.AddRange(script.Failures.Select(f => new SceneStepCheck { Place = f.Place, What = f.What, At = f.Time, Result = VerificationResult.Differs, Why = f.Why }));
         // a script does not explain what it does too rarely itself
         var own = script.Steps.Select(s => (s.Place.Script, s.Place.Row)).ToHashSet();
-        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).ToList(), start);
+        var repeated = script.Steps.Where(s => s.IsRepeated || script.Start is { Repeats: true });
+        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).Concat(repeated).ToList(), start);
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
@@ -134,7 +135,7 @@ public sealed partial class SceneVerifier
         }
     }
 
-    private static IEnumerable<SceneStepCheck> FailedSearches(IEnumerable<ScriptedSearch> searches, ActorPlaces places, long start)
+    private IEnumerable<SceneStepCheck> FailedSearches(IEnumerable<ScriptedSearch> searches, ActorPlaces places, long start)
     {
         // the other rows with the same search have the same problem
         var failed = new HashSet<(uint, uint, int)>();
@@ -146,9 +147,13 @@ public sealed partial class SceneVerifier
                 };
     }
 
-    private static string? WhyNotFound(ScriptedSearch search, ActorPlaces places, long start)
+    /// <summary>The script brings it itself: when the summon is late, the summon is wrong and not the search.</summary>
+    private bool IsSummonedBefore(ScriptedSearch search) =>
+        scripted.Any(s => s.Kind == SceneStepKind.Summon && s.Ids.Contains(search.For) && s.Time.Min <= search.Time.Max);
+
+    private string? WhyNotFound(ScriptedSearch search, ActorPlaces places, long start)
     {
-        if (places.SpawnOf(search.For) is { } spawn && search.Time.Max + start + TimeTolerance < spawn)
+        if (places.SpawnOf(search.For) is { } spawn && search.Time.Max + start + TimeTolerance < spawn && !IsSummonedBefore(search))
             return $"It is not there yet, it spawns {(spawn - search.Time.Max - start).Seconds()} later in the sniff: the script does not find it";
         return places.DistanceOf(search.From, search.For, MiddleOf(search.Time) + start) is { } distance && distance > search.Yards + Math.Min(SearchTolerance, search.Yards)
             ? $"It is {distance:0} yd away in the sniff: the script does not find it" : null;
@@ -364,6 +369,6 @@ public sealed partial class SceneVerifier
         [.. step.Texts], ScenePosition.Of(step.Position)) + (step.Kind != SceneStepKind.Move ? "" : step.Runs ? ", runs" : ", walks");
 
     private string Describe(uint entry, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts, ScenePosition? position) =>
-        $"{entry}: {kind}" + (ids.Count > 0 ? " " + string.Join(" or ", ids.Select(id => kind == SceneStepKind.Cast ? spells.Named(id) : id.ToString())) : "") +
+        $"{entry}: {kind}" + (ids.Count > 0 ? " " + string.Join(" or ", ids.Select(id => kind is SceneStepKind.Cast or SceneStepKind.RemoveAura ? spells.Named(id) : id.ToString())) : "") +
         (texts.Count > 0 ? " " + string.Join(" or ", texts.Select(t => $"'{Shorten(t)}'")) : "") + (position is { } p ? $" to {p}" : "");
 }

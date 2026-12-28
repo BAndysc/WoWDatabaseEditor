@@ -186,6 +186,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         if ((fights.DeathSpellOf(cast.Spell, DeathSpellReason.Death) ?? fights.DeathSpellOf(cast.Spell, DeathSpellReason.OfMany)) is { } death)
             VerifyDeathCast(part, cast, death);
+        else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.NeedsAura) is { Aura: { } aura } marked)
+            part.Differ($"It comes only when the creature dies with the aura {spells.Named(aura)}: right if something else checks that", marked.Packets);
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.Unclear) is { } unclear)
             part.Confirm("It was cast in the moment of a death, too few times to tell that the death is the reason", unclear.Packets);
         else if (fights.DeathSpellOf(cast.Spell, DeathSpellReason.KillsCreature) is { } sometimes)
@@ -233,8 +235,12 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                 part.Differ("It was cast only when it killed the creature", killing.Packets);
         else if (fights.DeathSpellOf(spell, DeathSpellReason.EndOfSpell) is { EndOf: { } cause } end)
             part.Differ($"It comes only when {spells.Named(cause)} ends with the death", end.Packets);
+        else if (fights.DeathSpellOf(spell, DeathSpellReason.NeedsAura) is { Aura: { } aura } marked)
+            part.Differ($"It comes only when the creature dies with the aura {spells.Named(aura)}", marked.Packets);
         else if (fights.SpellsBeforeFights.Contains(spell))
             part.Differ("It was cast only right before a fight, on a creature which it was not seen fighting with", fights.PacketsOf(spell));
+        else if (fights.PreparingSpells.Contains(spell))
+            part.Differ("It was cast only some time before a fight: what starts the fight makes it cast", fights.PacketsOf(spell));
         else if (fights.FarewellSpells.Contains(spell))
             part.Differ("It was cast only right before the creature despawned, died or stopped to fight", fights.PacketsOf(spell));
         else if (fights.StepSpells.Contains(spell))

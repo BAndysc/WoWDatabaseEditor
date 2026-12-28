@@ -115,4 +115,33 @@ public class SceneTriggerTests
         ];
         Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a", "driver" }, 1300)!.Entry, Is.EqualTo(8));
     }
+
+    /// <summary>The player shoots until the enemy is dead, and only then the friend of the enemy speaks.</summary>
+    [TestCase(2000, 5000, SceneTriggerKind.Death)]
+    [TestCase(4900, 5000, SceneTriggerKind.UseItem, Description = "both at once: the player did it")]
+    [TestCase(2000, 3000, SceneTriggerKind.UseItem, Description = "the death is too long ago")]
+    public void TheDeathOfAnotherStartsTheScene(long usedAt, long diesAt, SceneTriggerKind kind)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = usedAt, Type = SniffEventType.PlayerUseItem, Spell = 100 },
+            new SniffEvent { TimeMs = diesAt, Type = SniffEventType.Death, Guid = "enemy", Entry = 9, ObjectType = UniversalHighGuid.Creature }
+        ];
+        Assert.That(SceneTrigger.Find(events, "friend", new HashSet<string> { "friend" }, 5200)!.Kind, Is.EqualTo(kind));
+    }
+
+    /// <summary>The spell of the player hits one actor after another, each reacts to its own hit.</summary>
+    [Test]
+    public void TheItemWasUsedOnSomebodyElseOnceMore()
+    {
+        const uint spell = 45504;
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = spell, Targets = ["a"] },
+            new SniffEvent { TimeMs = 2000, Type = SniffEventType.PlayerUseItem, Spell = spell },
+            new SniffEvent { TimeMs = 2000, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = spell, Targets = ["b"] }
+        ];
+        var trigger = SceneTrigger.Find(events, "a", new HashSet<string> { "a", "b" }, 3100)!;
+        Assert.That((trigger.Kind, trigger.HitsMainActor, trigger.TimeMs), Is.EqualTo((SceneTriggerKind.UseItem, true, 1000)));
+    }
 }

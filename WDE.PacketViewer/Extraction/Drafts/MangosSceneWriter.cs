@@ -11,7 +11,6 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, SceneBroadcastTexts texts, MangosFreeIds freeIds, List<string> notes)
 {
     /// <summary>What most of the scripts give a summon which nothing despawns.</summary>
-    private const int SummonedFor = 300000;
 
     /// <summary>One of the actors: several can have the same entry.</summary>
     private readonly record struct Actor(uint Entry, int Number)
@@ -137,8 +136,11 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 Add(roles, DbScriptCommand.KillCredit, (DbScriptParameters.Creature, step.Id));
                 break;
             case SceneStepKind.Summon when step.Position is { } p:
-                Add(roles, DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor),
+                Add(roles, DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, step.StaysMs ?? SceneStep.UsualStayMs),
                     (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
+                break;
+            case SceneStepKind.RemoveAura:
+                Add(roles, DbScriptCommand.RemoveAura, (DbScriptParameters.Spell, step.Id));
                 break;
             case SceneStepKind.Attack:
                 if (!hasPlayer)

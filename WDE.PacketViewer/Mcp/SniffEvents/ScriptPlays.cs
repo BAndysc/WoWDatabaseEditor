@@ -144,7 +144,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     private async Task<ComparedPlay?> Compare(uint entry, ScriptedScene scene, IReadOnlyList<ScriptedScene> others, SniffDocument document, TriggerOccurrence start, long endMs)
     {
         var events = document.Sniff.Events;
-        int from = SceneTrigger.LowerBound(events, start.TimeMs - SceneBuilder.SameMomentMs), to = SceneTrigger.LowerBound(events, endMs + 1) - 1;
+        int from = events.FirstAt(start.TimeMs - SceneBuilder.SameMomentMs), to = events.FirstAt(endMs + 1) - 1;
         if ((start.Actor ?? FindActor(document.Sniff, from, to, entry, start.Place)) is not { } main)
             return null;
         var actors = new List<string> { main };

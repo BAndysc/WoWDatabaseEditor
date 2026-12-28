@@ -54,7 +54,7 @@ public sealed class AmbientObserver
     {
         var records = new Dictionary<uint, AmbientRecord>();
         foreach (var sniff in sniffs)
-            Observe(sniff, onlyEntry, records);
+            new SniffPass(sniff, onlyEntry, records, spells).Observe();
         foreach (var record in records.Values)
         {
             var answers = new Dictionary<uint, AmbientAnswer>();
@@ -70,35 +70,77 @@ public sealed class AmbientObserver
         return records.Values.ToList();
     }
 
-    private void Observe(SniffEventCollector sniff, uint? onlyEntry, Dictionary<uint, AmbientRecord> records)
+    /// <summary>One sniff, event by event.</summary>
+    private sealed class SniffPass
     {
-        var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
-        var units = new Dictionary<string, Unit>();
-        var spoken = sniff.Events.Where(IsLine).ToList();
-        SniffEvent? lastDeath = null;
-        var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
-        var hits = new SpellHitObserver(sniff.ObjectsByGuid(), entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits, spells, withPlayers: true);
-        AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
+        private readonly IDbcSpellService spells;
+        private readonly uint? onlyEntry;
+        private readonly Dictionary<uint, AmbientRecord> records;
+        private readonly IReadOnlyList<SniffEvent> events;
+        private readonly Dictionary<string, uint> entryOf;
+        private readonly List<SniffEvent> spoken;
+        private readonly ILookup<string, long> fightsOf;
+        private readonly SpellHitObserver hits;
+        private readonly Dictionary<string, Unit> units = new();
+        private SniffEvent? lastDeath;
 
-        foreach (var e in sniff.Events)
+        /// <param name="sniff">the one to read</param>
+        /// <param name="onlyEntry">null = all creatures</param>
+        /// <param name="records">by the entry, what was seen is added to them</param>
+        /// <param name="spells">for what the spells do</param>
+        public SniffPass(SniffEventCollector sniff, uint? onlyEntry, Dictionary<uint, AmbientRecord> records, IDbcSpellService spells)
         {
-            hits.Add(e);
-            if (e.Type == SniffEventType.Death)
-                lastDeath = e;
-            if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
-                continue;
-            var record = RecordOf(entry);
-            if (!units.TryGetValue(e.Guid, out var unit))
-                unit = units[e.Guid] = new Unit { Guid = e.Guid, Record = record, SeenSince = e.TimeMs, PeaceSince = e.InCombat == true ? null : e.TimeMs };
+            this.onlyEntry = onlyEntry;
+            this.records = records;
+            this.spells = spells;
+            events = sniff.Events;
+            entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
+            spoken = events.Where(IsLine).ToList();
+            fightsOf = events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
+            hits = new SpellHitObserver(sniff.ObjectsByGuid(), entry => IsLeftOut(entry) ? null : RecordOf(entry).Hits, spells, withPlayers: true);
+        }
+
+        public void Observe()
+        {
+            foreach (var e in events)
+            {
+                hits.Add(e);
+                if (e.Type == SniffEventType.Death)
+                    lastDeath = e;
+                if (e is { Guid: { } guid, Entry: { } entry, IsOfCreature: true } && !IsLeftOut(entry))
+                    Add(e, guid, RecordOf(entry));
+            }
+            foreach (var unit in units.Values)
+                EndPeace(unit);
+        }
+
+        private bool IsLeftOut(uint entry) => onlyEntry is { } only && entry != only;
+
+        private AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
+
+        private void Add(SniffEvent e, string guid, AmbientRecord record)
+        {
+            if (!units.TryGetValue(guid, out var unit))
+                unit = units[guid] = new Unit { Guid = guid, Record = record, SeenSince = e.TimeMs, PeaceSince = e.InCombat == true ? null : e.TimeMs };
             unit.LastSeen = e.TimeMs;
-            var inPeace = unit.PeaceSince.HasValue && e.InCombat != true;
             // the answer can have more lines
             if (IsLine(e) && e.TimeMs < unit.AnswersUntil)
                 unit.AnswersUntil = Math.Max(unit.AnswersUntil, e.TimeMs + TalkTime);
             if (e is { Type: SniffEventType.Chat, Emote: > 0 and var gesture })
                 record.EmotesOfLines.Add((uint)gesture);
-            if (e is { Type: SniffEventType.SpellCast, Spell: { } own, ByPlayer: not true } && e.Triggered != true)
-                record.Hits.AddCast(e.Guid, own, e.TimeMs);
+            if (e is { Type: SniffEventType.SpellCast, Spell: { } own, ByPlayer: not true, Triggered: not true })
+                record.Hits.AddCast(guid, own, e.TimeMs);
+
+            if (e.Type.IsQuest() || e.Type.IsGossip())
+                unit.AnswersUntil = e.TimeMs + AnswerTime;
+            else if (!AddChange(e, unit) && unit.PeaceSince.HasValue && e.InCombat != true && e.TimeMs >= unit.AnswersUntil)
+                AddAction(e, unit);
+        }
+
+        /// <summary>What begins or ends the peace or the life of a creature.</summary>
+        /// <returns>false = the event is something else</returns>
+        private bool AddChange(SniffEvent e, Unit unit)
+        {
             switch (e.Type)
             {
                 case SniffEventType.CombatEnter:
@@ -106,71 +148,76 @@ public sealed class AmbientObserver
                     unit.PeaceSince = null;
                     unit.Last.Clear();
                     unit.LastLine = null;
-                    break;
+                    return true;
                 case SniffEventType.AiReaction:
                     unit.ReactedAt = e.TimeMs;
-                    break;
+                    return true;
                 case SniffEventType.CombatExit:
                     unit.PeaceSince = e.TimeMs;
-                    break;
+                    return true;
                 case SniffEventType.Spawn:
                     unit.TimesSinceSpawn = new Dictionary<AmbientKey, int>();
-                    break;
+                    return true;
                 case SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange:
                     EndPeace(unit);
                     if (e.Type == SniffEventType.Despawn && unit.TimesSinceSpawn != null)
                         foreach (var (what, times) in unit.TimesSinceSpawn)
-                            record.Actions[what].TimesInLife.Add(times);
-                    units.Remove(e.Guid);
-                    break;
-                case SniffEventType.Emote when e.Emote is > 0 and var emote && inPeace && e.TimeMs >= unit.AnswersUntil:
-                {
-                    if (Add(record, unit, e, AmbientKey.Emotes) is { } seen)
+                            unit.Record.Actions[what].TimesInLife.Add(times);
+                    units.Remove(unit.Guid);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void AddAction(SniffEvent e, Unit unit)
+        {
+            switch (e.Type)
+            {
+                case SniffEventType.Emote when e.Emote is > 0 and var emote:
+                    if (AddSeen(unit, e, AmbientKey.Emotes) is { } seen)
                         seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
                     break;
-                }
-                case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && inPeace && e.TimeMs >= unit.AnswersUntil
-                    && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs) && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell):
-                {
-                    if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
-                        break;
-                    // (what appears after it can't know of it)
-                    if (lastDeath != null && lastDeath.Guid != e.Guid && lastDeath.TimeMs >= unit.SeenSince && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
-                        seen.AddSinceDeath(e.TimeMs, lastDeath.TimeMs);
-                    if (unit.Run == null)
-                        record.Runs.Add(unit.Run = []);
-                    unit.Run.Add(new TimedCast(spell, e.TimeMs));
-                    foreach (var (before, time) in unit.Last)
-                        if (before.Kind == AmbientKind.Spell && before.Spell != spell && e.TimeMs - time <= MaxFollow)
-                            if (record.Pauses.TryGetValue((before.Spell, spell), out var pauses))
-                                pauses.Add((int)(e.TimeMs - time));
-                            else
-                                record.Pauses[(before.Spell, spell)] = [(int)(e.TimeMs - time)];
-                    var target = e.Target ?? (e.Targets is { Count: 1 } targets ? targets[0] : null);
-                    if (target == null || target == e.Guid)
-                        seen.OnSelf++;
-                    else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
-                        seen.TargetEntries[targetEntry] = seen.TargetEntries.GetValueOrDefault(targetEntry) + 1;
+                case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs)
+                                                   && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell):
+                    if (AddSeen(unit, e, AmbientKey.Of(spell)) is { } cast)
+                        AddCast(e, spell, unit, cast);
                     break;
-                }
-                case SniffEventType.Chat when inPeace && IsForAll(e) && e.TimeMs >= unit.AnswersUntil && !fightsOf[e.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= BeforeAggro):
-                {
-                    if (Add(record, unit, e, AmbientKey.Lines) is not { } seen)
+                case SniffEventType.Chat when IsForAll(e) && !fightsOf[unit.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= BeforeAggro):
+                    if (AddSeen(unit, e, AmbientKey.Lines) is not { } said)
                         break;
-                    seen.AddLine(e, unit.LastLine);
+                    said.AddLine(e, unit.LastLine);
                     unit.LastLine = e.Text;
                     if (IsInTalk(spoken, e))
-                        seen.InTalk++;
-                    break;
-                }
-                default:
-                    if (e.Type.IsQuest() || e.Type.IsGossip())
-                        unit.AnswersUntil = e.TimeMs + AnswerTime;
+                        said.InTalk++;
                     break;
             }
         }
-        foreach (var unit in units.Values)
-            EndPeace(unit);
+
+        private void AddCast(SniffEvent e, uint spell, Unit unit, AmbientObservation seen)
+        {
+            // (what appears after it can't know of it)
+            if (lastDeath != null && lastDeath.Guid != e.Guid && lastDeath.TimeMs >= unit.SeenSince && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
+                seen.AddSinceDeath(e.TimeMs, lastDeath.TimeMs);
+            if (unit.Run == null)
+                unit.Record.Runs.Add(unit.Run = []);
+            unit.Run.Add(new TimedCast(spell, e.TimeMs));
+
+            foreach (var (before, time) in unit.Last)
+            {
+                if (before.Kind != AmbientKind.Spell || before.Spell == spell || e.TimeMs - time > MaxFollow)
+                    continue;
+                if (!unit.Record.Pauses.TryGetValue((before.Spell, spell), out var pauses))
+                    pauses = unit.Record.Pauses[(before.Spell, spell)] = [];
+                pauses.Add((int)(e.TimeMs - time));
+            }
+
+            var target = e.Target ?? (e.Targets is { Count: 1 } targets ? targets[0] : null);
+            if (target == null || target == e.Guid)
+                seen.OnSelf++;
+            else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
+                seen.TargetEntries[targetEntry] = seen.TargetEntries.GetValueOrDefault(targetEntry) + 1;
+        }
     }
 
     private static bool IsLine(SniffEvent e) => e.Type == SniffEventType.Chat && !string.IsNullOrEmpty(e.Text) && e.IsOfCreature;
@@ -212,14 +259,15 @@ public sealed class AmbientObserver
         }
     }
 
-    private static AmbientObservation? Add(AmbientRecord record, Unit unit, SniffEvent e, AmbientKey what)
+    /// <returns>null = it still belongs to the action before</returns>
+    private static AmbientObservation? AddSeen(Unit unit, SniffEvent e, AmbientKey what)
     {
         bool again = unit.Last.TryGetValue(what, out var before);
         if (again && e.TimeMs - before < MinInterval)
             return null;
         unit.Last[what] = e.TimeMs;
-        if (!record.Actions.TryGetValue(what, out var seen))
-            seen = record.Actions[what] = new AmbientObservation();
+        if (!unit.Record.Actions.TryGetValue(what, out var seen))
+            seen = unit.Record.Actions[what] = new AmbientObservation();
         if (again)
             seen.Intervals.Add((int)(e.TimeMs - before));
         else

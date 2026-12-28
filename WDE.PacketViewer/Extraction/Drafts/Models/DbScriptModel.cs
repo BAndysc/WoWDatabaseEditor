@@ -55,6 +55,7 @@ public enum DbScriptCommand
     Move = 3,
     KillCredit = 8,
     Summon = 10,
+    RemoveAura = 14,
     Cast = 15,
     Sound = 16,
     Despawn = 18,

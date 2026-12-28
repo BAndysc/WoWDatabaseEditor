@@ -73,7 +73,8 @@ public static class CombatTimes
             if (likeMax >= aura && !TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
             {
                 notes.Add($"{name}: no second cast in a fight was seen, the repeat time is the one of the other scripts");
-                return new TimeRange(likeMin, likeMax);
+                // the longest pause is at least as long as what was seen without a second cast
+                return new TimeRange(likeMin, TimerComparison.IsOver(seen.LongestWithout, likeMax) ? Round(seen.LongestWithout, true) : likeMax);
             }
         }
         if (seen.Repeat.Count > 0)

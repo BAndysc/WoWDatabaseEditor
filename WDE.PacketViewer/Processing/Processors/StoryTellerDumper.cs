@@ -22,7 +22,7 @@ using WDE.PacketViewer.ViewModels;
 namespace WDE.PacketViewer.Processing.Processors
 {
     [AutoRegister]
-    public unsafe class StoryTellerDumper : CompoundProcessor<bool, IWaypointProcessor, IChatEmoteSoundProcessor, IRandomMovementDetector, IDespawnDetector, ISpellCastProcessor, IAuraSlotTracker>,
+    public unsafe class StoryTellerDumper : CompoundProcessor<bool, IWaypointProcessor, IChatEmoteSoundProcessor, IRandomMovementDetector, IDespawnDetector, ISpellCastProcessor>,
         IPacketDocumentDumper, ITwoStepPacketBoolProcessor, IUnfilteredPacketProcessor, IUnfilteredTwoStepPacketBoolProcessor
     {
         private const int SpellRideVehicleHardcoded = 46598;
@@ -104,7 +104,7 @@ namespace WDE.PacketViewer.Processing.Processors
             IFromGuidSpawnTimeProcessor fromGuidSpawnTimeProcessor,
             IAuraSlotTracker auraSlotTracker,
             IContainerProvider containerProvider,
-            bool perGuid) : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker)
+            bool perGuid) : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor)
         {
             this.databaseProvider = databaseProvider;
             this.dbcStore = dbcStore;
@@ -1067,6 +1067,8 @@ namespace WDE.PacketViewer.Processing.Processors
         public override bool Process(ref readonly PacketHolder packet)
         {
             playerGuidFollower.Process(in packet);
+            // (its state is the one of the moment: after a first pass it would know only the end of the sniff)
+            auraSlotTracker.Process(in packet);
             var ret = base.Process(in packet);
             updateObjectFollower.Process(in packet);
             return ret;

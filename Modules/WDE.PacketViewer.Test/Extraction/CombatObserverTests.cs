@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NSubstitute;
@@ -489,5 +490,36 @@ public class CombatObserverTests
         var seen = Observe().Spells[Rush];
         Assert.That(seen.First, Is.EqualTo(new[] { 0 }));
         Assert.That(seen.Repeat, Is.EqualTo(new[] { 8000 }));
+    }
+
+    /// <summary>The first cast was half done when the player came in sight, so its start is not in the sniff.</summary>
+    [TestCase(6000, 3000)]
+    [TestCase(1000, 1500, Description = "nobody saw a cast bar: it had none")]
+    public void ACastCanBeginBeforeItIsInSight(int inRange, int pause)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.GetSpellCastingTime(Rush).Returns(TimeSpan.FromMilliseconds(1500));
+        Add(SniffEventType.InRange, inRange);
+        sniff.Events[^1].InCombat = true;
+        Add(SniffEventType.SpellCast, 7000, Rush);
+        Add(SniffEventType.SpellCastStart, 8500, Rush, 1500);
+        Assert.That(Observe(spells).Spells[Rush].Repeat, Is.EqualTo(new[] { pause }));
+    }
+
+    [TestCase(1200, true)]
+    [TestCase(100, false, Description = "it begins the fight")]
+    [TestCase(9000, false, Description = "nothing to do with the fight")]
+    public void WhatPreparesAFightIsNotOfTheFight(int before, bool isPreparing)
+    {
+        for (int i = 1; i < 5; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 60000 - before, Rush);
+            Add(SniffEventType.CombatEnter, i * 60000);
+            Add(SniffEventType.CombatExit, i * 60000 + 9000);
+        }
+        // the end of the fight before was not told yet
+        Add(SniffEventType.SpellCast, 500000, Rush);
+        sniff.Events[^1].InCombat = true;
+        Assert.That(Observe().PreparingSpells, isPreparing ? Is.EqualTo(new[] { Rush }) : Is.Empty);
     }
 }

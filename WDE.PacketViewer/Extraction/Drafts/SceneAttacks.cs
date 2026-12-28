@@ -75,7 +75,7 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
     private SniffEvent? ChaseOf(string actor, long fromMs, long fightMs)
     {
         SniffEvent? first = null;
-        for (int i = SceneTrigger.LowerBound(events, Math.Max(fromMs, fightMs - MaxChaseMs)); i < events.Count && events[i].TimeMs <= fightMs; ++i)
+        for (int i = events.FirstAt(Math.Max(fromMs, fightMs - MaxChaseMs)); i < events.Count && events[i].TimeMs <= fightMs; ++i)
             if (events[i] is { Type: SniffEventType.Move } move && move.Guid == actor)
                 first = IsPlayer(move.Target) ? first ?? move : null;
         return first;
@@ -83,8 +83,8 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
 
     private bool HasPlayerBegun(string actor, long fightMs)
     {
-        for (int i = SceneTrigger.LowerBound(events, fightMs - OpenedBySpellMs); i < events.Count && events[i].TimeMs <= fightMs + SameHitMs; ++i)
-            if (SceneTrigger.IsSpellOfPlayer(events[i]) && (events[i].Target == actor || events[i].Targets?.Contains(actor) == true))
+        for (int i = events.FirstAt(fightMs - OpenedBySpellMs); i < events.Count && events[i].TimeMs <= fightMs + SameHitMs; ++i)
+            if (SceneTrigger.IsSpellOfPlayer(events[i]) && events[i].IsOn(actor))
                 return true;
         return IsPlayer(melee.FirstAttackerOf(actor, fightMs - OpenedBySpellMs, fightMs + SameHitMs));
     }
@@ -94,7 +94,7 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
     {
         if (melee.FirstVictimOf(actor, fightMs - SameHitMs, fightMs + FirstHitMs) is { } victim)
             return IsPlayer(victim);
-        for (int i = SceneTrigger.LowerBound(events, fightMs - SameHitMs); i < events.Count && events[i].TimeMs <= fightMs + FirstHitMs; ++i)
+        for (int i = events.FirstAt(fightMs - SameHitMs); i < events.Count && events[i].TimeMs <= fightMs + FirstHitMs; ++i)
             if (events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, Target: { } target } cast && cast.Guid == actor && target != actor)
                 return IsPlayer(target);
         return false;
