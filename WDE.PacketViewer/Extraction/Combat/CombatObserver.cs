@@ -178,6 +178,9 @@ public sealed class CombatObserver
         if (record.UnexplainedCasts.Count > 0)
             notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>
                 $"{spells.Named(s)} {record.TriggeredCasts.Of(s)!.Count} times, first in packet {record.TriggeredCasts.Of(s)![0]}"))}. An effect which only the server knows, or a script casts it as triggered");
+        foreach (var ofSpell in record.Fights.SelectMany(f => f.Breaks).GroupBy(b => b.Spell))
+            notes.Add($"It does not attack while it has {spells.Named(ofSpell.Key)} ({ofSpell.Count()} times, for {TimeRange.Of([.. ofSpell.Select(b => (int)b.LengthMs)])}): " +
+                "a phase or a scene of the fight. The timers of the draft leave that time out, but nothing in the draft stops the attacks then");
         foreach (var spell in record.ChangeSpells)
             notes.Add($"{spells.Named(spell)}: cast only in the moment in which a script gives it another faction, or its passenger leaves (packet {record.PacketsOf(spell).First()}): a step of a scene and no timer, so it is not drafted");
         if (record.FeignedDeathSpells.Count > 0)
@@ -413,11 +416,15 @@ public sealed class CombatObserver
                         lastOn[cast.Target] = cast.TimeMs;
                 }
                 if (last is { } before)
-                    seen.Repeat.Add((int)(cast.TimeMs - before));
+                {
+                    // (the timers can begin again after a break)
+                    if (fight.ActiveMs(before, cast.TimeMs) == cast.TimeMs - before)
+                        seen.Repeat.Add((int)(cast.TimeMs - before));
+                }
                 else
                 {
                     if (fight.StartMs is { } start)
-                        seen.AddFirst((int)Math.Max(0, cast.TimeMs - start), (int)Math.Max(0, cast.TimeMs - fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max()));
+                        seen.AddFirst((int)fight.ActiveMs(start, cast.TimeMs), (int)fight.ActiveMs(fight.Reactions.Where(reacted => reacted <= cast.TimeMs).Append(start).Max(), cast.TimeMs));
                     // it goes down only, so the last one is the lowest
                     if (fight.Health.FindLastIndex(h => cast.TimeMs - h.TimeMs >= SurelyFreeMs) is >= 0 and var known)
                         seen.HealthBefore.Add(fight.Health[known].Pct);
@@ -428,7 +435,7 @@ public sealed class CombatObserver
             if (last is { } end)
             {
                 seen.LatestMs = Math.Max(seen.LatestMs, (int)(end - fight.SeenFromMs));
-                seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));
+                seen.LongestWithout = Math.Max(seen.LongestWithout, (int)fight.ActiveMs(end, fight.EndMs));
                 seen.FightsWith++;
                 if (fight.StartMs != null)
                     seen.WholeFightsWith++;

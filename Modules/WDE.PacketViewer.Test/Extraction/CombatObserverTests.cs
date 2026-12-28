@@ -142,6 +142,25 @@ public class CombatObserverTests
         Assert.That(Observe().Spells.Keys, Is.EqualTo(new[] { Cleave }));
     }
 
+    [TestCase(false, new int[0], 4000)]
+    [TestCase(true, new[] { 43000 }, 4000, Description = "it fights with the shield")]
+    public void TheTimeOfAShieldIsNoPauseOfASpell(bool attacksInIt, int[] repeat, int first)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 4000, Cleave);
+        Add(SniffEventType.AuraApplied, 6000, Charge);
+        if (attacksInIt)
+        {
+            Add(SniffEventType.SpellCast, 20000, Rush);
+            sniff.Events[^1].Target = "player";
+        }
+        Add(SniffEventType.AuraRemoved, 46000, Charge);
+        Add(SniffEventType.SpellCast, 47000, Cleave);
+        Add(SniffEventType.CombatExit, 50000);
+        var seen = Observe().Spells[Cleave];
+        Assert.That((seen.First.Single(), seen.Repeat), Is.EqualTo((first, repeat)));
+    }
+
     [Test]
     public void SeveralCastsAtOnceAreOneStepOfAPair()
     {

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
@@ -69,6 +70,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         public uint? FirstFaction;
         public FightEnablers.Pending Changes { get; } = new();
         public AurasUntilFight.Pending Auras { get; } = new();
+        /// <summary>When it got the auras without an end in the current fight, by the spell.</summary>
+        public Dictionary<uint, long> AurasOfFight { get; } = new();
         /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
         /// <summary>The casts with a cast bar in the fight which are not done yet.</summary>
@@ -142,6 +145,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         foreach (var fight in fights)
         {
             AddAims(fight);
+            KeepRealBreaks(fight);
             // (whom it attacks in the fight, too, is an enemy)
             foreach (var cast in fight.OnBystanders)
                 if (!fight.Casts.Exists(c => c.Target == cast.Target && c.Packet > cast.FightPacket))
@@ -153,6 +157,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     {
         var record = RecordOf(entry);
         unit.Started.Clear();
+        unit.AurasOfFight.Clear();
         record.Units.Add(e.Guid!);
         var fight = unit.Fight = new Fight { Guid = e.Guid!, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs,
             DeathsInSniff = deaths, Mode = sniff.ModeOf(e) };
@@ -304,6 +309,11 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 RecordOf(entry).Auras.Add(aura);
                 if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs && (e.Target == null || e.Target == e.Guid))
                     RecordOf(entry).SpawnAuras.Add(aura, e.Packet);
+                if (fight != null && e.DurationMs == null && !spells.HasEnd(aura) && (e.Target == null || e.Target == e.Guid))
+                    unit.AurasOfFight[aura] = e.TimeMs;
+                break;
+            case SniffEventType.AuraRemoved when e.Spell is { } removed && unit.AurasOfFight.Remove(removed, out var since) && fight != null && e.TimeMs - since >= MinBreakMs:
+                fight.Breaks.Add(new FightBreak(removed, since, e.TimeMs));
                 break;
             case SniffEventType.Spawn:
                 unit.SpawnedAt = e.TimeMs;
@@ -437,6 +447,11 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         AddCast(RecordOf(entry), fight, e, spell, e.TimeMs);
     }
 
+    /// <summary>Shorter ones are e.g. a stun.</summary>
+    private const int MinBreakMs = 8000;
+    /// <summary>The last swing can hit after the start of the break.</summary>
+    private const int SwingMs = 500;
+
     /// <summary>The client data has much more for some spells, which means something else.</summary>
     private const int LongestBarMs = 10000;
 
@@ -445,6 +460,24 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && end.TimeMs - unit.SeenSince < bar ? end.TimeMs - bar : end.TimeMs;
 
     /// <summary>Whom the casts of the fight are for.</summary>
+    /// <summary>With its shield it can go on to fight.</summary>
+    private bool AttacksIn(FightBreak pause, Fight fight) =>
+        fight.Casts.Exists(c => !c.OnSelf && c.TimeMs > pause.FromMs + SameUpdateMs && c.TimeMs < pause.ToMs - SameUpdateMs) ||
+        sniff.Melee.FirstVictimOf(fight.Guid, pause.FromMs + SwingMs, pause.ToMs - SameUpdateMs) != null;
+
+    /// <summary>One break can have several auras.</summary>
+    private void KeepRealBreaks(Fight fight)
+    {
+        if (fight.Breaks.Count == 0)
+            return;
+        // (what it does several times is one of its spells)
+        var repeated = fight.Breaks.CountBy(pause => pause.Spell).Where(p => p.Value > 1).Select(p => p.Key).ToHashSet();
+        fight.Breaks.RemoveAll(pause => repeated.Contains(pause.Spell) || AttacksIn(pause, fight));
+        FightBreak[] all = [.. fight.Breaks];
+        fight.Breaks.RemoveAll(pause => Array.Exists(all, other => other != pause && other.FromMs <= pause.ToMs && pause.FromMs <= other.ToMs &&
+                                                                     (other.LengthMs, other.Spell).CompareTo((pause.LengthMs, pause.Spell)) > 0));
+    }
+
     private void AddAims(Fight fight)
     {
         for (int i = 0; i < fight.Casts.Count; ++i)

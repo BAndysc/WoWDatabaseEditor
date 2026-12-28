@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -43,6 +44,15 @@ internal readonly record struct BystanderCast(uint Caster, uint Spell, int Packe
 /// <summary>How much health it had, in percent.</summary>
 public readonly record struct FightHealth(long TimeMs, float Pct);
 
+/// <summary>A part of a fight in which the creature does not attack: it is shielded, or plays a scene.</summary>
+/// <param name="Spell">of its aura which lasts as long as that</param>
+/// <param name="FromMs">since the beginning of the sniff</param>
+/// <param name="ToMs">the same</param>
+public readonly record struct FightBreak(uint Spell, long FromMs, long ToMs)
+{
+    public long LengthMs => ToMs - FromMs;
+}
+
 /// <summary>One fight of one creature, as far as the player saw it.</summary>
 public sealed class Fight
 {
@@ -68,6 +78,18 @@ public sealed class Fight
     public List<FightHealth> Health { get; } = new();
     /// <summary>When it saw a new enemy during the fight, the event of the aggro comes again then.</summary>
     public List<long> Reactions { get; } = new();
+    /// <summary>In the order of their ends.</summary>
+    public List<FightBreak> Breaks { get; } = new();
+
+    /// <summary>How long it could attack in this time.</summary>
+    public long ActiveMs(long fromMs, long toMs)
+    {
+        long active = toMs - fromMs;
+        foreach (var pause in Breaks)
+            active -= Math.Max(0, Math.Min(pause.ToMs, toMs) - Math.Max(pause.FromMs, fromMs));
+        return Math.Max(0, active);
+    }
+
     /// <summary>The times of all deaths in the sniff of the fight, in order.</summary>
     internal IReadOnlyList<long> DeathsInSniff { get; init; } = [];
 }
