@@ -100,6 +100,14 @@ public sealed class AmbientObservation
         }
     }
 
+    /// <summary>From the last death of another creature, each time when there was one before it.</summary>
+    internal List<int> SinceDeath { get; } = new();
+    private const int EnoughDeaths = 3;
+    /// <summary>In milliseconds: a script waits always the same time.</summary>
+    private const int DeathSpread = 1000;
+    /// <summary>It always came so long after a creature died, but the first time: the death starts it, and no timer. null = no</summary>
+    public TimeRange? AfterDeath => SinceDeath.Count >= EnoughDeaths && Count - SinceDeath.Count <= 1 && TimeRange.Of(SinceDeath) is { } after && after.Max - after.Min <= DeathSpread ? after : null;
+
     /// <summary>How many times creatures began with it: in sight and outside of fights, without a break.</summary>
     internal int Runs { get; set; }
     /// <summary>How long the creatures which did it were in sight, all the time.</summary>
@@ -312,6 +320,7 @@ public sealed class AmbientObserver
         var entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
         var units = new Dictionary<string, Unit>();
         var spoken = sniff.Events.Where(IsLine).ToList();
+        SniffEvent? lastDeath = null;
         var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
         var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits, spells, withPlayers: true);
         AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
@@ -319,6 +328,8 @@ public sealed class AmbientObserver
         foreach (var e in sniff.Events)
         {
             hits.Add(e);
+            if (e.Type == SniffEventType.Death)
+                lastDeath = e;
             if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature || onlyEntry.HasValue && entry != onlyEntry)
                 continue;
             var record = RecordOf(entry);
@@ -368,6 +379,8 @@ public sealed class AmbientObserver
                 {
                     if (Add(record, unit, e, AmbientKey.Of(spell)) is not { } seen)
                         break;
+                    if (lastDeath != null && lastDeath.Guid != e.Guid && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
+                        seen.SinceDeath.Add((int)(e.TimeMs - lastDeath.TimeMs));
                     if (unit.Run == null)
                         record.Runs.Add(unit.Run = []);
                     unit.Run.Add(new TimedCast(spell, e.TimeMs));

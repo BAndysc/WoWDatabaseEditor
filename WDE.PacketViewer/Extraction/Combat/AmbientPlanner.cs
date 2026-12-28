@@ -112,6 +112,8 @@ internal sealed class AmbientPlanner
         if (!record.IsOfEntry(key, seen))
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
+        if (seen.AfterDeath is { } after)
+            return $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer";
         if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
             return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
         if (ChoiceOf(key) == null && !others.Contains(key) && seen.Stops)

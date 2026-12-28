@@ -47,6 +47,19 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
     }
 
+    [TestCase(200, 4000)]
+    [TestCase(3000, null, Description = "a timer does not wait for deaths")]
+    public void WhatFollowsEachDeathIsNoTimer(int spread, int? after)
+    {
+        Add(SniffEventType.InRange, 0);
+        for (int i = 0; i < 4; ++i)
+        {
+            Add(SniffEventType.Death, i * 50000, $"boss{i}");
+            Add(SniffEventType.SpellCast, i * 50000 + 4000 + i * spread / 4, spell: Butchering);
+        }
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].AfterDeath?.Min, Is.EqualTo(after));
+    }
+
     [TestCase(5, 9000, 3)]
     [TestCase(4, 9000, null, Description = "too few lives")]
     [TestCase(5, 4000, null, Description = "the next one could come yet")]

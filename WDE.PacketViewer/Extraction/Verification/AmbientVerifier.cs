@@ -96,7 +96,9 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     private IEnumerable<CastProblem> ProblemsOf(ScriptedAmbient scripted, AmbientObservation seen, bool isAll)
     {
         var action = scripted.Action;
-        if (isAll && WrongPauses(scripted, seen) is { } wrongPauses)
+        if (scripted.IsRegular && seen.AfterDeath is { } after)
+            yield return new CastProblem(ScriptFaults.Moment, $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer");
+        else if (isAll && WrongPauses(scripted, seen) is { } wrongPauses)
             yield return wrongPauses;
         if (seen.Count >= EnoughOccasions * action.Emotes.Count && action.Emotes.Where(e => !seen.Emotes.ContainsKey(e)).ToList() is { Count: > 0 } never)
             yield return new CastProblem(ScriptFaults.Action, $"It never played {string.Join(", ", never)}");
