@@ -62,6 +62,9 @@ public sealed class SniffCreatureDraftOutput
     [Description("What is true for all drafts")]
     public required string Note { get; init; }
     public required IReadOnlyList<CreatureDraftDto> Creatures { get; init; }
+    [Description("Only with 'entries': what the core does on its own for these creatures and the database lacks or has in another way (auras and emote states, equipment, flags, seats, " +
+                 "paths, formations, gossip). It belongs into these tables and not into a script. Look at them with sniff_extract_candidates (kind, entry, details), write them with sniff_apply_candidates. Omitted = nothing")]
+    public IReadOnlyList<NativeSuggestions>? WithoutScript { get; init; }
     [Description("The entries which were asked for and have no draft")]
     public IReadOnlyList<CreatureWithoutDraft>? WithoutDraft { get; init; }
 }
@@ -71,11 +74,25 @@ public sealed class SniffCreatureDraftOutput
 /// <param name="Notes">what was seen, null = nothing to tell</param>
 public sealed record CreatureWithoutDraft(uint Entry, string Why, IReadOnlyList<string>? Notes);
 
+/// <param name="Entry">of the creature</param>
+/// <param name="Kind">for sniff_extract_candidates</param>
+/// <param name="Count">of the suggestions: spawns have their own ones</param>
+/// <param name="First">the best of them</param>
+public sealed record NativeSuggestions(uint Entry, string Kind, int Count, IReadOnlyList<NativeSuggestion> First);
+
+/// <param name="Id">for sniff_apply_candidates</param>
+/// <param name="Title">what is suggested</param>
+/// <param name="Confidence">that it is right</param>
+public sealed record NativeSuggestion(string Id, string Title, ExtractionConfidence Confidence);
+
 [AutoRegister]
 [SingleInstance]
 public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCreatureDraftOutput>
 {
     private static readonly string[] Kinds = ["combat", "ambient"];
+    /// <summary>What needs no script.</summary>
+    private static readonly string[] NativeKinds = ["addon", "equipment", "formation", "gossip", "pathscript", "patrol", "spellclick", "template", "vehicle", "visibility", "wander"];
+    private const int MaxSuggestionsOfKind = 3;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDocumentManager documentManager;
@@ -106,7 +123,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         "A script which is there already is checked against the sniffs first (sniff_verify_creature): what is confirmed, or can't be seen in a sniff, stays; " +
         "what differs is replaced and what is missing is added. The result is checked again. Give the drafts to the named script tools, first with execute=false; " +
         "when you change one, check it with sniff_verify_creature (drafts). Creatures whose scripts have problems which can't be solved so come without drafts, " +
-        "with notes. Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
+        "with notes. What needs no script but a row of a table (auras, equipment, paths...) is listed too when you ask for entries. Read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
 
     protected override async Task<SniffCreatureDraftOutput> Execute(SniffCreatureDraftInput input, CancellationToken token)
     {
@@ -144,11 +161,23 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
                     : "It does something, but nothing which can be drafted: the notes tell why";
             without.Add(new CreatureWithoutDraft(entry, why, notes.Count > 0 ? notes : null));
         }
+        IReadOnlyList<NativeSuggestions> native = entries == null ? [] : await NativeSuggestionsOf(sniffs, entries, input.MinConfidence, token);
         return new SniffCreatureDraftOutput
         {
             Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Note = CombatExtractor.MomentsAreGuesses,
-            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c with { Drafts = null } : c)], WithoutDraft = without.Count > 0 ? without : null
+            Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c with { Drafts = null } : c)], WithoutDraft = without.Count > 0 ? without : null,
+            WithoutScript = native.Count > 0 ? native : null
         };
+    }
+
+    private async Task<IReadOnlyList<NativeSuggestions>> NativeSuggestionsOf(IReadOnlyList<SniffEventCollector> sniffs, HashSet<uint> entries, ExtractionConfidence minConfidence, CancellationToken token)
+    {
+        var only = entries.Count == 1 ? entries.First() : (uint?)null;
+        var candidates = await Task.Run(() => service.Value.Extract(sniffs, NativeKinds, only, false, token), token);
+        return [.. candidates.Where(c => c.Entry is { } entry && entries.Contains(entry) && c.Confidence >= minConfidence)
+            .GroupBy(c => (Entry: c.Entry!.Value, c.Kind)).OrderBy(g => g.Key.Entry)
+            .Select(g => new NativeSuggestions(g.Key.Entry, g.Key.Kind, g.Count(),
+                [.. g.OrderByDescending(c => c.Confidence).Take(MaxSuggestionsOfKind).Select(c => new NativeSuggestion(c.Id, c.Title, c.Confidence))]))];
     }
 
     /// <param name="entry">of the creature</param>
