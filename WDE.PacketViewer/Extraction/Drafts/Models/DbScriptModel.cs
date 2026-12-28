@@ -54,6 +54,7 @@ public enum DbScriptCommand
     Emote = 1,
     Move = 3,
     KillCredit = 8,
+    RespawnObject = 9,
     Summon = 10,
     RemoveAura = 14,
     Cast = 15,
@@ -68,6 +69,7 @@ public enum DbScriptCommand
     NpcFlags = 29,
     TerminateScript = 31,
     Face = 36,
+    Equip = 42,
     StartRelay = 45,
     CastWithValues = 46,
     UnitFlags = 48
@@ -119,7 +121,7 @@ public enum DbScriptForcedMovement
 public static class DbScriptParameters
 {
     public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
-        StandState = "Stand state", NpcFlags = "NPC flags", UnitFlags = "Unit flags", Mode = "Mode", Active = "Active", Faction = "Faction", Creature = "Creature", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
+        StandState = "Stand state", NpcFlags = "NPC flags", UnitFlags = "Unit flags", Mode = "Mode", Active = "Active", Faction = "Faction", GameObject = "Gameobject", Creature = "Creature", MainHand = "Main hand", OffHand = "Off hand", Ranged = "Ranged", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
         RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement",
         SearchCreature = "Search creature", PoolId = "Pool id", SearchCondition = "Search condition";
 
@@ -133,7 +135,9 @@ public static class DbScriptParameters
     public static string RandomEmote(int number) => $"Random emote {number}";
     public const int MaxRandom = 4;
 
+    public const string RespawnBuddyVariant = "Respawn the source gameobject";
     public const string ActiveSummonVariant = "Summon creature (as active object)";
+    public const string UsualEquipmentVariant = "Reset to default";
     public const string JumpVariant = "Movement: Jump", WaypointVariant = "Movement: Waypoint", SplineVariant = "Movement: Spline path",
         LinearVariant = "Movement: Linear waypoint", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
 }

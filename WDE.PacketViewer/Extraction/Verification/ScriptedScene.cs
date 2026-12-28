@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -55,6 +56,8 @@ public sealed record ScriptedStep
     public required TimeRange Time { get; init; }
     /// <summary>One of them is used: spells, emotes...</summary>
     public IReadOnlyList<uint> Ids { get; init; } = [];
+    /// <summary>What it holds from now on, null = the script does not tell the items.</summary>
+    public EquipmentItems? Equipment { get; init; }
     /// <summary>One of them is said.</summary>
     public IReadOnlyList<string> Texts { get; init; } = [];
     /// <summary>The server plays an emote with the line. null = the script does not tell it.</summary>

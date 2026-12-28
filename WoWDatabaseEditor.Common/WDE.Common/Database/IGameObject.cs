@@ -25,6 +25,12 @@ namespace WDE.Common.Database
         public float ParentRotation3 { get; }
 
         uint SpawnKey => 0;
+
+        /// <summary>In seconds, negative: see <see cref="WaitsForScript"/>. 0 when the provider doesn't tell it.</summary>
+        int SpawnTimeSecs => 0;
+
+        /// <summary>The server doesn't spawn it on its own: it is there only after a script respawned it.</summary>
+        bool WaitsForScript => SpawnTimeSecs < 0;
     }
 
     public static class GameObjectExtensions

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -97,7 +98,7 @@ public partial class DbScriptSceneReader
             }
             // the target of the command is the one who does it
             var actor = row.Command == DbScriptCommand.Despawn ? target : source;
-            if (actor.Entry == 0 && row.Command != DbScriptCommand.KillCredit)
+            if (actor.Entry == 0 && row.Command is not (DbScriptCommand.KillCredit or DbScriptCommand.RespawnObject))
             {
                 // (what the player does is no step)
                 if (lost == LostReason.None && await Read(row, actor) is { Kind: SceneStepKind.Cast } cast)
@@ -153,6 +154,11 @@ public partial class DbScriptSceneReader
             row.Buddy is not { Mode: DbScriptBuddyMode.ByGuid, IsGameObject: not true } buddy || row.Source != DbScriptObject.Buddy && row.Target != DbScriptObject.Buddy ||
             await reader.database.GetCreatureByGuidAsync((uint)buddy.Entry, (uint)buddy.SearchValue) != null;
 
+        /// <returns>the entry of the object which the row respawns, null = the script starts with it, or the database doesn't have it</returns>
+        private async Task<uint?> ObjectOf(DbScriptRow row) =>
+            row[DbScriptParameters.GameObject] is > 0 and var guid ? (await reader.database.GetGameObjectByGuidAsync(0, (uint)guid))?.Entry
+            : row.Buddy is { IsGameObject: true } buddy ? (uint)buddy.Entry : null;
+
         /// <summary>The buddy can be another creature of the same entry: it is itself only when it is both.</summary>
         private static bool AreSame(DbScriptRow row, Actors actors)
         {
@@ -207,6 +213,14 @@ public partial class DbScriptSceneReader
                 case DbScriptCommand.Summon:
                     return step with { Kind = SceneStepKind.Summon, Ids = [Id(DbScriptParameters.Creature)], Position = Position(),
                         Orientation = row[DbScriptParameters.O] is not 0 and var facing ? (float)facing : null };
+                case DbScriptCommand.Equip:
+                    return step with
+                    {
+                        Kind = SceneStepKind.Equip,
+                        Equipment = row.Variant == DbScriptParameters.UsualEquipmentVariant ? null : new EquipmentItems(Id(DbScriptParameters.MainHand), Id(DbScriptParameters.OffHand), Id(DbScriptParameters.Ranged))
+                    };
+                case DbScriptCommand.RespawnObject:
+                    return await ObjectOf(row) is { } respawned ? step with { Kind = SceneStepKind.SummonObject, Ids = [respawned] } : null;
                 case DbScriptCommand.Cast or DbScriptCommand.CastWithValues:
                     return step with { Kind = SceneStepKind.Cast, Ids = OneOf(DbScriptParameters.Spell, DbScriptParameters.RandomSpell) };
                 case DbScriptCommand.RemoveAura when row[DbScriptParameters.Mode] == 0:

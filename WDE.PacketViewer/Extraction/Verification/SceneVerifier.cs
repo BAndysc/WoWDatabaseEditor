@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -280,7 +281,6 @@ public sealed partial class SceneVerifier
         return step.Time.Min == step.Time.Max && IsInTime(step, match, offset) ? match.Time - offset - step.Time.Min : 0;
     }
 
-    /// <summary>How far the step is from its time, in any direction.</summary>
     /// <summary>When the script had to start for the step to be in time.</summary>
     private long OffsetOf(int index) => seen[matches[index]].Time - MiddleOf(scripted[index].Time);
 
@@ -362,11 +362,13 @@ public sealed partial class SceneVerifier
 
     private static string Shorten(string text) => text.Length > ShownText ? text[..ShownText] + "..." : text;
 
-    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" };
+    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" } + Describe(step.Equipment);
 
     private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump
-        or SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Attack ? [] : [step.Id],
-        [.. step.Texts], ScenePosition.Of(step.Position)) + (step.Kind != SceneStepKind.Move ? "" : step.Runs ? ", runs" : ", walks");
+        or SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Attack or SceneStepKind.Equip ? [] : [step.Id],
+        [.. step.Texts], ScenePosition.Of(step.Position)) + (step.Kind != SceneStepKind.Move ? "" : step.Runs ? ", runs" : ", walks") + Describe(step.Equipment);
+
+    private static string Describe(EquipmentItems? held) => held is { } items ? $" {items.MainHand}, {items.OffHand}, {items.Ranged}" : "";
 
     private string Describe(uint entry, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts, ScenePosition? position) =>
         $"{entry}: {kind}" + (ids.Count > 0 ? " " + string.Join(" or ", ids.Select(id => kind is SceneStepKind.Cast or SceneStepKind.RemoveAura ? spells.Named(id) : id.ToString())) : "") +

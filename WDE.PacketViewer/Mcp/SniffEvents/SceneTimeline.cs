@@ -18,6 +18,8 @@ internal static class SceneTimeline
             text.Append($"{step.Id} {spells.GetName(step.Id)}");
         else if (step.Id != 0)
             text.Append(step.Kind == SceneStepKind.Talk ? $"with emote {step.Id}: " : step.Id.ToString());
+        if (step.Equipment is { } held)
+            text.Append($"{held.MainHand}, {held.OffHand}, {held.Ranged}{(step.IsUsualEquipment ? " (its usual equipment)" : "")}");
         text.AppendJoin(" | ", step.Texts);
         if (ScenePosition.Of(step.Position) is { } position)
             text.Append($" to {position}");

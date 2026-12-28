@@ -32,6 +32,15 @@ internal static class SmartDrafts
     public static SmartAction Summon(SceneStep summon) => Action(SmartActionType.Summon, SmartTarget.At(summon.Position![0], summon.Position[1], summon.Position[2], summon.Orientation ?? 0),
         [summon.Id, (long)SmartSummonType.TimedOrDeadDespawn, summon.StaysMs ?? SceneStep.UsualStayMs]);
 
+    /// <param name="summon">of an object</param>
+    public static SmartAction SummonObject(SceneStep summon)
+    {
+        var stays = (summon.StaysMs ?? SceneStep.UsualStayMs) / Amounts.MsPerSecond;
+        return summon.ObjectSpawn is { } spawn
+            ? new SmartAction(SmartActionType.RespawnObject, [stays]) { Source = new SmartTarget(SmartTargetType.GameObjectGuid, [spawn, summon.Id]) }
+            : Action(SmartActionType.SummonObject, SmartTarget.At(summon.Position![0], summon.Position[1], summon.Position[2], summon.Orientation ?? 0), [summon.Id, stays]);
+    }
+
     /// <summary>The actions after it run one after another, with pauses between them.</summary>
     public static SmartAction BeginList() => Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]);
 

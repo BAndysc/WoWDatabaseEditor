@@ -12,22 +12,22 @@ public sealed partial class SceneVerifier
 
     /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
     private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump
-        or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit;
+        or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit or SceneStepKind.SummonObject;
 
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
     private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKitState
         or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags
-        or SceneStepKind.Faction or SceneStepKind.RemoveAura;
+        or SceneStepKind.Faction or SceneStepKind.RemoveAura or SceneStepKind.Equip;
 
     /// <summary>One change in the sniff can be several steps of the script.</summary>
     private static bool IsOfFlags(SceneStepKind kind) => kind is SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags;
 
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
-        // the sniff does not tell who gives it
-        if (script.Kind == SceneStepKind.KillCredit)
-            return step.Kind == SceneStepKind.KillCredit && script.Ids.Contains(step.Id);
+        // the sniff does not tell who does it
+        if (script.Kind is SceneStepKind.KillCredit or SceneStepKind.SummonObject)
+            return step.Kind == script.Kind && script.Ids.Contains(step.Id);
         if (script.Entry != step.Entry && !step.IsSummonerUnknown || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
             return false;
         if (script.Route != null) // they are not paired one by one
@@ -38,6 +38,7 @@ public sealed partial class SceneVerifier
             SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
             _ when IsOfFlags(script.Kind) => script.Ids.Any(id => (id & step.Id) != 0),
             SceneStepKind.Turn or SceneStepKind.Despawn => true,
+            SceneStepKind.Equip => script.Equipment == null || script.Equipment == step.Equipment,
             // (the sniff has only the attacks on the player)
             SceneStepKind.Attack => script.TargetEntry == null,
             _ => script.Ids.Contains(step.Id)

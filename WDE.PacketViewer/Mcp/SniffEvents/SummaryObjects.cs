@@ -25,7 +25,7 @@ internal sealed class SummaryObjects(IReadOnlyList<SniffEvent> window, ICachedDa
         SniffEventType.Chat, SniffEventType.Emote, SniffEventType.SpellCast, SniffEventType.SpellCastStart, SniffEventType.Spawn, SniffEventType.Despawn,
         SniffEventType.Death, SniffEventType.GossipHello, SniffEventType.GossipMenu,
         SniffEventType.QuestAccept, SniffEventType.VehicleEnter, SniffEventType.VehicleExit, SniffEventType.AuraApplied, SniffEventType.NpcFlagsChanged,
-        SniffEventType.UnitFlagsChanged, SniffEventType.FactionChanged, SniffEventType.DisplayChanged, SniffEventType.Jump
+        SniffEventType.UnitFlagsChanged, SniffEventType.FactionChanged, SniffEventType.EquipmentChanged, SniffEventType.DisplayChanged, SniffEventType.Jump
     ];
 
     public static async Task<SummaryObjects> Load(IReadOnlyList<SniffEvent> window, ICachedDatabaseProvider database, ISniffScriptUsageProvider? scriptUsage, ISpellService spells) =>
@@ -96,7 +96,7 @@ internal sealed class SummaryObjects(IReadOnlyList<SniffEvent> window, ICachedDa
         SniffEventType.Emote => $"{e.Type.ToName()} {e.Emote}",
         SniffEventType.QuestAccept => $"{e.Type.ToName()} {e.Quest}",
         SniffEventType.VehicleEnter or SniffEventType.VehicleExit or SniffEventType.NpcFlagsChanged or SniffEventType.UnitFlagsChanged or SniffEventType.FactionChanged
-            or SniffEventType.DisplayChanged or SniffEventType.Jump => e.Type.ToName(),
+            or SniffEventType.EquipmentChanged or SniffEventType.DisplayChanged or SniffEventType.Jump => e.Type.ToName(),
         _ => null
     };
 

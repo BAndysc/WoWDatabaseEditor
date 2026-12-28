@@ -89,7 +89,7 @@ public static class SceneNotes
                 "which the player does not understand: the sniff has only random words, the line is left out");
 
     /// <summary>In yards.</summary>
-    private const float NearActors = 40;
+    private const float NearActors = SceneObjects.NearActors;
     /// <summary>A scene can be played some times in a sniff, what comes more often is a habit.</summary>
     private const int MaxPlays = 4;
 
@@ -367,24 +367,6 @@ public static class SceneNotes
         (from e in events
         where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type == SniffEventType.DisplayChanged && e.Guid != null && actors.Contains(e.Guid)
         select $"{e.Entry} looks like display {e.Id} from {e.TimeMs - startMs} ms on (packet {e.Packet}): the draft doesn't change it, find out which aura or script does").Take(MaxShown);
-
-    /// <summary>Objects close to the actors which come or go during the scene, and at no other time.</summary>
-    /// <param name="events">of the sniff</param>
-    /// <param name="objects">all of the sniff by the guid</param>
-    /// <param name="actors">the guids</param>
-    /// <param name="fromPacket">the first packet of the scene</param>
-    /// <param name="toPacket">the last packet of the scene</param>
-    /// <param name="startMs">when the draft starts in the sniff</param>
-    public static IEnumerable<string> OfObjectsNearby(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
-    {
-        var places = actors.Select(a => objects.GetValueOrDefault(a)).OfType<SniffObjectInfo>().Where(o => o.FirstPosition != null).Select(o => (o.Map, At: PositionOf(o))).ToList();
-        return events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e is { ObjectType: UniversalHighGuid.GameObject, Guid: not null, Type: SniffEventType.Spawn or SniffEventType.Despawn }
-                && objects.GetValueOrDefault(e.Guid) is { FirstPosition: not null } info && places.Any(p => p.Map == info.Map && Vector3.Distance(p.At, PositionOf(info)) < NearActors))
-            .GroupBy(e => (e.Entry, e.Type)).Take(MaxShown)
-            .Select(same => $"The object {same.Key.Entry} close to the actors {(same.Key.Type == SniffEventType.Spawn ? "appears" : "disappears")}{(same.Count() > 1 ? $" ({same.Count()} of them)" : "")} " +
-                $"at {same.First().TimeMs - startMs} ms (packet {same.First().Packet}): it is not in the draft");
-    }
 
     /// <summary>The actors which get on or off a vehicle: that is no step of a draft.</summary>
     /// <param name="events">of the sniff</param>

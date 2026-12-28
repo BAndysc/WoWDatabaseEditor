@@ -74,6 +74,7 @@ public static class SceneBuilder
         SniffEventType.NpcFlagsChanged => SceneStepKind.AddNpcFlags,
         SniffEventType.UnitFlagsChanged => SceneStepKind.AddUnitFlags,
         SniffEventType.FactionChanged => SceneStepKind.Faction,
+        SniffEventType.EquipmentChanged => SceneStepKind.Equip,
         _ => null
     };
 
@@ -247,6 +248,6 @@ public static class SceneBuilder
             return a.Emote == b.Emote && (a.Emote is > 0 || a.Text == b.Text);
         if (a.Type is SniffEventType.Move or SniffEventType.Jump && ScenePosition.Of(a.Position) is { } to && ScenePosition.Of(b.Position) is { } other && to.DistanceTo(other) > SamePlaceYards)
             return false;
-        return a.Type == b.Type && a.Id == b.Id && a.Spell == b.Spell && a.Sound == b.Sound;
+        return a.Type == b.Type && a.Id == b.Id && a.Spell == b.Spell && a.Sound == b.Sound && a.Equipment == b.Equipment;
     }
 }

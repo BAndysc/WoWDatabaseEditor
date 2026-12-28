@@ -144,6 +144,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
         await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);
+        if (steps.Count > 0)
+            await new SceneObjects(sniff.Events, objects, spells, database).Add(steps, actors, start, toPacket);
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
         foreach (var step in steps.Where(s => s is { TargetEntry: not null, TargetsSelf: false }))
             step.ToTarget = places.DistanceOf(step.Entry, step.TargetEntry!.Value, step.Time);

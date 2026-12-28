@@ -128,14 +128,4 @@ public class SceneNotesTests
         List<SniffEvent> events = [Cast(1, 0, "a"), Cast(2, 5000, "b")];
         Assert.That(SceneNotes.OfOwnStarts(events, steps, ["a", "b"], trigger, 0).Count(), Is.EqualTo(notes));
     }
-
-    [TestCase(10f, 1)]
-    [TestCase(90f, 0, Description = "far away")]
-    public void AnObjectWhichDisappearsIsTold(float distance, int notes)
-    {
-        const string wreck = "wreck";
-        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", FirstPosition = [0, 0, 0] }, [wreck] = new() { Guid = wreck, FirstPosition = [distance, 0, 0] } };
-        var gone = new SniffEvent { Packet = 5, TimeMs = 1500, Type = SniffEventType.Despawn, Guid = wreck, Entry = 9, ObjectType = UniversalHighGuid.GameObject };
-        Assert.That(SceneNotes.OfObjectsNearby([gone], objects, new HashSet<string> { "a" }, 1, 10, 1000).Count(), Is.EqualTo(notes));
-    }
 }

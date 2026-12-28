@@ -71,6 +71,8 @@ public enum SniffEventType
     /// <summary>Only the flags which scripts set, see <see cref="SniffEventCollector.ScriptedUnitFlags"/>.</summary>
     UnitFlagsChanged,
     FactionChanged,
+    /// <summary>It holds something else in its hands.</summary>
+    EquipmentChanged,
     DisplayChanged,
     StandState,
     EmoteState

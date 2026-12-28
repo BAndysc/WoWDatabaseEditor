@@ -7,6 +7,7 @@ using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -93,7 +94,11 @@ public enum SceneStepKind
     /// <summary>It loses an aura which it had for as long as it wants.</summary>
     RemoveAura,
     /// <summary>The server goes on with it when no player is near, 0 = not any more. No sniff has it.</summary>
-    Active
+    Active,
+    /// <summary>An object appears.</summary>
+    SummonObject,
+    /// <summary>It takes something else into its hands.</summary>
+    Equip
 }
 
 /// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly
@@ -167,7 +172,9 @@ public sealed class SceneStep
     public int? StaysMs { get; set; }
     /// <summary>How long a script lets a summoned creature stay when the sniff doesn't tell it.</summary>
     public const int UsualStayMs = 300000;
-    /// <summary>The guid of the summoned creature in the sniff.</summary>
+    /// <summary>Of an object: the spawn of the database which waits for the script, null = there is none.</summary>
+    public uint? ObjectSpawn { get; init; }
+    /// <summary>The guid of the summoned creature or object in the sniff.</summary>
     public string? SummonedActor { get; init; }
     /// <summary>It appeared, but the sniff doesn't tell that somebody summoned it: it can be a respawn.</summary>
     public bool IsSummonerUnknown { get; init; }
@@ -175,6 +182,10 @@ public sealed class SceneStep
     public bool NeedsSummon { get; set; }
     /// <summary>The number of the summoned creature, 0 = it is no actor.</summary>
     public int SummonedNumber { get; set; }
+    /// <summary>What it holds from now on.</summary>
+    public EquipmentItems? Equipment { get; init; }
+    /// <summary>It is what it held when it came in sight.</summary>
+    public bool IsUsualEquipment { get; init; }
     /// <summary>The facing after a move or a turn.</summary>
     public float? Orientation { get; init; }
     /// <summary>Of a jump, null = the sniff doesn't tell.</summary>

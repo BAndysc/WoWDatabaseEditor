@@ -247,8 +247,8 @@ public partial class SmartScriptSceneReader
                         current.Runs = runs[actor];
                     return;
             }
-            // the source is the one who gets it
-            if (action.Id == SmartActionType.CallKilledMonster)
+            // the source is the one who gets it, or what appears
+            if (action.Id is SmartActionType.CallKilledMonster or SmartActionType.RespawnObject)
                 actor = self;
             if (actor.Entry == 0)
                 return;

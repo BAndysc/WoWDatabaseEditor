@@ -94,6 +94,8 @@ public sealed class SniffEvent
     /// <summary>Of a jump: the gravity.</summary>
     public double? Value { get; set; }
     public double? OldValue { get; set; }
+    /// <summary>What it holds in its hands from now on.</summary>
+    public EquipmentItems? Equipment { get; set; }
     /// <summary>All phases of the player from now on.</summary>
     public List<uint>? Phases { get; set; }
     public List<uint>? PhasesAdded { get; set; }

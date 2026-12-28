@@ -47,6 +47,17 @@ internal static class SpellServiceExtensions
                     yield return creature;
     }
 
+    /// <summary>The game objects which appear with the spell, or with one which it casts.</summary>
+    public static IEnumerable<uint> ObjectsOf(this IDbcSpellService spells, uint spell)
+    {
+        foreach (var cast in spells.TriggeredSpells(spell).Prepend(spell))
+            for (int i = 0, count = spells.Exists(cast) ? spells.GetSpellEffectsCount(cast) : 0; i < count; ++i)
+                if (spells.GetSpellEffectType(cast, i) is SpellEffectType.TransDoor or SpellEffectType.SummonObjectWild or SpellEffectType.SummonObjectSlot1
+                        or SpellEffectType.SummonObjectSlot2 or SpellEffectType.SummonObjectSlot3 or SpellEffectType.SummonObjectSlot4
+                    && spells.GetSpellEffectMiscValueA(cast, i) is > 0 and var gameObject)
+                    yield return gameObject;
+    }
+
     /// <summary>The event which the spell sends, null = none.</summary>
     public static uint? EventOf(this IDbcSpellService spells, uint spell)
     {

@@ -48,6 +48,9 @@ namespace WDE.CMMySqlDatabase.Models.Wrath
         [Column(Name = "rotation3")]
         public float Rotation3 { get; set; }
 
+        [Column(Name = "spawntimesecsmin")]
+        public int SpawnTimeSecs { get; set; }
+
         // in addon
         //[Column(Name = "parent_rotation0")]
         public float ParentRotation0 { get; set; }

@@ -259,6 +259,17 @@ public class SmartScriptSceneReaderTests
         Assert.That(scene.Steps.Single().Lost, Is.EqualTo(lost));
     }
 
+    [TestCase(SmartActionType.SummonObject)]
+    [TestCase(SmartActionType.RespawnObject)]
+    public async Task ObjectsAppearByBothActions(SmartActionType type)
+    {
+        const uint cask = 190643;
+        var action = type == SmartActionType.SummonObject ? Do(type, cask, 60) with { Target = SmartTarget.At(1, 2, 3, 0) }
+            : Do(type, 60) with { Source = new SmartTarget(SmartTargetType.GameObjectGuid, [100, cask]) };
+        var step = (await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.GossipSelect, [1, 0], action)))).Steps.Single();
+        Assert.That((step.Kind, step.Entry, step.Ids.Single()), Is.EqualTo((SceneStepKind.SummonObject, Entry, cask)));
+    }
+
     [Test]
     public void AzerothCoreHasItsOwnRunFlag()
     {

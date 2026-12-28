@@ -80,6 +80,7 @@ public enum SmartActionType
     SetData = 45,
     SetActive = 48,
     AttackStart = 49,
+    SummonObject = 50,
     WaypointStart = 53,
     WaypointPause = 54,
     SetRun = 59,
@@ -87,6 +88,10 @@ public enum SmartActionType
     SetOrientation = 66,
     CreateTimedEvent = 67,
     MoveToPosition = 69,
+    /// <summary>An object which waits for a script appears, some cores respawn creatures with it, too.</summary>
+    RespawnObject = 70,
+    /// <summary>A set of the creature, or when it is 0 the items.</summary>
+    Equip = 71,
     CloseGossip = 72,
     TriggerTimedEvent = 73,
     CallTimedActionList = 80,

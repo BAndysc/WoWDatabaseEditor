@@ -44,6 +44,8 @@ namespace WDE.HttpDatabase.Models
         
         public float Rotation3 { get; set; }
 
+        public int SpawnTimeSecs { get; set; }
+
         // in addon
         //
         public float ParentRotation0 { get; set; }
@@ -104,6 +106,8 @@ namespace WDE.HttpDatabase.Models
 
         
         public float Rotation3 { get; set; }
+
+        public int SpawnTimeSecs { get; set; }
 
         // in addon
         //

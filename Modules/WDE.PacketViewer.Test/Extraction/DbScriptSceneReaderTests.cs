@@ -66,6 +66,20 @@ public class DbScriptSceneReaderTests
         Assert.That(scene.Steps[1].Time, Is.EqualTo(new TimeRange(12000, 15000)));
     }
 
+    [TestCase("""{"kind": "Step", "command": 9, "source": "Buddy", "buddy": {"mode": "NearestByEntry", "entry": 190643, "searchValue": 50, "isGameObject": true}}""")]
+    [TestCase("""{"kind": "Step", "command": 9, "source": "OriginalSource", "params": [{"name": "Gameobject", "value": 100}]}""")]
+    public async Task AnObjectIsRespawnedByItsEntryOrGuid(string row)
+    {
+        var script = new DbScriptReference(DbScriptTable.Event, 1);
+        var spawn = Substitute.For<IGameObject>();
+        spawn.Entry.Returns(190643u);
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetGameObjectByGuidAsync(Arg.Any<uint>(), 100).Returns(spawn);
+        var reader = new DbScriptSceneReader(database, Substitute.For<IMySqlExecutor>(), new Scripts { Rows = { [script] = row } }, []);
+        var step = (await reader.Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single().Steps.Single();
+        Assert.That((step.Kind, step.Entry, step.Ids.Single()), Is.EqualTo((SceneStepKind.SummonObject, Entry, 190643u)));
+    }
+
     [TestCase("OriginalTarget", LostReason.None)]
     [TestCase("OriginalSource", LostReason.NoPlayer)]
     public async Task ACreditNeedsAPlayer(string target, LostReason lost)

@@ -235,7 +235,10 @@ public unsafe partial class SniffEventCollector
         if (IsChanged(in updated, UpdateFields.UnitFaction, out var faction))
             AddChange(basePacket, SniffEventType.FactionChanged, guid, faction, updateObjectFollower.GetInt(guid, UpdateFields.UnitFaction));
         if (IsCreature(guid))
+        {
             PostureUpdated(basePacket, in updated);
+            EquipmentUpdated(basePacket, in updated);
+        }
         if (IsChanged(in updated, UpdateFields.UnitDisplayId, out var display))
             Add(basePacket, SniffEventType.DisplayChanged, guid).Id = (uint)display;
     }
@@ -257,6 +260,21 @@ public unsafe partial class SniffEventCollector
             // the dead lie down
             (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) ? health : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitHealth, 1)) != 0)
             AddChange(basePacket, SniffEventType.StandState, guid, StandStateOf(bytes1), oldStandState);
+    }
+
+    private void EquipmentUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
+    {
+        var (mainHand, offHand, ranged) = updated.Values.GetVirtualItems((ulong)gameBuild);
+        if (mainHand == null && offHand == null && ranged == null)
+            return;
+        var fields = updated.Values.GetVirtualItemFields((ulong)gameBuild);
+        var guid = updated.Guid;
+        var before = new EquipmentItems(Held(fields.MainHand), Held(fields.OffHand), Held(fields.Ranged));
+        var after = new EquipmentItems(mainHand ?? before.MainHand, offHand ?? before.OffHand, ranged ?? before.Ranged);
+        if (after != before)
+            Add(basePacket, SniffEventType.EquipmentChanged, guid).Equipment = after;
+
+        uint Held(string field) => (uint)updateObjectFollower.GetIntOrDefault(guid, field, 0);
     }
 
     private static byte StandStateOf(long bytes1) => (byte)bytes1;

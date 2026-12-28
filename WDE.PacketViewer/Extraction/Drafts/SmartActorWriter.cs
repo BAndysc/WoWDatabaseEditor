@@ -144,6 +144,12 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
                     actions.Add(SetData(step.Id, scene.LastSignal + step.SummonedNumber, yards: appeared.SearchDistance));
                 break;
+            case SceneStepKind.Equip when step.Equipment is { } held:
+                Add(SmartActionType.Equip, [0, 0, held.MainHand, held.OffHand, held.Ranged]);
+                break;
+            case SceneStepKind.SummonObject:
+                actions.Add(SummonObject(step));
+                break;
             case SceneStepKind.RemoveAura:
                 Add(SmartActionType.RemoveAura, [step.Id]);
                 break;

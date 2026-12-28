@@ -70,6 +70,8 @@ public sealed partial class SceneVerifier
                 Packet = instead.Packet != 0 ? instead.Packet : null };
         if (step.Kind == SceneStepKind.Summon && !step.Ids.Any(actors.Contains))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Ids[0]} is not one of the actors: add it to compare when it comes" };
+        if (step.Kind == SceneStepKind.SummonObject)
+            return check with { Result = VerificationResult.CantTell, Why = $"The sniff doesn't show how the object {step.Ids[0]} appears: it can have been there already, or too far away" };
         if (!actors.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
         if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)

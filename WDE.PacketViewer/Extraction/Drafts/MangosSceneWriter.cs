@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
 using static WDE.PacketViewer.Extraction.Drafts.MangosDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -30,6 +31,8 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private readonly List<(SceneRoute Route, long Path)> routes = new();
     private readonly List<SniffScriptDraft> paths = new(), relays = new();
     private List<DbScriptRow> rows = new();
+    /// <summary>The entries of which several objects appear.</summary>
+    private HashSet<uint> objectsOf = [];
     /// <summary>Who the relay belongs to.</summary>
     private Actor leader = new(mainEntry, 1);
     private long time = -(trigger?.DelayMs ?? 0);
@@ -43,6 +46,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<SceneStep> steps, long relay)
     {
         firstRelay = currentRelay = relay;
+        objectsOf = steps.Where(s => s.Kind == SceneStepKind.SummonObject).GroupBy(s => s.Id).Where(same => same.Skip(1).Any()).Select(same => same.Key).ToHashSet();
         newestRelay = Table == DbScriptTable.Relay ? relay : -1;
         for (int i = 0; i < steps.Count; ++i)
         {
@@ -56,6 +60,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 await Write(step, RolesOf(step));
         }
         FinishRelay();
+        NoteMissingObjects(steps);
         return [.. paths, .. relays];
     }
 
@@ -146,6 +151,15 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             case SceneStepKind.Summon when step.Position != null:
                 AddVariant(roles, DbScriptCommand.Summon, step.SummonsActive ? DbScriptParameters.ActiveSummonVariant : null, SummonParameters(step));
                 break;
+            case SceneStepKind.Equip when step.IsUsualEquipment:
+                AddVariant(roles, DbScriptCommand.Equip, DbScriptParameters.UsualEquipmentVariant);
+                break;
+            case SceneStepKind.Equip when step.Equipment is { } held:
+                Add(roles, DbScriptCommand.Equip, (DbScriptParameters.MainHand, held.MainHand), (DbScriptParameters.OffHand, held.OffHand), (DbScriptParameters.Ranged, held.Ranged));
+                break;
+            case SceneStepKind.SummonObject:
+                RespawnObject(step);
+                break;
             case SceneStepKind.RemoveAura:
                 Add(roles, DbScriptCommand.RemoveAura, (DbScriptParameters.Spell, step.Id));
                 break;
@@ -161,6 +175,34 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 Despawn(roles);
                 break;
         }
+    }
+
+    private static int SecondsOf(SceneStep summon) => (summon.StaysMs ?? SceneStep.UsualStayMs) / Amounts.MsPerSecond;
+
+    /// <summary>Which spawns the scene needs, and the database lacks.</summary>
+    private void NoteMissingObjects(IReadOnlyList<SceneStep> steps)
+    {
+        foreach (var same in steps.Where(s => s is { Kind: SceneStepKind.SummonObject, ObjectSpawn: null }).GroupBy(s => s.Id))
+            notes.Add($"The object {same.Key} appears (packet {same.First().Packet}), and no spell makes it: scripts can only respawn objects. Add a spawn at " +
+                      string.Join(" and at ", same.Select(s => $"{ScenePosition.Of(s.Position)} (facing {s.Orientation:0.##})")) +
+                      $" with a negative spawntimesecsmin and spawntimesecsmax (-{SecondsOf(same.First())}), so it waits for the script, and replace the comment by the command {(int)DbScriptCommand.RespawnObject}");
+    }
+
+    /// <summary>No script can summon an object, they are spawns which wait for it.</summary>
+    private void RespawnObject(SceneStep step)
+    {
+        var stays = SecondsOf(step);
+        if (step.ObjectSpawn is not { } spawn)
+        {
+            rows.Add(DbScriptRow.Comment($"The object {step.Id} appears"));
+            return;
+        }
+        // several of an entry: each one by its guid
+        if (objectsOf.Contains(step.Id))
+            Add(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null), DbScriptCommand.RespawnObject, (DbScriptParameters.GameObject, spawn), (DbScriptParameters.DespawnDelay, stays));
+        else
+            AddVariant(new Roles(DbScriptObject.Buddy, DbScriptObject.OriginalTarget, Nearest(step.Id, step.TargetSearchDistance) with { IsGameObject = true }), DbScriptCommand.RespawnObject,
+                DbScriptParameters.RespawnBuddyVariant, (DbScriptParameters.DespawnDelay, stays));
     }
 
     /// <summary>The command despawns its target.</summary>

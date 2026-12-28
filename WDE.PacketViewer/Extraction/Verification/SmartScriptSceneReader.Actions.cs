@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 
@@ -10,6 +11,9 @@ public partial class SmartScriptSceneReader
 {
     private sealed partial class Expansion
     {
+        /// <summary>A bit for each hand.</summary>
+        private const int AllHands = 0b111;
+
         /// <returns>null = nothing which a sniff can show</returns>
         private async Task<ScriptedStep?> Read(SmartAction action, SmartActor actor)
         {
@@ -46,6 +50,14 @@ public partial class SmartScriptSceneReader
                     };
                 case SmartActionType.Summon when position.HasValue:
                     return step with { Kind = SceneStepKind.Summon, Ids = [id], Position = position, Orientation = at!.O is not (null or 0) and var facing ? (float)facing : null };
+                // (a mask leaves the other hands as they are)
+                case SmartActionType.Equip:
+                    return step with { Kind = SceneStepKind.Equip, Equipment = id == 0 && action.Params[1] is 0 or AllHands
+                        ? new EquipmentItems((uint)action.Params[2], (uint)action.Params[3], (uint)action.Params[4]) : null };
+                case SmartActionType.SummonObject:
+                    return step with { Kind = SceneStepKind.SummonObject, Ids = [id], Position = position };
+                case SmartActionType.RespawnObject when ReceiverOf(action).GameObjectOf() is { } respawned:
+                    return step with { Kind = SceneStepKind.SummonObject, Ids = [respawned] };
                 case SmartActionType.MoveToPosition when position.HasValue:
                     return step with { Kind = SceneStepKind.Move, Position = position, Runs = runs.TryGetValue(actor, out var run) ? run : null,
                         Orientation = at!.O is not (null or 0) ? (float)at.O : null };
