@@ -383,11 +383,11 @@ public class QueryGeneratorTester
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
         foreach (var attachment in pathAttachments)
         {
-            yield return () => attachment.Attach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
-            yield return () => attachment.Detach(0xFFFFFF - 1, attachment.AllocatePathId(0xFFFFFF - 1));
+            yield return () => attachment.Attach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
+            yield return () => attachment.Detach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
             yield return () => attachment.EnableMovement(0xFFFFFF - 1);
             if (attachment.EntryPathNeedsAddon)
-                yield return () => creatureAddon.Update(new CreatureAddonUpdate { Key = 0xFFFFFF - 1, IsTemplate = true, PathId = attachment.AllocateEntryPathId(0xFFFFFF - 1) });
+                yield return () => creatureAddon.Update(new CreatureAddonUpdate { Key = 0xFFFFFF - 1, IsTemplate = true, PathId = attachment.EntryPathIdsOf(0xFFFFFF - 1).First });
         }
     }
 

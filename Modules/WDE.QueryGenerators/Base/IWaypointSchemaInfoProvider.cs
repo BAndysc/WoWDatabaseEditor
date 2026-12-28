@@ -21,6 +21,9 @@ public interface IWaypointSchemaInfoProvider
     /// when the family is unsupported on this core.</summary>
     string? TableName(WaypointTables table);
 
+    /// <summary>The id of the first point of a new path. The points of an existing path keep their ids, scripts have them.</summary>
+    uint FirstPointId(WaypointTables table) => 1;
+
     /// <summary>Which optional columns the family's table ACTUALLY has on this core - the editor
     /// only offers fields that really save (e.g. velocity exists in waypoint_data on Cata but not
     /// on Wrath; move_type/action are per-point on Wrath but path-level on master). Position and

@@ -24,8 +24,8 @@ public interface ICreaturePathAttachmentProvider
     /// creature with an empty table must read as unattached, not as an empty path).</summary>
     uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType);
 
-    /// <summary>The path key to use when attaching a new path to this creature.</summary>
-    uint AllocatePathId(uint creatureGuid);
+    /// <summary>The keys for new paths of this creature, see <see cref="CreaturePathIds.FindPathId"/>.</summary>
+    PathIdRange PathIdsOf(uint creatureGuid);
 
     /// <summary>SQL attaching the path to the creature and enabling waypoint movement. Must be
     /// idempotent (it also runs when opening an already-attached path for editing). Used only in
@@ -49,8 +49,8 @@ public interface ICreaturePathAttachmentProvider
     /// every spawn without an own one, so it is for entries with a single spawn.</summary>
     WaypointTables EntryPathTable { get; }
 
-    /// <summary>The key of a new path of the entry.</summary>
-    uint AllocateEntryPathId(uint entry);
+    /// <summary>The keys for new paths of the entry, see <see cref="CreaturePathIds.FindEntryPathId"/>.</summary>
+    PathIdRange EntryPathIdsOf(uint entry);
 
     /// <summary>True when creature_template_addon has the id of the path, false when the entry itself is the key.</summary>
     bool EntryPathNeedsAddon { get; }

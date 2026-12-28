@@ -43,7 +43,7 @@ public class WaypointPathSniffWaypointsExporter : ISniffWaypointsExporter
             if (outOfRange)
                 q.StartBlockComment("Those paths are out of range, because a single entry can have up to 100 paths");
 
-            int pointid = 1;
+            int pointid = 0;
             q.Table(DatabaseTable.WorldTable("waypoint_path")).Where(row => row.Column<uint>("PathId") == pathEntry).Delete();
             q.Table(DatabaseTable.WorldTable("waypoint_path")).Insert(new
             {

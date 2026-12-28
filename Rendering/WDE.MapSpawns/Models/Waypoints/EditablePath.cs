@@ -89,6 +89,7 @@ public sealed class EditablePath
     public void MarkUnloaded() => Unloaded = true;
 
     private readonly IWaypointSchemaInfoProvider? schema;
+    private readonly uint firstPointId;
 
     // compound-keyed sources read as "entry X / path Y", single-key sources as "#key"
     private string KeyLabel => Source.UsesSecondaryKey() ? $"entry {Key} / path {Key2}" : $"#{Key}";
@@ -107,6 +108,7 @@ public sealed class EditablePath
         this.schema = schema;
         if (points != null)
             Points.AddRange(points);
+        firstPointId = Points.Count > 0 ? Points[0].PointId : schema?.FirstPointId(source.ToFlag()) ?? 1;
         Reindex();
     }
 
@@ -122,13 +124,13 @@ public sealed class EditablePath
         saveGeneration++; // undo snapshots captured before this save restore as dirty again
     }
 
-    /// <summary>Reassigns sequential 1-based PointIds (the convention shared by all the tables).</summary>
+    /// <summary>Reassigns sequential PointIds. They begin as before: scripts have the ids of the points.</summary>
     public void Reindex()
     {
         for (int i = 0; i < Points.Count; ++i)
         {
             var p = Points[i];
-            p.PointId = (uint)(i + 1);
+            p.PointId = firstPointId + (uint)i;
             p.PathId = Key;
             p.PathId2 = Key2;
             Points[i] = p;

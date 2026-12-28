@@ -14,6 +14,9 @@ namespace WDE.QueryGenerators.Generators.Waypoints;
 
 internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePathAttachmentProvider
 {
+    /// <summary>The ids of the paths of a spawn begin with its guid, and of an entry with the entry.</summary>
+    private const uint PathsOfSpawn = 10, PathsOfEntry = 100;
+
     protected abstract string AddonPathColumn { get; }
 
     public WaypointTables PathTable => WaypointTables.WaypointData;
@@ -21,7 +24,7 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
     public uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType) =>
         addon is { PathId: > 0 } ? addon.PathId : null;
 
-    public uint AllocatePathId(uint creatureGuid) => creatureGuid * 10;
+    public PathIdRange PathIdsOf(uint creatureGuid) => new(creatureGuid * PathsOfSpawn, PathsOfSpawn);
 
     public IQuery Attach(uint creatureGuid, uint pathId)
     {
@@ -59,8 +62,7 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
 
     public WaypointTables EntryPathTable => WaypointTables.WaypointData;
 
-    // the convention of the Trinity databases: entry * 100 + number of the path
-    public uint AllocateEntryPathId(uint entry) => entry * 100;
+    public PathIdRange EntryPathIdsOf(uint entry) => new(entry * PathsOfEntry, PathsOfEntry);
 
     public bool EntryPathNeedsAddon => true;
 
@@ -105,7 +107,7 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
     public uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType) =>
         movementType is MovementType.Waypoint or MovementType.LinearPath ? creatureGuid : null;
 
-    public uint AllocatePathId(uint creatureGuid) => creatureGuid;
+    public PathIdRange PathIdsOf(uint creatureGuid) => new(creatureGuid, 1);
 
     public IQuery Attach(uint creatureGuid, uint pathId) => MovementTypeSql.Set(creatureGuid, 2);
 
@@ -123,7 +125,7 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
 
     public WaypointTables EntryPathTable => WaypointTables.MangosCreatureMovementTemplate;
 
-    public uint AllocateEntryPathId(uint entry) => entry;
+    public PathIdRange EntryPathIdsOf(uint entry) => new(entry, 1);
 
     public bool EntryPathNeedsAddon => false;
 
@@ -225,6 +227,8 @@ internal class TrinityMasterWaypointSchemaInfoProvider : IWaypointSchemaInfoProv
         WaypointTables.ScriptWaypoint => "entry",
         _ => null,
     };
+
+    public uint FirstPointId(WaypointTables table) => table == WaypointTables.WaypointData ? 0u : 1u;
 
     public string? TableName(WaypointTables table) => table switch
     {

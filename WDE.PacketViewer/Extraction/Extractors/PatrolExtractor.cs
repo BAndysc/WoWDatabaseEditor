@@ -26,6 +26,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     private readonly ICachedDatabaseProvider database;
     private readonly IReadOnlyList<ICreaturePathAttachmentProvider> attachments;
+    private readonly IWaypointSchemaInfoProvider? schema;
     private readonly IQueryGenerator<IWaypointData> waypointData;
     private readonly IQueryGenerator<IMangosCreatureMovement> mangosMovement;
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate;
@@ -36,6 +37,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     public PatrolExtractor(ICachedDatabaseProvider database,
         IEnumerable<ICreaturePathAttachmentProvider> attachments,
+        IEnumerable<IWaypointSchemaInfoProvider> schemas,
         IQueryGenerator<IWaypointData> waypointData,
         IQueryGenerator<IMangosCreatureMovement> mangosMovement,
         IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate,
@@ -47,6 +49,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         this.database = database;
         this.attachments = attachments.ToList();
         paths = new SpawnPaths(database, this.attachments);
+        schema = schemas.FirstOrDefault();
         this.waypointData = waypointData;
         this.mangosMovement = mangosMovement;
         this.mangosTemplate = mangosTemplate;
@@ -211,7 +214,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         if (ofEntry)
         {
             var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
-            var entryPathId = template is { PathId: > 0 } ? template.PathId : attachment.AllocateEntryPathId(spawn.Entry);
+            var entryPathId = template is { PathId: > 0 } ? template.PathId : await attachment.FindEntryPathId(database, spawn.Entry);
             AddPoints(query, attachment.EntryPathTable, entryPathId, points, run, Comment(name, spawn, true));
             if (attachment.EntryPathNeedsAddon)
                 query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Entry, IsTemplate = true, RowExists = template != null, PathId = entryPathId }));
@@ -221,7 +224,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
         var addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
         // the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced
-        var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? attachment.AllocatePathId(spawn.Guid);
+        var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
         AddPoints(query, attachment.PathTable, pathId, points, run, Comment(name, spawn, false));
         // a row of the spawn replaces the whole template addon: keep its values
         if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
@@ -234,7 +237,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, bool run, string comment)
     {
-        var rows = points.Select((p, i) => new Point(pathId, (uint)i + 1, p, run)).ToList();
+        var firstId = schema?.FirstPointId(table) ?? 1;
+        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, run)).ToList();
         switch (table)
         {
             case WaypointTables.MangosCreatureMovement:

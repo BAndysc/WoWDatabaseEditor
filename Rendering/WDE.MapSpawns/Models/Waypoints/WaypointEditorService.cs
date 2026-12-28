@@ -543,7 +543,7 @@ public class WaypointEditorService : IWaypointEditorService
             return null;
         }
 
-        uint pathId = ResolveCreaturePath(creature)?.key ?? attachmentProvider.AllocatePathId(creature.Guid);
+        uint pathId = ResolveCreaturePath(creature)?.key ?? await attachmentProvider.FindPathId(databaseProvider, creature.Guid);
         Console.WriteLine($"[Waypoints] attaching/loading {source.ToName()} path {pathId} for creature {creature.Guid}");
         // full editor: apply the attachment as document field updates (creature_addon columns are
         // flattened into the creature editor), so it is undoable, saved with the unified Save and
@@ -569,14 +569,10 @@ public class WaypointEditorService : IWaypointEditorService
         if (ofEntry)
         {
             source = WaypointSources.All.First(s => s.ToFlag() == attachmentProvider.EntryPathTable);
-            key = attachmentProvider.AllocateEntryPathId(creature.Entry);
+            var template = attachmentProvider.EntryPathNeedsAddon ? await databaseProvider.GetCreatureTemplateAddon(creature.Entry) : null;
+            key = template is { PathId: > 0 } ? template.PathId : await attachmentProvider.FindEntryPathId(databaseProvider, creature.Entry);
             if (attachmentProvider.EntryPathNeedsAddon)
-            {
-                var template = await databaseProvider.GetCreatureTemplateAddon(creature.Entry);
-                if (template is { PathId: > 0 })
-                    key = template.PathId;
                 attach.Add(addonGen.TryUpdate(new CreatureAddonUpdate { Key = creature.Entry, IsTemplate = true, RowExists = template != null, PathId = key }));
-            }
             else
                 creatureGuid = 0;
             attach.Add(attachmentProvider.EnableMovement(creature.Guid));
@@ -585,7 +581,7 @@ public class WaypointEditorService : IWaypointEditorService
         {
             var own = await databaseProvider.GetCreatureAddon(creature.Entry, creature.Guid);
             // the path of the template addon is shared, and a row of the spawn replaces the whole template addon
-            key = attachmentProvider.ResolveAttachedPathId(creature.Guid, own, creature.MovementType) ?? attachmentProvider.AllocatePathId(creature.Guid);
+            key = attachmentProvider.ResolveAttachedPathId(creature.Guid, own, creature.MovementType) ?? await attachmentProvider.FindPathId(databaseProvider, creature.Guid);
             if (own == null && source == WaypointSource.TrinityWaypointData && await databaseProvider.GetCreatureTemplateAddon(creature.Entry) is { } shared)
                 attach.Add(addonGen.TryUpdate(new CreatureAddonUpdate { Key = creature.Guid, Current = shared }));
             attach.Add(attachmentProvider.Attach(creature.Guid, key));

@@ -17,8 +17,17 @@ public class EditablePathUndoTests
     private static EditablePath Path(int points = 0)
     {
         var path = new EditablePath(WaypointSource.TrinityWaypointData, 10,
-            Enumerable.Range(0, points).Select(i => new UniversalWaypoint { X = i, Y = 0, Z = 0 }));
+            Enumerable.Range(0, points).Select(i => new UniversalWaypoint { PointId = (uint)i + 1, X = i, Y = 0, Z = 0 }));
         return path;
+    }
+
+    [TestCase(0u)]
+    [TestCase(1u)]
+    public void PointsKeepTheirIds(uint first)
+    {
+        var path = new EditablePath(WaypointSource.TrinityWaypointData, 10, [new UniversalWaypoint { PointId = first }, new UniversalWaypoint { PointId = first + 1 }]);
+        path.Append(new Vector3(5, 5, 5));
+        Assert.AreEqual(new[] { first, first + 1, first + 2 }, path.Points.Select(p => p.PointId).ToArray());
     }
 
     [Test]
