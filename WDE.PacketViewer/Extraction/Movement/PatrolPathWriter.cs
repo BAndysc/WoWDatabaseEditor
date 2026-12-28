@@ -1,0 +1,215 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction.Movement;
+
+/// <summary>Writes the path which a creature walked into the tables of the current core.</summary>
+[AutoRegister]
+[SingleInstance]
+public class PatrolPathWriter
+{
+    /// <summary>creature_movement: the unit keeps its direction.</summary>
+    private const float MangosNoOrientation = 100;
+
+    private readonly ICachedDatabaseProvider database;
+    private readonly ICreaturePathAttachmentProvider? attachment;
+    private readonly IWaypointSchemaInfoProvider? schema;
+    private readonly IQueryGenerator<IWaypointData> waypointData;
+    private readonly IQueryGenerator<IMangosCreatureMovement> mangosMovement;
+    private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate;
+    private readonly IQueryGenerator<IMangosWaypoint> mangosPaths;
+    private readonly IQueryGenerator<IMangosWaypointsPathName> mangosNames;
+    private readonly IQueryGenerator<IWaypointPathHeader> pathHeader;
+    private readonly IQueryGenerator<CreatureAddonUpdate> addons;
+
+    public PatrolPathWriter(ICachedDatabaseProvider database,
+        IEnumerable<ICreaturePathAttachmentProvider> attachments,
+        IEnumerable<IWaypointSchemaInfoProvider> schemas,
+        IQueryGenerator<IWaypointData> waypointData,
+        IQueryGenerator<IMangosCreatureMovement> mangosMovement,
+        IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate,
+        IQueryGenerator<IMangosWaypoint> mangosPaths,
+        IQueryGenerator<IMangosWaypointsPathName> mangosNames,
+        IQueryGenerator<IWaypointPathHeader> pathHeader,
+        IQueryGenerator<CreatureAddonUpdate> addons)
+    {
+        this.database = database;
+        attachment = attachments.FirstOrDefault();
+        schema = schemas.FirstOrDefault();
+        this.waypointData = waypointData;
+        this.mangosMovement = mangosMovement;
+        this.mangosTemplate = mangosTemplate;
+        this.mangosPaths = mangosPaths;
+        this.mangosNames = mangosNames;
+        this.pathHeader = pathHeader;
+        this.addons = addons;
+    }
+
+    /// <summary>How a creature walks the path on the current core.</summary>
+    public MovementType MovementOf(PatrolPath path) =>
+        path.Shape == PatrolShape.BackAndForth && attachment != null ? attachment.BackAndForth : MovementType.Waypoint;
+
+    /// <summary>The points as the tables need them: the way back is not there when the core goes it by itself.</summary>
+    /// <param name="path">all of it</param>
+    /// <param name="near">it begins as close as possible to that place</param>
+    public List<TrackPoint> PointsOf(PatrolPath path, Vector3 near) =>
+        MovementOf(path) == MovementType.LinearPath ? PatrolPathFinder.OneWay(path, near) : PatrolPathFinder.StartAt(path, near);
+
+    /// <summary>The path belongs to the entry when it has a single spawn, and that spawn has no path or addon of its own
+    /// (it would be used instead).</summary>
+    public async Task<bool> IsOfEntry(ICreature spawn, IReadOnlyCollection<ICreature> spawnsOfEntry)
+    {
+        if (attachment == null || spawnsOfEntry.Count != 1)
+            return false;
+        return attachment.PathTable == WaypointTables.MangosCreatureMovement
+            ? await database.GetMangosCreatureMovement(spawn.Guid) is not { Count: > 0 }
+            : await database.GetCreatureAddon(spawn.Entry, spawn.Guid) == null;
+    }
+
+    public static string CommentOf(string? name, ICreature spawn, bool ofEntry) => ofEntry ? $"{name} - path" : $"{name} - guid {spawn.Guid}";
+
+    /// <summary>The way as the 3D view draws it, with the way back.</summary>
+    public static List<UniversalWaypoint> Preview(PatrolPath path, ICreature spawn) =>
+        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path.IsRun).ToUniversal())];
+
+    /// <returns>null = the core has no paths of creatures</returns>
+    public async Task<IQuery?> Write(ICreature spawn, PatrolPath path, string? name, bool ofEntry)
+    {
+        if (attachment == null)
+            return null;
+        var movement = MovementOf(path);
+        var points = PointsOf(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
+        var query = Queries.BeginTransaction(DataDatabaseType.World);
+        query.Comment($"{name} ({spawn.Entry}){(ofEntry ? "" : $", guid {spawn.Guid}")}: path from the sniff");
+        if (ofEntry)
+        {
+            var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
+            var entryPathId = template is { PathId: > 0 } ? template.PathId : await attachment.FindEntryPathId(database, spawn.Entry);
+            AddPoints(query, attachment.EntryPathTable, entryPathId, points, path.IsRun, CommentOf(name, spawn, true));
+            if (attachment.EntryPathNeedsAddon)
+                query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Entry, IsTemplate = true, RowExists = template != null, PathId = entryPathId }));
+            query.Add(attachment.EnableMovement(spawn.Guid, movement));
+            return query.Close();
+        }
+
+        var addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
+        // the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced
+        var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
+        AddPoints(query, attachment.PathTable, pathId, points, path.IsRun, CommentOf(name, spawn, false));
+        // a row of the spawn replaces the whole template addon: keep its values
+        if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
+            query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Guid, Current = shared }));
+        query.Add(attachment.Attach(spawn.Guid, pathId, movement));
+        return query.Close();
+    }
+
+    /// <summary>A path which belongs to no creature (waypoint_path of CMaNGOS).</summary>
+    public void WriteShared(IMultiQuery query, uint pathId, PatrolPath path, Vector3 near, string name) =>
+        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path.IsRun))], name);
+
+    /// <summary>Takes the path away from a spawn and makes a shared one of it. Scripts of its points stay.</summary>
+    /// <returns>false = the spawn has no path</returns>
+    public async Task<bool> MoveToShared(IMultiQuery query, uint pathId, ICreature spawn, string name)
+    {
+        if (await database.GetMangosCreatureMovement(spawn.Guid) is not { Count: > 0 } own)
+            return false;
+        WriteShared(query, pathId, [.. own.Select(p => new MovedPoint(pathId, p))], name);
+        query.Add(mangosMovement.TryDelete(own[0]));
+        return true;
+    }
+
+    private void WriteShared(IMultiQuery query, uint pathId, IReadOnlyList<IMangosWaypoint> rows, string name)
+    {
+        query.Add(mangosPaths.TryDelete(rows[0]));
+        query.Add(mangosPaths.TryBulkInsert(rows));
+        query.Add(mangosNames.TryUpdate(new PathName(pathId, name)));
+    }
+
+    private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, bool run, string comment)
+    {
+        var firstId = schema?.FirstPointId(table) ?? 1;
+        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, run)).ToList();
+        switch (table)
+        {
+            case WaypointTables.MangosCreatureMovement:
+                query.Add(mangosMovement.Delete(rows[0]));
+                query.Add(mangosMovement.BulkInsert(rows));
+                break;
+            case WaypointTables.MangosCreatureMovementTemplate:
+                query.Add(mangosTemplate.Delete(rows[0]));
+                query.Add(mangosTemplate.BulkInsert(rows));
+                break;
+            default:
+                query.Add(waypointData.Delete(rows[0]));
+                query.Add(waypointData.BulkInsert(rows));
+                query.Add(pathHeader.TryUpdate(new WaypointPathHeader { PathId = pathId, MoveType = run ? 1 : 0, Comment = comment }));
+                break;
+        }
+    }
+
+    private sealed record PathName(uint PathId, string Name) : IMangosWaypointsPathName;
+
+    /// <summary>A point of a path of a spawn in another path.</summary>
+    private sealed class MovedPoint(uint pathId, IMangosCreatureMovement point) : IMangosWaypoint
+    {
+        public uint PathId => pathId;
+        public uint PointId => point.PointId;
+        public float X => point.X;
+        public float Y => point.Y;
+        public float Z => point.Z;
+        public float Orientation => point.Orientation;
+        public uint WaitTime => point.WaitTime;
+        public uint ScriptId => point.ScriptId;
+        public string? Comment => point.Comment;
+        public UniversalWaypoint ToUniversal() => point.ToUniversal();
+    }
+
+    private sealed class Point : IWaypointData, IMangosCreatureMovement, IMangosCreatureMovementTemplate, IMangosWaypoint
+    {
+        private readonly TrackPoint point;
+
+        public Point(uint pathId, uint pointId, TrackPoint point, bool run)
+        {
+            this.point = point;
+            PathId = pathId;
+            PointId = pointId;
+            MoveType = run ? 1 : 0;
+        }
+
+        public uint PathId { get; }
+        public uint PointId { get; }
+        public uint Guid => PathId;
+        public uint Entry => PathId;
+        /// <summary>The first path of the entry</summary>
+        uint IMangosCreatureMovementTemplate.PathId => 0;
+        float IMangosCreatureMovementTemplate.Orientation => Orientation ?? MangosNoOrientation;
+        public float X => point.Position.X;
+        public float Y => point.Position.Y;
+        public float Z => point.Position.Z;
+        public float? Orientation => point.WaitMs is > 0 ? point.Orientation : null;
+        float IMangosCreatureMovement.Orientation => Orientation ?? MangosNoOrientation;
+        float IMangosWaypoint.Orientation => Orientation ?? MangosNoOrientation;
+        public float? Velocity => null;
+        public uint Delay => point.WaitMs ?? 0;
+        public uint WaitTime => Delay;
+        public bool? SmoothTransition => null;
+        public int MoveType { get; }
+        public int Action => 0;
+        public byte ActionChance => 100;
+        public uint ScriptId => 0;
+        public string? Comment => null;
+
+        public UniversalWaypoint ToUniversal() => new()
+        {
+            PathId = PathId, PointId = PointId, X = X, Y = Y, Z = Z, Orientation = Orientation, Delay = Delay,
+            MoveType = MoveType, Action = Action, ActionChance = ActionChance
+        };
+    }
+}

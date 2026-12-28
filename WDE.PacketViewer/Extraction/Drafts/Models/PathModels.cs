@@ -108,7 +108,7 @@ public sealed record MangosWaypointRow
 /// <summary>The paths which creatures walk on their own (CMaNGOS).</summary>
 public static class MangosMovementTables
 {
-    public const string OfSpawn = "creature_movement", OfEntry = "creature_movement_template", ScriptId = "ScriptId", Orientation = "Orientation";
+    public const string OfSpawn = "creature_movement", OfEntry = "creature_movement_template", OfFormation = "waypoint_path", ScriptId = "ScriptId", Orientation = "Orientation";
     /// <summary>The path of an entry which its spawns walk without a script.</summary>
     public const int DefaultPath = 0;
 }

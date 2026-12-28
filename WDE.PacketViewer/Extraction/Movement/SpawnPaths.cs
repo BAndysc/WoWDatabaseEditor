@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Movement;
@@ -35,9 +36,13 @@ internal sealed class SpawnPaths(IDatabaseProvider database, IReadOnlyList<ICrea
     /// <summary>The orientation of a point without a facing (CMaNGOS).</summary>
     private const float NoFacing = 100;
 
+    /// <param name="spawn">whose path it is</param>
+    /// <param name="formations">of the database: some give a path to their leader</param>
     /// <returns>null = it has none</returns>
-    public async Task<SpawnPath?> Of(ICreature spawn)
+    public async Task<SpawnPath?> Of(ICreature spawn, SpawnFormations formations)
     {
+        if (formations.Of(spawn.Guid) is { PathId: { } shared } place && place.Leader == spawn.Guid && await database.GetMangosWaypoints(shared) is { Count: > 0 } ofFormation)
+            return new SpawnPath(WaypointTables.MangosWaypointPath, shared, [.. ofFormation.Select(p => new SpawnPathPoint(p.PointId, new Vector3(p.X, p.Y, p.Z), p.ScriptId != 0, p is { Orientation: NoFacing, WaitTime: > 0 }))]);
         foreach (var attachment in attachments)
         {
             IBaseCreatureAddon? addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);

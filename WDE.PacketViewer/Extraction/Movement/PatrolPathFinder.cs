@@ -24,7 +24,7 @@ public static partial class PatrolPathFinder
     private const float MinExtent = 5;
     /// <summary>The diameter of usual random movement.</summary>
     private const float WanderExtent = 40;
-    private const float MaxGap = 4;
+    internal const float MaxGap = 4;
     /// <summary>Pauses up to this are network delay between splines.</summary>
     private const uint MinWaitMs = 800;
     /// <summary>Longer pauses are something else: a scene, a conversation, the player being far away.</summary>

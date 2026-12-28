@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Utils;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
@@ -68,6 +69,13 @@ public sealed class SniffExtractionContext
 
     private PlayerSummons? playerSummons;
     public PlayerSummons PlayerSummons => playerSummons ??= new PlayerSummons(Sniffs);
+
+    /// <summary>The spawns which walk together in the sniffs.</summary>
+    public IReadOnlyList<SeenFormation> SeenFormations => field ??= SeenFormation.Find(this);
+
+    private Task<SpawnFormations>? formations;
+    /// <summary>Read once for all extractors.</summary>
+    public Task<SpawnFormations> FormationsOf(SpawnFormationsLoader loader) => formations ??= loader.Load();
 
     /// <summary>The scripts which make the creature act, null = none.</summary>
     public string? ScriptsOf(ICreatureTemplate template)

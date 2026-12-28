@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.QueryGenerators.Base;
 
@@ -27,10 +28,12 @@ public class PathScriptExtractor : ISniffCandidateExtractor
     private readonly IDbcSpellService spells;
     private readonly SpawnPaths paths;
     private readonly ISniffScriptDraftWriter? writer;
+    private readonly SpawnFormationsLoader formations;
 
     public PathScriptExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ICreaturePathAttachmentProvider> attachments,
-        IEnumerable<ISniffScriptDraftWriter> writers)
+        IEnumerable<ISniffScriptDraftWriter> writers, SpawnFormationsLoader formations)
     {
+        this.formations = formations;
         this.database = database;
         this.spells = spells;
         paths = new SpawnPaths(database, attachments.ToList());
@@ -49,12 +52,13 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         if (writer == null)
             return;
         var reader = new PathStopReader(context.Sniffs, spells);
+        var walkTogether = await context.FormationsOf(formations);
         foreach (var ofEntry in context.Creatures.Where(c => c is { IsSummon: false, DatabaseCreature: not null, Tracks.Count: > 0 }).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
             var walked = new List<PathWithStops>();
             foreach (var spawn in ofEntry.GroupBy(c => c.DatabaseCreature!.Guid))
-                if (reader.Read([.. spawn]) is { Count: > 0 } stops && await paths.Of(spawn.First().DatabaseCreature!) is { } path && OnPath(path, stops) is { Count: > 0 } onPath)
+                if (reader.Read([.. spawn]) is { Count: > 0 } stops && await paths.Of(spawn.First().DatabaseCreature!, walkTogether) is { } path && OnPath(path, stops) is { Count: > 0 } onPath)
                     walked.Add(new PathWithStops(path, onPath, spawn.Key));
             if (walked.Count == 0)
                 continue;

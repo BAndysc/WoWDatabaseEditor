@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PropertyChanged.SourceGenerator;
 using WDE.Common.Types;
 using WDE.MVVM;
@@ -13,7 +14,9 @@ public partial class SniffSuggestionCategory : ObservableBase
     private static readonly (string Kind, string Name, string Icon)[] Known =
     {
         ("spawn", "Missing spawns", "document_creatures"),
+        ("formation", "Walking together", "document_creature_summon_groups"),
         ("patrol", "Patrol paths", "document_waypoints"),
+        ("pathscript", "Scripts of paths", "document_waypoints2"),
         ("wander", "Random movement", "document_dice"),
         ("addon", "Emotes, poses, auras", "document_aura"),
         ("equipment", "Equipment", "document_sword"),
@@ -34,6 +37,9 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("combat", "Combat scripts", "document_fight"),
         ("coverage", "Without a script", "document_code")
     };
+
+    /// <summary>The kinds which have a name for people.</summary>
+    internal static IEnumerable<string> KnownKinds => Known.Select(k => k.Kind);
 
     [Notify] private int count;
 

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Movement;
@@ -91,10 +93,18 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     {
         var packets = new HashSet<SniffPacket>();
         foreach (var spawn in creatures.Where(c => c.Tracks.Count > 0).GroupBy(c => c.DatabaseGuid is { } guid ? (guid, "") : (0, c.GuidString)))
-            foreach (var stop in Read([.. spawn]))
-                packets.UnionWith(stop.Packets.Select(p => p.Packet));
+        {
+            List<SniffedObject> units = [.. spawn];
+            if (Read(units) is { Count: > 0 } stops && Patrols(units))
+                packets.UnionWith(stops.SelectMany(s => s.Packets).Select(p => p.Packet));
+        }
         return packets;
     }
+
+    /// <summary>One which only goes here and there has no path whose stops could do something.</summary>
+    private static bool Patrols(List<SniffedObject> units) =>
+        units.Exists(u => u.DatabaseCreature is { MovementType: MovementType.Waypoint or MovementType.LinearPath })
+        || units[0].RandomRatio <= PatrolExtractor.RandomMovementRatio && PatrolPathFinder.Find([.. units.SelectMany(u => u.Tracks)]) != null;
 
     /// <returns>null = somebody talked to it then, so it did not do only what it always does</returns>
     private Visit? VisitOf(SniffedObject unit, int sniffIndex, TrackStop stop)

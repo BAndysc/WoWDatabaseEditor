@@ -27,6 +27,9 @@ public interface ICreatureFormationConventions
     /// <summary>All bits which the core knows.</summary>
     IReadOnlyList<FormationFlag> Flags { get; }
 
+    /// <summary>The bit of `groupAI` of members which walk with the leader.</summary>
+    uint Follows { get; }
+
     /// <summary>The `groupAI` of creatures which walk together and help each other.</summary>
     uint WalksAndFightsTogether { get; }
 

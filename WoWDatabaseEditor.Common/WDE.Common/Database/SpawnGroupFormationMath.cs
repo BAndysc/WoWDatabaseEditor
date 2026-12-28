@@ -1,7 +1,6 @@
 using System;
-using WDE.Common.Database;
 
-namespace WDE.MapSpawns.Models.SpawnGroups;
+namespace WDE.Common.Database;
 
 /// <summary>
 /// The CMaNGOS formation slot layout, ported 1:1 from FormationData::FixSlotsPositions

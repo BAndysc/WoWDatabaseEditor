@@ -23,6 +23,7 @@ public class TrinityFormationConventions : ICreatureFormationConventions
     public float ToTable(float fromFacing) => FormationAngles.ToDegrees(fromFacing + MathF.PI);
     public float FromTable(float angle) => FormationAngles.ToRadians(angle) + MathF.PI;
     public IReadOnlyList<FormationFlag> Flags { get; } = [FormationFlags.MembersAssistLeader, FormationFlags.LeaderAssistsMembers, FormationFlags.Follow];
+    public uint Follows => FormationFlags.Follow.Value;
     public uint WalksAndFightsTogether => FormationFlags.WalksAndFightsTogether;
     public virtual int NoPoint => 0;
 }
@@ -53,5 +54,6 @@ public class AzerothFormationConventions : ICreatureFormationConventions
         new(0x20, "New target on evade", "They look for another target before they evade"),
         FormationFlags.Follow
     ];
+    public uint Follows => FormationFlags.Follow.Value;
     public uint WalksAndFightsTogether => FormationFlags.WalksAndFightsTogether;
 }

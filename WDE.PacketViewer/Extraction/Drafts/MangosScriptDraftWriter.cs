@@ -292,7 +292,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return SniffScriptDraft.Update(table, key, MangosMovementTables.ScriptId, script);
     }
 
-    private static (string Table, long[] Key) RowOf(SpawnPath path, uint point) => path.Table == WaypointTables.MangosCreatureMovement
-        ? (MangosMovementTables.OfSpawn, [path.Id, point])
-        : (MangosMovementTables.OfEntry, [path.Id, MangosMovementTables.DefaultPath, point]);
+    private static (string Table, long[] Key) RowOf(SpawnPath path, uint point) => path.Table switch
+    {
+        WaypointTables.MangosCreatureMovement => (MangosMovementTables.OfSpawn, [path.Id, point]),
+        WaypointTables.MangosWaypointPath => (MangosMovementTables.OfFormation, [path.Id, point]),
+        _ => (MangosMovementTables.OfEntry, [path.Id, MangosMovementTables.DefaultPath, point])
+    };
 }

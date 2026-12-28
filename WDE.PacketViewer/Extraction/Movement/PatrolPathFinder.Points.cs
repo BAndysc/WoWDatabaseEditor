@@ -177,6 +177,17 @@ public static partial class PatrolPathFinder
         return path.Points.Skip(start).Concat(path.Points.Take(start)).ToList();
     }
 
+    /// <summary>The way there of a path which goes back and forth, without the way back.</summary>
+    /// <param name="path">all of it</param>
+    /// <param name="near">it begins at the end which is closer to that place</param>
+    public static List<TrackPoint> OneWay(PatrolPath path, Vector3 near)
+    {
+        var there = path.Points.Take(path.Points.Count / 2 + 1).ToList();
+        if (Vector3.DistanceSquared(there[^1].Position, near) < Vector3.DistanceSquared(there[0].Position, near))
+            there.Reverse();
+        return there;
+    }
+
     public static float DistanceTo(IReadOnlyList<TrackPoint> points, Vector3 position)
     {
         var best = points.Count > 0 ? Vector3.Distance(points[0].Position, position) : float.MaxValue;

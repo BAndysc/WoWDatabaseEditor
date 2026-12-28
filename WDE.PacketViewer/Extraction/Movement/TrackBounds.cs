@@ -22,4 +22,8 @@ public readonly record struct TrackBounds(Vector3 Min, Vector3 Max)
     /// <summary>Whether a point of the track can be this close: false is certain, true is not.</summary>
     public bool CanBeWithin(float distance, Vector3 position) =>
         Min.X <= Max.X && Vector3.DistanceSquared(position, Vector3.Clamp(position, Min, Max)) <= (distance + Tolerance) * (distance + Tolerance);
+
+    /// <summary>Whether a point of the track can be this close to one of another track: false is certain, true is not.</summary>
+    public bool CanBeWithin(float distance, in TrackBounds other) =>
+        Min.X <= Max.X && other.Min.X <= other.Max.X && CanBeWithin(distance, Vector3.Clamp(Vector3.Clamp(other.Min, Min, Max), other.Min, other.Max));
 }

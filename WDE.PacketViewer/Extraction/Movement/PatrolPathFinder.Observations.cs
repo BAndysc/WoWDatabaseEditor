@@ -93,7 +93,7 @@ public static partial class PatrolPathFinder
         track.Points.Add(new TrackPoint(position));
     }
 
-    private static Vector3 ToVector(Vec3 v) => new(v.X, v.Y, v.Z);
+    internal static Vector3 ToVector(Vec3 v) => new(v.X, v.Y, v.Z);
 
     public static float LengthOf(IReadOnlyList<TrackPoint> points)
     {

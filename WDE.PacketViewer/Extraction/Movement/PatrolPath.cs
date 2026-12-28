@@ -54,4 +54,7 @@ public sealed class PatrolPath
     public float Length { get; init; }
     /// <summary>Yards per second while moving, 0 = unknown.</summary>
     public float Speed { get; init; }
+    /// <summary>Creatures walk with 2.5 yd/s and run with 7 by default.</summary>
+    private const float RunSpeed = 4.5f;
+    public bool IsRun => Speed > RunSpeed;
 }

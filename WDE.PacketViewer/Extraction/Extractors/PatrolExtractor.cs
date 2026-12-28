@@ -2,14 +2,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.QueryGenerators.Base;
-using WDE.QueryGenerators.Models;
-using WDE.SqlQueryGenerator;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -19,51 +17,33 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 public class PatrolExtractor : ISniffCandidateExtractor
 {
     public const float RandomMovementRatio = 0.65f;
-    /// <summary>Creatures walk with 2.5 yd/s and run with 7 by default.</summary>
-    private const float RunSpeed = 4.5f;
-    /// <summary>creature_movement: the unit keeps its direction.</summary>
-    private const float MangosNoOrientation = 100;
+    /// <summary>A shorter part of a path is of no use.</summary>
+    private const float LeastPartYards = 40;
 
-    private readonly ICachedDatabaseProvider database;
-    private readonly IReadOnlyList<ICreaturePathAttachmentProvider> attachments;
-    private readonly IWaypointSchemaInfoProvider? schema;
-    private readonly IQueryGenerator<IWaypointData> waypointData;
-    private readonly IQueryGenerator<IMangosCreatureMovement> mangosMovement;
-    private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate;
-    private readonly IQueryGenerator<IWaypointPathHeader> pathHeader;
-    private readonly IQueryGenerator<CreatureAddonUpdate> addons;
+    private readonly PatrolPathWriter writer;
     private readonly SpawnPaths paths;
     private readonly IDbcSpellService spells;
+    private readonly SpawnFormationsLoader formations;
 
-    public PatrolExtractor(ICachedDatabaseProvider database,
-        IEnumerable<ICreaturePathAttachmentProvider> attachments,
-        IEnumerable<IWaypointSchemaInfoProvider> schemas,
-        IQueryGenerator<IWaypointData> waypointData,
-        IQueryGenerator<IMangosCreatureMovement> mangosMovement,
-        IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate,
-        IQueryGenerator<IWaypointPathHeader> pathHeader,
-        IQueryGenerator<CreatureAddonUpdate> addons,
-        IDbcSpellService spells)
+    public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
+        IDbcSpellService spells, SpawnFormationsLoader formations)
     {
+        this.writer = writer;
         this.spells = spells;
-        this.database = database;
-        this.attachments = attachments.ToList();
-        paths = new SpawnPaths(database, this.attachments);
-        schema = schemas.FirstOrDefault();
-        this.waypointData = waypointData;
-        this.mangosMovement = mangosMovement;
-        this.mangosTemplate = mangosTemplate;
-        this.pathHeader = pathHeader;
-        this.addons = addons;
+        this.formations = formations;
+        paths = new SpawnPaths(database, attachments.ToList());
     }
 
     public string Kind => "patrol";
-    public string Description => "Waypoint paths of patrolling creatures (loops, back and forth, or the part which was seen)";
+    public string Description => "Waypoint paths of patrolling creatures (loops, back and forth, or the part which was seen). The ones which walk together are in the kind '" + FormationExtractor.KindName + "'";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var walkers = context.Creatures.Where(c => !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
         var stops = new PathStopReader(context.Sniffs, spells);
+        var walkTogether = await context.FormationsOf(formations);
+        // they get one path for all of them
+        var inFormation = context.SeenFormations.SelectMany(f => f.Spawns).ToHashSet();
         var withoutSpawn = new Dictionary<uint, List<Walker>>();
         foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
         {
@@ -75,7 +55,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             var walker = new Walker(units, path);
             if (walker.Unit.DatabaseCreature is { } spawn)
             {
-                if (await OfSpawn(context, walker, spawn, stops) is { } candidate)
+                if (!inFormation.Contains(spawn.Guid) && await OfSpawn(context, walker, spawn, stops, walkTogether) is { } candidate)
                     result.Add(candidate);
             }
             else if (context.OnlyEntry.HasValue)
@@ -88,16 +68,18 @@ public class PatrolExtractor : ISniffCandidateExtractor
         result.AddRange(withoutSpawn.Values.Select(WithoutSpawns));
     }
 
-    /// <returns>null = the spawn has a path already</returns>
-    private async Task<SniffCandidate?> OfSpawn(SniffExtractionContext context, Walker walker, ICreature spawn, PathStopReader stops)
+    /// <returns>null = the spawn has a path already, or needs none</returns>
+    private async Task<SniffCandidate?> OfSpawn(SniffExtractionContext context, Walker walker, ICreature spawn, PathStopReader stops, SpawnFormations walkTogether)
     {
         var (unit, path) = (walker.Unit, walker.Path);
-        var existing = (await paths.Of(spawn))?.Points;
+        if (walkTogether.IsFollower(spawn.Guid) || context.OnlyEntry == null && IsProbablyNoPath(path, spawn))
+            return null;
+        var existing = (await paths.Of(spawn, walkTogether))?.Points;
         if (existing is { Count: > 1 } && !context.IncludeExisting)
             return null;
 
-        var points = PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
-        var ofEntry = await IsPathOfEntry(context, spawn);
+        var points = writer.PointsOf(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
+        var ofEntry = await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var notes = NotesOf(walker, points, existing, stops);
         if (ofEntry)
             notes.Add("The entry has a single spawn: the path is added to the entry");
@@ -107,11 +89,14 @@ public class PatrolExtractor : ISniffCandidateExtractor
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
             Notes = notes, Confidence = path.Confidence, Details = Details(path, points),
             Title = $"{walker.Name}: {ShapeName(path.Shape)} path, {points.Count} points, {path.Length:0} yd",
-            CreateQuery = _ => CreateQuery(spawn, points, path.Speed > RunSpeed, unit.Name, ofEntry),
-            Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, Comment(unit.Name, spawn, ofEntry),
-                points.Select((p, i) => new Point(0, (uint)i + 1, p, path.Speed > RunSpeed).ToUniversal()).ToList())
+            CreateQuery = _ => writer.Write(spawn, path, unit.Name, ofEntry),
+            Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn))
         };
     }
+
+    /// <summary>What was seen fits as well to one which only wanders, or which was sent somewhere once.</summary>
+    private static bool IsProbablyNoPath(PatrolPath path, ICreature spawn) =>
+        path.Confidence == ExtractionConfidence.Low && (spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
 
     /// <param name="walker">with a spawn in the database</param>
     /// <param name="points">the new path</param>
@@ -126,7 +111,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
                       $"{points.Max(p => PatrolPathFinder.DistanceTo(existing.Select(e => new TrackPoint(e.Position)).ToList(), p.Position)):0.#} yd from it");
         if (path.Shape == PatrolShape.Partial)
             notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
-        if (path.Speed > RunSpeed)
+        if (path.IsRun)
             notes.Add($"It runs ({path.Speed:0.#} yd/s)");
         if (walker.Unit.AlternativeSpawns.Count > 0)
             notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", walker.Unit.AlternativeSpawns)}");
@@ -192,109 +177,4 @@ public class PatrolExtractor : ISniffCandidateExtractor
         speed = path.Speed,
         points = points.Select(p => new { x = p.Position.X, y = p.Position.Y, z = p.Position.Z, waitMs = p.WaitMs is > 0 ? p.WaitMs : null, o = p.Orientation }).ToList()
     };
-
-    /// <summary>The path belongs to the entry when it has a single spawn, and that spawn has no path or addon of its own
-    /// (it would be used instead).</summary>
-    private async Task<bool> IsPathOfEntry(SniffExtractionContext context, ICreature spawn)
-    {
-        if (attachments.Count == 0 || context.CreatureSpawns[spawn.Entry].Count != 1)
-            return false;
-        return attachments[0].PathTable == WaypointTables.MangosCreatureMovement
-            ? await database.GetMangosCreatureMovement(spawn.Guid) is not { Count: > 0 }
-            : await database.GetCreatureAddon(spawn.Entry, spawn.Guid) == null;
-    }
-
-    private async Task<IQuery?> CreateQuery(ICreature spawn, List<TrackPoint> points, bool run, string? name, bool ofEntry)
-    {
-        if (attachments.Count == 0)
-            return null;
-        var attachment = attachments[0];
-        var query = Queries.BeginTransaction(DataDatabaseType.World);
-        query.Comment($"{name} ({spawn.Entry}){(ofEntry ? "" : $", guid {spawn.Guid}")}: path from the sniff");
-        if (ofEntry)
-        {
-            var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
-            var entryPathId = template is { PathId: > 0 } ? template.PathId : await attachment.FindEntryPathId(database, spawn.Entry);
-            AddPoints(query, attachment.EntryPathTable, entryPathId, points, run, Comment(name, spawn, true));
-            if (attachment.EntryPathNeedsAddon)
-                query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Entry, IsTemplate = true, RowExists = template != null, PathId = entryPathId }));
-            query.Add(attachment.EnableMovement(spawn.Guid));
-            return query.Close();
-        }
-
-        var addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
-        // the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced
-        var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
-        AddPoints(query, attachment.PathTable, pathId, points, run, Comment(name, spawn, false));
-        // a row of the spawn replaces the whole template addon: keep its values
-        if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
-            query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Guid, Current = shared }));
-        query.Add(attachment.Attach(spawn.Guid, pathId));
-        return query.Close();
-    }
-
-    private static string Comment(string? name, ICreature spawn, bool ofEntry) => ofEntry ? $"{name} - path" : $"{name} - guid {spawn.Guid}";
-
-    private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, bool run, string comment)
-    {
-        var firstId = schema?.FirstPointId(table) ?? 1;
-        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, run)).ToList();
-        switch (table)
-        {
-            case WaypointTables.MangosCreatureMovement:
-                query.Add(mangosMovement.Delete(rows[0]));
-                query.Add(mangosMovement.BulkInsert(rows));
-                break;
-            case WaypointTables.MangosCreatureMovementTemplate:
-                query.Add(mangosTemplate.Delete(rows[0]));
-                query.Add(mangosTemplate.BulkInsert(rows));
-                break;
-            default:
-                query.Add(waypointData.Delete(rows[0]));
-                query.Add(waypointData.BulkInsert(rows));
-                query.Add(pathHeader.TryUpdate(new WaypointPathHeader { PathId = pathId, MoveType = run ? 1 : 0, Comment = comment }));
-                break;
-        }
-    }
-
-    private sealed class Point : IWaypointData, IMangosCreatureMovement, IMangosCreatureMovementTemplate
-    {
-        private readonly TrackPoint point;
-
-        public Point(uint pathId, uint pointId, TrackPoint point, bool run)
-        {
-            this.point = point;
-            PathId = pathId;
-            PointId = pointId;
-            MoveType = run ? 1 : 0;
-        }
-
-        public uint PathId { get; }
-        public uint PointId { get; }
-        public uint Guid => PathId;
-        public uint Entry => PathId;
-        /// <summary>The first path of the entry</summary>
-        uint IMangosCreatureMovementTemplate.PathId => 0;
-        float IMangosCreatureMovementTemplate.Orientation => Orientation ?? MangosNoOrientation;
-        public float X => point.Position.X;
-        public float Y => point.Position.Y;
-        public float Z => point.Position.Z;
-        public float? Orientation => point.WaitMs is > 0 ? point.Orientation : null;
-        float IMangosCreatureMovement.Orientation => Orientation ?? MangosNoOrientation;
-        public float? Velocity => null;
-        public uint Delay => point.WaitMs ?? 0;
-        public uint WaitTime => Delay;
-        public bool? SmoothTransition => null;
-        public int MoveType { get; }
-        public int Action => 0;
-        public byte ActionChance => 100;
-        public uint ScriptId => 0;
-        public string? Comment => null;
-
-        public UniversalWaypoint ToUniversal() => new()
-        {
-            PathId = PathId, PointId = PointId, X = X, Y = Y, Z = Z, Orientation = Orientation, Delay = Delay,
-            MoveType = MoveType, Action = Action, ActionChance = ActionChance
-        };
-    }
 }
