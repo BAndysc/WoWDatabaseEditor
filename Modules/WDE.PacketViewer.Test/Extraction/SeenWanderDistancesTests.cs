@@ -36,7 +36,7 @@ public class SeenWanderDistancesTests
     public void WhoWasSeenShortlyGoesAsFarAsTheOthers()
     {
         List<string> notes = [];
-        Assert.That(Seen.Widen(Creature(Kobold, 2.5f, FewMoves), 3, notes), Is.EqualTo(10));
+        Assert.That(Seen.Settle(Creature(Kobold, 2.5f, FewMoves), 3, notes), Is.EqualTo(10));
         Assert.That(notes, Is.EqualTo(new[] { "It was seen going only 3 yd far, but most others of the entry wander up to 10 yd" }));
     }
 
@@ -44,7 +44,15 @@ public class SeenWanderDistancesTests
     public void WhoWasSeenFurtherAwayStaysThere()
     {
         List<string> notes = [];
-        Assert.That(Seen.Widen(Creature(Kobold, 14.5f, FewMoves), 15, notes), Is.EqualTo(15));
+        Assert.That(Seen.Settle(Creature(Kobold, 14.5f, FewMoves), 15, notes), Is.EqualTo(15));
+        Assert.That(notes, Is.Empty);
+    }
+
+    [Test]
+    public void WhoWasSeenABitFurtherAwayIsLikeTheOthers()
+    {
+        List<string> notes = [];
+        Assert.That(Seen.Settle(Creature(Kobold, 10.5f, ManyMoves), 11, notes), Is.EqualTo(10));
         Assert.That(notes, Is.Empty);
     }
 

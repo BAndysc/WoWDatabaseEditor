@@ -11,6 +11,8 @@ public sealed class SeenWanderDistances
     private const int EnoughMoves = 8;
     /// <summary>One or two can be special.</summary>
     private const int MinUnits = 3;
+    /// <summary>Who went only a bit further has the same distance: the measure is not that exact.</summary>
+    private const float SameDistance = 1.15f;
 
     private readonly Dictionary<(uint entry, int map), float> usual;
 
@@ -26,11 +28,12 @@ public sealed class SeenWanderDistances
     public float? Of(SniffedObject creature) => usual.TryGetValue((creature.Entry, creature.Map), out var distance) ? distance : null;
 
     /// <summary>The distance of a creature which was seen going <paramref name="seen"/> yards far.</summary>
-    public float Widen(SniffedObject creature, float seen, List<string> notes)
+    public float Settle(SniffedObject creature, float seen, List<string> notes)
     {
-        if (Of(creature) is not { } others || others <= seen)
+        if (Of(creature) is not { } others || seen > others * SameDistance)
             return seen;
-        notes.Add($"It was seen going only {seen:0} yd far, but most others of the entry wander up to {others:0} yd");
+        if (seen < others)
+            notes.Add($"It was seen going only {seen:0} yd far, but most others of the entry wander up to {others:0} yd");
         return others;
     }
 }

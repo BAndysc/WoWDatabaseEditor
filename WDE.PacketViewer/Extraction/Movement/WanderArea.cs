@@ -12,6 +12,9 @@ public readonly record struct WanderArea(Vector3 Home, float Distance)
     public const int MinMoves = 4;
     /// <summary>The points further away than that part of them can be a chase.</summary>
     private const float UsualPart = 0.95f;
+    /// <summary>Servers choose the distance evenly: the furthest place is about twice as far as the middle one, with few places a bit
+    /// more. Beyond that something called the creature away.</summary>
+    private const float OutsideFactor = 4;
     private const float MinDistance = 1;
     private const float MaxDistance = 30;
 
@@ -21,7 +24,7 @@ public readonly record struct WanderArea(Vector3 Home, float Distance)
     {
         if (units.Sum(u => u.Moves) < MinMoves || units.Any(u => u.Moves > 0 && u.RandomRatio <= Extractors.PatrolExtractor.RandomMovementRatio))
             return null;
-        var points = Points(units);
+        var points = WithoutOutside(Points(units));
         if (points.Count == 0)
             return null;
         var middle = new Vector3(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
@@ -29,14 +32,25 @@ public readonly record struct WanderArea(Vector3 Home, float Distance)
         return new WanderArea(home, DistanceFrom(home, points));
     }
 
-    /// <summary>How far the units went from the home, null = they did not move.</summary>
-    public static float? DistanceFrom(Vector3 home, IReadOnlyList<SniffedObject> units) =>
-        Points(units) is { Count: > 0 } points ? DistanceFrom(home, points) : null;
-
     private static float DistanceFrom(Vector3 home, List<Vector3> points)
     {
         var distances = points.Select(p => Vector3.Distance(p, home)).Order().ToList();
         return Math.Clamp(MathF.Ceiling(distances[(int)((distances.Count - 1) * UsualPart)]), MinDistance, MaxDistance);
+    }
+
+    private static List<Vector3> WithoutOutside(List<Vector3> points)
+    {
+        if (points.Count == 0)
+            return points;
+        var middle = new Vector3(Median(points.Select(p => p.X)), Median(points.Select(p => p.Y)), Median(points.Select(p => p.Z)));
+        var limit = Math.Max(Median(points.Select(p => Vector3.Distance(p, middle))), MinDistance) * OutsideFactor;
+        return points.Where(p => Vector3.Distance(p, middle) <= limit).ToList();
+    }
+
+    private static float Median(IEnumerable<float> values)
+    {
+        var sorted = values.Order().ToList();
+        return sorted[sorted.Count / 2];
     }
 
     private static List<Vector3> Points(IReadOnlyList<SniffedObject> units) =>

@@ -225,7 +225,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private static float FindWanderDistance(SeenWanderDistances others, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
         if (area is { } seen)
-            return others.Widen(place.Units[0], seen.Distance, notes);
+            return others.Settle(place.Units[0], seen.Distance, notes);
         var moves = place.Units.Sum(u => u.Moves);
         // with more it walks, but not at random: a path
         if (moves >= WanderArea.MinMoves || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)

@@ -1,0 +1,37 @@
+using System.Numerics;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Movement;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class WanderAreaTests
+{
+    private static SniffedObject Creature(float randomRatio, params (float x, float y)[] places)
+    {
+        var creature = new SniffedObject { Guid = new UniversalGuid(), GuidString = "", Map = 0, Moves = places.Length, RandomRatio = randomRatio };
+        var track = new MovementTrack();
+        foreach (var (x, y) in places)
+            track.Points.Add(new TrackPoint(new Vector3(x, y, 0)));
+        creature.Tracks.Add(track);
+        return creature;
+    }
+
+    [Test]
+    public void TheHomeIsAPlaceInTheMiddle() =>
+        Assert.That(WanderArea.Of([Creature(1, (-10, 0), (0, 10), (1, 0), (10, 0), (0, -10))])?.Home, Is.EqualTo(new Vector3(1, 0, 0)));
+
+    [Test]
+    public void WhereItWasCalledToIsNotInItsArea()
+    {
+        var area = WanderArea.Of([Creature(1, (-10, 0), (0, 10), (0, 0), (10, 0), (0, -10), (50, 50))]);
+        Assert.That(area, Is.EqualTo(new WanderArea(Vector3.Zero, 10)));
+    }
+
+    [Test]
+    public void WhoFollowsAPathHasNoArea() => Assert.That(WanderArea.Of([Creature(0, (0, 0), (10, 0), (20, 0), (30, 0))]), Is.Null);
+
+    [Test]
+    public void FewMovesAreNoArea() => Assert.That(WanderArea.Of([Creature(1, (0, 0), (3, 3))]), Is.Null);
+}
