@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using WDE.Common.Parameters;
+using WDE.Common.Services;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>What the creatures of an entry said, cast and played.</summary>
+internal sealed class SeenDeeds
+{
+    private const int ShownPackets = 5;
+    /// <summary>Spells, emotes and lines in the notes.</summary>
+    private const int ShownNames = 4;
+
+    private readonly List<int> packets = [];
+    private readonly HashSet<string> lines = [];
+    private readonly Dictionary<uint, int> spells = [], emotes = [];
+
+    /// <summary>The first ones.</summary>
+    public IReadOnlyList<int> Packets => packets;
+
+    public void Add(SniffEvent e)
+    {
+        if (packets.Count < ShownPackets)
+            packets.Add(e.Packet);
+        if (e is { Type: SniffEventType.SpellCast, Spell: { } spell })
+            CollectionsMarshal.GetValueRefOrAddDefault(spells, spell, out _)++;
+        else if (e is { Type: SniffEventType.Emote, Emote: > 0 and var emote })
+            CollectionsMarshal.GetValueRefOrAddDefault(emotes, (uint)emote, out _)++;
+        else if (e is { Type: SniffEventType.Chat, Text: { Length: > 0 } text })
+            lines.Add(text);
+    }
+
+    /// <summary>One note for each kind, the most frequent first.</summary>
+    public IEnumerable<string> Describe(IDbcSpellService spellNames, IParameterFactory parameters)
+    {
+        if (lines.Count > 0)
+            yield return "Says " + Shorten([.. lines.Select(l => $"'{l}'")]);
+        if (spells.Count > 0)
+            yield return "Casts " + Shorten(MostFrequent(spells, spellNames.Named));
+        if (emotes.Count > 0)
+            yield return "Plays " + Shorten(MostFrequent(emotes, e => parameters.Named("EmoteParameter", e)));
+    }
+
+    private static List<string> MostFrequent(Dictionary<uint, int> counts, Func<uint, string> nameOf) =>
+        [.. counts.OrderByDescending(c => c.Value).ThenBy(c => c.Key).Select(c => $"{nameOf(c.Key)} {c.Value}x")];
+
+    private static string Shorten(List<string> names) =>
+        string.Join(", ", names.Take(ShownNames)) + (names.Count > ShownNames ? $" and {names.Count - ShownNames} more" : "");
+}

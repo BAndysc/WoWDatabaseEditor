@@ -1,0 +1,27 @@
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Parameters;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SeenDeedsTests
+{
+    [Test]
+    public void TheMostFrequentFirstAndTheRestCounted()
+    {
+        var deeds = new SeenDeeds();
+        for (uint spell = 1; spell <= 6; ++spell)
+            for (int i = 0; i < spell; ++i)
+                deeds.Add(new SniffEvent { Packet = (int)spell * 10 + i, Type = SniffEventType.SpellCast, Spell = spell });
+        deeds.Add(new SniffEvent { Packet = 90, Type = SniffEventType.Chat, Text = "Hello" });
+        deeds.Add(new SniffEvent { Packet = 91, Type = SniffEventType.Chat, Text = "Hello" });
+        deeds.Add(new SniffEvent { Packet = 92, Type = SniffEventType.Emote, Emote = 0 });
+
+        Assert.That(deeds.Packets, Is.EqualTo(new[] { 10, 20, 21, 30, 31 }));
+        Assert.That(deeds.Describe(Substitute.For<IDbcSpellService>(), Substitute.For<IParameterFactory>()),
+            Is.EqualTo(new[] { "Says 'Hello'", "Casts spell 6 6x, spell 5 5x, spell 4 4x, spell 3 3x and 2 more" }), "the emote 0 ends one");
+    }
+}

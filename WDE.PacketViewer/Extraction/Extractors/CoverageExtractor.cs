@@ -1,8 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
+using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -20,13 +23,16 @@ public class CoverageExtractor : ISniffCandidateExtractor
         SniffEventType.AnimKitSet, SniffEventType.ObjectSound, SniffEventType.Jump, SniffEventType.VehicleEnter
     ];
 
-    private const int ShownPackets = 5;
 
     private readonly ICachedDatabaseProvider database;
+    private readonly IDbcSpellService spells;
+    private readonly IParameterFactory parameters;
 
-    public CoverageExtractor(ICachedDatabaseProvider database)
+    public CoverageExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters)
     {
         this.database = database;
+        this.spells = spells;
+        this.parameters = parameters;
     }
 
     public string Kind => "coverage";
@@ -40,20 +46,21 @@ public class CoverageExtractor : ISniffCandidateExtractor
 
     public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        var firstPackets = new Dictionary<string, List<int>>();
+        var deedsOf = new Dictionary<uint, SeenDeeds>();
         foreach (var e in context.Sniffs.SelectMany(s => s.Events))
         {
-            if (e.Guid == null || !e.IsOfCreature || !Interesting.Contains(e.Type))
+            if (e is not { Entry: { } entry, IsOfCreature: true } || !Interesting.Contains(e.Type))
                 continue;
-            if (!firstPackets.TryGetValue(e.Guid, out var packets))
-                packets = firstPackets[e.Guid] = new List<int>();
-            if (packets.Count < ShownPackets)
-                packets.Add(e.Packet);
+            ref var deeds = ref CollectionsMarshal.GetValueRefOrAddDefault(deedsOf, entry, out _);
+            (deeds ??= new SeenDeeds()).Add(e);
         }
 
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
             if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null)
+                continue;
+            // the core resurrects the players
+            if (template.NpcFlags.HasFlagFast(GameDefines.NpcFlags.SpiritHealer))
                 continue;
             var counts = new SniffEventCounts();
             foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.Info.EventCounts))
@@ -61,13 +68,13 @@ public class CoverageExtractor : ISniffCandidateExtractor
                     counts.Increase(type, count);
             if (counts.Count == 0)
                 continue;
-            var guids = group.Select(c => c.GuidString).ToHashSet();
+            var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
             var summon = context.PlayerSummons.NoteOf(group.Key, out var ofClass);
             result.Add(new SniffCandidate
             {
-                Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = guids.Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
-                Packets = guids.SelectMany(g => firstPackets.GetValueOrDefault(g) ?? new List<int>()).Order().Take(ShownPackets).ToList(),
-                Notes = summon == null ? new List<string>() : new List<string> { summon },
+                Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = group.Select(c => c.GuidString).Distinct().Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
+                Packets = [.. deeds.Packets],
+                Notes = summon == null ? [.. deeds.Describe(spells, parameters)] : [.. deeds.Describe(spells, parameters), summon],
                 Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
