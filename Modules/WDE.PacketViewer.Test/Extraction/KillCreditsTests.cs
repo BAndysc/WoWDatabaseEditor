@@ -63,6 +63,15 @@ public class KillCreditsTests
         Assert.That(notes.Single().Contains("areatrigger 6021"), Is.EqualTo(isTold));
     }
 
+    [TestCase(-20, 1, Description = "the scene begins with it")]
+    [TestCase(-1000, 0, Description = "of what was before the scene")]
+    public void ACreditRightBeforeTheFirstPacket(long time, int count)
+    {
+        var credit = Credit(time);
+        credit.Packet = 0;
+        Assert.That(Add(credit).Count(s => s.Kind == SceneStepKind.KillCredit), Is.EqualTo(count));
+    }
+
     [Test]
     public void TheSameMomentHasOneTime() => Assert.That(Add(Credit(9050)).Last(), Has.Property(nameof(SceneStep.Time)).EqualTo(9000L).And.Property(nameof(SceneStep.Entry)).EqualTo(Speaker));
 
@@ -94,7 +103,8 @@ public class KillCreditsTests
         Assert.That(Add(SpellOfPlayer(-150, Speaker), credit)[0], Has.Property(nameof(SceneStep.Kind)).EqualTo(SceneStepKind.KillCredit).Or.Property(nameof(SceneStep.Time)).EqualTo(0L));
         Assert.That(notes, Has.Count.EqualTo(1));
         notes.Clear();
-        Assert.That(Add(credit), Has.Count.EqualTo(4));
+        credit.TimeMs -= 100;
+        Assert.That(Add(credit), Has.Count.EqualTo(4), "nobody was hit, and it is no longer the same moment");
     }
 
     [Test]

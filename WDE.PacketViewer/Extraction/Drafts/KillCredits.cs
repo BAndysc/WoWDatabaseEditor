@@ -48,7 +48,7 @@ public static class KillCredits
                 continue;
             var time = e.TimeMs - sceneStart;
             var hit = FindHitCreature(FindSpellOfPlayer(e, events), actors, objects);
-            if (e.Packet < fromPacket && !hit.IsActor)
+            if (e.Packet < fromPacket && !hit.IsActor && sceneStart - e.TimeMs > SceneBuilder.SameMomentMs)
                 continue;
             if (hit is { Entry: { } hitEntry, Guid: { } hitGuid })
             {
