@@ -492,6 +492,62 @@ public class CombatObserverTests
         Assert.That(SpellPairs.Find(Observe().Fights, [Rush, Cleave]), Has.Count.EqualTo(pairs));
     }
 
+    [TestCase(9000, 2400, true)]
+    [TestCase(9000, 3400, false, Description = "the wait is another one each time")]
+    [TestCase(0, 2400, false, Description = "two regular timers stay together, too")]
+    public void ASpellWithAnExactWaitAfterAnotherIsItsNextStep(int laterEachTime, int lastWait, bool isStep)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.CombatEnter, i * 100000, guid: $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100000 + 5000 + i * laterEachTime, Cleave, guid: $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100000 + 5000 + i * laterEachTime + (i == 2 ? lastWait : 2300), Rush, guid: $"c{i}");
+            Add(SniffEventType.CombatExit, i * 100000 + 60000, guid: $"c{i}");
+        }
+        var record = Observe();
+        Assert.That(record.StepsOfFights.Select(s => (s.Spell, s.First)), Is.EqualTo(isStep ? new[] { (Rush, Cleave) } : []));
+        Assert.That(record.Spells.ContainsKey(Rush), Is.EqualTo(!isStep));
+    }
+
+    [TestCase(2, true)]
+    [TestCase(5000, false)]
+    public void WhatComesWithAFeignedDeathIsAStepOfIt(int feignsAfter, bool isStep)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Cleave).Returns(true);
+        spells.GetSpellEffectsCount(Cleave).Returns(1);
+        spells.GetSpellDuration(Cleave).Returns(TimeSpan.MaxValue);
+        spells.GetSpellEffectType(Cleave, 0).Returns(SpellEffectType.ApplyAura);
+        spells.GetSpellAuraType(Cleave, 0).Returns(SpellAuraType.FeignDeath);
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 20000, Rush);
+        Add(SniffEventType.SpellCast, 20000 + feignsAfter, Cleave);
+        sniff.Events[^1].Target = sniff.Events[^1].Guid;
+        Add(SniffEventType.CombatExit, 90000);
+        Assert.That(Observe(spells).SpellsWithFeignedDeath, Is.EqualTo(isStep ? new[] { Rush, Cleave } : []));
+    }
+
+    [TestCase(3, true)]
+    [TestCase(1, false)]
+    public void AnAuraWhichOthersHaveWithoutAFightIsNoPartOfIt(int seenWithIt, bool isKept)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Rush).Returns(true);
+        spells.GetSpellDuration(Rush).Returns(TimeSpan.MaxValue);
+        spells.GetSpellEffectsCount(Rush).Returns(1);
+        spells.GetSpellEffectType(Rush, 0).Returns(SpellEffectType.ApplyAura);
+        for (int i = 0; i < seenWithIt; ++i)
+        {
+            Add(SniffEventType.InRange, i * 1000, guid: $"p{i}");
+            Add(SniffEventType.AuraApplied, i * 1000 + 2, Rush, guid: $"p{i}");
+        }
+        Add(SniffEventType.CombatEnter, 50000);
+        Add(SniffEventType.SpellCast, 50100, Rush);
+        sniff.Events[^1].Target = sniff.Events[^1].Guid;
+        Add(SniffEventType.CombatExit, 90000);
+        Assert.That(Observe(spells).KeptAuras, Is.EqualTo(isKept ? new[] { Rush } : []));
+    }
+
     [TestCase(true, 2000, true)]
     [TestCase(true, 4000, false, Description = "the pause is another one each time")]
     [TestCase(false, 2000, false, Description = "only in fights: the line can be the one of the aggro")]

@@ -80,11 +80,12 @@ public sealed class CombatObserver
     {
         var cast = record.Fights.SelectMany(f => f.Casts).Select(c => c.Spell).ToHashSet();
         var triggered = cast.SelectMany(spells.TriggeredSpells).ToHashSet();
-        record.FollowingSpells = FindFollowing(record.Fights);
+        record.KeptAuras = TakeOut(cast, s => IsKeptAura(record, s));
+        record.FollowingSpells = FindFollowing(record.Fights, record.KeptAuras);
         triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
-        record.Ticks = ChannelTicks.Find(record.Fights, cast, spells);
+        record.Ticks = ChannelTicks.Find(record.Fights, cast, record.AllCasts.Spells.ToList(), spells);
         cast.ExceptWith(record.Ticks.Select(t => t.Spell));
         var reactions = record.Hits.Find().ToList();
         record.EndlessChannels = TakeOut(cast, s => spells.IsEndlessChannel(s) && (record.ChannelsInPeace.Contains(s) || record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
@@ -112,16 +113,21 @@ public sealed class CombatObserver
         record.FarewellSpells = TakeOut(cast, s => IsFarewell(record, s));
         record.FeignedDeathSpells = FindFeignedDeath(record, cast);
         cast.ExceptWith(record.FeignedDeathSpells);
+        record.SpellsWithFeignedDeath = TakeOut(cast, s => IsWithFeignedDeath(record.Fights, s));
+        if (record.SpellsWithFeignedDeath.Count > 0)
+            record.SpellsWithFeignedDeath = [.. record.SpellsWithFeignedDeath, .. TakeOut(cast, spells.IsEndlessFeignDeath)];
         record.ChangeSpells = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { WithChange: > 0 } moments && moments.WithChange == moments.All);
         record.StepSpells = FindSteps(record, cast);
         cast.ExceptWith(record.StepSpells);
+        record.StepsOfFights = FightSteps.Find(record.Fights, cast);
+        cast.ExceptWith(record.StepsOfFights.Select(s => s.Spell));
         var travels = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { All: 1 } && spells.IsTravel(s));
         record.NoCombatSpells = [.. record.NoCombatSpells, .. travels];
         record.UnknownSpells = spells.SpellCount > 0 ? TakeOut(cast, s => !spells.Exists(s)) : [];
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
-        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !(d.IsBeforeDeath && reactions.Any(r => r.Spell == d.Spell)) &&
-            (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
         var explained = record.AllCasts.Spells.Concat(record.Auras).SelectMany(spells.TriggeredSpells).ToHashSet();
+        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !(d.IsBeforeDeath && reactions.Any(r => r.Spell == d.Spell)) &&
+            (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && !(explained.Contains(d.Spell) && record.TriggeredCasts.Contains(d.Spell)) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
         record.UnexplainedCasts = [.. record.TriggeredCasts.Spells.Where(s => record.TriggeredCasts.Of(s)!.Count >= MinUnexplained && spells.Exists(s) &&
             s != SpellDazed && !explained.Contains(s) && !record.AllCasts.Contains(s) && !record.Causes.ContainsKey(s) && !record.AllCasts.Spells.Any(own => spells.IsPartOf(s, own)))];
         var notes = new List<string>();
@@ -137,6 +143,13 @@ public sealed class CombatObserver
         cast.ExceptWith(taken);
         return taken;
     }
+
+    private const int MinKeptAuras = 3;
+
+    private bool IsKeptAura(CombatRecord record, uint spell) =>
+        spells.IsEndlessAura(spell) && !spells.IsEndlessChannel(spell) && record.Moments.GetValueOrDefault(spell) is { } moments && moments.OnSelf == moments.All &&
+        record.AurasInPeace.Of(spell) is { Count: >= MinKeptAuras } sights && sights.Count >= moments.All &&
+        record.Fights.All(f => f.Casts.Count(c => c.Spell == spell) <= 1);
 
     private const int MinSpawnFactions = 2;
 
@@ -196,6 +209,20 @@ public sealed class CombatObserver
         static bool IsWithoutHealth(FightCast cast) => cast.HealthPct < SeemsDeadPct;
     }
 
+    private bool IsWithFeignedDeath(IReadOnlyList<Fight> fights, uint spell)
+    {
+        var isCast = false;
+        foreach (var fight in fights)
+            foreach (var cast in fight.Casts)
+                if (cast.Spell == spell)
+                {
+                    if (!fight.Casts.Exists(c => c.Spell != spell && c.OnSelf && Math.Abs(c.TimeMs - cast.TimeMs) <= FightRecorder.SameUpdateMs && spells.IsEndlessFeignDeath(c.Spell)))
+                        return false;
+                    isCast = true;
+                }
+        return isCast;
+    }
+
     /// <summary>Different spells which were cast once, all at the same time: several timers would rarely end together. An event of the aggro or of low health can do it.</summary>
     private List<uint> FindSteps(CombatRecord record, IReadOnlySet<uint> cast)
     {
@@ -233,7 +260,7 @@ public sealed class CombatObserver
         return casts >= MinFarewells;
     }
 
-    private Dictionary<uint, uint> FindFollowing(IReadOnlyList<Fight> fights)
+    private Dictionary<uint, uint> FindFollowing(IReadOnlyList<Fight> fights, IReadOnlyCollection<uint> leftOut)
     {
         var count = new Dictionary<uint, int>();
         var after = new Dictionary<(uint Spell, uint First), int>();
@@ -242,7 +269,7 @@ public sealed class CombatObserver
         var begun = new HashSet<uint>();
         foreach (var fight in fights)
         {
-            var casts = fight.Casts;
+            var casts = leftOut.Count == 0 ? fight.Casts : fight.Casts.Where(c => !leftOut.Contains(c.Spell)).ToList();
             for (int i = 0; i < casts.Count; ++i)
             {
                 var cast = casts[i];

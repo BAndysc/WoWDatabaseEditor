@@ -208,7 +208,7 @@ public sealed class AmbientRecord
 
     /// <returns>null = it is no buff which the creatures cast on themselves</returns>
     public int? BuffDurationOf(AmbientKey key, AmbientObservation seen, IDbcSpellService spells) =>
-        key.Kind == AmbientKind.Spell && spells.BuffDurationOf(key.Spell) is { } duration && IsOwnBuff(seen, duration) ? duration : null;
+        key.Kind == AmbientKind.Spell && !seen.IsFarewell && spells.BuffDurationOf(key.Spell) is { } duration && IsOwnBuff(seen, duration) ? duration : null;
 
     /// <summary>How long each creature was seen outside of combat, in milliseconds.</summary>
     public List<long> SeenFor { get; } = new();

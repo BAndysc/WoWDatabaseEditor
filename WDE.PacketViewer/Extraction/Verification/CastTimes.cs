@@ -88,7 +88,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
     {
         if (seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && Amounts.IsMoreThanThird(healthy, seen.Health.Count))
             yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
-        else if (seen.Health.Count >= ManyHealth && seen.Health.Max() is var highest && highest * 2 < how.HealthPct)
+        else if (seen.Health.Count >= ManyHealth && seen.Health.Max() is var highest && highest * 2 < how.HealthPct && how.HealthPct > CombatPlanner.NearDeathPct)
             yield return new CastProblem(ScriptFaults.Moment, $"All {seen.Health.Count} casts were at much less health, never above {highest:0}%");
         else if (cast.Chance == Always && seen.FightsWithLessHealthBefore(how.HealthPct) is > 0 and var tooEarly)
             yield return new CastProblem(ScriptFaults.Moment,

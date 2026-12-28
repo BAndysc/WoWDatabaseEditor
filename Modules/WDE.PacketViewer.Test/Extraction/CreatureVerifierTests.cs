@@ -205,7 +205,7 @@ public class CreatureVerifierTests
         Fought(Bolt, [3000, 13000]);
         Casts(Timed(3000, 4000, 9000, repeatMax));
         var check = Verify().Checks.Single();
-        Assert.That((check.Result, check.Why?.Contains("too wide") == true), Is.EqualTo((VerificationResult.Confirmed, hasHint)));
+        Assert.That((check.Result, check.Why?.Contains("too wide") == true), Is.EqualTo((VerificationResult.Plausible, hasHint)));
     }
 
     [TestCase(0, VerificationResult.Differs)]
@@ -262,7 +262,7 @@ public class CreatureVerifierTests
 
     [TestCase(4, 1, VerificationResult.Differs)]
     [TestCase(4, 50, VerificationResult.Confirmed, Description = "it can be luck")]
-    [TestCase(1, 1, VerificationResult.Confirmed, Description = "one fight can be luck")]
+    [TestCase(1, 1, VerificationResult.Plausible, Description = "one fight can be luck")]
     public void TheTimeAfterTheLastCastTellsTheChance(int count, int chance, VerificationResult result)
     {
         // more than one timer after the first cast, and then the fight goes on
@@ -566,7 +566,7 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks[1].Result, Is.EqualTo(expected));
     }
 
-    [TestCase(3, VerificationResult.Confirmed)]
+    [TestCase(3, VerificationResult.Plausible)]
     [TestCase(0, VerificationResult.Differs)]
     public void ACastWithoutATargetCanBeOnItself(int withoutTarget, VerificationResult expected)
     {
@@ -677,7 +677,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000, 13000, 24000]);
         Casts(Timed(3000, 4000, 10000, 11000) with { Target = CombatTarget.RandomEnemy, NeedsNoAura = true, OnlyPlayers = true });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
         var seen = fights.Spells[Bolt];
         (seen.OverOwnAura, seen.OnCreatures) = (2, 1);
         var check = Verify().Checks.Single();
@@ -807,7 +807,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000, 13000], [6500, 17500]);
         Casts(Timed(3000, 4000, 10000, 11000));
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Confirmed));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
     }
 
     [TestCase(7u, false, Bolt)]
@@ -832,13 +832,13 @@ public class CreatureVerifierTests
     [TestCase(1, true)]
     [TestCase(2, true)]
     [TestCase(3, false)]
-    public void FewPausesAreAReservation(int pauses, bool hasReservation)
+    public void FewPausesAreOnlyPlausible(int pauses, bool isPlausible)
     {
         Fought(Bolt, [.. Enumerable.Range(0, pauses + 1).Select(i => 3000 + i * 10000)]);
         Casts(Timed(3000, 4000, 9500, 11000));
         var result = Verify();
         Assert.That(result.Score, Is.EqualTo(100));
-        Assert.That(result.WithReservation, Is.EqualTo(hasReservation ? 1 : 0));
+        Assert.That(result.Plausible, Is.EqualTo(isPlausible ? 1 : 0));
     }
 
     [Test]

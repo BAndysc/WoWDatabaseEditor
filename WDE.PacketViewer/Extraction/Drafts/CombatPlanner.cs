@@ -278,7 +278,7 @@ public static class CombatPlanner
     /// <summary>What comes only so long after the start of the fight is not what the creature fights with.</summary>
     private const int LateMs = 10000;
 
-    private static int HealthOf(CombatObservation seen) => (int)MathF.Ceiling(seen.Health.Max() / HealthStep) * HealthStep;
+    private static int HealthOf(CombatObservation seen) => Math.Max(HealthStep, (int)MathF.Ceiling(seen.Health.Max() / HealthStep) * HealthStep);
 
     private static T MostFrequent<T>(IEnumerable<T> values) => values.GroupBy(v => v).OrderByDescending(g => g.Count()).First().Key;
 }

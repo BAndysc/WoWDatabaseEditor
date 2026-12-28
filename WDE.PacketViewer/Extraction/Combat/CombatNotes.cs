@@ -57,6 +57,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
     /// <summary>The casts which are steps of scenes.</summary>
     private void AddSteps()
     {
+        foreach (var step in record.StepsOfFights)
+            notes.Add($"Left out: {spells.Named(step.Spell)}. It always comes {step.After} after {spells.Named(step.First)} ({step.Count} times, first in packet {record.PacketsOf(step.Spell).First()}), " +
+                "which has no regular pauses: one event does both, the second one after a wait, and no timer of its own");
         foreach (var spell in record.SpellsAfterLines)
             notes.Add($"Left out: {spells.Named(spell)}. It always begins {(record.Moments[spell].SinceLine.Max() <= WithLineMs ? "together with" : $"{TimeRange.Of(record.Moments[spell].SinceLine)} after")} a line of its own ({record.Moments[spell].All} times, first in packet {record.PacketsOf(spell).First()}), " +
                 "also outside of fights: what makes it speak makes it cast, too, e.g. somebody it sees. sniff_scene_draft from the line on drafts both");
@@ -72,6 +75,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
             notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
                 "the steps of a scene, which begins when its health would be 0. They are not drafted: sniff_scene_draft from that packet on drafts them. " +
                 "Something has to keep it alive until then, and its other spells have to stop");
+        if (record.SpellsWithFeignedDeath.Count > 0)
+            notes.Add($"Left out: {string.Join(", ", record.SpellsWithFeignedDeath.Select(s => spells.Named(s)))}. In fights this comes only in the moment in which the creature begins to seem dead " +
+                $"(packet {record.PacketsOf(record.SpellsWithFeignedDeath[0]).First()}): steps of one scene, and no timers. sniff_scene_draft from that packet on drafts them");
         if (record.CastWhileControlled.Spells.ToList() is { Count: > 0 } controlled)
             notes.Add($"Cast on its own while a player controls it: {string.Join(", ", controlled.Select(s => spells.Named(s)))} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
                 "More likely the steps of a scene than timers of a fight, see sniff_events. In SmartAI only events with the flag 'while charmed' occur then");
@@ -88,6 +94,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
     /// <summary>What changes in the creature before, in and after its fights.</summary>
     private void AddStates()
     {
+        foreach (var spell in record.KeptAuras)
+            notes.Add($"Left out: {spells.Named(spell)}. {record.AurasInPeace.Of(spell)!.Count} creatures had the aura already when they came into sight, outside of fights: it always has it, " +
+                "so it belongs to the addon of the creature (sniff_extract_candidates, kind addon) or to an event of its spawn, and not to a fight");
         foreach (var ofSpell in record.Fights.SelectMany(f => f.Breaks).GroupBy(b => b.Spell))
             notes.Add($"It does not attack while it has {spells.Named(ofSpell.Key)} ({ofSpell.Count()} times, for {TimeRange.Of([.. ofSpell.Select(b => (int)b.LengthMs)])}): " +
                 "a phase or a scene of the fight. The timers of the draft leave that time out, but nothing in the draft stops the attacks then");
@@ -105,7 +114,7 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
     private void AddEffects()
     {
         foreach (var (spell, channel, count) in record.Ticks)
-            notes.Add($"Left out: {spells.Named(spell)}. It comes only while the creature channels {spells.Named(channel)} ({count} times, first in packet {record.PacketsOf(spell).First()}): " +
+            notes.Add($"Left out: {spells.Named(spell)}. It comes only while the creature {(spells.IsEndlessAura(channel) ? "has the aura" : "channels")} {spells.Named(channel)} ({count} times, first in packet {record.PacketsOf(spell).First()}): " +
                 "a tick of that, and no timer. Check that the core has a script for it when the data of the spell does not cast it");
         if (record.UnexplainedCasts.Count > 0)
             notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>

@@ -317,6 +317,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 RecordOf(entry).Auras.Add(aura);
                 if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs && (e.Target == null || e.Target == e.Guid))
                     RecordOf(entry).SpawnAuras.Add(aura, e.Packet);
+                if (fight == null && e.DurationMs == null && e.TimeMs - unit.SeenSince <= SameUpdateMs && (e.Target == null || e.Target == e.Guid))
+                    RecordOf(entry).AurasInPeace.Add(aura, e.Packet);
                 if (fight != null && e.DurationMs == null && !spells.HasEnd(aura) && (e.Target == null || e.Target == e.Guid))
                     unit.AurasOfFight[aura] = e.TimeMs;
                 break;

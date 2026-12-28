@@ -42,6 +42,22 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
     }
 
+    [TestCase(700, 1, true)]
+    [TestCase(30000, 1, false)]
+    [TestCase(700, 3, false, Description = "the last one of a timer")]
+    public void WhatComesRightBeforeTheDespawnIsAFarewell(int despawnsAfter, int times, bool isFarewell)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.InRange, i, $"c{i}");
+            for (int t = 0; t < times; ++t)
+                Add(SniffEventType.SpellCast, 20000 + t * 10000 + i, $"c{i}", Butchering);
+        }
+        for (int i = 0; i < 3; ++i)
+            Add(SniffEventType.Despawn, 20000 + (times - 1) * 10000 + i + despawnsAfter, $"c{i}");
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].IsFarewell, Is.EqualTo(isFarewell));
+    }
+
     [TestCase("$N has done it again!", 0)]
     [TestCase("Somebody has done it again!", 1)]
     public void ALineWithTheNameOfThePlayerIsNoTimer(string text, int lines)

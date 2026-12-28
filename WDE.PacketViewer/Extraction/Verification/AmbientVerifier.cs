@@ -99,8 +99,10 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
         else if (others == null && scripted.IsRegular && seen.Intervals.Count == 0)
             part.Plausible(NoPauses, seen.Packets, when);
+        else if (others == null && scripted.IsRegular && FewPauses(seen.Intervals.Count) is { } few)
+            part.Plausible(few, seen.Packets, when);
         else
-            part.Confirm(others == null ? scripted.IsRegular ? FewPauses(seen.Intervals.Count) : null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
+            part.Confirm(others == null ? null : $"It also {others}, so the pauses are not compared", seen.Packets, when);
     }
 
     /// <summary>What it does as well and this event does not. The event can have several actions, and choose one of them.</summary>

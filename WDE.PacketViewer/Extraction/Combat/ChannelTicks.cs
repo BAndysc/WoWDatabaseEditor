@@ -6,7 +6,7 @@ using WDE.PacketViewer.Extraction.Extractors;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
-/// <summary>A spell which a creature casts again and again, but only while it channels another one of the same ability.</summary>
+/// <summary>A spell which a creature casts again and again, but only while it channels another one of the same ability, or has the aura of it.</summary>
 /// <param name="Spell">the tick</param>
 /// <param name="Channel">what makes it</param>
 /// <param name="Count">how many ticks there were</param>
@@ -22,17 +22,25 @@ internal static class ChannelTicks
 
     /// <param name="fights">of one entry</param>
     /// <param name="cast">the spells to look at</param>
+    /// <param name="channels">what can make them: also the auras without an end which do something again and again</param>
     /// <param name="spells">for the durations and the names</param>
-    public static IReadOnlyList<ChannelTick> Find(IReadOnlyList<Fight> fights, IReadOnlyCollection<uint> cast, IDbcSpellService spells)
+    public static IReadOnlyList<ChannelTick> Find(IReadOnlyList<Fight> fights, IReadOnlyCollection<uint> cast, IReadOnlyCollection<uint> channels, IDbcSpellService spells)
     {
         var result = new List<ChannelTick>();
-        foreach (var channel in cast)
-            if (spells.Exists(channel) && spells.GetSpellDuration(channel) is { TotalMilliseconds: > 0 and < int.MaxValue } duration)
+        foreach (var channel in channels)
+            if (LongestMs(channel, spells) is { } longest)
                 foreach (var tick in cast)
-                    if (tick != channel && spells.IsPartOf(tick, channel) && CountTicks(fights, tick, channel, spells.CastTimeOf(channel) + (long)duration.TotalMilliseconds + LateMs) is { } count)
+                    if (tick != channel && spells.IsPartOf(tick, channel) && CountTicks(fights, tick, channel, longest) is { } count)
                         result.Add(new ChannelTick(tick, channel, count));
         return result;
     }
+
+    /// <returns>null = the spell makes no ticks</returns>
+    private static long? LongestMs(uint channel, IDbcSpellService spells) => !spells.Exists(channel) ? null : spells.GetSpellDuration(channel) switch
+    {
+        { TotalMilliseconds: > 0 and < int.MaxValue } duration => spells.CastTimeOf(channel) + (long)duration.TotalMilliseconds + LateMs,
+        _ => spells.IsEndlessAura(channel) && spells.HasAura(channel, a => a == SpellAuraType.PeriodicDummy) ? long.MaxValue : null
+    };
 
     /// <returns>null = it comes at other times, too, or too rarely</returns>
     private static int? CountTicks(IReadOnlyList<Fight> fights, uint tick, uint channel, long longestMs)

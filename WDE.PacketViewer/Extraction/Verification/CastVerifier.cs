@@ -290,6 +290,12 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.CantTell($"It always comes {step.After} after {spells.Named(step.First)}: the next step of that answer");
         else if (cast.How != null && fights.SpellsAfterLines.Contains(cast.Spell))
             part.CantTell("It always comes the same time after a line of its own, also outside of fights: the next step of what makes it speak", fights.PacketsOf(cast.Spell));
+        else if (cast.How != null && fights.SpellsWithFeignedDeath.Contains(cast.Spell))
+            part.CantTell("It comes only in the moment in which the creature begins to seem dead: a step of that scene", fights.PacketsOf(cast.Spell));
+        else if (cast.How != null && fights.KeptAuras.Contains(cast.Spell))
+            part.CantTell("Others of the entry had the aura already when they came into sight: it always has it, no matter which event gives it", fights.PacketsOf(cast.Spell));
+        else if (cast.How != null && fights.StepsOfFights.FirstOrDefault(s => s.Spell == cast.Spell) is { Spell: > 0 } next)
+            part.CantTell($"It always comes {next.After} after {spells.Named(next.First)}: the next step of that, and no timer", fights.PacketsOf(cast.Spell));
         else if (cast.How != null && fights.Ticks.FirstOrDefault(t => t.Spell == cast.Spell) is { Spell: > 0 } tick)
             part.CantTell($"It comes only while the creature channels {spells.Named(tick.Channel)}: a tick of that, and no timer", fights.PacketsOf(cast.Spell));
         else if (cast.How != null && fights.FollowingSpells.TryGetValue(cast.Spell, out var first))
@@ -366,7 +372,20 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0)
             part.Plausible(when.Count == 1 ? "Only one cast was seen: nothing tells if the times are right" : "The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
         else
-            part.Confirm(isOnlyOne ? CastTimes.TooWide(cast, seen) ?? (cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null) : null, packets, when);
+            VerifyTimer(part, isOnlyOne ? CastTimes.TooWide(cast, seen) : null, isOnlyOne && cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null, packets, when);
+    }
+
+    /// <param name="part">gets the result</param>
+    /// <param name="hint">about a timer which can be right, null = nothing to say</param>
+    /// <param name="few">why the pauses tell little, null = there were enough</param>
+    /// <param name="packets">of the casts</param>
+    /// <param name="when">they came</param>
+    private static void VerifyTimer(CheckedPart part, string? hint, string? few, IEnumerable<int> packets, SeenTimes when)
+    {
+        if (few != null)
+            part.Plausible(hint ?? few, packets, when);
+        else
+            part.Confirm(hint, packets, when);
     }
 
     private const string ComparedInPhase = "It was cast in fights. The event has a phase: only the target and the shortest pauses are compared, not when the phase begins";

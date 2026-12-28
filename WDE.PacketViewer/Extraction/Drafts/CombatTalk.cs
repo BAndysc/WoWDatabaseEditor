@@ -392,12 +392,17 @@ public sealed class CombatTalk
             ResolveUnclear(data, onAggro, onDeath);
     }
 
+    /// <summary>It tells what happens to it, and has no health any more, e.g. '%s explodes'.</summary>
+    private static bool IsToldOfDead(SniffEvent line) => line.HealthPct == 0 && line.Text!.StartsWith(NameOfSpeaker, StringComparison.Ordinal);
+
+    private const string NameOfSpeaker = "%s";
+
     /// <summary>What its own fights don't tell can be known from other creatures with the same line, or from its other lines.
     /// What nothing tells is a line of the aggro: 4 to 7 times as many scripts of the databases have one as a line of the death, and both come as fast.</summary>
     private static void ResolveUnclear(OfEntry data, HashSet<string> onAggro, HashSet<string> onDeath)
     {
         var usual = MomentOf(data.Lines[CombatCast.Aggro].Count > 0, data.Lines[CombatCast.Death].Count > 0);
-        var known = data.Unclear.ConvertAll(line => data.Lines[CombatCast.Aggro].ContainsKey(line.Text!) ? CombatCast.Aggro
+        var known = data.Unclear.ConvertAll(line => IsToldOfDead(line) ? CombatCast.Death : data.Lines[CombatCast.Aggro].ContainsKey(line.Text!) ? CombatCast.Aggro
             : data.Lines[CombatCast.Death].ContainsKey(line.Text!) ? CombatCast.Death : MomentOf(onAggro.Contains(line.Text!), onDeath.Contains(line.Text!)));
         usual ??= MomentOf(known.Contains(CombatCast.Aggro), known.Contains(CombatCast.Death));
         foreach (var (line, moment) in data.Unclear.Zip(known))

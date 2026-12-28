@@ -139,6 +139,10 @@ public sealed class AmbientObservation
     internal List<int> SilentBefore { get; } = new();
     /// <summary>How long they were in sight after the last time.</summary>
     internal List<int> SilentAfter { get; } = new();
+    /// <summary>How many times the creature despawned right after it.</summary>
+    internal int BeforeDespawn { get; set; }
+    /// <summary>Each time. (The last one of a timer can come right before the end, too.)</summary>
+    public bool IsFarewell => BeforeDespawn >= BuffedUnits && BeforeDespawn == Count;
 
     /// <summary>How many times each creature did it from its spawn to its despawn.</summary>
     internal List<int> TimesInLife { get; } = new();

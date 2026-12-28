@@ -98,6 +98,17 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo(lines));
     }
 
+    [TestCase(0f, "Death 100% 0 %s explodes!")]
+    [TestCase(100f, "Aggro 100% 0 %s explodes!", Description = "it still has all its health")]
+    public void WhatIsToldOfADeadOneIsOfTheDeath(float health, string lines)
+    {
+        Event(0, "a", SniffEventType.AiReaction);
+        Event(0, "a", SniffEventType.Death);
+        Event(110, "a", SniffEventType.Chat, "%s explodes!", health);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     [TestCase(1000, "")]
     [TestCase(10000, "Aggro 100% 0 Good luck")]
     public void AnAnswerIsNoLineOfTheFight(long after, string lines)

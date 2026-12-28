@@ -43,6 +43,8 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> StepSpells { get; internal set; } = [];
     /// <summary>What it casts only without health, in fights in which it seems to die and does not.</summary>
     public IReadOnlyList<uint> FeignedDeathSpells { get; internal set; } = [];
+    /// <summary>What comes in fights only in the moment in which it begins to seem dead.</summary>
+    public IReadOnlyList<uint> SpellsWithFeignedDeath { get; internal set; } = [];
     /// <summary>The spells which always follow another one at once, with that one: it casts them.</summary>
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
@@ -96,6 +98,12 @@ public sealed class CombatRecord
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
     /// <summary>What it casts always so long after a line of its own, also outside of fights.</summary>
     public IReadOnlyList<uint> SpellsAfterLines { get; internal set; } = [];
+    /// <summary>What comes in fights always the same time after another spell which has no regular timer.</summary>
+    public IReadOnlyList<SpellStep> StepsOfFights { get; internal set; } = [];
+    /// <summary>The auras without an end which others of the entry had already when they came into sight, and did not fight.</summary>
+    internal SpellPackets AurasInPeace { get; } = new();
+    /// <summary>The ones of them which it casts again only after its spawn: it always has them, and no fight is needed for them.</summary>
+    public IReadOnlyList<uint> KeptAuras { get; internal set; } = [];
     /// <summary>What comes again and again while it channels another spell.</summary>
     public IReadOnlyList<ChannelTick> Ticks { get; internal set; } = [];
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>

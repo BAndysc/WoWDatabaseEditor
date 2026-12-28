@@ -166,7 +166,7 @@ internal sealed class AmbientPlanner
     private void AddBuff(AmbientKey key, AmbientObservation seen, int duration)
     {
         plan.Actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, FirstMs = BuffAfterMs, RepeatMin = duration, RepeatMax = duration });
-        plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Units.Count} creatures cast it on themselves, once each. " +
+        plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Units.Count} creatures cast it on themselves, {(seen.Intervals.Count == 0 ? "once each" : $"and again after {TimeRange.Of(seen.Intervals)}")}. " +
                        $"It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");
     }
 
@@ -176,6 +176,8 @@ internal sealed class AmbientPlanner
         if (!record.IsOfEntry(key, seen))
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
+        if (seen.IsFarewell)
+            return $"{seen.BeforeDespawn} creatures did it right before they despawned (first in packet {seen.Packets[0]}): a step of what makes them leave, and no timer";
         if (seen.AfterDeath is { } after)
             return $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer";
         if (key.Kind == AmbientKind.Spell && seen.AnswersPlayers)
