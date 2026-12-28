@@ -150,11 +150,7 @@ namespace WDE.DatabaseEditors.QueryGenerators
             query.Add(GenerateInsertQuery(tableData.Entities.Where(e => !e.ExistInDatabase).Select(e => e.GenerateKey(tableData.TableDefinition)).ToList(), tableData));
 
             //update
-            foreach (var entity in tableData.Entities)
-            {
-                if (entity.ExistInDatabase)
-                    query.Add(GenerateUpdateQuery(tableData.TableDefinition, entity));
-            }
+            GenerateUpdates(tableData, query);
 
             if (customQueryAppenders.TryGetValue(tableData.TableDefinition.Id, out var appender))
             {
@@ -162,6 +158,54 @@ namespace WDE.DatabaseEditors.QueryGenerators
             }
 
             return query.Close();
+        }
+
+        private const int MaxKeysInQuery = 128;
+
+        /// <summary>Rows which get the same values share one query.</summary>
+        private void GenerateUpdates(IDatabaseTableData tableData, IMultiQuery query)
+        {
+            var definition = tableData.TableDefinition;
+            foreach (var rows in tableData.Entities.Where(e => e.ExistInDatabase).GroupBy(e => SharedUpdateOf(definition, e) ?? (object)e))
+            {
+                if (rows.Key is not string || !rows.Skip(1).Any())
+                {
+                    foreach (var entity in rows)
+                        query.Add(GenerateUpdateQuery(definition, entity));
+                    continue;
+                }
+
+                var updates = rows.First().Fields.Where(f => f.IsModified).ToList();
+                foreach (var keys in rows.Select(e => e.Key[0]).Chunk(MaxKeysInQuery))
+                {
+                    var where = query.Table(definition.Id).WhereIn(definition.GroupByKeys[0].ColumnName, keys);
+                    SetFields(where, definition, updates, definition.AutofillBuildColumn).Update();
+                }
+            }
+        }
+
+        /// <summary>The new values of a row, null when its query can't be the one of other rows, too.</summary>
+        private string? SharedUpdateOf(DatabaseTableDefinitionJson definition, DatabaseEntity entity)
+        {
+            if (definition.GroupByKeys.Count != 1 || entity.ConditionsModified)
+                return null;
+
+            var updates = entity.Fields.Where(f => f.IsModified).ToList();
+            if (updates.Count == 0 || updates.Any(f => f.FieldName == definition.GroupByKeys[0] ||
+                                                       definition.TableColumns[f.FieldName] is not { IsActualDatabaseColumn: true, ForeignTable: null }))
+                return null;
+
+            return SetFields(Queries.Table(definition.Id).ToWhere(), definition, updates, null).Update().QueryString;
+        }
+
+        private IUpdateQuery SetFields(IWhere where, DatabaseTableDefinitionJson definition, IReadOnlyList<IDatabaseField> fields, string? autofillBuildColumn)
+        {
+            object? ValueOf(IDatabaseField field) => FixUnixTimestampAndNullability(definition.TableColumns[field.FieldName], field.Object);
+
+            var update = where.Set(fields[0].FieldName.ColumnName, ValueOf(fields[0]));
+            for (int i = 1; i < fields.Count; ++i)
+                update = update.Set(fields[i].FieldName.ColumnName, ValueOf(fields[i]));
+            return autofillBuildColumn == null ? update : update.Set(autofillBuildColumn, currentCoreVersion.Current.Version.Build);
         }
 
         private static IWhere GenerateWherePrimaryKey(IList<ColumnFullName> keys, ITable table, DatabaseKey key)
@@ -203,7 +247,7 @@ namespace WDE.DatabaseEditors.QueryGenerators
                     table = query.Table(new DatabaseTable(definition.DataDatabaseType, foreign.TableName));
                     if (keys.Count > 1 && keys[0].Count == 1)
                     {
-                        foreach (var chunk in keys.Select(k => k[0]).Chunk(128))
+                        foreach (var chunk in keys.Select(k => k[0]).Chunk(MaxKeysInQuery))
                             table.WhereIn(foreign.ForeignKeys[0].ColumnName, chunk).Delete();
                     }
                     else
@@ -217,7 +261,7 @@ namespace WDE.DatabaseEditors.QueryGenerators
             table = query.Table(definition.Id);
             if (keys.Count > 1 && keys[0].Count == 1)
             {
-                foreach (var chunk in keys.Select(k => k[0]).Chunk(128))
+                foreach (var chunk in keys.Select(k => k[0]).Chunk(MaxKeysInQuery))
                     table.WhereIn(definition.TablePrimaryKeyColumnName!.Value.ColumnName, chunk).Delete();
             }
             else
@@ -614,15 +658,7 @@ namespace WDE.DatabaseEditors.QueryGenerators
                     }
 
                     var where = GenerateWherePrimaryKey(groupByKeys, query.Table(table.Key), entity.Key);
-                    IUpdateQuery update = where
-                        .Set(updates[0].FieldName.ColumnName, FixUnixTimestampAndNullability(definition.TableColumns[updates[0].FieldName], updates[0].Object));
-                    for (int i = 1; i < updates.Count; ++i)
-                        update = update.Set(updates[i].FieldName.ColumnName, FixUnixTimestampAndNullability(definition.TableColumns[updates[i].FieldName], updates[i].Object));
-
-                    if (autoFillBuildColumn != null)
-                        update = update.Set(autoFillBuildColumn, currentCoreVersion.Current.Version.Build);
-
-                    update.Update();
+                    SetFields(where, definition, updates, autoFillBuildColumn).Update();
                 }
 
                 if (entity.ConditionsModified)
@@ -666,15 +702,7 @@ namespace WDE.DatabaseEditors.QueryGenerators
                                             key => entity.GetTypedValueOrThrow<long>(key.Item2))
                                 );
                             var where = GenerateWherePrimaryKey(primaryKeyColumn, query.Table(table.Key), entity.GenerateKey(definition));
-                            IUpdateQuery update = where
-                                .Set(updates[0].FieldName.ColumnName, FixUnixTimestampAndNullability(definition.TableColumns[updates[0].FieldName], updates[0].Object));
-                            for (int i = 1; i < updates.Count; ++i)
-                                update = update.Set(updates[i].FieldName.ColumnName, FixUnixTimestampAndNullability(definition.TableColumns[updates[i].FieldName], updates[i].Object));
-
-                            if (foreignTableDefinition.AutofillBuildColumn is { } autofillBuildColumn)
-                                update = update.Set(autofillBuildColumn, currentCoreVersion.Current.Version.Build);
-
-                            update.Update();
+                            SetFields(where, definition, updates, foreignTableDefinition.AutofillBuildColumn).Update();
                         }
                     }
                 }
