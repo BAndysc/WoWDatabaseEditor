@@ -76,6 +76,8 @@ public static class CombatPlanner
             notes.Add($"{name}: cast twice in the same moment, {seen.Twice} of {seen.OnSelf + seen.OnOthers} times. The draft does it once: add the same event again if that is meant");
         if (target == CombatTarget.Victim && seen is { OnVictim: 0, OnOtherEnemy: > 0 })
             notes.Add($"{name}: the {seen.OnOtherEnemy} cast(s) whose target is known were not on the victim, too few to be sure: perhaps it is for a random enemy");
+        if (target == CombatTarget.RandomEnemyButVictim)
+            notes.Add($"{name}: never on the victim, so who fights alone with it never sees it. Take any random enemy when that is not meant");
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
         if (cast == CombatCast.LowHealth && seen.FightsWithLessHealthBefore(healthPct) is > 0 and var waited)
