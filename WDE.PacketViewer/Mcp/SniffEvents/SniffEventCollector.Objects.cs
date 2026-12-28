@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using WDE.Common.Database;
 using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
@@ -135,6 +136,7 @@ public unsafe partial class SniffEventCollector
         if (IsCreature(created.Guid))
         {
             TakeInitialState(basePacket, in created, info, spawned);
+            e.Channels = ChannelOf(in created);
             // its script lets it attack in the moment of its spawn
             if (spawned && (created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
                 Add(basePacket, SniffEventType.CombatEnter, created.Guid);
@@ -150,6 +152,11 @@ public unsafe partial class SniffEventCollector
         info.Map ??= currentMap >= 0 ? currentMap : null;
         TakeLook(in created, info);
     }
+
+    private readonly List<UniversalGuid> channelTargets = [];
+
+    private SniffChannelling? ChannelOf(ref readonly CreateObject created) => !created.Values.TryGetChannelSpell(out var spell) || spell == 0 ? null
+        : new SniffChannelling(spell, created.Values.TryGetChannelTargets(channelTargets) && channelTargets[0] is var target && !target.IsEmpty() && !target.Equals(created.Guid) ? target.ToHexString() : null);
 
     /// <summary>From how far the player saw it come into range.</summary>
     private void TakeDistance(PacketBase basePacket, SniffObjectInfo info, Vec3 position)

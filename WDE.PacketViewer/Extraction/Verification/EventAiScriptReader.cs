@@ -113,6 +113,10 @@ public class EventAiScriptReader : ISniffScriptReader
                     if (placed.IsRepeated)
                         creature.Ambient.Add(placed.Ambient(TimedAction(action, placed.Repeat)) with
                             { AlsoInFights = e.Id == EventAiEventType.Timer, KnowsTarget = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
+                    else if (action.Id == EventAiActionType.Cast)
+                        creature.StartedBy(place).Casts.Add((uint)action.Params[0]);
+                    else
+                        creature.StartedBy(place).Emotes.UnionWith(EmotesOf(action));
                     break;
                 case EventAiActionType.Cast:
                     creature.Casts.Add(new ScriptedCast(place, placed.Chance, (uint)action.Params[0], placed.IsPlain ? HowIsCast(e, action) : null) { Answers = AnswerOf(e, 0),

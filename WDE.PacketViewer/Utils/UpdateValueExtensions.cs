@@ -272,6 +272,14 @@ public static unsafe class UpdateValueExtensions
     private static readonly string[] ChannelTargetFields = Enumerable.Range(0, 24)
         .Select(i => UpdateFields.UnitChannelObjects + (i == 0 ? "" : " + " + i)).ToArray();
 
+    /// <summary>The channeled spell which this update tells, 0 = none any more. The field has other names in 5.x and since Legion.</summary>
+    public static bool TryGetChannelSpell(this UpdateValues update, out uint spell)
+    {
+        bool told = update.TryGetInt(UpdateFields.UnitChannelSpellOld, out var value) || update.TryGetInt(UpdateFields.UnitChannelData, out value) || update.TryGetInt(UpdateFields.UnitChannelSpell, out value);
+        spell = (uint)value;
+        return told;
+    }
+
     /// <summary>The targets of the channeled spell which this update tells: false when it tells none. An empty guid is
     /// a target which this update doesn't change.</summary>
     public static bool TryGetChannelTargets(this UpdateValues update, List<UniversalGuid> targets)

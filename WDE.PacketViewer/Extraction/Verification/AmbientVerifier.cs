@@ -51,6 +51,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             part.CantTell("It was cast in fights. The timer of the event runs in and out of them, so its times are not compared", fights.PacketsOf(action.Spell), CastVerifier.TimesOf(inFight));
         else if (ambient?.Actions.TryGetValue(new AmbientKey(action.Kind, action.Spell), out var seen) == true && DoesOneOf(action, seen))
             VerifySeen(part, scripted, seen);
+        else if (isSpell && ambient?.EndlessChannels.FirstOrDefault(c => c.Spell == action.Spell) is { } channel)
+            VerifyChannel(part, scripted, channel);
         else if (isSpell && ambient?.Answers.TryGetValue(action.Spell, out var answer) == true)
             part.Differ($"It comes {answer.Reaction.Describe(spells.Named(answer.Reaction.To))} ({answer.Reaction.Count} times): an event of that hit casts it", fights.AllCasts.Of(action.Spell));
         // a spell which only triggers something is not observed as an action of its own
@@ -58,6 +60,15 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             VerifyCastsOnly(part, action.Spell, casts);
         else if (!isSpell || !part.IsOnlyEffect(action.Spell))
             part.Unseen(scripted.IsRegular ? CombatSpell.Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
+    }
+
+    private void VerifyChannel(CheckedPart part, ScriptedAmbient scripted, EndlessChannel channel)
+    {
+        var why = $"{channel.Units.Count} creature(s) keep it up, {channel.Others} others of the entry don't";
+        if (scripted.KnowsTarget && scripted.Action.TargetEntry != channel.Target && (channel.Target == null || spells.NeedsTarget(channel.Spell)))
+            part.Differ($"{why}. The target was {channel.Target?.ToString() ?? "itself"}", channel.Packets, faults: ScriptFaults.Target);
+        else
+            part.Confirm(why, channel.Packets);
     }
 
     private static bool DoesOneOf(AmbientAction action, AmbientObservation seen) => action.Kind switch
@@ -184,7 +195,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     private void AddMissing(AmbientRecord record)
     {
         foreach (var (spell, answer) in record.Answers)
-            if (answer.IsOfScript(spells) && !script.Casts.Any(c => c.Spell == spell) && !script.CastsElsewhere.Contains(spell) && !script.Ambient.Any(a => a.Action.Spell == spell))
+            if (answer.IsOfScript(spells) && !IsCast(spell))
                 comparison.AddMissing(new MissingInScript
                 {
                     What = $"casts {spells.Named(spell)} {answer.Reaction.Describe(spells.Named(answer.Reaction.To))}", Spell = spell,
@@ -196,6 +207,14 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             {
                 What = $"{Describe(AmbientKey.Emotes, emotes.Seen)} at once when {spells.Named(emotes.To)} of another creature hits it", Seen = new SeenTimes { Count = emotes.Count }
             }, emotes.Seen.Packets);
+
+        foreach (var channel in record.EndlessChannels)
+            if (channel.IsOfMost && !IsCast(channel.Spell))
+                comparison.AddMissing(new MissingInScript
+                {
+                    What = $"keeps up the channel {spells.Named(channel.Spell)}{(channel.Target is { } on ? $" on {on}" : "")} outside of fights", Spell = channel.Spell,
+                    Seen = new SeenTimes { Count = channel.Casts + channel.Sights }
+                }, channel.Packets);
 
         var triggered = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
         foreach (var (key, seen) in record.Actions)
@@ -213,6 +232,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             }, seen.Packets);
         }
     }
+
+    private bool IsCast(uint spell) => script.AllCasts.Contains(spell);
 
     private bool IsPlayed(uint emote) => script.EmotesElsewhere.Contains(emote) || script.Ambient.Any(a => a.Action.Emotes.Contains(emote)) || script.EmotesOfHits.Any(a => a.Emotes.Contains(emote));
 

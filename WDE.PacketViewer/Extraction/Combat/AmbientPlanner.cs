@@ -33,6 +33,8 @@ internal sealed class AmbientPlanner
     /// <summary>After the spawn, or a fight.</summary>
     private const int BuffAfterMs = 1000;
     private const int MsPerMinute = 60_000;
+    /// <summary>A channel which was kept up for less tells nothing.</summary>
+    private const int LongMs = 10_000;
     /// <summary>So many of the longest and of the shortest pauses don't count: one of this number.</summary>
     private const int RareExtremes = 10;
 
@@ -72,6 +74,8 @@ internal sealed class AmbientPlanner
             AddAnswer(answer);
         if (record.EmotesOfHits is { } emotes)
             AddAnswer(emotes);
+        foreach (var channel in record.EndlessChannels)
+            AddChannel(channel);
         foreach (var (key, seen) in repeated)
             if (record.BuffDurationOf(key, seen, spells) is { } duration)
                 AddBuff(key, seen, duration);
@@ -108,6 +112,24 @@ internal sealed class AmbientPlanner
         plan.Notes.Add($"{namer.NameOf(AmbientKey.Emotes, answer.Seen)}: played at once when {spells.Named(answer.To)} of another creature hits it " +
                        $"({answer.Count} of {answer.Hits} hits, first in packet {answer.Seen.Packets[0]}): the draft has an event of that hit");
         plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
+    }
+
+    private void AddChannel(EndlessChannel channel)
+    {
+        plan.Notes.Add($"{spells.Named(channel.Spell)}{(channel.Target is { } on ? $" on {CreatureNamed(on)}" : "")}: a channel without an end, {channel.Units.Count} creature(s) keep it up outside of fights " +
+                       $"(seen beginning {channel.Casts} times, and {channel.Sights} times when they came into sight, first in packet {channel.Packets[0]}). " +
+                       (channel.Repeat is { } again ? $"It was cast again every {again}" : "No creature cast it again" + (channel.KeptMs >= LongMs ? $", one kept it up for {channel.KeptMs.Seconds()}" : "") + ": once is enough, and again when it is home after a fight"));
+        if (!channel.IsOfMost)
+        {
+            plan.Notes.Add($"Not in the draft: only {channel.Units.Count} creatures channel {spells.Named(channel.Spell)}, {channel.Others} others of the entry don't. " +
+                           $"Give it to the script of these spawns: {string.Join(", ", channel.Units.Take(MaxTargetsTold))}");
+            return;
+        }
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = AmbientKind.Spell, Spell = channel.Spell, FirstMs = BuffAfterMs, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
+            RepeatMin = TimeRounding.Down(channel.Repeat?.Min ?? 0), RepeatMax = TimeRounding.Up(channel.Repeat?.Max ?? 0)
+        });
     }
 
     private static List<uint> MostFrequentEmotes(AmbientObservation seen) => [.. seen.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key)];

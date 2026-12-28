@@ -51,6 +51,33 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
     }
 
+    private void AddCreature(string guid, uint entry) =>
+        sniff.Objects[new UniversalGuid { Entry = entry }] = new SniffObjectInfo { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature };
+
+    /// <summary>The server casts such a spell again every minute.</summary>
+    [TestCase(false, 60800, true)]
+    [TestCase(true, 60800, false, Description = "another spell makes it cast")]
+    [TestCase(false, 9000, false, Description = "a usual timer")]
+    public void ABeamIsKeptUp(bool triggered, int pause, bool isChannel)
+    {
+        const uint bunny = 9;
+        AddCreature("bunny", bunny);
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Butchering).Returns(true);
+        spells.GetSpellDuration(Butchering).Returns(System.TimeSpan.MaxValue);
+        spells.GetAttributes<SpellAttr1>(Butchering).Returns(SpellAttr1.IsChannelled);
+        Add(SniffEventType.InRange, 0);
+        sniff.Events[^1].Channels = new SniffChannelling(Butchering, "bunny");
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.SpellCast, 5000 + i * pause, spell: Butchering);
+            (sniff.Events[^1].Target, sniff.Events[^1].Triggered) = ("bunny", triggered ? true : null);
+        }
+        Add(SniffEventType.InRange, 200000, "b");
+        var channels = new AmbientObserver(spells).Observe([sniff], null).Single(r => r.Entry == Entry).EndlessChannels;
+        Assert.That(channels.Select(c => (c.Target, c.Units.Count, c.Others, c.Casts, c.Sights, c.Repeat?.Min)), Is.EqualTo(isChannel ? new[] { ((uint?)bunny, 1, 1, 2, 1, (int?)pause) } : []));
+    }
+
     [TestCase(0, true)]
     [TestCase(1500, false, Description = "a timer of its own")]
     public void AnEmoteInTheMomentOfAHitAnswersIt(int after, bool isAnswer)

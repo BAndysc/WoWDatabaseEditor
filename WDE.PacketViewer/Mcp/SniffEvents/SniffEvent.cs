@@ -102,7 +102,14 @@ public sealed class SniffEvent
     public List<uint>? Phases { get; set; }
     public List<uint>? PhasesAdded { get; set; }
     public List<uint>? PhasesRemoved { get; set; }
+    /// <summary>What a creature channels already when it comes into sight.</summary>
+    public SniffChannelling? Channels { get; set; }
 }
+
+/// <summary>A creature channels a spell.</summary>
+/// <param name="Spell">the spell</param>
+/// <param name="Target">the guid of the first target, null = none, or itself</param>
+public readonly record struct SniffChannelling(uint Spell, string? Target);
 
 /// <param name="Faction">0 = the sniff doesn't tell</param>
 /// <param name="NpcFlags">the flags which the player was shown: the server leaves some of them out, e.g. of trainers of other classes</param>

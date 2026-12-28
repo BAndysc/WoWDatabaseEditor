@@ -28,6 +28,8 @@ public sealed class AmbientAction
     public int? FirstMs { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
+    /// <summary>The timer starts again only when the creature comes home from a fight.</summary>
+    public bool IsOnce => Answers == null && RepeatMax == 0;
     /// <summary>The spells which come after it, in the order of time.</summary>
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
     /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>

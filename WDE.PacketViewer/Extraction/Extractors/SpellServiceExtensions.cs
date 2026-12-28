@@ -106,6 +106,11 @@ internal static class SpellServiceExtensions
     public static bool IsEndlessAura(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.GetSpellDuration(spell) == TimeSpan.MaxValue && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura);
 
+    /// <summary>The caster channels it until something stops it, e.g. a beam.</summary>
+    public static bool IsEndlessChannel(this IDbcSpellService spells, uint spell) => spells.IsChannel(spell) && spells.GetSpellDuration(spell) == TimeSpan.MaxValue;
+
+    public static bool IsChannel(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && (spells.GetAttributes<SpellAttr1>(spell) & (SpellAttr1.IsChannelled | SpellAttr1.IsSelfChannelled)) != 0;
+
     /// <summary>In milliseconds, null = it is no aura, or one which is over soon, or never.</summary>
     public static int? BuffDurationOf(this IDbcSpellService spells, uint spell) => spells.SpellCount > 0 && spells.Exists(spell) && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura) &&
         spells.GetSpellDuration(spell) is { TotalMinutes: >= 1 and <= 120 } duration ? (int)duration.TotalMilliseconds : null;

@@ -45,6 +45,8 @@ public sealed class AmbientObserver
         public long? ReactedAt;
         public Dictionary<AmbientKey, long> Last { get; } = new();
         public string? LastLine;
+        /// <summary>The endless channel which it keeps up, and since when the player knows of it.</summary>
+        public TimedCast? Channel;
         /// <summary>The player saw its spawn: how many times it did something since. null = it was there before</summary>
         public Dictionary<AmbientKey, int>? TimesSinceSpawn;
         /// <summary>What it cast since then, a part of the record.</summary>
@@ -69,14 +71,27 @@ public sealed class AmbientObserver
                 if (record.Actions.Remove(AmbientKey.Of(reaction.Spell), out var seen))
                     answers[reaction.Spell] = new AmbientAnswer(reaction, seen);
             record.Answers = answers;
+            record.EndlessChannels = FindChannels(record);
+            foreach (var channel in record.EndlessChannels)
+                record.Actions.Remove(AmbientKey.Of(channel.Spell));
             foreach (var run in record.Runs)
-                run.RemoveAll(cast => record.Answers.ContainsKey(cast.Spell));
+                run.RemoveAll(cast => !record.Actions.ContainsKey(AmbientKey.Of(cast.Spell)));
             if (record.Actions.TryGetValue(AmbientKey.Emotes, out var emotes) && emotes.Emotes.Keys.All(record.EmotesOfLines.Contains))
                 record.Actions.Remove(AmbientKey.Emotes);
             else if (emotes != null && (record.EmotesOfHits = record.FindEmotesOfHits(emotes)) != null)
                 record.Actions.Remove(AmbientKey.Emotes);
         }
         return records.Values.ToList();
+    }
+
+    private List<EndlessChannel> FindChannels(AmbientRecord record)
+    {
+        List<EndlessChannel> channels = [.. record.ChannelSights.Keys.Concat(record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell && spells.IsEndlessChannel(a.Spell)).Select(a => a.Spell)).Distinct().Order()
+            .Where(spell => !record.Answers.ContainsKey(spell) && !record.TriggeredChannels.Contains(spell))
+            .Select(spell => EndlessChannel.Find(spell, record.ChannelSights.GetValueOrDefault(spell), record.Actions.GetValueOrDefault(AmbientKey.Of(spell)), record.SeenIdle)).OfType<EndlessChannel>()];
+        // each creature has only one
+        var units = channels.SelectMany(c => c.Units).ToHashSet();
+        return [.. channels.Select(c => c with { Others = c.Others + units.Count(unit => !c.Units.Contains(unit) && !record.SeenIdle.Contains(unit)) })];
     }
 
     /// <summary>One sniff, event by event.</summary>
@@ -143,10 +158,42 @@ public sealed class AmbientObserver
             if (e is { Type: SniffEventType.SpellCast, Spell: { } own, ByPlayer: not true, Triggered: not true })
                 record.Hits.AddCast(guid, own, e.TimeMs);
 
+            if (e.Type is SniffEventType.InRange or SniffEventType.Spawn)
+                AddSight(e, unit);
+            else if (e is { Type: SniffEventType.SpellCast, Spell: { } channel } && spells.IsEndlessChannel(channel))
+            {
+                if (e.Triggered == true)
+                    record.TriggeredChannels.Add(channel);
+                EndChannel(unit, e.TimeMs);
+                unit.Channel = new TimedCast(channel, e.TimeMs);
+            }
+
             if (e.Type.IsQuest() || e.Type.IsGossip())
                 unit.AnswersUntil = e.TimeMs + AnswerTime;
             else if (!AddChange(e, unit) && unit.PeaceSince.HasValue && e.InCombat != true && e.TimeMs >= unit.AnswersUntil && isAtStop?.Invoke(e.Packet) != true)
                 AddAction(e, unit);
+        }
+
+        /// <summary>Whether it channels something when it comes into sight.</summary>
+        private void AddSight(SniffEvent e, Unit unit)
+        {
+            var (guid, record) = (unit.Guid, unit.Record);
+            if (e.Channels is not var (spell, target) || !spells.IsEndlessChannel(spell))
+            {
+                if (e.Type == SniffEventType.InRange && e.InCombat != true)
+                    record.SeenIdle.Add(guid);
+                return;
+            }
+            unit.Channel = new TimedCast(spell, e.TimeMs);
+            var sights = record.SightsOf(spell);
+            sights.Units.Add(guid);
+            sights.Packets.Add(e.Packet);
+            if (target == null)
+                sights.OnSelf++;
+            else if (entryOf.TryGetValue(target, out var entry) && entry != 0)
+                sights.Targets[entry] = sights.Targets.GetValueOrDefault(entry) + 1;
+            else
+                sights.OnPlayers++;
         }
 
         /// <summary>What begins or ends the peace or the life of a creature.</summary>
@@ -259,8 +306,16 @@ public sealed class AmbientObserver
 
     private static readonly Comparer<SniffEvent> ByPacket = Comparer<SniffEvent>.Create((a, b) => a.Packet.CompareTo(b.Packet));
 
+    private static void EndChannel(Unit unit, long timeMs)
+    {
+        if (unit.Channel is var (spell, since))
+            unit.Record.SightsOf(spell).AddKept(timeMs - since);
+        unit.Channel = null;
+    }
+
     private static void EndPeace(Unit unit)
     {
+        EndChannel(unit, unit.LastSeen);
         unit.Run = null;
         foreach (var (what, last) in unit.Last)
         {

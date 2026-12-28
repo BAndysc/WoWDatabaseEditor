@@ -8,7 +8,6 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <summary>The auras which an actor gave itself for as long as it wants: a step of the script takes them away again.</summary>
 internal static class SceneAuras
 {
-    private const SpellAttr1 Channelled = SpellAttr1.IsChannelled | SpellAttr1.IsSelfChannelled;
 
     /// <param name="events">of the sniff</param>
     /// <param name="actors">the guids</param>
@@ -45,7 +44,7 @@ internal static class SceneAuras
     private static bool IsExplained(IReadOnlyList<SniffEvent> events, int removed, IDbcSpellService spells)
     {
         var end = events[removed];
-        var isChannel = spells.Exists(end.Spell!.Value) && (spells.GetAttributes<SpellAttr1>(end.Spell.Value) & Channelled) != 0;
+        var isChannel = spells.IsChannel(end.Spell!.Value);
         for (int i = events.FirstAt(end.TimeMs - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= end.TimeMs + SceneBuilder.SameMomentMs; ++i)
         {
             var e = events[i];

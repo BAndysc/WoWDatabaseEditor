@@ -97,6 +97,15 @@ public sealed class AmbientRecord
 
     public bool WasHitBy(uint spell) => Hits.WasHitBy(spell);
 
+    /// <summary>What they channel without an end, e.g. a beam. It is no action.</summary>
+    public IReadOnlyList<EndlessChannel> EndlessChannels { get; internal set; } = [];
+    internal Dictionary<uint, ChannelSights> ChannelSights { get; } = new();
+    internal ChannelSights SightsOf(uint channel) => ChannelSights.TryGetValue(channel, out var sights) ? sights : ChannelSights[channel] = new ChannelSights();
+    /// <summary>Something else than their script makes them channel these.</summary>
+    internal HashSet<uint> TriggeredChannels { get; } = [];
+    /// <summary>The creatures which did not channel anything when the player saw them, and did not fight.</summary>
+    internal HashSet<string> SeenIdle { get; } = [];
+
     /// <summary>The casts of each creature without a break.</summary>
     internal List<List<TimedCast>> Runs { get; } = new();
     /// <summary>The spells which share one timer.</summary>

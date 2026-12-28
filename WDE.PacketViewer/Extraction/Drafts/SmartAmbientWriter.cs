@@ -55,7 +55,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             var first = await ActionOf(action);
             does.AddRange(action.Then.Count > 0 ? WithNext(first, action.Then) : [first]);
         }
-        return new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [timer.First.Min, timer.First.Max, timer.Repeat.Min, timer.Repeat.Max], Actions = does };
+        return new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Flags = together[0].IsOnce ? SmartEventFlags.NotRepeatable : null, Params = [timer.First.Min, timer.First.Max, timer.Repeat.Min, timer.Repeat.Max], Actions = does };
     }
 
     private async Task<SmartEvent> AnswerOf(AmbientAction action, SpellAnswer answer)

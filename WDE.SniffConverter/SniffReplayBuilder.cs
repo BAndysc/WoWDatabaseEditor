@@ -636,12 +636,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);
         }
-        // the field has other names in 5.x and since Legion
-        if (values.TryGetInt(UpdateFields.UnitChannelSpellOld, out var channelSpell) || values.TryGetInt(UpdateFields.UnitChannelData, out channelSpell) ||
-            values.TryGetInt(UpdateFields.UnitChannelSpell, out channelSpell))
-        {
-            obj.ChannelSpell.Add(time, (uint)channelSpell);
-        }
+        if (values.TryGetChannelSpell(out var channelSpell))
+            obj.ChannelSpell.Add(time, channelSpell);
         UpdateChannel(time, unitGuid, obj, values);
         if (values.TryGetInt(UpdateFields.UnitStateAnimId, out var stateAnimation))
             obj.StateAnimation.Add(time, stateAnimation is > 0 and < NoStateAnimation ? (uint)stateAnimation : 0);
