@@ -160,7 +160,7 @@ public unsafe partial class SniffEventCollector
         if (!VisibilityOfMaps.TryGetValue(currentMap, out var ofMap))
             VisibilityOfMaps[currentMap] = ofMap = new SniffVisibility();
         ofMap.Add(distance);
-        (info.SeenFrom ??= new()).Add((currentMap, distance));
+        (info.SeenFrom ??= new()).Add(new FirstSight(currentMap, distance));
     }
 
     private void TakeGameObject(ref readonly CreateObject created, SniffObjectInfo info)

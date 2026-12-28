@@ -22,7 +22,7 @@ public sealed class ScriptDraftInput
     [Description("The arguments for this tool")]
     public required JsonElement Arguments { get; init; }
 
-    public static ScriptDrafts Read(IReadOnlyList<ScriptDraftInput>? drafts) => drafts is { Count: > 0 } ? new ScriptDrafts([.. drafts.Select(d => (d.Tool, d.Arguments))]) : ScriptDrafts.None;
+    public static ScriptDrafts Read(IReadOnlyList<ScriptDraftInput>? drafts) => drafts is { Count: > 0 } ? new ScriptDrafts([.. drafts.Select(d => new ToolCall(d.Tool, d.Arguments))]) : ScriptDrafts.None;
 }
 
 public class SniffVerifyCreatureInput

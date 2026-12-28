@@ -20,38 +20,44 @@ public partial class SmartScriptSceneReader
         /// <summary>The ones which it hit in the sniff, when the script doesn't name them.</summary>
         public IEnumerable<SmartActor> HitBy(uint caster, uint spell) => hits.By(caster, spell).Select(entry => new SmartActor(entry));
 
+        /// <summary>A script and where it is from.</summary>
+        public readonly record struct LoadedScript(IReadOnlyList<SmartEvent> Events, ScriptOrigin Origin);
+
+        /// <summary>The script which an actor runs, and whose it is: a negative one is the guid of its spawn.</summary>
+        public readonly record struct ScriptOfActor(IReadOnlyList<SmartEvent> Events, long EntryOrGuid);
+
         public int CastTimeOf(uint spell) => spells.CastTimeOf(spell);
 
         public IEnumerable<uint> SummonedBy(uint spell) => spells?.SummonedBy(spell).Distinct() ?? [];
 
-        private readonly Dictionary<SmartScriptReference, (IReadOnlyList<SmartEvent> events, ScriptOrigin origin)> scripts = new();
+        private readonly Dictionary<SmartScriptReference, LoadedScript> scripts = new();
         private readonly Dictionary<uint, ILookup<long, string>> texts = new();
 
-        public async Task<(IReadOnlyList<SmartEvent> events, ScriptOrigin origin)> EventsOf(SmartScriptReference script)
+        public async Task<LoadedScript> EventsOf(SmartScriptReference script)
         {
             if (scripts.TryGetValue(script, out var known))
                 return known;
             if (drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.EntryOrGuid == script.EntryOrGuid && d.ScriptType == script.ScriptType) is { } draft)
-                return scripts[script] = (draft.Script.Events, ScriptOrigin.Draft);
+                return scripts[script] = new LoadedScript(draft.Script.Events, ScriptOrigin.Draft);
             var current = await reader.tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, script);
-            return scripts[script] = (current?.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
+            return scripts[script] = new LoadedScript(current?.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
         }
 
         /// <param name="events">of the script of a creature</param>
         public async Task<Dictionary<int, DeadEventReason>> DeadEventsOf(IReadOnlyList<SmartEvent> events) =>
             SmartScriptReader.DeadEventsOf(events, await SmartScriptReader.ActionsOfLists(events,
-                async list => (await EventsOf(new SmartScriptReference(list, SmartScriptType.TimedActionList))).events))
+                async list => (await EventsOf(new SmartScriptReference(list, SmartScriptType.TimedActionList))).Events))
                 .ToDictionary(e => e.Index, e => e.Reason);
 
         public JumpSpeed? SpeedOfJump(SmartAction jump) => reader.dialect.SpeedOfJump(jump.Params);
         public bool? RunsOnPath(SmartAction start) => reader.dialect.RunsOnPath(start.Params);
 
         /// <summary>A spawn can have its own script instead of the one of its entry.</summary>
-        public async Task<(IReadOnlyList<SmartEvent> events, long entryOrGuid)> EventsOf(SmartActor actor)
+        public async Task<ScriptOfActor> EventsOf(SmartActor actor)
         {
-            if (actor.Spawn is { } guid && (await EventsOf(new SmartScriptReference(-(long)guid, SmartScriptType.Creature))).events is { Count: > 0 } own)
-                return (own, -(long)guid);
-            return ((await EventsOf(new SmartScriptReference(actor.Entry, SmartScriptType.Creature))).events, actor.Entry);
+            if (actor.Spawn is { } guid && (await EventsOf(new SmartScriptReference(-(long)guid, SmartScriptType.Creature))).Events is { Count: > 0 } own)
+                return new ScriptOfActor(own, -(long)guid);
+            return new ScriptOfActor((await EventsOf(new SmartScriptReference(actor.Entry, SmartScriptType.Creature))).Events, actor.Entry);
         }
 
         public async Task<IReadOnlyList<SmartPathPoint>> PathOf(uint path) =>

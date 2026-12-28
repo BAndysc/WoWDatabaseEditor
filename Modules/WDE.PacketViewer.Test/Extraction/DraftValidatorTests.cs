@@ -19,7 +19,7 @@ public class DraftValidatorTests
         public Task<string> Call(string tool, object arguments, CancellationToken token = default) => answers[tool].Length > 0 ? Task.FromResult(answers[tool]) : throw new McpToolException("no such action");
     }
 
-    private static ScriptDrafts Drafts(params string[] tools) => new([.. tools.Select(t => (t, JsonSerializer.SerializeToElement(new { })))]);
+    private static ScriptDrafts Drafts(params string[] tools) => new([.. tools.Select(t => new ToolCall(t, JsonSerializer.SerializeToElement(new { })))]);
 
     [Test]
     public async Task OnlyErrorsAreReported()

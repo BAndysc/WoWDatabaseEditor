@@ -64,7 +64,7 @@ public class VisibilityExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             var units = entryGroup.ToList();
-            var sightings = units.SelectMany(u => u.Sightings).Where(s => s.info.SeenFrom != null).SelectMany(s => s.info.SeenFrom!)
+            var sightings = units.SelectMany(u => u.Sightings).Where(s => s.Info.SeenFrom != null).SelectMany(s => s.Info.SeenFrom!)
                 .Where(s => ofMaps.TryGetValue(s.Map, out var ofMap) && ofMap.Range > 0).ToList();
             var far = sightings.Where(s => ofMaps[s.Map].IsFar(s.Distance)).Select(s => s.Distance).Order().ToList();
             // seen from far away most of the times it came into range

@@ -82,7 +82,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 confidence = ExtractionConfidence.Medium;
                 notes.Add($"The spawn {other.guid} of the entry, {other.distance:0} yd away, was not seen: maybe it only has a wrong position");
             }
-            if (item.Sightings.Any(s => s.info.Spawned))
+            if (item.Sightings.Any(s => s.Info.Spawned))
                 notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
 
             var phases = Phases(shifts, item);
@@ -136,7 +136,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     }
 
     private static List<uint>? FoundPhases(SniffedObject item) =>
-        item.Sightings.Select(s => s.info.Phases).Where(p => p != null).MinBy(p => p!.Count);
+        item.Sightings.Select(s => s.Info.Phases).Where(p => p != null).MinBy(p => p!.Count);
 
     private static List<uint> Phases(List<List<SniffEvent>> shifts, SniffedObject item)
     {

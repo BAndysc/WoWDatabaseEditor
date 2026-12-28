@@ -18,35 +18,39 @@ public interface ISniffScriptReader
     Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts);
 }
 
+/// <param name="Tool">an update tool</param>
+/// <param name="Arguments">for the tool</param>
+public readonly record struct ToolCall(string Tool, JsonElement Arguments);
+
 /// <summary>Drafts as they come from the MCP client: the arguments of the update tools.</summary>
 public sealed class ScriptDrafts
 {
     public static readonly ScriptDrafts None = new([]);
 
-    private readonly IReadOnlyList<(string tool, JsonElement arguments)> drafts;
+    private readonly IReadOnlyList<ToolCall> drafts;
 
-    public ScriptDrafts(IReadOnlyList<(string tool, JsonElement arguments)> drafts)
+    public ScriptDrafts(IReadOnlyList<ToolCall> drafts)
     {
         this.drafts = drafts;
     }
 
-    public IReadOnlyList<(string Tool, JsonElement Arguments)> All => drafts;
+    public IReadOnlyList<ToolCall> All => drafts;
 
-    public static ScriptDrafts Of(IEnumerable<SniffScriptDraft> drafts) => new([.. drafts.Select(d => (d.Tool, JsonSerializer.SerializeToElement(d.ToJson())))]);
+    public static ScriptDrafts Of(IEnumerable<SniffScriptDraft> drafts) => new([.. drafts.Select(d => new ToolCall(d.Tool, JsonSerializer.SerializeToElement(d.ToJson())))]);
 
     /// <summary>The arguments for the tool, read as its type.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
-    public IEnumerable<T> Of<T>(string tool) => drafts.Where(d => d.tool == tool).Select(d => Read<T>(d.arguments, tool));
+    public IEnumerable<T> Of<T>(string tool) => drafts.Where(d => d.Tool == tool).Select(d => Read<T>(d.Arguments, tool));
 
     /// <summary>The rows which the drafts add to the table.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
-    public IEnumerable<TRow> RowsOf<TRow>(string table) => drafts.Where(d => d.tool == ScriptTools.TableChange && Read<TableName>(d.arguments, d.tool).Table == table)
-        .SelectMany(d => Read<TableInsertDraft<TRow>>(d.arguments, d.tool).Rows ?? []);
+    public IEnumerable<TRow> RowsOf<TRow>(string table) => drafts.Where(d => d.Tool == ScriptTools.TableChange && Read<TableName>(d.Arguments, d.Tool).Table == table)
+        .SelectMany(d => Read<TableInsertDraft<TRow>>(d.Arguments, d.Tool).Rows ?? []);
 
     /// <summary>The changes of single rows of the table.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
-    public IEnumerable<TableUpdateDraft> UpdatesOf(string table) => drafts.Where(d => d.tool == ScriptTools.TableChange && Read<TableName>(d.arguments, d.tool).Table == table)
-        .Select(d => Read<TableUpdateDraft>(d.arguments, d.tool)).Where(d => d is { Key: not null, Fields: not null });
+    public IEnumerable<TableUpdateDraft> UpdatesOf(string table) => drafts.Where(d => d.Tool == ScriptTools.TableChange && Read<TableName>(d.Arguments, d.Tool).Table == table)
+        .Select(d => Read<TableUpdateDraft>(d.Arguments, d.Tool)).Where(d => d is { Key: not null, Fields: not null });
 
     private readonly record struct TableName(string? Table);
 

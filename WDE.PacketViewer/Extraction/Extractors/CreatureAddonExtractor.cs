@@ -52,7 +52,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             var entry = entryGroup.Key;
-            var seen = entryGroup.Select(c => (unit: c, state: c.Sightings.Select(s => s.info.State).FirstOrDefault(s => s != null)))
+            var seen = entryGroup.Select(c => (unit: c, state: c.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null)))
                 .Where(c => c.state != null && c.state.StandState != StandStateDead).ToList();
             if (seen.Count == 0)
                 continue;

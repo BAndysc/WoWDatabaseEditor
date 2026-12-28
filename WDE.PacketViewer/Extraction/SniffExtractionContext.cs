@@ -12,6 +12,10 @@ using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction;
 
+/// <param name="Sniff">its index</param>
+/// <param name="Info">what the sniff tells about the object</param>
+public readonly record struct Sighting(int Sniff, SniffObjectInfo Info);
+
 /// <summary>A creature or a gameobject of the sniffs. One server object seen in several sniffs is one item.</summary>
 public sealed class SniffedObject
 {
@@ -22,7 +26,7 @@ public sealed class SniffedObject
     public required int Map { get; init; }
     public string? Name { get; init; }
     /// <summary>The object in each sniff it was seen in: the index of the sniff and what is known about it there.</summary>
-    public List<(int sniff, SniffObjectInfo info)> Sightings { get; } = new();
+    public List<Sighting> Sightings { get; } = new();
     public List<MovementTrack> Tracks { get; } = new();
     public int Moves { get; set; }
     /// <summary>1 = moves randomly for sure, 0 = follows a path.</summary>
@@ -35,11 +39,11 @@ public sealed class SniffedObject
     /// <summary>Other database spawns of the entry at the same place, e.g. in another phase.</summary>
     public List<uint> AlternativeSpawns { get; } = new();
 
-    public SniffObjectInfo First => Sightings[0].info;
+    public SniffObjectInfo First => Sightings[0].Info;
     /// <summary>Set by a unit or a spell, or only ever seen appearing: not a spawn of the database.</summary>
-    public bool IsSummon => Sightings.Any(s => s.info.SummonedBy != null || s.info.CreatedBySpell != null);
-    public bool IsPassenger => Sightings.Any(s => s.info.IsPassenger);
-    public bool WasAlreadyThere => Sightings.Any(s => s.info.TimesInRange > 0);
+    public bool IsSummon => Sightings.Any(s => s.Info.SummonedBy != null || s.Info.CreatedBySpell != null);
+    public bool IsPassenger => Sightings.Any(s => s.Info.IsPassenger);
+    public bool WasAlreadyThere => Sightings.Any(s => s.Info.TimesInRange > 0);
     public Vector3? Position => First.FirstPosition is { } p ? new Vector3(p[0], p[1], p[2]) : null;
 }
 
@@ -118,7 +122,7 @@ public sealed class SniffExtractionContext
                             : database.GetCachedCreatureTemplate(guid.Entry)?.Name
                     };
                 }
-                item.Sightings.Add((i, info));
+                item.Sightings.Add(new Sighting(i, info));
                 if (sniffs[i].Waypoints.State.TryGetValue(guid, out var movement) && movement.Paths.Count > 0)
                 {
                     item.Tracks.AddRange(PatrolPathFinder.Split(movement));
@@ -192,7 +196,7 @@ public sealed class SniffExtractionContext
                     if (bounds[i].CanBeWithin(limit, at))
                         distance = Math.Min(distance, PatrolPathFinder.DistanceTo(item.Tracks[i].Points, at));
                 if (distance <= limit)
-                    pairs.Add((distance + PhasePenalty(item.Sightings.Select(s => s.info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
+                    pairs.Add((distance + PhasePenalty(item.Sightings.Select(s => s.Info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
             }
         }
 

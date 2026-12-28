@@ -12,7 +12,7 @@ public class PackAndRespawnTests
     private static SniffedObject Unit(string guid, int sniff, int first, int last) => new()
     {
         Guid = default, GuidString = guid, Map = 0,
-        Sightings = { (sniff, new SniffObjectInfo { Guid = guid, FirstPacket = first, LastPacket = last }) }
+        Sightings = { new Sighting(sniff, new SniffObjectInfo { Guid = guid, FirstPacket = first, LastPacket = last }) }
     };
 
     [Test]

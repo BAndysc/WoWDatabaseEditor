@@ -101,6 +101,11 @@ public sealed class SniffEvent
 /// <param name="SpeedRun">1 = 7 yards per second, 0 = the sniff doesn't tell</param>
 public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun);
 
+/// <summary>An object came into sight.</summary>
+/// <param name="Map">the id</param>
+/// <param name="Distance">to the player, along the ground</param>
+public readonly record struct FirstSight(int Map, float Distance);
+
 public static class SniffObjectExtensions
 {
     /// <summary>The creature which summoned the ones of the entry.</summary>
@@ -158,7 +163,7 @@ public sealed class SniffObjectInfo
     /// the times when the place of the player was known just then.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
-    public List<(int Map, float Distance)>? SeenFrom { get; set; }
+    public List<FirstSight>? SeenFrom { get; set; }
     /// <summary>What its template gives a creature, as it was when it was created the first time.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]

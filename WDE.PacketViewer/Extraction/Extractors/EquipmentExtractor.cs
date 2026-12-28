@@ -12,6 +12,10 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
+/// <param name="Items">of one set</param>
+/// <param name="Count">how many creatures held it</param>
+public readonly record struct HeldItems(EquipmentItems Items, int Count);
+
 /// <summary>What creatures held in their hands in the sniff, but have not in the database.</summary>
 [AutoRegister]
 [SingleInstance]
@@ -32,11 +36,11 @@ public class EquipmentExtractor : ISniffCandidateExtractor
     public string Description => "Weapons and other things creatures hold in the sniff, but not in the database";
 
     /// <summary>The sets which are not known, the one most of them held first.</summary>
-    public static List<(EquipmentItems Items, int Count)> Missing(IEnumerable<EquipmentItems> seen, IEnumerable<EquipmentItems> known)
+    public static List<HeldItems> Missing(IEnumerable<EquipmentItems> seen, IEnumerable<EquipmentItems> known)
     {
         var knownSets = known.ToHashSet();
         return seen.Where(s => !s.IsEmpty && !knownSets.Contains(s)).GroupBy(s => s)
-            .Select(g => (Items: g.Key, Count: g.Count())).OrderByDescending(g => g.Count).ThenBy(g => g.Items.MainHand).ThenBy(g => g.Items.OffHand).ToList();
+            .Select(g => new HeldItems(g.Key, g.Count())).OrderByDescending(g => g.Count).ThenBy(g => g.Items.MainHand).ThenBy(g => g.Items.OffHand).ToList();
     }
 
     private Dictionary<long, SelectOption>? ItemNames => parameters.Factory("ItemParameter").Items;

@@ -56,7 +56,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null)
                 continue;
             var counts = new SniffEventCounts();
-            foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.info.EventCounts))
+            foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.Info.EventCounts))
                 if (Interesting.Contains(type))
                     counts.Increase(type, count);
             if (counts.Count == 0)
