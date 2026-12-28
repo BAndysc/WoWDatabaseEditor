@@ -34,6 +34,17 @@ public class CombatPlannerTests
         Assert.That(After(9000, 11000), Is.EqualTo(CombatCast.Timed));
     }
 
+    [TestCase(8, CombatCast.Range, 8, 25)]
+    [TestCase(0, CombatCast.Timed, 0, 0)]
+    public void AChargeWaitsUntilTheEnemyIsFartherAway(float nearest, CombatCast expected, int min, int max)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = 4, Range = new SpellRange(nearest, 25) };
+        seen.First.AddRange([4000, 9000, 6000]);
+        seen.Repeat.AddRange([9000]);
+        var plan = Plan(seen);
+        Assert.That((plan.Cast, plan.RangeMin, plan.RangeMax, plan.IsMainSpell), Is.EqualTo((expected, min, max, false)));
+    }
+
     [TestCase(24, 16000, CombatCast.LowHealth)]
     [TestCase(45, 16000, CombatCast.Timed, Description = "the health is another one each time")]
     [TestCase(24, 10000, CombatCast.Timed, Description = "it always takes as long")]

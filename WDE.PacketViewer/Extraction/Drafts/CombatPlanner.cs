@@ -58,7 +58,7 @@ public static class CombatPlanner
                 "were long enough had it. The chance stands for that, the reason can be another one: a distance, the health");
         else if (cast == CombatCast.Timed && seen.FightsWithout >= CombatTimes.EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
-        if (repeat.Max > 0 && chance == CombatSpell.Always && seen.Stops(repeat.Max))
+        if (repeat.Max > 0 && chance == CombatSpell.Always && !(cast == CombatCast.Range && range.Min >= MeleeRange) && seen.Stops(repeat.Max))
             notes.Add($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: rather it belongs to a phase of the fight, or to a condition");
         if (cast == CombatCast.Range && seen.First.Count > 0 && seen.First.Min() >= LateMs)
             notes.Add($"{name}: the first one came {TimeRange.Of(seen.First)} after the start of the fight, the draft casts it from the beginning: rather it belongs to a later phase of the fight");
@@ -79,7 +79,7 @@ public static class CombatPlanner
             HealthPct = healthPct,
             RangeMin = range.Min,
             RangeMax = range.Max,
-            IsMainSpell = likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count,
+            IsMainSpell = likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) && (seen.IsShot || !NeedsDistance(seen)) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count,
             Chance = chance,
             // (the scripts of the others can have more to say than what fits this creature)
             NeedsNoAura = seen.OverOwnAura == 0 && likeThis != null && MostFrequent(likeThis.Select(p => p.NeedsNoAura)),
@@ -162,6 +162,9 @@ public static class CombatPlanner
     /// <summary>Most of the fights have no shot: the enemy was next to it.</summary>
     private static bool IsFromAfar(CombatObservation seen) => seen.IsRangedAttack && seen.FightsWithout >= CombatTimes.EnoughSamples && seen.FightsWithout > seen.FightsWith;
 
+    /// <summary>A charge: it can't be cast on who is next to the creature, so it waits until the enemy is farther away.</summary>
+    private static bool NeedsDistance(CombatObservation seen) => seen.Range?.Min >= MeleeRange && seen.OnOthers > seen.OnSelf;
+
     /// <summary>A timer casts at any health.</summary>
     private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || seen.Health.Count >= CombatTimes.EnoughSamples && seen.Health.Max() <= LowHealthPct
         && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
@@ -201,7 +204,7 @@ public static class CombatPlanner
         // (in curated scripts most spells without a range which come at once are of the aggro, but attacks come again)
         if (seen is { IsShot: false, FightsWithout: 0, Range.Max: <= 0 } && seen.BeginsFights(AtOnceMs))
             return CombatCast.Aggro;
-        return CombatCast.Timed;
+        return NeedsDistance(seen) ? CombatCast.Range : CombatCast.Timed;
     }
 
     /// <summary>It did not cast with the health it had before.</summary>
