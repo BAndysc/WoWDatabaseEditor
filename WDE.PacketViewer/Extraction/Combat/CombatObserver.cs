@@ -273,7 +273,7 @@ public sealed class CombatObserver
         return casts >= MinFarewells;
     }
 
-    private static Dictionary<uint, uint> FindFollowing(IReadOnlyList<Fight> fights)
+    private Dictionary<uint, uint> FindFollowing(IReadOnlyList<Fight> fights)
     {
         var count = new Dictionary<uint, int>();
         var after = new Dictionary<(uint Spell, uint First), int>();
@@ -300,7 +300,7 @@ public sealed class CombatObserver
         }
         var result = new Dictionary<uint, uint>();
         foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
-            if (times >= MinFollowing && Amounts.IsAtLeast(times, count[spell], MostlyFollows) && !result.ContainsKey(first))
+            if ((times >= MinFollowing && Amounts.IsAtLeast(times, count[spell], MostlyFollows) || times == count[spell] && spells.IsPartOf(spell, first)) && !result.ContainsKey(first))
                 AddPair(spell, first);
         foreach (var ((spell, first), times) in atOnce)
             if (times >= MinAtOnce && times == count[spell] && !result.ContainsKey(first))

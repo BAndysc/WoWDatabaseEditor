@@ -339,6 +339,40 @@ public class CombatObserverTests
         Assert.That(Observe(spells).SpawnSpells[Rush], Is.EqualTo(new SpawnSpell(Rush, casts, kind)));
     }
 
+    [TestCase(true, true)]
+    [TestCase(false, false, Description = "a buff which ends comes again in the fight")]
+    public void WhatItKeepsForeverSoonAfterItsSpawnIsNotOfTheFight(bool isEndless, bool isOfSpawn)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Rush).Returns(true);
+        spells.GetSpellDuration(Rush).Returns(isEndless ? TimeSpan.MaxValue : TimeSpan.FromSeconds(20));
+        spells.GetSpellEffectsCount(Rush).Returns(1);
+        spells.GetSpellEffectType(Rush, 0).Returns(SpellEffectType.ApplyAura);
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.Spawn, i * 100000, guid: $"c{i}");
+            Add(SniffEventType.CombatEnter, i * 100000 + 800, guid: $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100000 + 2500, Rush, guid: $"c{i}");
+        }
+        var record = Observe(spells);
+        Assert.That((record.SpawnSpells.ContainsKey(Rush), record.Spells.ContainsKey(Rush)), Is.EqualTo((isOfSpawn, !isOfSpawn)));
+    }
+
+    [TestCase("Boulder Rush (Charge)", true, Description = "the parts of one ability")]
+    [TestCase("Cleave", false)]
+    public void APartOfAnAbilityIsLeftOutAtOnce(string name, bool isPart)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.SpellCount.Returns(2);
+        spells.Exists(default).ReturnsForAnyArgs(true);
+        spells.GetName(Rush).Returns("Boulder Rush");
+        spells.GetName(Charge).Returns(name);
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 8000, Rush);
+        Add(SniffEventType.SpellCastStart, 8060, Charge, 850);
+        Assert.That(Observe(spells).FollowingSpells.ContainsKey(Charge), Is.EqualTo(isPart));
+    }
+
     [Test]
     public void WhatItCastsWhenItSpawnsOrGoesIsNotOfTheFight()
     {

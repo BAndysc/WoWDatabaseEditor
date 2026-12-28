@@ -41,6 +41,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private const int LastCastMs = 500;
     /// <summary>The first update of the creature comes about 800 ms after its spawn.</summary>
     private const int AtSpawnMs = 1000;
+    /// <summary>What it keeps forever, e.g. to see somebody hidden, is no spell of the fight, also when it comes a little later.</summary>
+    private const int KeptAtSpawnMs = 3000;
 
     /// <summary>What has to be known about a creature to understand its next event.</summary>
     private sealed class Unit(uint entry)
@@ -233,7 +235,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             moments.InPeace++;
         if (unit.Fight == null && !unit.IsAtReaction(e) && IsOnSelf(e) && NextFight(e) - e.TimeMs is >= OpeningMs and <= OpensFightMs)
             moments.BeforeFight++;
-        if (begunAt - unit.SpawnedAt <= AtSpawnMs)
+        if (begunAt - unit.SpawnedAt <= (IsOnSelf(e) && spells.IsEndlessAura(spell) ? KeptAtSpawnMs : AtSpawnMs))
             moments.AtSpawn++;
         if (IsOnSelf(e))
             moments.OnSelf++;
