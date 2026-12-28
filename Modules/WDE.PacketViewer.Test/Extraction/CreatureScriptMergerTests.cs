@@ -53,6 +53,20 @@ public class CreatureScriptMergerTests
         Assert.That(plan.Notes, Has.Count.EqualTo(taken == "" ? 1 : 0));
     }
 
+    [TestCase(1, 14, "")]
+    [TestCase(1, 5, "1->new")]
+    [TestCase(2, 14, "1->new")]
+    public void OneCastInManyFightsIsOnlyTold(int casts, int fights, string taken)
+    {
+        var check = Check((Event(0), VerificationResult.Confirmed)) with
+        {
+            Fights = fights, Missing = [new MissingInScript { What = "casts Shield", Spell = Shield, Seen = new SeenTimes { Count = casts } }]
+        };
+        var plan = CreatureScriptMerger.Plan(Script((0, Bolt)), check, Script((0, Bolt), (1, Shield)));
+        Assert.That(Taken(plan), Is.EqualTo(taken));
+        Assert.That(plan.Notes, Has.Count.EqualTo(taken == "" ? 1 : 0));
+    }
+
     [Test]
     public void TheSpellComesInsteadOfItsCredit()
     {

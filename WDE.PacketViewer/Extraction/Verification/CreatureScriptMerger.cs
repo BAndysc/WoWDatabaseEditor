@@ -172,12 +172,24 @@ public sealed class CreatureScriptMerger
         var subjects = drafted[index].ToList();
         if (taken.Any(t => t.Draft == index) || subjects.Count > 0 && subjects.All(known.Contains) && !HealsFriendsToo(index))
             return;
+        if (subjects.Count == 1 && FindRareCast(subjects[0]) is { } rare)
+        {
+            notes.Add($"Not added: {rare.What}, but only once in {check.Fights} fights. Something starts it, see sniff_events for what comes before");
+            return;
+        }
         // the script has a part of it at the same moment: the event of the draft does that, and the rest
         if (EventWithPartOf(index) is { } part)
             taken.Add(new TakenEvent(index, part, subjects, "right, but it did not do all of it"));
         else if (!IsDoneElsewhere(new ScriptPlace(ScriptPart.Event, index), subjects))
             taken.Add(new TakenEvent(index, null, subjects));
     }
+
+    /// <summary>In so many fights a timer casts more than once.</summary>
+    private const int ManyFights = 10;
+
+    /// <summary>For a new script it is better than nothing. But the author of this one left it out, and one cast tells no times.</summary>
+    private MissingInScript? FindRareCast(ScriptSubject subject) => subject.Kind != ScriptSubjectKind.Spell || check.Fights < ManyFights ? null
+        : check.Missing.FirstOrDefault(m => m.Spell == subject.Id && m is { Text: null, Seen.Count: 1 });
 
     /// <summary>The script heals only the creature itself with the spell, and this event its friends.</summary>
     private bool HealsFriendsToo(int draftEvent) =>
