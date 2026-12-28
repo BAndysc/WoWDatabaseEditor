@@ -697,7 +697,7 @@ public class WorldSpawnEditBridge
         // resolve every column + value first: an unknown column or a value of a wrong type used to be dropped
         // silently (TrySetLong swallowed it) and the caller believed it was set; now nothing is applied then
         var problems = new List<string>();
-        var changes = new List<(IDatabaseField cell, object? value, bool wasNull, object? previous)>();
+        var changes = new List<CellChange>();
         foreach (var (column, value) in r.Fields)
         {
             var cell = entity.GetCell(ColumnFullName.Parse(column));
@@ -711,12 +711,20 @@ public class WorldSpawnEditBridge
                 problems.Add($"{column}: {error}");
                 continue;
             }
-            changes.Add((cell, converted, IsCellNull(cell), GetCellValue(cell)));
+            var change = new CellChange(cell, converted, GetCellValue(cell));
+            if (!IsWithoutEffect(entity, ColumnFullName.Parse(column), change))
+                changes.Add(change);
         }
 
         if (problems.Count > 0)
         {
             r.Result?.TrySetResult(problems);
+            return;
+        }
+
+        if (changes.Count == 0) // e.g. the path of a creature which has one already: nothing to undo, nothing to save
+        {
+            r.Result?.TrySetResult(Array.Empty<string>());
             return;
         }
 
@@ -728,13 +736,13 @@ public class WorldSpawnEditBridge
             {
                 if (needsInsert && !doc.Entities.Contains(entity))
                     doc.ForceInsertEntity(entity, doc.Entities.Count);
-                foreach (var (cell, value, _, _) in changes)
+                foreach (var (cell, value, _) in changes)
                     SetCellValue(cell, value);
             },
             Undo = () =>
             {
-                foreach (var (cell, _, wasNull, previous) in changes)
-                    SetCellValue(cell, wasNull ? null : previous);
+                foreach (var (cell, _, previous) in changes)
+                    SetCellValue(cell, previous);
                 DiscardPlaceholderUpdates(doc, entity);
             }
         });
@@ -746,7 +754,8 @@ public class WorldSpawnEditBridge
         USAGE.Count("3d_action", ("action", "spawn_phase_update"));
         var columns = PhaseColumns(r.Phase).Select(c => (column: ColumnFullName.Parse(c.column), c.value)).ToArray();
         var rows = new List<(SingleRowDbTableEditorViewModel doc, DatabaseEntity entity, bool needsInsert)>();
-        var changes = new List<(IDatabaseField cell, object? value, bool wasNull, object? previous)>();
+        var changes = new List<CellChange>();
+        bool hasPhaseColumns = false;
         foreach (var kind in r.Spawns.GroupBy(s => s.IsCreature))
         {
             var doc = await EnsureDoc(kind.Key);
@@ -759,17 +768,24 @@ public class WorldSpawnEditBridge
                 rows.Add((doc, entity, !doc.Entities.Contains(entity)));
                 foreach (var (column, value) in columns)
                 {
-                    if (entity.GetCell(column) is { } cell)
-                        changes.Add((cell, value, IsCellNull(cell), GetCellValue(cell)));
+                    if (entity.GetCell(column) is not { } cell)
+                        continue;
+                    hasPhaseColumns = true;
+                    var change = new CellChange(cell, value, GetCellValue(cell));
+                    if (!IsWithoutEffect(entity, column, change))
+                        changes.Add(change);
                 }
             }
         }
 
-        if (changes.Count == 0)
+        if (!hasPhaseColumns)
         {
             Notify(NotificationType.Error, "Can't change the phase: the spawn table editor has no phase columns");
             return;
         }
+
+        if (changes.Count == 0)
+            return;
 
         ApplyOp(new EditOp
         {
@@ -782,13 +798,13 @@ public class WorldSpawnEditBridge
                     if (needsInsert && !doc.Entities.Contains(entity))
                         doc.ForceInsertEntity(entity, doc.Entities.Count);
                 }
-                foreach (var (cell, value, _, _) in changes)
+                foreach (var (cell, value, _) in changes)
                     SetCellValue(cell, value);
             },
             Undo = () =>
             {
-                foreach (var (cell, _, wasNull, previous) in changes)
-                    SetCellValue(cell, wasNull ? null : previous);
+                foreach (var (cell, _, previous) in changes)
+                    SetCellValue(cell, previous);
                 foreach (var (doc, entity, _) in rows)
                     DiscardPlaceholderUpdates(doc, entity);
             }
@@ -837,6 +853,13 @@ public class WorldSpawnEditBridge
         }
         return result.ToImmutable();
     }
+
+    /// <summary>null = NULL</summary>
+    private readonly record struct CellChange(IDatabaseField Cell, object? Value, object? Previous);
+
+    /// <summary>The value is the current one. Not known (so not true) when the stored value could not be loaded.</summary>
+    private bool IsWithoutEffect(DatabaseEntity row, ColumnFullName column, CellChange change)
+        => Equals(change.Value, change.Previous) && (!syntheticRows.ContainsValue(row) || storedColumns.Contains((row, column)));
 
     // columns of synthetic rows which have the values from the database
     private readonly HashSet<(DatabaseEntity row, ColumnFullName column)> storedColumns = new();
@@ -942,19 +965,12 @@ public class WorldSpawnEditBridge
         return false;
     }
 
-    private static bool IsCellNull(IDatabaseField cell) => cell switch
-    {
-        DatabaseField<long> l => l.Current.IsNull,
-        DatabaseField<float> f => f.Current.IsNull,
-        DatabaseField<string> s => s.Current.IsNull,
-        _ => false
-    };
-
+    /// <summary>null = NULL</summary>
     private static object? GetCellValue(IDatabaseField cell) => cell switch
     {
-        DatabaseField<long> l => l.Current.Value,
-        DatabaseField<float> f => f.Current.Value,
-        DatabaseField<string> s => s.Current.Value,
+        DatabaseField<long> l => l.Current.IsNull ? null : l.Current.Value,
+        DatabaseField<float> f => f.Current.IsNull ? null : f.Current.Value,
+        DatabaseField<string> s => s.Current.IsNull ? null : s.Current.Value,
         _ => null
     };
 
