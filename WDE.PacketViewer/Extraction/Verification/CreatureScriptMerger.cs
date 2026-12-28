@@ -130,10 +130,8 @@ public sealed class CreatureScriptMerger
         // (its new times would not let it run)
         else if (script.EventsWhichNeverRun.TryGetValue(index, out var reason) && reason is not (DeadEventReason.NoPhases or DeadEventReason.EmptyRange))
             notes.Add($"Event {index} is kept, change it by hand: {why}");
-        else if (differing.All(IsSeldomAndLate))
-            notes.Add($"Event {index} is kept, but {why}. That is too seldom and too late to change its timer: check if it needs a chance or a condition");
-        else if (differing.All(IsOnlyHint))
-            notes.Add($"Event {index} is kept, but {why}. One cast does not tell better times: look at more fights");
+        else if (WhyOnlyTold(differing) is { } doubt)
+            notes.Add($"Event {index} is kept, but {why}. {doubt}");
         else if (better is { } draftEvent && subjects.Count == 1 && known[subjects[0]].Count() == 1 && !script.EventsWithMore.Contains(index))
             taken.Add(new TakenEvent(draftEvent, index, subjects, ReasonOf(differing), differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
             {
@@ -147,7 +145,9 @@ public sealed class CreatureScriptMerger
     {
         var spell = script.Casts.FirstOrDefault(c => c.Place == new ScriptPlace(ScriptPart.SpellList, position))?.Spell;
         var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell ?? 0);
-        if (spell != null && !differing.All(IsSeldomAndLate) && drafted.FirstOrDefault(d => d.Count() == 1 && d.First() == subject) is { } better && known[subject].Count() == 1)
+        if (spell != null && WhyOnlyTold(differing) is { } doubt)
+            notes.Add($"The position {position} of the spell list is kept, but {why}. {doubt}");
+        else if (spell != null && drafted.FirstOrDefault(d => d.Count() == 1 && d.First() == subject) is { } better && known[subject].Count() == 1)
             taken.Add(new TakenEvent(better.Key, null, [subject], ReasonOf(differing), differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
             {
                 Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null), Position = position
@@ -159,12 +159,19 @@ public sealed class CreatureScriptMerger
     /// <summary>What the script does now, and what is wrong with that.</summary>
     private static string ReasonOf(IReadOnlyList<ScriptCheck> differing) => string.Join("; ", differing.Select(d => $"{d.What}{CreatureDraft.Because}{d.Why}"));
 
+    /// <returns>null = the sniff tells enough to correct it</returns>
+    private string? WhyOnlyTold(IReadOnlyList<ScriptCheck> differing) =>
+        differing.All(IsSeldomAndLate) ? "That is too seldom and too late to change its timer: check if it needs a chance or a condition" :
+        differing.All(IsOnlyHint) ? "One cast does not tell better times: look at more fights" : null;
+
     /// <summary>One cast is against the event, but new times would be a guess.</summary>
     private bool IsOnlyHint(ScriptCheck differing) => script.Casts.FirstOrDefault(c => c.Place == differing.Place)?.How is { } how && differing.Seen is { } seen && (how.Cast, differing.Faults) switch
     {
         (CombatCast.LowHealth, _) => seen is { Count: 1, FirstCount: 0 },
         // (what comes at once is of the aggro)
         (CombatCast.Timed, ScriptFaults.FirstTime) => seen is { FirstCount: 1, First.Min: > OfAggroMs and var first } && how.FirstMax > MuchWider * first,
+        // (the other fights went on without it)
+        (CombatCast.Timed, ScriptFaults.FirstTime | ScriptFaults.Chance) => seen is { FirstCount: 1, First: { } only } && only.Min > how.FirstMax,
         _ => false
     };
     private const int OfAggroMs = 2000, MuchWider = 4;
