@@ -30,7 +30,7 @@ public static class SpawnDifferences
 
     public static SpawnRef RefOf(SpawnInstance spawn) => new(spawn is CreatureSpawnInstance, spawn.Guid);
 
-    private static bool AreSame(SpawnInstance a, SpawnInstance b) => (a, b) switch
+    private static bool AreSame(SpawnInstance a, SpawnInstance b) => AreSame(a.Candidates, b.Candidates, static (x, y) => x == y) && (a, b) switch
     {
         (CreatureSpawnInstance x, CreatureSpawnInstance y) => AreSame(x.Data, y.Data)
             && AreSame(x.CreatureTemplate, y.CreatureTemplate)

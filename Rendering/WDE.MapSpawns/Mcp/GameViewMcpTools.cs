@@ -325,6 +325,8 @@ public sealed class SelectedSpawnDto
     public required float Orientation { get; init; }
     [Description("True when the spawn is queued for DELETE on the next spawn_save.")]
     public required bool PendingDelete { get; init; }
+    [Description("Everything that can appear on the spawn when it is not always the same. Entry is the one which is shown.")]
+    public IReadOnlyList<SpawnCandidate>? Candidates { get; init; }
 }
 
 public sealed class SpawnSelectedOutput
@@ -375,7 +377,8 @@ public class SpawnSelectedTool : McpTool<EmptyInput, SpawnSelectedOutput>
                 Map = info.MapId,
                 Position = PositionDto.From(info.Position),
                 Orientation = info.Orientation,
-                PendingDelete = gateway.Value.Service.IsPendingDelete(info.IsCreature, info.Guid)
+                PendingDelete = gateway.Value.Service.IsPendingDelete(info.IsCreature, info.Guid),
+                Candidates = info.Candidates
             }
         };
     }
@@ -441,7 +444,8 @@ public class SpawnSelectTool : McpTool<SpawnSelectInput, SelectedSpawnDto>
             Map = selected.MapId,
             Position = PositionDto.From(selected.Position),
             Orientation = selected.Orientation,
-            PendingDelete = false
+            PendingDelete = false,
+            Candidates = selected.Candidates
         };
     }
 }

@@ -56,6 +56,8 @@ public sealed class SelectedSpawnInfo
     public required float Orientation { get; init; }
     /// <summary>True when the spawn currently has a live world instance (model loaded).</summary>
     public required bool IsSpawnedInWorld { get; init; }
+    /// <summary>Everything that can appear on the spawn, null when it is always the same. Entry is the one which is shown.</summary>
+    public IReadOnlyList<SpawnCandidate>? Candidates { get; init; }
 }
 
 public sealed class SelectedSpawnRequest

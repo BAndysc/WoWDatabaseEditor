@@ -39,6 +39,7 @@ public class SelectInspectorSection : IInspectorSection
     private readonly IEventAggregator eventAggregator;
     private readonly IMainThread mainThread;
     private readonly SpawnPhaseSection phaseSection;
+    private readonly SpawnChoiceSection choiceSection;
 
     // the section is a plain container-constructed class, so injecting the visualizer would yield
     // a second transient instance - SpawnViewer attaches ITS instance (same pattern as SpawnPicker)
@@ -61,8 +62,10 @@ public class SelectInspectorSection : IInspectorSection
         IGameContext gameContext,
         IEventAggregator eventAggregator,
         IMainThread mainThread,
-        SpawnPhaseSection phaseSection)
+        SpawnPhaseSection phaseSection,
+        SpawnChoiceSection choiceSection)
     {
+        this.choiceSection = choiceSection;
         this.phaseSection = phaseSection;
         this.selectionService = selectionService;
         this.toolService = toolService;
@@ -155,6 +158,8 @@ public class SelectInspectorSection : IInspectorSection
             ImGui.TextDisabled("Save inserts it into the database."u8);
         }
 
+        if (choiceSection.Draw(spawn) is { } changed)
+            spawnContextMenu?.RequestCandidateChange(changed);
         DrawTransform(spawn, creature, go);
         phaseSection.Draw(spawn);
 

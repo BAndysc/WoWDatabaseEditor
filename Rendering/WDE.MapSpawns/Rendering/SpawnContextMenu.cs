@@ -47,6 +47,12 @@ public class SpawnContextMenu
     // spawns whose editor was closed - SpawnViewer reloads them from the DB on the engine thread
     private readonly ConcurrentQueue<SpawnInstance> reloadRequests = new();
 
+    private readonly ConcurrentQueue<SpawnInstance> candidateChanges = new();
+
+    /// <summary>Another one of the creatures which can appear on the spawn was picked.</summary>
+    public void RequestCandidateChange(SpawnInstance spawn) => candidateChanges.Enqueue(spawn);
+    public bool TryDequeueCandidateChange(out SpawnInstance spawn) => candidateChanges.TryDequeue(out spawn!);
+
     /// <summary>Dequeues one spawn whose table editor was closed and which therefore needs a DB reload.</summary>
     public bool TryDequeueReload(out SpawnInstance spawn) => reloadRequests.TryDequeue(out spawn!);
 

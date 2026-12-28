@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using WDE.Common.Database;
 using WDE.Common.Utils;
@@ -18,6 +19,8 @@ public interface ISpawnsContainer
     int? LoadedMap { get; }
     /// <summary>For creatures which are made later than the ones of the map. Null: no map was loaded.</summary>
     CreatureLooks? Looks { get; }
+    /// <summary>Which creature is shown on spawns with several. Null: no map was loaded.</summary>
+    SpawnChoices? Choices { get; }
     void LoadMap(int mapId);
     PerChunkHolder<List<SpawnInstance>> SpawnsPerChunk { get; }
     FlatTreeList<SpawnEntry, SpawnInstance> Spawns { get; }
@@ -42,6 +45,8 @@ public class SpawnsContainer : ISpawnsContainer
     public bool IsLoading { get; private set; }
     public int? LoadedMap { get; private set; }
     public CreatureLooks? Looks { get; private set; }
+    public SpawnChoices? Choices { get; private set; }
+    private readonly ConcurrentDictionary<SpawnRef, uint> pickedEntries = new();
     public int Revision { get; private set; }
 
     private ObservableCollection<SpawnEntry> entries = new();
@@ -120,7 +125,7 @@ public class SpawnsContainer : ISpawnsContainer
         {
             Clear();
 
-            var (builtEntries, builtInstances, looks) = await ReadMap(mapId);
+            var (builtEntries, builtInstances, looks, choices) = await ReadMap(mapId);
 
             // in one go, on the game loop: nobody sees a half of a map
             foreach (var instance in builtInstances)
@@ -129,6 +134,7 @@ public class SpawnsContainer : ISpawnsContainer
                 entries.Add(entry);
 
             Looks = looks;
+            Choices = choices;
             LoadedMap = mapId;
             Revision++;
         }
@@ -140,20 +146,23 @@ public class SpawnsContainer : ISpawnsContainer
 
     public async Task<List<SpawnDifference>> FindChanges(int mapId, IReadOnlyList<SpawnInstance> shown)
     {
-        var (differences, looks) = await Task.Run(async () =>
+        var (differences, looks, choices) = await Task.Run(async () =>
         {
             // all at once: just after a change the cache has none, and would ask for them one by one
             var creatureTemplates = (await databaseProvider.GetCreatureTemplatesAsync()).ToDictionary(x => x.Entry);
             var gameObjectTemplates = (await databaseProvider.GetGameObjectTemplatesAsync()).ToDictionary(x => x.Entry);
             var now = await ReadMap(mapId, creatureTemplates, gameObjectTemplates);
-            return (SpawnDifferences.Find(shown, now.Instances), now.Looks);
+            return (SpawnDifferences.Find(shown, now.Instances), now.Looks, now.Choices);
         });
         if (LoadedMap == mapId)
+        {
             Looks = looks;
+            Choices = choices;
+        }
         return differences;
     }
 
-    private sealed record MapSpawns(List<SpawnEntry> Entries, List<SpawnInstance> Instances, CreatureLooks Looks);
+    private sealed record MapSpawns(List<SpawnEntry> Entries, List<SpawnInstance> Instances, CreatureLooks Looks, SpawnChoices Choices);
 
     // The queries and everything which is made of their rows run on the thread pool. Awaited straight from
     // the game loop, the rows of a query were read in pieces there (an await inside the provider comes back
@@ -178,7 +187,12 @@ public class SpawnsContainer : ISpawnsContainer
             vehicleAccessories == null ? null : await vehicleAccessories.GetAll(),
             creatureTemplates == null ? databaseProvider.GetCachedCreatureTemplate : creatureTemplates.GetValueOrDefault);
 
-        foreach (var creatureEntry in creatureSpawns.GroupBy(c => c.Entry))
+        var choices = await SpawnChoices.Load(databaseProvider,
+            entry => creatureTemplates == null ? databaseProvider.GetCachedCreatureTemplate(entry)?.Name : creatureTemplates.GetValueOrDefault(entry)?.Name,
+            entry => gameObjectTemplates == null ? databaseProvider.GetCachedGameObjectTemplate(entry)?.Name : gameObjectTemplates.GetValueOrDefault(entry)?.Name,
+            pickedEntries);
+
+        foreach (var creatureEntry in creatureSpawns.Select(choices.Shown).GroupBy(c => c.Entry))
         {
             var template = creatureTemplates == null ? await databaseProvider.GetCreatureTemplate(creatureEntry.Key) : creatureTemplates.GetValueOrDefault(creatureEntry.Key);
 
@@ -189,7 +203,7 @@ public class SpawnsContainer : ISpawnsContainer
 
             foreach (var creatureData in creatureEntry)
             {
-                var instance = new CreatureSpawnInstance(creatureData, template);
+                var instance = new CreatureSpawnInstance(creatureData, template) { Candidates = choices.CandidatesOf(creatureData) };
 
                 if (creatureEvents.TryGetValue(creatureData.Guid, out var events))
                     instance.GameEvents = events;
@@ -203,7 +217,7 @@ public class SpawnsContainer : ISpawnsContainer
             builtEntries.Add(entry);
         }
 
-        foreach (var gameObjectEntry in gameObjectSpawns.GroupBy(c => c.Entry))
+        foreach (var gameObjectEntry in gameObjectSpawns.Select(choices.Shown).GroupBy(c => c.Entry))
         {
             var template = gameObjectTemplates == null ? await databaseProvider.GetGameObjectTemplate(gameObjectEntry.Key) : gameObjectTemplates.GetValueOrDefault(gameObjectEntry.Key);
 
@@ -213,7 +227,7 @@ public class SpawnsContainer : ISpawnsContainer
             var entry = new SpawnEntry(template);
             foreach (var gameobjectData in gameObjectEntry)
             {
-                var instance = new GameObjectSpawnInstance(gameobjectData, template);
+                var instance = new GameObjectSpawnInstance(gameobjectData, template) { Candidates = choices.CandidatesOf(gameobjectData) };
                 if (gameObjectEvents.TryGetValue(gameobjectData.Guid, out var events))
                     instance.GameEvents = events;
 
@@ -224,6 +238,6 @@ public class SpawnsContainer : ISpawnsContainer
             builtEntries.Add(entry);
         }
 
-        return new MapSpawns(builtEntries, builtInstances, looks);
+        return new MapSpawns(builtEntries, builtInstances, looks, choices);
     });
 }

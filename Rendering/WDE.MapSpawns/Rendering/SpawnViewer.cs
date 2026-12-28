@@ -384,6 +384,8 @@ public partial class SpawnViewer : IGameModule
         // spawns whose 1:1 table editor was closed: reload them from the DB (row may have changed)
         while (spawnContextMenu.TryDequeueReload(out var spawnToReload))
             ReloadSpawn(spawnToReload).ListenErrors();
+        while (spawnContextMenu.TryDequeueCandidateChange(out var spawnWithOther))
+            ShowOtherCandidate(spawnWithOther).ListenErrors();
 
         // the spawn grabber/gizmo belongs to the Select tool only - other tools (waypoints,
         // formations, groups) own the pointer and draw their own manipulators
@@ -510,41 +512,51 @@ public partial class SpawnViewer : IGameModule
     {
         bool wasSelected = ReferenceEquals(spawnSelectionService.SelectedSpawn.Value, spawn);
 
-        if (spawn is CreatureSpawnInstance)
+        if (spawn is CreatureSpawnInstance oldCreature)
         {
             var fresh = await databaseProvider.GetCreatureByGuidAsync(spawn.Entry, spawn.Guid);
             RemoveSpawnFromWorld(spawn);
             if (fresh == null)
                 return; // row deleted in the editor - the spawn is gone
+            fresh = spawnsContainer.Choices?.Shown(fresh) ?? fresh;
 
             var template = databaseProvider.GetCachedCreatureTemplate(fresh.Entry) ?? await databaseProvider.GetCreatureTemplate(fresh.Entry);
             if (template == null)
                 return;
 
-            var instance = new CreatureSpawnInstance(fresh, template);
+            var instance = new CreatureSpawnInstance(fresh, template) { Candidates = spawnsContainer.Choices?.CandidatesOf(fresh) ?? [], GameEvents = oldCreature.GameEvents };
             spawnsContainer.Looks?.Dress(instance, fresh, template, await databaseProvider.GetCreatureAddon(fresh.Entry, fresh.Guid));
             spawnsContainer.AddExternalSpawn(instance, template, null);
             await LoadSpawnAsync(instance, CancellationToken.None);
             if (wasSelected)
                 spawnSelectionService.SelectedSpawn.Value = instance;
         }
-        else if (spawn is GameObjectSpawnInstance)
+        else if (spawn is GameObjectSpawnInstance oldGameObject)
         {
             var fresh = await databaseProvider.GetGameObjectByGuidAsync(spawn.Entry, spawn.Guid);
             RemoveSpawnFromWorld(spawn);
             if (fresh == null)
                 return;
+            fresh = spawnsContainer.Choices?.Shown(fresh) ?? fresh;
 
             var template = databaseProvider.GetCachedGameObjectTemplate(fresh.Entry) ?? await databaseProvider.GetGameObjectTemplate(fresh.Entry);
             if (template == null)
                 return;
 
-            var instance = new GameObjectSpawnInstance(fresh, template);
+            var instance = new GameObjectSpawnInstance(fresh, template) { Candidates = spawnsContainer.Choices?.CandidatesOf(fresh) ?? [], GameEvents = oldGameObject.GameEvents };
             spawnsContainer.AddExternalSpawn(instance, null, template);
             await LoadSpawnAsync(instance, CancellationToken.None);
             if (wasSelected)
                 spawnSelectionService.SelectedSpawn.Value = instance;
         }
+    }
+
+    /// <summary>Another creature of the ones which appear there. What is not saved yet stays.</summary>
+    private async Task ShowOtherCandidate(SpawnInstance spawn)
+    {
+        await ReloadSpawn(spawn);
+        SyncPendingMoves();
+        SyncPendingPhases();
     }
 
     private readonly List<Entity?> highlightEntities = new(1) { null };

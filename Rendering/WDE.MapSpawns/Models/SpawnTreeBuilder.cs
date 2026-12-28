@@ -91,6 +91,8 @@ internal static class SpawnTreeBuilder
             (await db.GetCreatureTemplatesAsync()).GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First()),
             (await db.GetGameObjectTemplatesAsync()).GroupBy(x => x.Entry).ToDictionary(x => x.Key, x => x.First())));
 
+        var choices = await Task.Run(() => SpawnChoices.Load(db, entry => creatureTemplates.GetValueOrDefault(entry)?.Name, entry => goTemplates.GetValueOrDefault(entry)?.Name));
+
         // Away from the game loop and on a few threads: the area of a spawn is looked for in all buildings of its map.
         // The areas are loaded by now (the caller waits for them) and only read.
         var rows = new SpawnRow[creatures.Count + gameobjects.Count];
@@ -107,14 +109,14 @@ internal static class SpawnTreeBuilder
         {
             Resolve(creatures.Count, i =>
             {
-                var c = creatures[i];
+                var c = choices.Shown(creatures[i]);
                 var position = new Vector3(c.X, c.Y, c.Z);
                 var (zone, area) = ResolveZoneArea(dbc, zoneArea, c.Map, position);
                 return new SpawnRow(true, c.Entry, c.Guid, c.Map, position, zone, area, creatureTemplates.GetValueOrDefault(c.Entry)?.Name ?? "Unknown");
             }, 0);
             Resolve(gameobjects.Count, i =>
             {
-                var o = gameobjects[i];
+                var o = choices.Shown(gameobjects[i]);
                 var position = new Vector3(o.X, o.Y, o.Z);
                 var (zone, area) = ResolveZoneArea(dbc, zoneArea, o.Map, position);
                 return new SpawnRow(false, o.Entry, o.Guid, o.Map, position, zone, area, goTemplates.GetValueOrDefault(o.Entry)?.Name ?? "Unknown");

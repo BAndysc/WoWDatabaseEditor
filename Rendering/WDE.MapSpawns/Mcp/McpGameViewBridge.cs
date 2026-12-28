@@ -169,7 +169,8 @@ public class McpGameViewBridge : IGameModule
                 MapId = gameContext.CurrentMapId,
                 Position = c.WorldObject?.Position ?? c.Position,
                 Orientation = c.Orientation,
-                IsSpawnedInWorld = c.IsSpawned
+                IsSpawnedInWorld = c.IsSpawned,
+                Candidates = c.Candidates.Count > 0 ? c.Candidates : null
             },
             GameObjectSpawnInstance g => new SelectedSpawnInfo
             {
@@ -180,7 +181,8 @@ public class McpGameViewBridge : IGameModule
                 MapId = gameContext.CurrentMapId,
                 Position = g.WorldObject?.Position ?? g.Position,
                 Orientation = g.Orientation,
-                IsSpawnedInWorld = g.IsSpawned
+                IsSpawnedInWorld = g.IsSpawned,
+                Candidates = g.Candidates.Count > 0 ? g.Candidates : null
             },
             _ => null
         };

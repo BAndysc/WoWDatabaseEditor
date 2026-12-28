@@ -14,6 +14,8 @@ public abstract class SpawnInstance : IChildType, IManagedComponentData
     public abstract (int, int) Chunk { get; }
     public abstract string Header { get; protected set; }
     public abstract WorldObjectInstance? WorldObject { get; }
+    /// <summary>What else can appear on this spawn, with the one which is shown. Empty = always the same.</summary>
+    public IReadOnlyList<SpawnCandidate> Candidates { get; set; } = [];
     public abstract bool IsVisibleInEvents(IGameEventService eventService);
 
     /// <summary>The phase in the database when the spawn was loaded.</summary>
