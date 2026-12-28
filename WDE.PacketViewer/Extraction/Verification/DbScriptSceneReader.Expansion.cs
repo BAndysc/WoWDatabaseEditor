@@ -190,6 +190,9 @@ public partial class DbScriptSceneReader
                 case EventAiActionType.Despawn:
                     scene.Steps.Add(step with { Kind = SceneStepKind.Despawn, Time = step.Time.Later((int)action.Params[0]) });
                     break;
+                case EventAiActionType.StartAttack:
+                    scene.Steps.Add(step with { Kind = SceneStepKind.Attack });
+                    break;
                 case EventAiActionType.Cast:
                     scene.Steps.Add(step with { Kind = SceneStepKind.Cast, Ids = [(uint)action.Params[0]], OnSelf = (EventAiTarget)action.Params[1] == EventAiTarget.Self });
                     await SummonBySpell(actor, (uint)action.Params[0], step.Time, step.IsOptional, depth);

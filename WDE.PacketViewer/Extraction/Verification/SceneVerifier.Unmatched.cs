@@ -35,6 +35,7 @@ public sealed partial class SceneVerifier
                 ?? places?.SpawnAuraOf(step.Entry, step.Ids, from, until),
             SceneStepKind.Talk => places?.MomentOf(step.Entry, ActorMomentKind.UnclearLine, from, until),
             SceneStepKind.Turn => places?.MomentOf(step.Entry, ActorMomentKind.Turn, from, until),
+            SceneStepKind.Attack => places?.MomentOf(step.Entry, ActorMomentKind.Fight, from, until),
             _ => null
         };
     }
@@ -148,7 +149,8 @@ public sealed partial class SceneVerifier
                     Kind = seen[i].Kind,
                     What = notSummoned.Contains(seen[i].Id) && seen[i].Kind == SceneStepKind.Summon
                         ? $"{seen[i].Id} appears{(ScenePosition.Of(seen[i].Position) is { } place ? $" at {place}" : "")}. " +
-                        "The database has no spawn there and nothing in the scripts summons it" : Describe(seen[i]), SeenAt = seen[i].Time,
+                        "The database has no spawn there and nothing in the scripts summons it" : Describe(seen[i]) + (seen[i].Kind == SceneStepKind.Attack ? " the player (nothing is missing when its faction is hostile by then: it attacks on its own)" : ""),
+                    SeenAt = seen[i].Time,
                         Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
                     DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place

@@ -34,6 +34,8 @@ public sealed partial class SceneVerifier
             SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
             SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags => script.Ids.Any(id => (id & step.Id) != 0),
             SceneStepKind.Turn or SceneStepKind.Despawn => true,
+            // (the sniff has only the attacks on the player)
+            SceneStepKind.Attack => script.TargetEntry == null,
             _ => script.Ids.Contains(step.Id)
         };
     }

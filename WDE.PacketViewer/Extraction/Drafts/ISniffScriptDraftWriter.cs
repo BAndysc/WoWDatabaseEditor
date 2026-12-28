@@ -82,7 +82,9 @@ public enum SceneStepKind
     /// <summary>The actor summons another one.</summary>
     Summon,
     /// <summary>The player gets the credit for a creature.</summary>
-    KillCredit
+    KillCredit,
+    /// <summary>It begins to fight with its target.</summary>
+    Attack
 }
 
 /// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly

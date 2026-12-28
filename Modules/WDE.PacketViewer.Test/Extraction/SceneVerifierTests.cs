@@ -51,6 +51,22 @@ public class SceneVerifierTests
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
+    /// <summary>It can also be hostile: then it needs no action.</summary>
+    [Test]
+    public void AnAttackIsCompared([Values] bool isScripted)
+    {
+        Says(0, "Die!");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Attack, Entry = Actor, Time = 3000, TargetsPlayer = true });
+        ScriptSays(0, "Die!");
+        if (isScripted)
+            script.Steps.Add(Step(script, 3000, SceneStepKind.Attack));
+
+        var result = Verify();
+
+        Assert.That(result.Steps, Has.All.Property(nameof(SceneStepCheck.Result)).EqualTo(VerificationResult.Confirmed));
+        Assert.That(result.Missing.Select(m => m.Kind), Is.EqualTo(isScripted ? [] : new SceneStepKind?[] { SceneStepKind.Attack }));
+    }
+
     /// <summary>All pauses are twice as long as in the sniff: each step is wrong by its own pause, and not by all of them.</summary>
     [Test]
     public void WrongPausesDoNotAddUp()

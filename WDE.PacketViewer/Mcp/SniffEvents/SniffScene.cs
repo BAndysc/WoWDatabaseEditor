@@ -126,6 +126,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
                     "The server casts it when it is the RewardSpell of the quest, a script must not");
         if (steps.Count > 0)
             KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells, notes);
+        if (steps.Count > 0)
+            new SceneAttacks(sniff.Events, sniff.Melee, objects).Add(steps, actors, start, toPacket);
         foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start),
             .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket)])
             notes.Add($"Left out: {left.Count} moves of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");

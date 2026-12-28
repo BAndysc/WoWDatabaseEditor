@@ -140,6 +140,11 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 Add(roles, DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, SummonedFor),
                     (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
                 break;
+            case SceneStepKind.Attack:
+                if (!hasPlayer)
+                    notes.Add($"{step.Entry} attacks the player, who has to be the target of the script: start the relay from what the player does");
+                Add(roles, DbScriptCommand.AttackStart);
+                break;
             case SceneStepKind.Despawn:
                 Despawn(roles);
                 break;

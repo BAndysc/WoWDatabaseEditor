@@ -17,7 +17,9 @@ public enum ActorMomentKind : byte
     /// <summary>An aura which it got in the moment of its spawn: nobody saw the creature yet, so the sniff has no cast.</summary>
     SpawnAura,
     /// <summary>Also to where it looks already.</summary>
-    Turn
+    Turn,
+    /// <summary>It begins to fight, whoever began it.</summary>
+    Fight
 }
 
 /// <param name="Kind">what happens</param>
@@ -80,6 +82,9 @@ public sealed class ActorPlaces
                         break;
                     case SniffEventType.Chat when e.UnclearText != null && e.TimeMs >= start:
                         Add(ActorMomentKind.UnclearLine, e);
+                        break;
+                    case SniffEventType.CombatEnter when e.TimeMs >= start:
+                        Add(ActorMomentKind.Fight, e);
                         break;
                     case SniffEventType.Turn when e.TimeMs >= start:
                         Add(ActorMomentKind.Turn, e);

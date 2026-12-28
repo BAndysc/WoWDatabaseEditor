@@ -78,7 +78,7 @@ public class SceneNotesTests
     [TestCase(0, 0)]
     [TestCase(5000, 1)]
     public void AFightInTheMiddleIsTold(long fight, int notes) =>
-        Assert.That(SceneNotes.OfFights([Of(1, 0, SniffEventType.Chat), Of(2, fight, SniffEventType.CombatEnter)], new HashSet<string> { "a" }, 1, 100, 0).Count(), Is.EqualTo(notes));
+        Assert.That(SceneNotes.OfFights([Of(1, 0, SniffEventType.Chat), Of(2, fight, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0).Count(), Is.EqualTo(notes));
 
     [TestCase(SniffEventType.VehicleExit, 1)]
     [TestCase(SniffEventType.Emote, 0)]

@@ -61,6 +61,7 @@ public enum DbScriptCommand
     SetMovement = 20,
     Faction = 22,
     SetRun = 25,
+    AttackStart = 26,
     StandState = 28,
     NpcFlags = 29,
     TerminateScript = 31,

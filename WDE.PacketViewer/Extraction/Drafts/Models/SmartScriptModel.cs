@@ -74,6 +74,7 @@ public enum SmartActionType
     Despawn = 41,
     SetInvincibilityHealth = 42,
     SetData = 45,
+    AttackStart = 49,
     WaypointStart = 53,
     WaypointPause = 54,
     SetRun = 59,

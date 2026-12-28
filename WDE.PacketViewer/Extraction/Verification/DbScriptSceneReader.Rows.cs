@@ -164,7 +164,7 @@ public partial class DbScriptSceneReader
         /// <summary>A spell can choose its target on its own, then the one of the row says nothing.</summary>
         private ScriptedStep WithTarget(ScriptedStep step, Actor target, bool areSame)
         {
-            if (step.Kind is not (SceneStepKind.Talk or SceneStepKind.Cast))
+            if (step.Kind is not (SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Attack))
                 return step;
             if (areSame)
                 return step with { OnSelf = true };
@@ -212,6 +212,8 @@ public partial class DbScriptSceneReader
                     return step with { Kind = SceneStepKind.Cast, Ids = OneOf(DbScriptParameters.Spell, DbScriptParameters.RandomSpell) };
                 case DbScriptCommand.Sound when row.Variant == null:
                     return step with { Kind = SceneStepKind.Sound, Ids = [Id(DbScriptParameters.Sound)] };
+                case DbScriptCommand.AttackStart:
+                    return step with { Kind = SceneStepKind.Attack };
                 case DbScriptCommand.Despawn:
                     return step with { Kind = SceneStepKind.Despawn };
                 case DbScriptCommand.KillCredit:

@@ -139,6 +139,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
                     actions.Add(SetData(step.Id, scene.LastSignal + step.SummonedNumber, yards: appeared.SearchDistance));
                 break;
+            case SceneStepKind.Attack:
+                Add(SmartActionType.AttackStart, player, default);
+                break;
             case SceneStepKind.Despawn:
                 Add(SmartActionType.Despawn, [0]);
                 break;

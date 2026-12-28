@@ -344,7 +344,7 @@ public sealed partial class SceneVerifier
     private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" };
 
     private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump
-        or SceneStepKind.Turn or SceneStepKind.Despawn ? [] : [step.Id],
+        or SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Attack ? [] : [step.Id],
         [.. step.Texts], ScenePosition.Of(step.Position)) + (step.Kind != SceneStepKind.Move ? "" : step.Runs ? ", runs" : ", walks");
 
     private string Describe(uint entry, SceneStepKind kind, IReadOnlyList<uint> ids, IReadOnlyList<string> texts, ScenePosition? position) =>

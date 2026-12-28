@@ -281,18 +281,19 @@ public static class SceneNotes
 
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>
     /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene: an attack on the player is one</param>
     /// <param name="actors">the guids</param>
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IEnumerable<string> OfFights(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    public static IEnumerable<string> OfFights(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
     {
         var inScene = events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null).ToList();
         var lastStep = inScene.Where(SceneBuilder.IsStep).Select(e => e.Packet).DefaultIfEmpty().Max();
         foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep).Take(MaxShown))
             yield return $"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death";
         // (what comes after a fight of the start is told by the trigger)
-        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && e.TimeMs - startMs > SceneBuilder.SameMomentMs).DistinctBy(e => e.Guid)
+        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && e.TimeMs - startMs > SceneBuilder.SameMomentMs && !steps.Any(s => s.Kind == SceneStepKind.Attack && s.Actor == e.Guid)).DistinctBy(e => e.Guid)
             .GroupBy(e => e.Entry!.Value).Take(MaxShown))
             yield return $"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " +
                 "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction";

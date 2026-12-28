@@ -628,6 +628,8 @@ public class SmartScriptSceneReader : ISniffSceneReader
                     return step with { Kind = SceneStepKind.Faction, Ids = [id] };
                 case SmartActionType.CallKilledMonster:
                     return step with { Kind = SceneStepKind.KillCredit, Ids = [id] };
+                case SmartActionType.AttackStart:
+                    return step with { Kind = SceneStepKind.Attack, TargetEntry = on };
                 case SmartActionType.Despawn:
                     return step with { Kind = SceneStepKind.Despawn };
                 default:
