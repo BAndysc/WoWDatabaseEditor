@@ -52,6 +52,9 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (PatrolPathFinder.Find(units.SelectMany(u => u.Tracks).ToList()) is not { } path)
                 continue;
 
+            if (path.Confidence == ExtractionConfidence.Low && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
+                continue;
+
             var walker = new Walker(units, path);
             if (walker.Unit.DatabaseCreature is { } spawn)
             {

@@ -59,6 +59,11 @@ public class SeenWanderDistancesTests
     [Test]
     public void TwoSayNothingAboutTheOthers() => Assert.That(Seen.Of(Creature(Wolf, 1, FewMoves)), Is.Null);
 
+    [TestCase(9.5f, true)]
+    [TestCase(25, false)]
+    public void ItStaysWhereTheOthersWander(float distance, bool explains) =>
+        Assert.That(Seen.Explains([Creature(Kobold, 1, FewMoves), Creature(Kobold, distance, FewMoves)]), Is.EqualTo(explains));
+
     [Test]
     public void AnotherMapSaysNothing() => Assert.That(Seen.Of(Creature(Kobold, 1, FewMoves, map: 1)), Is.Null);
 }

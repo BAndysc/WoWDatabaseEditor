@@ -27,6 +27,23 @@ public sealed class SeenWanderDistances
     /// <summary>null = too few of them were seen wandering.</summary>
     public float? Of(SniffedObject creature) => usual.TryGetValue((creature.Entry, creature.Map), out var distance) ? distance : null;
 
+    /// <summary>The creature never was further away than one which wanders like the others of its entry gets.</summary>
+    /// <param name="units">the same creature, once for each time it was in sight</param>
+    public bool Explains(IReadOnlyList<SniffedObject> units)
+    {
+        if (Of(units[0]) is not { } distance)
+            return false;
+        // the furthest two places of a circle
+        var furthest = 2 * distance * SameDistance;
+        Vector3? first = null;
+        foreach (var unit in units)
+            foreach (var track in unit.Tracks)
+                foreach (var point in track.Points)
+                    if (Vector3.Distance(first ??= point.Position, point.Position) > furthest)
+                        return false;
+        return true;
+    }
+
     /// <summary>The distance of a creature which was seen going <paramref name="seen"/> yards far.</summary>
     public float Settle(SniffedObject creature, float seen, List<string> notes)
     {

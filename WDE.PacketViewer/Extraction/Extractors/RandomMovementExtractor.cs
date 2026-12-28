@@ -31,14 +31,23 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
 
     public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        foreach (var group in context.Creatures.Where(c => c.DatabaseCreature != null && c.RandomRatio > PatrolExtractor.RandomMovementRatio)
+        foreach (var group in context.Creatures.Where(c => c.DatabaseCreature != null && c.Moves > 0)
                      .GroupBy(c => c.DatabaseCreature!.Guid))
         {
-            var units = group.ToList();
-            var spawn = units[0].DatabaseCreature!;
+            var all = group.ToList();
+            var units = all.Where(u => u.RandomRatio > PatrolExtractor.RandomMovementRatio).ToList();
+            var spawn = all[0].DatabaseCreature!;
             var moves = units.Sum(u => u.Moves);
-            if (moves < WanderArea.MinMoves || spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
+            if (spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
                 continue;
+            if (moves < WanderArea.MinMoves)
+            {
+                var allMoves = all.Sum(u => u.Moves);
+                if (allMoves < WanderArea.MinMoves && context.WanderDistances.Explains(all))
+                    result.Add(CandidateOf(all, context.WanderDistances.Of(all[0])!.Value,
+                        [$"Only {allMoves} {(allMoves == 1 ? "move" : "moves")}, but others of the entry wander"]));
+                continue;
+            }
 
             // not from where the spawn is: often that is only a place where somebody saw it
             if (WanderArea.Of(units) is not { } area)
@@ -47,22 +56,27 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var distance = context.WanderDistances.Settle(units[0], area.Distance, notes);
             if (Vector3.Distance(area.Home, new Vector3(spawn.X, spawn.Y, spawn.Z)) is var away && away > distance)
                 notes.Add($"The spawn is {away:0} yd away from the middle of its area ({area.Home.X:0} {area.Home.Y:0} {area.Home.Z:0}): maybe it has a wrong position");
-            if (spawn.MovementType != MovementType.Idle)
-                notes.Add($"The database has movement {spawn.MovementType}, distance {spawn.WanderDistance}");
-
-            var guid = spawn.Guid;
-            result.Add(new SniffCandidate
-            {
-                Id = $"wander:{guid}", Kind = Kind, Entry = spawn.Entry, DatabaseGuid = guid, Notes = notes,
-                SniffGuids = units.Select(u => u.GuidString).ToList(),
-                Packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = moves >= ManyMoves ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = $"{units[0].Name} ({spawn.Entry}): wanders up to {distance:0} yd",
-                Details = new { distance, moves },
-                CreateQuery = _ => Task.FromResult<IQuery?>(movement.TryUpdate(new CreatureMovementUpdate
-                    { Guid = guid, MovementType = MovementType.Random, WanderDistance = distance }))
-            });
+            result.Add(CandidateOf(units, distance, notes));
         }
         return Task.CompletedTask;
+    }
+
+    private SniffCandidate CandidateOf(List<SniffedObject> units, float distance, List<string> notes)
+    {
+        var spawn = units[0].DatabaseCreature!;
+        var moves = units.Sum(u => u.Moves);
+        if (spawn.MovementType != MovementType.Idle)
+            notes.Add($"The database has movement {spawn.MovementType}, distance {spawn.WanderDistance}");
+        return new SniffCandidate
+        {
+            Id = $"wander:{spawn.Guid}", Kind = Kind, Entry = spawn.Entry, DatabaseGuid = spawn.Guid, Notes = notes,
+            SniffGuids = units.Select(u => u.GuidString).ToList(),
+            Packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
+            Confidence = moves >= ManyMoves ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Title = $"{units[0].Name} ({spawn.Entry}): wanders up to {distance:0} yd",
+            Details = new { distance, moves },
+            CreateQuery = _ => Task.FromResult<IQuery?>(movement.TryUpdate(new CreatureMovementUpdate
+                { Guid = spawn.Guid, MovementType = MovementType.Random, WanderDistance = distance }))
+        };
     }
 }
