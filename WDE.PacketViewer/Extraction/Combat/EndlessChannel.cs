@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;
@@ -48,8 +49,8 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
     internal static EndlessChannel? Find(uint spell, ChannelSights? sights, AmbientObservation? casts, IReadOnlySet<string> idle)
     {
         var regular = casts?.Intervals.Where(pause => Math.Abs(pause - UsualRepeatMs) <= RepeatSpread).ToList() ?? [];
-        // (who walks around casts it at each place)
-        if ((sights?.Packets.Count ?? 0) + (casts?.Count ?? 0) < MinTimes || casts != null && casts.Intervals.Any(pause => pause < UsualRepeatMs - RepeatSpread))
+        // (now and then something interrupts it, but who walks around casts it at each place)
+        if ((sights?.Packets.Count ?? 0) + (casts?.Count ?? 0) < MinTimes || casts is { Intervals.Count: > 0 } && CombatTimes.Median(casts.Intervals) < UsualRepeatMs - RepeatSpread)
             return null;
         var targets = new Dictionary<uint, int>();
         foreach (var (entry, times) in (sights?.Targets ?? []).Concat(casts?.TargetEntries ?? []))

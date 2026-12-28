@@ -19,6 +19,8 @@ public static class ScriptDescriptions
         { Cast: CombatCast.Death } => "when it dies casts",
         { Cast: CombatCast.Spawn } => "when it spawns casts",
         { Cast: CombatCast.LowHealth } how => $"{(how.HealthMinPct > 0 ? $"from {how.HealthMinPct} to" : "below")} {how.HealthPct}% health{Repeats(how)} casts",
+        { Cast: CombatCast.Range, RangeMin: 0, RangeMax: >= SceneStep.UsualSearch } how => $"when the enemy is in reach{Repeats(how)} casts",
+        { Cast: CombatCast.Range, RangeMax: >= SceneStep.UsualSearch } how => $"when the enemy is {how.RangeMin} yd or farther away{Repeats(how)} casts",
         { Cast: CombatCast.Range } how => $"from {how.RangeMin} - {how.RangeMax} yd{Repeats(how)} casts",
         { Cast: CombatCast.HurtFriend } how => $"for a hurt friend{Repeats(how)} casts",
         { } how => $"for a friend without the aura{Repeats(how)} casts"
@@ -27,7 +29,7 @@ public static class ScriptDescriptions
     private static string Repeats(CombatSpell how) => how.RepeatMax > 0 ? $", every {new TimeRange(how.RepeatMin, how.RepeatMax)}," : "";
 
     public static string Describe(this AmbientAction action, IDbcSpellService spells, bool alsoInFights = false) =>
-        $"{(alsoInFights ? "in and out of fights" : "outside of fights")} every {new TimeRange(action.RepeatMin, action.RepeatMax)} " + action.Kind switch
+        $"{(alsoInFights ? "in and out of fights" : "outside of fights")} {(action.IsOnce ? "once, and again after a fight," : $"every {new TimeRange(action.RepeatMin, action.RepeatMax)}")} " + action.Kind switch
         {
             AmbientKind.Spell => $"casts {spells.Named(action.Spell)}",
             AmbientKind.Emotes => $"plays the emotes {string.Join(", ", action.Emotes)}",

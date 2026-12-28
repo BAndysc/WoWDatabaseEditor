@@ -190,7 +190,7 @@ public sealed class AmbientObserver
             sights.Packets.Add(e.Packet);
             if (target == null)
                 sights.OnSelf++;
-            else if (entryOf.TryGetValue(target, out var entry) && entry != 0)
+            else if (target is > 0 and var entry)
                 sights.Targets[entry] = sights.Targets.GetValueOrDefault(entry) + 1;
             else
                 sights.OnPlayers++;

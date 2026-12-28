@@ -354,7 +354,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (cast.InPhase != null)
             part.Confirm(ComparedInPhase, packets, when);
         else if (cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0)
-            part.Confirm("The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
+            part.Confirm(when.Count == 1 ? "Only one cast was seen: nothing tells if the times are right" : "The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
         else
             part.Confirm(isOnlyOne ? CastTimes.TooWide(cast, seen) ?? (cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null) : null, packets, when);
     }

@@ -67,7 +67,7 @@ public class AmbientObserverTests
         spells.GetSpellDuration(Butchering).Returns(System.TimeSpan.MaxValue);
         spells.GetAttributes<SpellAttr1>(Butchering).Returns(SpellAttr1.IsChannelled);
         Add(SniffEventType.InRange, 0);
-        sniff.Events[^1].Channels = new SniffChannelling(Butchering, "bunny");
+        sniff.Events[^1].Channels = new SniffChannelling(Butchering, bunny);
         for (int i = 0; i < 2; ++i)
         {
             Add(SniffEventType.SpellCast, 5000 + i * pause, spell: Butchering);

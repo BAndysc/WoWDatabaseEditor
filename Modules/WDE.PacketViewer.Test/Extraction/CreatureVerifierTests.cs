@@ -948,7 +948,7 @@ public class CreatureVerifierTests
         fights.Spells[Bolt].LongestWithout = 8000;
         var check = Verify().Checks.Single();
         Assert.That(check.Result, Is.EqualTo(VerificationResult.Confirmed));
-        Assert.That(check.Why, Does.Contain("nothing tells if the repeat time is right"));
+        Assert.That(check.Why, Does.Contain("Only one cast was seen"));
     }
 
     [Test]

@@ -108,8 +108,8 @@ public sealed class SniffEvent
 
 /// <summary>A creature channels a spell.</summary>
 /// <param name="Spell">the spell</param>
-/// <param name="Target">the guid of the first target, null = none, or itself</param>
-public readonly record struct SniffChannelling(uint Spell, string? Target);
+/// <param name="Target">the entry of the first target, 0 = a player, null = none, or itself</param>
+public readonly record struct SniffChannelling(uint Spell, uint? Target);
 
 /// <param name="Faction">0 = the sniff doesn't tell</param>
 /// <param name="NpcFlags">the flags which the player was shown: the server leaves some of them out, e.g. of trainers of other classes</param>
