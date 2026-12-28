@@ -34,6 +34,14 @@ public class LootExtractorTests
         Assert.That(loot.Items[new LootExtractor.DroppedItem(8, false)].Times, Is.EqualTo(1));
     }
 
+    [TestCase(1, 1, null, 100)]
+    [TestCase(1, 1, 14f, 22)] // one corpse says little
+    [TestCase(6, 10, 25f, 42)] // rounded
+    [TestCase(1, 19, 0.02f, 3)]
+    [TestCase(1, 40, 14f, 2.5f)] // enough of them
+    public void TheUsualChanceHelpsFewCorpses(int times, int openings, float? usual, float chance) =>
+        Assert.That(LootExtractor.Chance(times, openings, usual), Is.EqualTo(chance));
+
     [Test]
     public void ChestOpenedMuchLaterHasNewLoot()
     {

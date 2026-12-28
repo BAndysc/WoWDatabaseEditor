@@ -20,6 +20,10 @@ public class LootExtractor : ISniffCandidateExtractor
 {
     /// <summary>From how many corpses a chance is more than a guess.</summary>
     private const int GoodSample = 20;
+    /// <summary>What the usual chance of an item weighs, in corpses.</summary>
+    private const int UsualWeight = 10;
+    /// <summary>An item of a shared loot is dropped everywhere, when so few have it on their own.</summary>
+    private const int FewSources = 5;
     /// <summary>A chest which is opened again after this time has new loot.</summary>
     private const long SameOpeningMs = 60_000;
     /// <summary>The counts are a tinyint.</summary>
@@ -130,6 +134,8 @@ public class LootExtractor : ISniffCandidateExtractor
         /// <summary>It dropped money, but has none in the database.</summary>
         public required bool SetMoney { get; init; }
         public required LeftOutItems LeftOut { get; init; }
+        /// <summary>How others drop the missing ones.</summary>
+        public required IReadOnlyDictionary<int, UsualDrop> Usual { get; init; }
 
         public uint LootId => LootIds.Count > 0 ? LootIds[0] : Entry;
         public bool SetLootId => LootIds.Count == 0 && Missing.Count > 0;
@@ -140,7 +146,8 @@ public class LootExtractor : ISniffCandidateExtractor
     /// <param name="Unknown">the client of the editor does not have them</param>
     /// <param name="Taken">a reference in the loot has the same number</param>
     /// <param name="Currencies">the core has none in loot</param>
-    private readonly record struct LeftOutItems(int Unknown, int Taken, int Currencies);
+    /// <param name="Everywhere">world drops: they belong into a loot shared by many</param>
+    private readonly record struct LeftOutItems(int Unknown, int Taken, int Currencies, IReadOnlyList<UsualDrop> Everywhere);
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -179,9 +186,13 @@ public class LootExtractor : ISniffCandidateExtractor
             var references = (await database.GetLoot(type, ids[0])).Where(l => l.IsReference()).Select(l => l.ItemOrCurrencyId).ToHashSet();
             taken = missing.RemoveAll(i => references.Contains(i.Key.Id));
         }
+        var usual = (await rows.GetUsualDrops(type, missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList())).ToDictionary(u => u.Item);
+        var everywhere = missing.Where(i => !i.Key.IsCurrency).Select(i => usual.GetValueOrDefault(i.Key.Id))
+            .Where(u => u is { Reference: not null, Sources: <= FewSources }).ToList();
+        missing.RemoveAll(i => !i.Key.IsCurrency && everywhere.Any(u => u.Item == i.Key.Id));
         return new Findings(entry, type, name, seen)
         {
-            LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies),
+            LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies, everywhere), Usual = usual,
             QuestItems = (await rows.GetQuestItems(missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList())).ToHashSet(),
             SetMoney = type == LootSourceType.Creature && seen.MaxCoins > 0 && await rows.GetMaxMoney(entry) == 0
         };
@@ -191,7 +202,11 @@ public class LootExtractor : ISniffCandidateExtractor
     {
         var seen = loot.Seen;
         var what = (loot.IsGameObject ? "opening" : loot.Type == LootSourceType.Creature ? "corpse" : "creature") + (seen.Openings == 1 ? "" : "s");
-        var notes = new List<string> { $"The chances are of {seen.Openings} {what}: {(seen.Openings < GoodSample ? "only a guess, set them yourself" : "check them")}" };
+        var notes = new List<string>
+        {
+            $"The chances are of {seen.Openings} {what}{(seen.Openings >= GoodSample ? ": check them"
+                : loot.Missing.Any(i => UsualChance(loot, i.Key) != null) ? " and of how others drop the items: check them" : ": only a guess, set them yourself")}"
+        };
         if (loot.Known.Count == 0)
             notes.Add("It has no loot in the database");
         if (loot.QuestItems.Count > 0)
@@ -204,6 +219,9 @@ public class LootExtractor : ISniffCandidateExtractor
             notes.Add($"{loot.LeftOut.Unknown} items left out, the editor does not have them");
         if (loot.LeftOut.Taken > 0)
             notes.Add($"{loot.LeftOut.Taken} items left out, a reference in the loot has the same number");
+        if (loot.LeftOut.Everywhere.Count > 0)
+            notes.Add("World drops, left out: " + string.Join(", ", loot.LeftOut.Everywhere.Select(u => $"{NameOf(new DroppedItem(u.Item, false))} (of the reference {u.Reference})")) +
+                      ". When it has no world drops yet, give it the references the others of its level have");
         if (loot.LeftOut.Currencies > 0)
             notes.Add($"{loot.LeftOut.Currencies} currencies left out, this core has none in loot");
         if (loot.Type == LootSourceType.Creature && seen.MaxCoins > 0)
@@ -247,10 +265,18 @@ public class LootExtractor : ISniffCandidateExtractor
             transaction.Add(rows.SetMoney(loot.Entry, Math.Max(1, loot.Seen.MinCoins), loot.Seen.MaxCoins));
         if (loot.Missing.Count > 0)
             transaction.Add(rows.Insert(loot.Type, loot.LootId, loot.Missing.Select(i => new LootRow(i.Key.Id, i.Key.IsCurrency,
-                MathF.Round(100f * i.Value.Times / loot.Seen.Openings, 1), rows.KnowsQuestItems && loot.QuestItems.Contains(i.Key.Id),
+                Chance(i.Value.Times, loot.Seen.Openings, UsualChance(loot, i.Key)), rows.KnowsQuestItems && loot.QuestItems.Contains(i.Key.Id),
                 Math.Clamp(i.Value.MinCount, 1, MaxCount), Math.Clamp(i.Value.MaxCount, 1, MaxCount), NameOf(i.Key))).ToList()));
         return transaction.Close();
     }
+
+    private static float? UsualChance(Findings loot, DroppedItem item) =>
+        !item.IsCurrency && loot.Usual.TryGetValue(item.Id, out var usual) && usual.Sources > 0 ? usual.Chance : null;
+
+    /// <summary>In percents. Few corpses say little: the usual chance of the item counts like some more of them.</summary>
+    public static float Chance(int times, int openings, float? usual) => openings < GoodSample && usual is { } others
+        ? MathF.Max(1, MathF.Round((100f * times + others * UsualWeight) / (openings + UsualWeight)))
+        : MathF.Round(100f * times / openings, 1);
 
     /// <summary>Null = it can't have loot, empty = it has none yet.</summary>
     private async Task<List<uint>?> GetLootIds(uint entry, LootSourceType type)

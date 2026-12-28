@@ -49,6 +49,42 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
         return result;
     }
 
+    private const string ReferenceTable = "reference_loot_template";
+
+    /// <summary>The columns of a loot row, and the condition that it is an item and not a reference or a currency.</summary>
+    protected readonly record struct DropColumns(string Item, string Chance, string IsItem);
+    protected virtual DropColumns Drops => new("Item", "Chance", "`Reference` = 0");
+
+    public async Task<IReadOnlyList<UsualDrop>> GetUsualDrops(LootSourceType type, IReadOnlyCollection<int> items)
+    {
+        if (items.Count == 0)
+            return [];
+        var where = $"`{Drops.Item}` IN ({string.Join(", ", items)}) AND {Drops.IsItem}";
+        var chances = new Dictionary<int, List<float>>();
+        // 0 = an equal part of its group: that says nothing about others
+        var rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, ABS(`{Drops.Chance}`) FROM `{TableOf(type).Table}` WHERE {where} AND `{Drops.Chance}` <> 0");
+        foreach (var row in rows)
+        {
+            var item = System.Convert.ToInt32(rows.Value(row, 0));
+            if (!chances.TryGetValue(item, out var ofItem))
+                chances[item] = ofItem = [];
+            ofItem.Add(System.Convert.ToSingle(rows.Value(row, 1)));
+        }
+        var references = new Dictionary<int, uint>();
+        rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, MIN(`entry`) FROM `{ReferenceTable}` WHERE {where} GROUP BY `{Drops.Item}`");
+        foreach (var row in rows)
+            references[System.Convert.ToInt32(rows.Value(row, 0))] = System.Convert.ToUInt32(rows.Value(row, 1));
+
+        var result = new List<UsualDrop>();
+        foreach (var item in chances.Keys.Union(references.Keys))
+        {
+            var ofItem = chances.GetValueOrDefault(item) ?? [];
+            ofItem.Sort();
+            result.Add(new UsualDrop(item, ofItem.Count, ofItem.Count == 0 ? 0 : ofItem[ofItem.Count / 2], references.TryGetValue(item, out var id) ? id : null));
+        }
+        return result;
+    }
+
     public IQuery Insert(LootSourceType type, uint lootId, IReadOnlyList<LootRow> rows)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
@@ -116,6 +152,7 @@ internal class TrinityCataLootRowProvider : TrinityLootRowProvider
 
     public override bool HasCurrencies => true;
     public override bool KnowsQuestItems => false;
+    protected override DropColumns Drops => base.Drops with { IsItem = "`Reference` = 0 AND `IsCurrency` = 0" };
 
     protected override string QuestItemsQuery(string items) =>
         string.Join(" UNION ", Enumerable.Range(1, 6).Select(i => $"SELECT `RequiredItemId{i}` FROM `quest_template` WHERE `RequiredItemId{i}` IN ({items})"));
@@ -150,6 +187,7 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
     };
 
     protected override string[] RowKey => ["Entry", "ItemType", "Item"];
+    protected override DropColumns Drops => new("Item", "Chance", $"`ItemType` = {ItemTypeItem}");
 
     // every difficulty is written: it is only done when none of them has loot
     protected override DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template_difficulty");
@@ -180,6 +218,7 @@ internal class MangosLootRowProvider : BaseLootRowProvider
 
     protected override (string Min, string Max) MoneyColumns => ("MinLootGold", "MaxLootGold");
     protected override string[] RowKey => ["entry", "item"];
+    protected override DropColumns Drops => new("item", "ChanceOrQuestChance", "`mincountOrRef` > 0");
     public override bool ReferencesTakeItemNumbers => true;
 
     protected override string LootIdColumn(LootSourceType type) => type switch

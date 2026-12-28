@@ -399,6 +399,7 @@ public class QueryGeneratorTester
                 yield return () =>
                 {
                     loot.GetQuestItems(new[] { 1, 2 }).GetAwaiter().GetResult();
+                    loot.GetUsualDrops(type, new[] { 1, 2 }).GetAwaiter().GetResult();
                     return loot.Insert(type, 0xFFFFFF - 1, new[] { new LootRow(1, false, 12.5f, true, 1, 2, "it's"), new LootRow(2, loot.HasCurrencies, 100, false, 1, 1) });
                 };
                 if (type != LootSourceType.GameObject)
