@@ -17,7 +17,7 @@ public class CandidateKindTests
         .Select(t => ((ISniffCandidateExtractor)RuntimeHelpers.GetUninitializedObject(t)).Kind).ToList();
 
     [Test]
-    public void EachHasAName() => Assert.That(SniffSuggestionCategory.KnownKinds, Is.EquivalentTo(Kinds));
+    public void EachHasAName() => Assert.That(SniffSuggestionCategory.KnownKinds, Is.EquivalentTo(Kinds.Append(ScriptSuggestions.NewScript).Append(ScriptSuggestions.Correction)));
 
     [Test]
     public void EachIsInTheToolDescription() => Assert.That(SniffExtractCandidatesInput.KnownKinds.Split(", "), Is.EquivalentTo(Kinds));

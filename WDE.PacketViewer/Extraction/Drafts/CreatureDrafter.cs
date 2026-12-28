@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <param name="Entries">only these creatures, null = all of the sniffs</param>
+/// <param name="IgnoreExisting">as if they had no scripts</param>
+/// <param name="MinConfidence">of the drafts</param>
+public readonly record struct CreatureDraftRequest(IReadOnlySet<uint>? Entries, bool IgnoreExisting = false, ExtractionConfidence MinConfidence = ExtractionConfidence.Low);
+
+/// <summary>Writes whole scripts of creatures from sniffs: what they do in fights and outside of them goes into one script, and
+/// what the script which is there does right stays.</summary>
+[AutoRegister]
+[SingleInstance]
+public class CreatureDrafter
+{
+    /// <summary>The kinds of candidates whose drafts are parts of the script of a creature.</summary>
+    public static readonly IReadOnlyList<string> Kinds = [CombatExtractor.KindName, AmbientExtractor.KindName];
+
+    private readonly ICachedDatabaseProvider database;
+    private readonly SniffExtractionService extraction;
+    private readonly IDbcSpellService spells;
+    private readonly SpellTargetCheck spellTargets;
+    private readonly ISniffScriptReader? reader;
+    private readonly ISniffScriptComposer? composer;
+
+    public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, SpellTargetCheck spellTargets,
+        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers)
+    {
+        this.database = database;
+        this.extraction = extraction;
+        this.spells = spells;
+        this.spellTargets = spellTargets;
+        reader = readers.FirstOrDefault();
+        composer = composers.FirstOrDefault();
+    }
+
+    /// <summary>The core has scripts which can be drafted.</summary>
+    public bool IsSupported => reader != null && composer != null;
+
+    /// <exception cref="InvalidOperationException">it is not supported</exception>
+    public async Task<CreatureDrafts> Draft(IReadOnlyList<SniffEventCollector> sniffs, CreatureDraftRequest request, CancellationToken token)
+    {
+        if (reader == null)
+            throw new InvalidOperationException("No script system for this core");
+        var entries = request.Entries;
+        var only = entries is { Count: 1 } ? entries.First() : (uint?)null;
+        var candidates = await Task.Run(() => extraction.ExtractToMerge(sniffs, Kinds, only, true, token), token);
+        var checker = await CreatureChecker.Create(sniffs, only, database, spells, reader, token);
+
+        var summons = new PlayerSummons(sniffs);
+        var creatures = new List<CreatureDraft>();
+        foreach (var candidate in candidates.Where(c => c.Drafts.Count > 0 && c.Confidence >= request.MinConfidence && (entries == null || entries.Contains(c.Entry!.Value))).GroupBy(c => c.Entry!.Value)
+                     .OrderBy(c => summons.IsOfClass(c.Key)).ThenBy(c => c.Key))
+        {
+            token.ThrowIfCancellationRequested();
+            if (await Draft(candidate.Key, [.. candidate, .. candidates.Where(c => c.Entry == candidate.Key && c.Drafts.Count == 0)], checker, sniffs, request.IgnoreExisting) is { } creature)
+                creatures.Add(creature);
+        }
+        var without = new List<CreatureWithoutDraft>();
+        foreach (var entry in entries?.Except(creatures.Select(c => c.Entry)).Order() ?? Enumerable.Empty<uint>())
+            without.Add(await WhyWithout(entry, [.. candidates.Where(c => c.Entry == entry)], checker));
+        return new CreatureDrafts(creatures, without);
+    }
+
+    private static async Task<CreatureWithoutDraft> WhyWithout(uint entry, IReadOnlyList<SniffCandidate> candidates, CreatureChecker checker)
+    {
+        var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
+        var notes = candidates.SelectMany(c => c.Notes).Concat(checkedNotes).Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
+        var why = candidates.Count == 0 && notes.Count == 0 ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
+            : candidates.Any(c => c.Drafts.Count > 0)
+                ? "The sniffs show nothing which its script does in another way, or only with less confidence"
+                : "It does something, but nothing which can be drafted: the notes tell why";
+        return new CreatureWithoutDraft(entry, why, notes.Count > 0 ? notes : null);
+    }
+
+    /// <param name="entry">of the creature</param>
+    /// <param name="candidates">also the ones without a draft: their notes tell why</param>
+    /// <param name="checker">of the sniffs</param>
+    /// <param name="sniffs">the events</param>
+    /// <param name="ignoreExisting">as if it had no script</param>
+    /// <returns>null = the script is good already</returns>
+    private async Task<CreatureDraft?> Draft(uint entry, IReadOnlyList<SniffCandidate> candidates, CreatureChecker checker, IReadOnlyList<SniffEventCollector> sniffs, bool ignoreExisting)
+    {
+        var drafts = composer!.Join([.. candidates.SelectMany(c => c.Drafts)]);
+        var onCreatures = candidates.SelectMany(c => c.SpellsOnCreatures).ToHashSet();
+        var existing = await checker.Read(entry, null, ScriptDrafts.None);
+        var before = checker.Verify(entry, existing);
+        IReadOnlyList<string> changes, shortChanges, planNotes = [];
+        NativeDrafts native;
+        if (!ignoreExisting && !existing.IsEmpty)
+        {
+            var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+            var kept = await WithNewTexts(entry, new KeptScript(existing, before, [], []), drafts, checker);
+            var plan = CreatureScriptMerger.Plan(checker.OfSeenDifficulties(entry, kept.Script), kept.Check, drafted);
+            if (plan.IsEmpty && !before.HasProblems)
+                return null;
+            drafts = plan.IsEmpty ? kept.TextDrafts : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
+            var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+            var added = existing.Events;
+            List<ChangedEvent> changed = [.. plan.Taken.Select(t => new ChangedEvent(t.InsteadOf ?? added++, t))];
+            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, false, changed.Select(c => c.Index).ToHashSet()) { SpellsOnCreatures = onCreatures }, drafts);
+            changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
+                .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
+                .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}" +
+                    (c.Taken.IsCorrection ? CreatureDraft.Before + c.Taken.Why : ""))];
+            shortChanges = [.. changed.GroupBy(c => c.Taken.IsCorrection).OrderByDescending(c => c.Key)
+                .Select(c => $"{(c.Key ? "corrects" : "adds")} {string.Join(", ", c.SelectMany(e => e.Taken.Subjects).Select(NameOf).Distinct())}"),
+                .. kept.NewTexts.Count + plan.Lines.Count > 0 ? ["adds texts"] : Array.Empty<string>()];
+            planNotes = plan.Notes;
+        }
+        else
+        {
+            var script = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, true) { SpellsOnCreatures = onCreatures }, drafts);
+            changes = [.. Enumerable.Range(0, script.Events).Select(i => (Place: NameOf(native.PlaceOf(i)), Does: Describe(script, i, []))).Where(e => e.Does.Length > 0).Select(e => $"{e.Place}: {e.Does}")];
+            shortChanges = [.. script.AllCasts.Select(spells.Named), .. script.Lines.Count > 0 ? ["lines"] : Array.Empty<string>(),
+                .. script.Ambient.Exists(a => a.Action.Emotes.Count > 0) ? ["emotes"] : Array.Empty<string>()];
+        }
+        drafts = native.Drafts;
+        var final = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+        var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
+        var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry));
+        return new CreatureDraft
+        {
+            HasServerScript = serverScript != null,
+            SniffGuids = [.. candidates.SelectMany(c => c.SniffGuids).Distinct().Take(SniffCandidate.MaxGuids)],
+            Packets = [.. candidates.SelectMany(c => c.Packets).Distinct().Order().Take(SniffCandidate.MaxPackets)],
+            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
+            Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
+            Changes = changes, ShortChanges = shortChanges, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyDoubts(),
+            Notes = [.. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
+                .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses)
+                .Distinct()]
+        };
+    }
+
+    /// <param name="Index">in the merged script</param>
+    /// <param name="Taken">from the draft</param>
+    private readonly record struct ChangedEvent(int Index, TakenEvent Taken);
+
+    private static string NameOf(ScriptPlace place) => place.Part == ScriptPart.Event ? $"Event {place.Index}" : $"Position {place.Index} of the spell list";
+
+    /// <summary>The script of the database, which can say more when its groups get new texts.</summary>
+    /// <param name="Script">read together with the new texts</param>
+    /// <param name="Check">what the sniff tells about it</param>
+    /// <param name="TextDrafts">which add the texts</param>
+    /// <param name="NewTexts">which it says then</param>
+    private readonly record struct KeptScript(ScriptedCreature Script, CreatureVerification Check, IReadOnlyList<SniffScriptDraft> TextDrafts, IReadOnlyList<string> NewTexts);
+
+    /// <summary>New texts of a group which the script says already: it needs no other change to say them.</summary>
+    private static async Task<KeptScript> WithNewTexts(uint entry, KeptScript existing, IReadOnlyList<SniffScriptDraft> drafts, CreatureChecker checker)
+    {
+        var texts = drafts.Where(d => d.Tool == ScriptTools.TableChange).ToList();
+        if (texts.Count == 0)
+            return existing;
+        var script = await checker.Read(entry, null, ScriptDrafts.Of(texts));
+        var check = checker.Verify(entry, script);
+        var stillMissing = check.Missing.Select(m => m.Text).ToHashSet();
+        var saidNow = existing.Check.Missing.Select(m => m.Text).OfType<string>().Where(text => !stillMissing.Contains(text)).Distinct().ToList();
+        return saidNow.Count > 0 ? new KeptScript(script, check, texts, saidNow) : existing;
+    }
+
+    /// <summary>What the event does, with the times and the texts.</summary>
+    private string Describe(ScriptedCreature script, int index, IReadOnlyList<ScriptSubject> subjects)
+    {
+        var place = new ScriptPlace(ScriptPart.Event, index);
+        var casts = script.Casts.Where(c => c.Place == place).ToList();
+        var ambient = script.Ambient.Where(a => a.Place == place).Select(a => a.Action.Describe(spells))
+            .Concat(script.EmotesOfHits.Where(e => e.Place == place).Select(e => e.Describe(spells))).ToList();
+        var does = casts.Select(c => $"{c.Describe()} {spells.Named(c.Spell)}")
+            .Concat(ambient).Concat(subjects.Where(s => s.Kind is not (ScriptSubjectKind.Spell or ScriptSubjectKind.Credit) && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
+        var lines = script.Lines.Where(l => l.Place == place).ToList();
+        if (subjects.Count == 0)
+            does = does.Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : "a line").Distinct());
+        if (script.Started.TryGetValue(place, out var started) && started.Casts.Count > 0)
+            does = does.Append($"starts scripts which cast {string.Join(", ", started.Casts.Select(s => spells.Named(s)))}");
+        var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
+        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) ? $" (only in {modes.Describe()})" : "");
+    }
+
+    private static bool IsAmbient(ScriptSubjectKind kind) => kind is ScriptSubjectKind.AmbientSpell or ScriptSubjectKind.AmbientEmotes or ScriptSubjectKind.AmbientLines;
+
+    private string NameOf(ScriptSubject subject) => subject.Kind is ScriptSubjectKind.Spell or ScriptSubjectKind.AmbientSpell ? spells.Named(subject.Id) : Describe(subject);
+
+    private string Describe(ScriptSubject subject) => subject.Kind switch
+    {
+        ScriptSubjectKind.Spell => $"casts {spells.Named(subject.Id)}",
+        ScriptSubjectKind.AmbientSpell => $"casts {spells.Named(subject.Id)} outside of fights",
+        ScriptSubjectKind.AmbientEmotes => "emotes outside of fights",
+        ScriptSubjectKind.AmbientLines => "lines outside of fights",
+        ScriptSubjectKind.AggroLine => $"a line {CombatLine.NameOf(CombatCast.Aggro)}",
+        ScriptSubjectKind.DeathLine => $"a line {CombatLine.NameOf(CombatCast.Death)}",
+        ScriptSubjectKind.SpawnLine => $"a line {CombatLine.NameOf(CombatCast.Spawn)}",
+        ScriptSubjectKind.FightLine => $"a line {CombatLine.NameOf(CombatCast.Timed)}",
+        ScriptSubjectKind.Credit => $"gives the credit for {subject.Id}",
+        _ => "runs for help"
+    };
+}

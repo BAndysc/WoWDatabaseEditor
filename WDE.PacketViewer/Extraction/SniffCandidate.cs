@@ -32,6 +32,8 @@ public sealed class SniffCandidate
 
     /// <summary>Why, and what to check.</summary>
     public List<string> Notes { get; init; } = new();
+    /// <summary>What it changes, in words. Empty = the title tells it.</summary>
+    public IReadOnlyList<string> Summary { get; init; } = [];
     /// <summary>What was seen, in numbers.</summary>
     public object? Details { get; init; }
     /// <summary>Makes the SQL for the current core. Null = nothing to write, only a finding. The argument is true when the
@@ -39,6 +41,8 @@ public sealed class SniffCandidate
     public Func<bool, Task<IQuery?>>? CreateQuery { get; init; }
     /// <summary>Scripts to review and to finish, for the script tools of the core.</summary>
     public IReadOnlyList<SniffScriptDraft> Drafts { get; set; } = Array.Empty<SniffScriptDraft>();
+    /// <summary>The drafts have the events of the scripts which are there: they replace them.</summary>
+    public bool HasWholeScripts { get; init; }
     /// <summary>The spells of the drafts which hit creatures: what chooses only players would never cast them.</summary>
     public IReadOnlySet<uint> SpellsOnCreatures { get; init; } = ImmutableHashSet<uint>.Empty;
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>

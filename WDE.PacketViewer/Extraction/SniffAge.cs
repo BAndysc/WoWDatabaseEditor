@@ -16,7 +16,7 @@ public readonly record struct SniffAge(uint Client, uint Core)
     /// <summary>What to know before anything of the sniff is used. null = the client is not newer than the core.</summary>
     public string? Warning => IsNewer
         ? $"The sniff is of a {Client}.x client, the core is {Core}.x: loot, vendors, quest texts and stats can have been changed in between" +
-          (IsOtherWorld(EasternKingdoms) ? ", and most of the old world was" : "")
+          (IsOtherWorld(EasternKingdoms) ? ". Cataclysm rebuilt the old continents, so what was seen there is rarely right" : "")
         : null;
 
     /// <summary>Why it can be wrong for the core.</summary>

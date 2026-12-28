@@ -41,7 +41,7 @@ public abstract class SniffSuggestionRow : ObservableBase
     public bool HasMedium => Items.Any(i => i.Confidence == ExtractionConfidence.Medium);
     public bool HasLow => Items.Any(i => i.Confidence == ExtractionConfidence.Low);
     /// <summary>What there is to do with it when it is not SQL.</summary>
-    public string? Type => HasSql ? null : Items.Any(i => i.Candidate.Drafts.Count > 0 || i.Candidate.Scene != null) ? "script draft" : "note";
+    public string? Type => HasSql ? Items.All(i => i.Candidate.HasWholeScripts) ? "script" : null : Items.Any(i => i.Candidate.Drafts.Count > 0 || i.Candidate.Scene != null) ? "script draft" : "note";
 
     /// <summary>The checks of what is below or above this row changed.</summary>
     public void RaiseChecked() => RaisePropertyChanged(nameof(IsChecked));

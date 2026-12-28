@@ -194,8 +194,8 @@
                     <TextBlock Classes="soft" TextAlignment="Center" TextWrapping="Wrap">Select a suggestion to see why it is here and what it would change.</TextBlock>
                     <TextBlock Classes="soft" TextAlignment="Center" TextWrapping="Wrap">Double click goes to its packet in the sniff.</TextBlock>
                 </StackPanel>
-                <Grid RowDefinitions="Auto,*" IsVisible="{CompiledBinding HasSelected}">
-                    <StackPanel Margin="12,10" Spacing="10">
+                <Grid RowDefinitions="3*,5,2*" IsVisible="{CompiledBinding HasSelected}">
+                    <ScrollViewer><StackPanel Margin="12,10" Spacing="10">
                         <DockPanel>
                             <WdeImage Image="{CompiledBinding Selected.Icon}" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Top" />
                             <StackPanel Spacing="3">
@@ -211,7 +211,7 @@
                             </StackPanel>
                         </DockPanel>
                         <SelectableTextBlock Text="{CompiledBinding Selected.Detail}" TextWrapping="Wrap" MaxLines="6"
-                                             IsVisible="{CompiledBinding Selected.Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                                             IsVisible="{CompiledBinding HasDetail}" />
                         <WrapPanel>
                             <Button Margin="0,0,6,4" IsVisible="{CompiledBinding HasPreview3D}" Command="{CompiledBinding ShowIn3DCommand}"
                                     Content="{CompiledBinding ShowIn3DText}" ToolTip.Tip="{CompiledBinding ShowIn3DTip}" />
@@ -221,6 +221,20 @@
                             <Button Margin="0,0,0,4" IsVisible="{CompiledBinding HasDraft}" Command="{CompiledBinding OpenDraftCommand}"
                                     ToolTip.Tip="Opens the script editor with the draft added to the script, to review and to save. A scene opens a script per actor and its texts as SQL">Open in script editor</Button>
                         </WrapPanel>
+                        <StackPanel Spacing="4" IsVisible="{CompiledBinding HasSummary}">
+                            <TextBlock Classes="caption" Text="{CompiledBinding SummaryCaption}" />
+                            <Border BorderBrush="{StaticResource SuggestionHigh}" BorderThickness="3,0,0,0" Padding="10,2,0,2">
+                                <ScrollViewer MaxHeight="400">
+                                    <ItemsControl ItemsSource="{CompiledBinding Summary}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="system:String">
+                                                <SelectableTextBlock Text="{CompiledBinding}" TextWrapping="Wrap" Margin="0,2" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
                         <StackPanel Spacing="4" IsVisible="{CompiledBinding HasPackets}">
                             <TextBlock Classes="caption">SEEN IN PACKETS</TextBlock>
                             <ItemsControl ItemsSource="{CompiledBinding Packets}">
@@ -239,7 +253,7 @@
                         <StackPanel Spacing="4" IsVisible="{CompiledBinding HasNotes}">
                             <TextBlock Classes="caption">GOOD TO KNOW</TextBlock>
                             <Border BorderBrush="{StaticResource SuggestionMedium}" BorderThickness="3,0,0,0" Padding="10,2,0,2">
-                                <ScrollViewer MaxHeight="150">
+                                <ScrollViewer MaxHeight="400">
                                     <ItemsControl ItemsSource="{CompiledBinding Notes}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="system:String">
@@ -250,9 +264,10 @@
                                 </ScrollViewer>
                             </Border>
                         </StackPanel>
-                        <TextBlock Classes="caption" Text="{CompiledBinding PreviewCaption}" />
-                    </StackPanel>
-                    <avaloniaEdit:TextEditor Grid.Row="1" IsReadOnly="True" ShowLineNumbers="True" Padding="2" WordWrap="True"
+                        <TextBlock Classes="caption" Text="{CompiledBinding PreviewCaption}" IsVisible="{CompiledBinding HasPreview}" />
+                    </StackPanel></ScrollViewer>
+                    <GridSplitter Grid.Row="1" Classes="horizontal" IsVisible="{CompiledBinding HasPreview}" />
+                    <avaloniaEdit:TextEditor Grid.Row="2" IsVisible="{CompiledBinding HasPreview}" IsReadOnly="True" ShowLineNumbers="True" Padding="2" WordWrap="True"
                                              Document="{CompiledBinding Preview, Converter={x:Static NativeTextDocumentConverter.Instance}}"
                                              AvalonEditExtra.SyntaxExtension="sql"
                                              FontFamily="Consolas,Menlo,Courier,Courier New" />

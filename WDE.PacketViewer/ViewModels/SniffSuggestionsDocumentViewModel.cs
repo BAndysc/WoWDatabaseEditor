@@ -52,6 +52,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private readonly WeakReference<PacketDocumentViewModel> parent;
     private readonly SniffEventIndexService index;
     private readonly SniffExtractionService extraction;
+    private readonly ScriptSuggestions scripts;
     private readonly IDocumentManager documentManager;
     private readonly ITextDocumentService textDocumentService;
     private readonly IMessageBoxService messageBoxService;
@@ -107,13 +108,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public ICommand ShowInReplayCommand { get; }
     public bool CanShowInReplay { get; }
 
-    public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction,
+    public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction, ScriptSuggestions scripts,
         IDocumentManager documentManager, ITextDocumentService textDocumentService, IMessageBoxService messageBoxService, IScriptDraftOpener draftOpener,
         IStatusBar statusBar, INativeTextDocument preview, IEnumerable<ISniffPreviewService> preview3D)
     {
         this.parent = new WeakReference<PacketDocumentViewModel>(parent);
         this.index = index;
         this.extraction = extraction;
+        this.scripts = scripts;
         this.documentManager = documentManager;
         this.textDocumentService = textDocumentService;
         this.messageBoxService = messageBoxService;
@@ -176,13 +178,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             var sniffs = new List<SniffEventCollector>();
             foreach (var sniff in documents)
                 sniffs.Add(await index.Get(sniff));
-            var candidates = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
+            var found = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
+            var candidates = await scripts.Join(sniffs, found, closed.Token);
             Warning = extraction.WarningOf(sniffs);
             compared = documents.Zip(sniffs, (d, s) => (new WeakReference<PacketDocumentViewModel>(d), s)).ToList();
             var wasChecked = all.Where(a => a.IsChecked == true).Select(a => a.Candidate.Id).ToHashSet();
-            var kinds = candidates.Select(c => c.Kind).Distinct().Select(k => new SniffSuggestionCategory(k, extraction.Extractors.FirstOrDefault(e => e.Kind == k)?.Description))
+            var kinds = candidates.Select(ScriptSuggestions.KindOf).Distinct().Select(k => new SniffSuggestionCategory(k, extraction.Extractors.FirstOrDefault(e => e.Kind == k)?.Description))
                 .OrderBy(c => c.Order).ToDictionary(c => c.Kind!);
-            all = candidates.Select(c => new SniffSuggestionViewModel(c, kinds[c.Kind]) { IsChecked = wasChecked.Contains(c.Id) }).ToList();
+            all = candidates.Select(c => new SniffSuggestionViewModel(c, kinds[ScriptSuggestions.KindOf(c)]) { IsChecked = wasChecked.Contains(c.Id) }).ToList();
             foreach (var item in all)
                 item.PropertyChanged += (_, e) =>
                 {
@@ -335,6 +338,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         RaisePropertyChanged(nameof(HasPackets));
         RaisePropertyChanged(nameof(HasDraft));
         RaisePropertyChanged(nameof(HasNotes));
+        RaisePropertyChanged(nameof(Summary));
+        RaisePropertyChanged(nameof(HasSummary));
+        RaisePropertyChanged(nameof(HasDetail));
+        RaisePropertyChanged(nameof(SummaryCaption));
         OpenDraftCommand.RaiseCanExecuteChanged();
     }
 
@@ -358,6 +365,12 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         ", " + string.Join(" / ", new[] { Selected.HasHigh ? "sure" : null, Selected.HasMedium ? "likely" : null, Selected.HasLow ? "a guess" : null }.OfType<string>());
     public string PreviewCaption => Selected is { HasSql: false } ? "WHAT WAS SEEN" : "SQL";
     public bool HasPackets => Selected?.HasPackets ?? false;
+    /// <summary>What the selected suggestion does, in words.</summary>
+    public IReadOnlyList<string> Summary => Selected is SniffSuggestionViewModel { Candidate.Summary: { Count: > 0 } summary } ? summary : [];
+    public bool HasSummary => Summary.Count > 0;
+    /// <summary>The summary tells the same with less words.</summary>
+    public bool HasDetail => !HasSummary && Selected is { Detail.Length: > 0 };
+    public string SummaryCaption => Selected?.Category.Kind == ScriptSuggestions.Correction ? HasDraft ? "WHAT CHANGES IN THE SCRIPT" : "WHAT DIFFERS FROM THE SNIFF" : "WHAT THE SCRIPT DOES";
     public bool HasNotes => Selected?.Items.Any(i => i.Candidate.Notes.Count > 0) ?? false;
     /// <summary>What the 3D view can open of the selected row, all on one map.</summary>
     private List<SniffPreview> Previews { get; set; } = new();
@@ -381,6 +394,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         return chosen.OrderBy(c => c.Category.Order).ToList();
     }
 
+    [Notify] private bool hasPreview;
+
     private async Task ShowDetails(SniffSuggestionRow? row)
     {
         var version = ++previewVersion;
@@ -397,6 +412,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         if (row?.Items.Count > MaxPreviews)
             text.Append($"\n\n-- and {row.Items.Count - MaxPreviews} more");
         Preview.FromString(text.ToString());
+        HasPreview = text.Length > 0;
     }
 
     private static async Task<string> Describe(SniffCandidate candidate)
@@ -428,7 +444,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
                 sql.Append("-- ").Append(item.Candidate.Title.Replace('\n', ' ')).Append('\n').Append(query.QueryString.Trim()).Append("\n\n");
             }
         }
-        catch (Exception e) when (e is IdSourceNotConfiguredException or NoMoreIdsException or IMySqlExecutor.DatabaseExecutorException)
+        catch (Exception e) when (e is IdSourceNotConfiguredException or NoMoreIdsException or IMySqlExecutor.DatabaseExecutorException or McpToolException)
         {
             await Message("Can't make the SQL", e.Message);
             return null;
@@ -459,9 +475,13 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             return;
         if (await MakeSql(chosen) is not { Length: > 0 } sql)
             return;
+        var position = Selected == null ? -1 : Rows.IndexOf(Selected);
         await textDocumentService.ExecuteSqlSaveSession(sql, true);
         // what is in the database now is not a suggestion any more, what failed stays (and stays checked)
         await Refresh();
+        // the next one is where the applied one was
+        if (position >= 0 && Rows.Count > 0)
+            Selected = Rows[Math.Min(position, Rows.Count - 1)];
     }
 
     private async Task OpenDraft()
@@ -479,7 +499,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         {
             var sql = await draftOpener.Open(candidate, document);
             if (sql.Length > 0)
-                documentManager.OpenDocument(textDocumentService.CreateDocument($"{candidate.Title.Split(" (")[0]} scene (SQL)", "-- for the scripts of the scene, execute it before they are used\n" + sql, "sql", true));
+            {
+                var why = candidate.Scene != null ? "-- for the scripts of the scene, execute it before they are used" : "-- this belongs to tables and not into a script: review it and execute it";
+                documentManager.OpenDocument(textDocumentService.CreateDocument($"{candidate.Title.Split(" (")[0]} (SQL)", $"{why}\n{sql}", "sql", true));
+            }
         }
         catch (McpToolException e)
         {

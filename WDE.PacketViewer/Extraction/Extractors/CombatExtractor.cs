@@ -32,7 +32,8 @@ public class CombatExtractor : ISniffCandidateExtractor
         observer = new CombatObserver(database, spells);
     }
 
-    public string Kind => "combat";
+    public const string KindName = "combat";
+    public string Kind => KindName;
     public string Description => "Spells cast in combat with their timers, as a draft for the script tool of the core";
 
     /// <summary>What was seen of one spell, for the reader of the suggestion.</summary>

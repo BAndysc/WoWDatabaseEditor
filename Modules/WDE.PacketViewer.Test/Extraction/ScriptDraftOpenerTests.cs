@@ -31,7 +31,8 @@ public class ScriptDraftOpenerTests
         Assert.That(Ids(draft), Is.EqualTo("1 2 8 9"));
     }
 
-    private sealed class Tools : IMcpToolCaller
+    /// <param name="eventId">of the only event of the script, null = there is no script</param>
+    private sealed class Tools(int? eventId = 0) : IMcpToolCaller
     {
         public List<string> Calls { get; } = new();
         public bool Has(string tool) => true;
@@ -39,10 +40,13 @@ public class ScriptDraftOpenerTests
         public Task<string> Call(string tool, object arguments, CancellationToken token = default)
         {
             Calls.Add($"{tool} {JsonSerializer.Serialize(arguments, new JsonSerializerOptions(JsonSerializerDefaults.Web))}");
+            if (tool == ScriptTools.SmartScriptGet && eventId == null)
+                throw new McpToolException("No script");
             return Task.FromResult(tool switch
             {
                 ScriptTools.SniffSceneDraft => """{"notes": [], "drafts": [{"tool": "table_change", "arguments": {"table": "waypoints"}}, {"tool": "smart_script_update", "arguments": {"entryOrGuid": 7, "script": {"events": [{"id": 38}]}}}]}""",
                 ScriptTools.TableChange => """{"sql": " INSERT ", "executed": false}""",
+                ScriptTools.SmartScriptGet => $$$"""{"script": {"events": [{"id": {{{eventId}}}}]}}""",
                 _ => "{}"
             });
         }
@@ -58,7 +62,7 @@ public class ScriptDraftOpenerTests
         documents.ActiveDocument.Returns(document);
         var candidate = new SniffCandidate { Id = "scene:1", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Scene = new SniffSceneRange(0, 5, 9, ["a"]) };
 
-        var sql = await new ScriptDraftOpener(tools, documents).Open(candidate, 3);
+        var sql = await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3);
 
         Assert.That(sql.Trim(), Is.EqualTo("INSERT"));
         Assert.That(tools.Calls, Is.EqualTo(new[]
@@ -66,5 +70,46 @@ public class ScriptDraftOpenerTests
             """sniff_scene_draft {"documentIndex":3,"fromPacket":5,"toPacket":9,"actors":["a"]}""", """table_change {"table":"waypoints"}""",
             """smart_script_open {"entryOrGuid":7}""", """smart_script_update {"entryOrGuid":7,"script":{"events":[{"id":38}]}}"""
         }));
+    }
+
+    [Test]
+    public async Task AWholeScriptReplacesTheEventsOfTheEditor()
+    {
+        var tools = new Tools(5);
+        var document = Substitute.For<ISolutionItemDocument>();
+        document.IsLoading.Returns(false);
+        var documents = Substitute.For<IDocumentManager>();
+        documents.ActiveDocument.Returns(document);
+        var candidate = new SniffCandidate { Id = "script:7", Kind = "scriptfix", Title = "", Confidence = ExtractionConfidence.High, HasWholeScripts = true, Drafts = [Script] };
+
+        await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3);
+
+        Assert.That(tools.Calls, Is.EqualTo(new[] { """smart_script_open {"entryOrGuid":7}""", """smart_script_update {"entryOrGuid":7,"script":{"events":[]}}""" }));
+    }
+
+    private static SniffScriptDraft Script => new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new { EntryOrGuid = 7, Script = new { Events = System.Array.Empty<int>() } } };
+
+    [Test]
+    public async Task ThePreviewNeverChangesAnOpenDocument()
+    {
+        var tools = new Tools();
+        await new ScriptToolClient(tools).SqlOf([Script]);
+        Assert.That(tools.Calls, Is.EqualTo(new[] { """smart_script_update {"entryOrGuid":7,"script":{"events":[]},"onlySql":true}""" }));
+    }
+
+    [Test]
+    public async Task ANewScriptIsAChange()
+    {
+        var before = await new ScriptToolClient(new Tools(null)).ScriptsOf([Script]);
+        Assert.That(await new ScriptToolClient(new Tools(null)).ScriptsOf([Script]), Is.EqualTo(before));
+        Assert.That(await new ScriptToolClient(new Tools(1)).ScriptsOf([Script]), Is.Not.EqualTo(before));
+    }
+
+    [Test]
+    public async Task AChangeOfTheScriptIsSeen()
+    {
+        var before = await new ScriptToolClient(new Tools(1)).ScriptsOf([Script]);
+        Assert.That(await new ScriptToolClient(new Tools(1)).ScriptsOf([Script]), Is.EqualTo(before));
+        Assert.That(await new ScriptToolClient(new Tools(2)).ScriptsOf([Script]), Is.Not.EqualTo(before));
     }
 }

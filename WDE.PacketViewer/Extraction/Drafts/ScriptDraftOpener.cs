@@ -11,7 +11,7 @@ using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>Opens the script editor of the core with a draft added to what the script has already. Nothing is saved, and
+/// <summary>Opens the script editor of the core with a draft added to what the script has already, or instead of it when the draft has that, too. Nothing is saved, and
 /// one undo takes the draft away.</summary>
 [UniqueProvider]
 public interface IScriptDraftOpener
@@ -36,11 +36,13 @@ public class ScriptDraftOpener : IScriptDraftOpener
     private readonly record struct ChangeAnswer(string? Sql);
 
     private readonly IMcpToolCaller tools;
+    private readonly ScriptToolClient client;
     private readonly IDocumentManager documentManager;
 
-    public ScriptDraftOpener(IMcpToolCaller tools, IDocumentManager documentManager)
+    public ScriptDraftOpener(IMcpToolCaller tools, ScriptToolClient client, IDocumentManager documentManager)
     {
         this.tools = tools;
+        this.client = client;
         this.documentManager = documentManager;
     }
 
@@ -57,7 +59,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
         {
             if (ScriptTools.IsUpdate(tool))
                 // the AI scripts of a scene have the events which are there already
-                await Open(tool, arguments, candidate.Scene != null && tool != ScriptTools.DbScriptUpdate);
+                await Open(tool, arguments, candidate.HasWholeScripts || candidate.Scene != null && tool != ScriptTools.DbScriptUpdate);
             else // without 'execute' it only answers with the SQL
                 sql.AppendLine(DraftJson.Read<ChangeAnswer>(await tools.Call(tool, arguments)).Sql?.Trim());
         }
@@ -66,7 +68,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
 
     private async Task Open(string tool, JsonObject arguments, bool isMerged)
     {
-        var script = new JsonObject(arguments.Where(a => a.Key is not (ScriptJson.Script or ScriptJson.Rows)).Select(a => new KeyValuePair<string, JsonNode?>(a.Key, a.Value?.DeepClone())));
+        var script = ScriptToolClient.WithoutScript(arguments);
 
         await tools.Call(ScriptTools.OpenOf(tool), script);
         // the document becomes active, its script comes later
@@ -78,18 +80,15 @@ public class ScriptDraftOpener : IScriptDraftOpener
         }
 
         if (!isMerged)
-            AddTo(Lines(JsonNode.Parse(await tools.Call(ScriptTools.GetOf(tool), script))!.AsObject()), arguments);
+            AddTo(await client.LinesOf(tool, script), arguments);
         await tools.Call(tool, arguments);
     }
 
     /// <summary>The draft goes after what is there: an update replaces the whole script.</summary>
     public static void AddTo(JsonArray? existing, JsonObject draft)
     {
-        var lines = Lines(draft)!;
+        var lines = ScriptToolClient.LinesOf(draft)!;
         for (int i = 0; i < (existing?.Count ?? 0); ++i)
             lines.Insert(i, existing![i]?.DeepClone());
     }
-
-    // events of the AI scripts, rows of the dbscripts
-    private static JsonArray? Lines(JsonObject json) => (json[ScriptJson.Script]?[ScriptJson.Events] ?? json[ScriptJson.Events] ?? json[ScriptJson.Rows]) as JsonArray;
 }

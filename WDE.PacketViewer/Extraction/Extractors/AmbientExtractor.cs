@@ -34,7 +34,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
         observer = new AmbientObserver(spells);
     }
 
-    public string Kind => "ambient";
+    public const string KindName = "ambient";
+    public string Kind => KindName;
     public string Description => "Emotes, spells and lines repeated outside of combat with their timers, as a draft for the script tool of the core";
 
     /// <summary>What was seen of one repeated thing, for the reader of the suggestion.</summary>

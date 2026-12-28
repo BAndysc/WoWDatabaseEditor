@@ -4,6 +4,7 @@ using System.Linq;
 using PropertyChanged.SourceGenerator;
 using WDE.Common.Types;
 using WDE.MVVM;
+using WDE.PacketViewer.Extraction;
 
 namespace WDE.PacketViewer.ViewModels;
 
@@ -35,6 +36,8 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("scene", "Scenes", "document_movie"),
         ("ambient", "Idle scripts", "document_creature_ai"),
         ("combat", "Combat scripts", "document_fight"),
+        (ScriptSuggestions.NewScript, "New scripts", "document_creature_ai"),
+        (ScriptSuggestions.Correction, "Scripts to improve", "document_fight"),
         ("coverage", "Without a script", "document_code")
     };
 
