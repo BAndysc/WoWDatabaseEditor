@@ -43,6 +43,19 @@ public class SceneTriggerTests
         Assert.That((trigger?.Kind, trigger?.HealthPct), Is.EqualTo((healthPct == null ? (SceneTriggerKind?)null : SceneTriggerKind.LowHealth, healthPct)));
     }
 
+    [Test]
+    public void TheHealthOfTheSameMomentIsTheOneOfTheEvent()
+    {
+        const string boss = "boss";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.CombatEnter, Guid = boss },
+            new SniffEvent { TimeMs = 5000, Type = SniffEventType.SpellCastStart, Guid = boss, Entry = 8, HealthPct = 10 },
+            new SniffEvent { TimeMs = 5000, Type = SniffEventType.UnitFlagsChanged, Guid = boss, Entry = 8, Id = 256, OldValue = 0 }
+        ];
+        Assert.That(SceneTrigger.Find(events, boss, new HashSet<string>(), 5000)!.HealthPct, Is.EqualTo(10));
+    }
+
     [TestCase(true, 0f, SceneTriggerKind.LowHealth, Description = "it seems to die")]
     [TestCase(true, 80f, SceneTriggerKind.UseItem)]
     [TestCase(false, 0f, SceneTriggerKind.UseItem)]

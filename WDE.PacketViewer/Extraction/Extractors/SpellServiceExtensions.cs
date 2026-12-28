@@ -38,6 +38,19 @@ internal static class SpellServiceExtensions
                 yield return triggered;
     }
 
+    /// <summary>The aura casts the other spell again and again.</summary>
+    public static bool CastsAgainAndAgain(this IDbcSpellService spells, uint aura, uint spell)
+    {
+        for (int i = 0, count = spells.Exists(aura) ? spells.GetSpellEffectsCount(aura) : 0; i < count; ++i)
+            if (spells.GetSpellEffectTriggerSpell(aura, i) == spell && spells.GetSpellAuraType(aura, i) is SpellAuraType.PeriodicTriggerSpell
+                    or SpellAuraType.PeriodicTriggerSpellFromClient or SpellAuraType.PeriodicTriggerSpellWithValue)
+                return true;
+        return false;
+    }
+
+    /// <summary>It ends on its own when the caster attacks or is seen.</summary>
+    public static bool IsStealth(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.ModStealth);
+
     /// <summary>The creatures which appear with the spell, or with one which it casts.</summary>
     public static IEnumerable<uint> SummonedBy(this IDbcSpellService spells, uint spell)
     {

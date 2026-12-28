@@ -44,6 +44,24 @@ public class SceneStepReaderTests
         Assert.That(SceneStepReader.Read(events, new HashSet<string> { "a" }, objects, 0, 10000, spells, null), Has.Count.EqualTo(steps));
     }
 
+    [TestCase(SpellAuraType.PeriodicTriggerSpell, 0)]
+    [TestCase(SpellAuraType.Dummy, 1, Description = "nothing tells that the aura does it")]
+    public void ATickOfAnAuraIsNoStep(SpellAuraType type, int steps)
+    {
+        const uint Aura = 6;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Aura).Returns(true);
+        spells.GetSpellEffectsCount(Aura).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Aura, 0).Returns(Raise);
+        spells.GetSpellAuraType(Aura, 0).Returns(type);
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature } };
+        var applied = Cast(SniffEventType.AuraApplied, 10);
+        applied.Spell = Aura;
+        var tick = Cast(SniffEventType.SpellCast, 4000);
+        tick.Triggered = true;
+        Assert.That(SceneStepReader.Read([applied, tick], new HashSet<string> { "a" }, objects, 100, 10000, spells, null), Has.Count.EqualTo(steps));
+    }
+
     [TestCase(SpellTarget.UnitDestAreaEntry, true)]
     [TestCase(SpellTarget.UnitSrcAreaEntry, false, Description = "around the caster: it needs no target")]
     public void ASpellAtAPlaceIsForWhoIsThere(SpellTarget where, bool isOnHit)

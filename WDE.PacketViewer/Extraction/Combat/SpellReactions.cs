@@ -283,6 +283,48 @@ internal sealed class SpellReactions
         return result;
     }
 
+    private const int SoonMs = 3000;
+    /// <summary>In milliseconds: other timers would differ more from it.</summary>
+    private const int SameWait = 700;
+    private const int MinSameWaits = 2;
+
+    /// <summary>What comes only soon after one of the first spells, always with the same wait, but not after each of them: e.g. what it finds after it dug.</summary>
+    /// <param name="firsts">the spells which begin it</param>
+    /// <param name="others">the spells which can be their steps</param>
+    public IReadOnlyList<SpellStep> StepsAfterSome(IReadOnlyCollection<uint> firsts, IEnumerable<uint> others)
+    {
+        var result = new List<SpellStep>();
+        foreach (var spell in others)
+            foreach (var first in firsts)
+                if (WaitsAfterLast(first, spell) is { Count: >= MinSameWaits } waits && TimeRange.Of(waits) is { } after && after.Max - after.Min <= SameWait)
+                {
+                    result.Add(new SpellStep(spell, first, after, waits.Count));
+                    break;
+                }
+        return result;
+    }
+
+    /// <returns>null = there is a cast without the first one soon before it</returns>
+    private List<int>? WaitsAfterLast(uint first, uint then)
+    {
+        var waits = new List<int>();
+        foreach (var creature in creatures.Values)
+        {
+            if (!creature.CastTimes.TryGetValue(then, out var steps))
+                continue;
+            if (!creature.CastTimes.TryGetValue(first, out var begun))
+                return null;
+            foreach (var step in steps)
+            {
+                var last = begun.FindLastIndex(time => time <= step);
+                if (last == -1 || step - begun[last] > SoonMs)
+                    return null;
+                waits.Add((int)(step - begun[last]));
+            }
+        }
+        return waits;
+    }
+
     /// <returns>null = there is a cast without the first one before it</returns>
     private List<int>? WaitsBetween(uint first, uint then)
     {

@@ -14,12 +14,14 @@ public class SceneAurasTests
     private const uint Spell = 28892, OtherSpell = 100;
     private const int EndPacket = 10;
 
-    private static HashSet<int> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null)
+    private static HashSet<int> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false)
     {
         var spells = Substitute.For<IDbcSpellService>();
         spells.Exists(Spell).Returns(true);
         spells.GetAttributes<SpellAttr1>(Spell).Returns(isChannel ? SpellAttr1.IsChannelled : default);
         List<SniffEvent> events = [];
+        if (isThereAtFirst)
+            events.Add(Event(1, 999, SniffEventType.InRange, Actor));
         if (isCast)
             events.Add(Event(1, 1000, SniffEventType.SpellCast, Actor, Spell));
         var applied = Event(2, 1000, SniffEventType.AuraApplied, Actor, Spell);
@@ -44,6 +46,10 @@ public class SceneAurasTests
 
     [Test]
     public void AnAuraOfTheTemplateIsNotOfTheScript() => Assert.That(EndedByScript(null, isCast: false), Is.Empty);
+
+    [Test]
+    public void AnAuraWhichWasThereAtTheFirstSightIsTakenOffByTheScript() =>
+        Assert.That(EndedByScript(null, isCast: false, isThereAtFirst: true), Is.EquivalentTo(new[] { EndPacket }));
 
     [TestCase(SniffEventType.Death, false, true)]
     [TestCase(SniffEventType.CombatEnter, false, true)]

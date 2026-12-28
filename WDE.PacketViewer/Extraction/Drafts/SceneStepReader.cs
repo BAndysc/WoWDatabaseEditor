@@ -42,6 +42,7 @@ internal sealed class SceneStepReader
         public Dictionary<uint, List<long>> Going { get; } = [];
         /// <summary>The spells which its casts trigger.</summary>
         public HashSet<uint> Triggered { get; } = [];
+        public HashSet<uint> Auras { get; } = [];
     }
 
     private readonly Dictionary<string, ActorState> actors;
@@ -83,6 +84,10 @@ internal sealed class SceneStepReader
                 continue;
             if (e.Type == SniffEventType.Spawn)
                 actor.SpawnedAt = e.TimeMs;
+            else if (e is { Type: SniffEventType.AuraApplied, Spell: { } applied })
+                actor.Auras.Add(applied);
+            else if (e is { Type: SniffEventType.AuraRemoved, Spell: { } removed })
+                actor.Auras.Remove(removed);
             else if (e.Type is SniffEventType.Death or SniffEventType.Despawn && !actor.IsGone)
             {
                 actor.IsGone = true;
@@ -239,6 +244,8 @@ internal sealed class SceneStepReader
         if (spell == CombatObserver.SpellDazed || e.ByPlayer == true)
             return false;
         actor.Casts.Add(spell);
+        if (e.Triggered == true && IsOfAura(spell, actor))
+            return false;
         if (e.TriggeredBy is { } parent && !IsOfOwnSpawn(e, parent, actor) || actor.Triggered.Contains(spell) || EndsKnownCast(e, spell, actor))
             return false;
         if (spells.Exists(spell))
@@ -246,6 +253,15 @@ internal sealed class SceneStepReader
                 if (spells.GetSpellEffectTriggerSpell(spell, i) is var child && child != 0 && child != spell)
                     actor.Triggered.Add(child);
         return true;
+    }
+
+    /// <summary>One of its auras casts it, e.g. every few seconds.</summary>
+    private bool IsOfAura(uint spell, ActorState actor)
+    {
+        foreach (var aura in actor.Auras)
+            if (spells.CastsAgainAndAgain(aura, spell))
+                return true;
+        return false;
     }
 
     /// <summary>Its script does it when it spawns: the spell which summons it is still going on.</summary>

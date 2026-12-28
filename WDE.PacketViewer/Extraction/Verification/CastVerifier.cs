@@ -257,6 +257,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.Differ($"It always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times): an event of that hit casts it", fights.PacketsOf(spell));
         else if (fights.SpawnSpells.ContainsKey(spell))
             part.Differ("It was cast only when the creature spawned", fights.PacketsOf(spell));
+        else if (fights.StepsOfAnyTime.FirstOrDefault(s => s.Spell == spell) is { Spell: > 0 } later)
+            part.Differ($"It always comes {later.After} after {spells.Named(later.First)}, also outside of fights: the next step of that, and not a timer of the fight", fights.PacketsOf(spell));
         else if (fights.SpellsOfAnyTime.Contains(spell) && fights.AllCasts.TryGet(spell, out var ofAnyTime))
             part.CantTell("It was cast outside of fights as often as in them, so rather something else makes it cast", ofAnyTime);
         else

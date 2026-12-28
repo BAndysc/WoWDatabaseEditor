@@ -8,7 +8,6 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <summary>The auras which an actor gave itself for as long as it wants: a step of the script takes them away again.</summary>
 internal static class SceneAuras
 {
-
     /// <param name="events">of the sniff</param>
     /// <param name="actors">the guids</param>
     /// <param name="fromPacket">the first of the scene</param>
@@ -20,8 +19,11 @@ internal static class SceneAuras
         var ended = new HashSet<int>();
         var cast = new HashSet<(string Caster, uint Spell)>();
         var active = new HashSet<(string Owner, uint Spell)>();
+        var seenSince = new Dictionary<string, long>();
         for (int i = 0; i < events.Count && events[i].Packet <= toPacket; ++i)
         {
+            if (events[i] is { Type: SniffEventType.InRange, Guid: { } arrived })
+                seenSince[arrived] = events[i].TimeMs;
             if (events[i] is not { Guid: { } guid, Spell: { } spell } e || !actors.Contains(guid))
                 continue;
             switch (e.Type)
@@ -31,6 +33,9 @@ internal static class SceneAuras
                     break;
                 case SniffEventType.AuraApplied when e.DurationMs == null && !spells.HasEnd(spell) && (e.Target == null || e.Target == guid):
                     active.Add((guid, spell));
+                    // it was on it before anybody saw the cast
+                    if (seenSince.TryGetValue(guid, out var since) && e.TimeMs - since <= SceneBuilder.SameMomentMs)
+                        cast.Add((guid, spell));
                     break;
                 case SniffEventType.AuraRemoved when active.Remove((guid, spell)) && cast.Contains((guid, spell)) && e.Packet >= fromPacket && !IsExplained(events, i, spells):
                     ended.Add(e.Packet);

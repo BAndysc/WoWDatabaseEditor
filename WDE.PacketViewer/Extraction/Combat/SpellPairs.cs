@@ -28,6 +28,9 @@ internal static class SpellPairs
             for (int i = 0; i < casts.Count; ++i)
             {
                 var spell = casts[i].Spell;
+                // (several at once are one step)
+                if (i > 0 && casts[i - 1].Spell == spell && casts[i].TimeMs - casts[i - 1].TimeMs <= FightRecorder.SameUpdateMs)
+                    continue;
                 count[spell] = count.GetValueOrDefault(spell) + 1;
                 if (i == 0 || casts[i - 1].Spell == spell || casts[i].TimeMs - casts[i - 1].TimeMs is not (<= SoonMs and var pause))
                     continue;

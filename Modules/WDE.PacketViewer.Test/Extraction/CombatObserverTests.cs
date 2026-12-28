@@ -142,6 +142,59 @@ public class CombatObserverTests
         Assert.That(Observe().Spells.Keys, Is.EqualTo(new[] { Cleave }));
     }
 
+    [Test]
+    public void SeveralCastsAtOnceAreOneStepOfAPair()
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.CombatEnter, i * 60000);
+            Add(SniffEventType.SpellCast, i * 60000 + 9000, Rush);
+            for (int j = 0; j < 3; ++j)
+                Add(SniffEventType.SpellCast, i * 60000 + 9001, Cleave);
+            Add(SniffEventType.CombatExit, i * 60000 + 20000);
+        }
+        Assert.That(SpellPairs.Find(Observe().Fights, [Rush, Cleave]).Select(p => p.Spell), Is.EqualTo(new[] { Cleave }));
+    }
+
+    /// <summary>It digs again and again, and finds something in some of the holes.</summary>
+    [TestCase(2500, 1)]
+    [TestCase(900, 0, Description = "the waits are too different")]
+    public void AStepOfWhatItDoesAllTheTimeIsNoSpellOfTheFight(int secondWait, int steps)
+    {
+        void Dig(long time, int? finds)
+        {
+            Add(SniffEventType.SpellCast, time, Rush);
+            if (finds is { } wait)
+                Add(SniffEventType.SpellCast, time + wait, Charge);
+        }
+        Dig(0, 2400);
+        Dig(20000, null);
+        Dig(40000, null);
+        Add(SniffEventType.CombatEnter, 60000);
+        Dig(65000, secondWait);
+        Add(SniffEventType.CombatExit, 80000);
+        var record = Observe();
+        Assert.That((record.StepsOfAnyTime.Count, record.Spells.ContainsKey(Charge)), Is.EqualTo((steps, steps == 0)));
+    }
+
+    [TestCase(false, new[] { Charge })]
+    [TestCase(true, new uint[0], Description = "it ends without a fight, too")]
+    public void AnAuraUntilTheFightIsTold(bool endsAlone, uint[] told)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Charge).Returns(true);
+        for (int i = 0; i < 2; ++i)
+        {
+            Add(SniffEventType.AuraApplied, i * 60000, Charge);
+            Add(SniffEventType.AuraRemoved, i * 60000 + 30000, Charge);
+            if (endsAlone && i == 1)
+                continue;
+            Add(SniffEventType.CombatEnter, i * 60000 + 30000);
+            Add(SniffEventType.CombatExit, i * 60000 + 40000);
+        }
+        Assert.That(Observe(spells).AurasUntilFight.Find().Select(a => a.Spell), Is.EqualTo(told));
+    }
+
     [TestCase(false, new[] { Charge })]
     [TestCase(true, new uint[0], Description = "a spell of the creature makes it")]
     public void ATriggeredCastWithoutAReasonIsTold(bool isExplained, uint[] unexplained)

@@ -209,6 +209,7 @@ public sealed record SceneTrigger
     {
         SniffEvent? change = null;
         float? health = null;
+        long? healthAt = null;
         var fights = false;
         foreach (var e in events)
         {
@@ -216,7 +217,8 @@ public sealed record SceneTrigger
                 break;
             if (e.Guid != mainActor)
                 continue;
-            health = e.HealthPct ?? health;
+            if (e.HealthPct != null)
+                (health, healthAt) = (e.HealthPct, e.TimeMs);
             // the health is told only with the next thing it does
             if (change != null && e.HealthPct != null)
                 return Surrender(change, health!.Value, LimitOf(health.Value));
@@ -233,8 +235,8 @@ public sealed record SceneTrigger
                     break;
             }
         }
-        // the last hit came after what is known
-        return change != null && health is { } before ? Surrender(change, before, 1) : null;
+        // the last hit came after what is known, unless that is of the same moment
+        return change != null && health is { } before ? Surrender(change, before, change.TimeMs - healthAt <= SceneBuilder.SameMomentMs ? LimitOf(before) : 1) : null;
 
         static SceneTrigger? Surrender(SniffEvent change, float health, int limit) => health > BeatenHealth ? null : new SceneTrigger
         {

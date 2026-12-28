@@ -77,6 +77,8 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, SpawnSpell> SpawnSpells { get; internal set; } = new Dictionary<uint, SpawnSpell>();
     /// <summary>What it casts in fights, but as often outside of them: the fight is not the reason.</summary>
     public IReadOnlyList<uint> SpellsOfAnyTime { get; internal set; } = [];
+    /// <summary>What it casts always soon after one of these, in fights and outside of them.</summary>
+    public IReadOnlyList<SpellStep> StepsOfAnyTime { get; internal set; } = [];
     /// <summary>What it casts after a spell of another creature hit it: an event of that hit, and not of a fight.</summary>
     public IReadOnlyDictionary<uint, SpellReaction> Reactions { get; internal set; } = new Dictionary<uint, SpellReaction>();
     internal SpellReactions Hits { get; } = new();
@@ -95,6 +97,7 @@ public sealed class CombatRecord
     /// <summary>It changes its faction soon after its spawn, null = it does not.</summary>
     public SpawnFaction? SpawnFaction { get; internal set; }
     public FightEnablers Enablers { get; } = new();
+    public AurasUntilFight AurasUntilFight { get; } = new();
     internal List<FactionAfterSpawn> FactionsAfterSpawn { get; } = new();
     /// <summary>The factions which it takes at the beginning of a fight: with one of them it does not give up.</summary>
     internal HashSet<uint> FactionsOfFights { get; } = new();

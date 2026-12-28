@@ -98,6 +98,9 @@ public sealed class CombatObserver
         record.Surrenders.RemoveAll(s => s.Faction is { } faction && record.FactionsOfFights.Contains(faction));
         record.SpawnFaction = FindSpawnFaction(record.FactionsAfterSpawn);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
+        record.StepsOfAnyTime = record.SpellsOfAnyTime.Count == 0 ? []
+            : record.Hits.StepsAfterSome(record.SpellsOfAnyTime, cast.Except(record.SpellsOfAnyTime).Where(s => record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
+        cast.ExceptWith(record.StepsOfAnyTime.Select(s => s.Spell));
         record.SpellsBeforeFights = cast.Where(spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
             && !record.SpellsOfAnyTime.Contains(spell)).ToList();
         cast.ExceptWith(record.SpellsBeforeFights);
@@ -188,6 +191,8 @@ public sealed class CombatObserver
             notes.Add($"Says {record.UnclearLines} lines in a language which the player does not speak (first in packet {record.FirstUnclearLine}): the client got random words, so the texts are not in the draft");
         foreach (var step in record.StepsOfReactions)
             notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after it casts {spells.Named(step.First)} ({step.Count} times): the next step of that answer, and not a timer of the fight");
+        foreach (var step in record.StepsOfAnyTime)
+            notes.Add($"Left out: {spells.Named(step.Spell)}. It always comes {step.After} after {spells.Named(step.First)} ({step.Count} times, also outside of fights): the next step of that, and not a timer of the fight");
         if (record.CastWhileControlled.Spells.ToList() is { Count: > 0 } controlled)
             notes.Add($"Cast on its own while a player controls it: {string.Join(", ", controlled.Select(s => spells.Named(s)))} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
                 "More likely the steps of a scene than timers of a fight, see sniff_events. In SmartAI only events with the flag 'while charmed' occur then");
@@ -198,6 +203,9 @@ public sealed class CombatObserver
                 $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
         if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
             notes.Add(enabled);
+        foreach (var (spell, times, packet) in record.AurasUntilFight.Find())
+            notes.Add($"{spells.Named(spell)} is on it until its fight begins ({times} times, first in packet {packet}), which the draft does not do: " +
+                "an event of the aggro has to remove it, and one of the reset gives it back, unless the aura ends in fights on its own");
         foreach (var spell in record.SpellsBeforeFights)
             notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
                 "a step of a scene or an answer to that creature, so it is not drafted");
