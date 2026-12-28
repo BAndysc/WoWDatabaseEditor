@@ -21,7 +21,8 @@ public class DatabaseSpellService : IDatabaseSpellService
     {
         public uint SpellId;
         public string Name = "";
-        public IDatabaseSpellEffectDbc[]? Effects;
+        /// <summary>By the index, null = the table has no such effect.</summary>
+        public IDatabaseSpellEffectDbc?[]? Effects;
     }
 
     public DatabaseSpellService(IDatabaseProvider databaseProvider)
@@ -40,7 +41,7 @@ public class DatabaseSpellService : IDatabaseSpellService
         var effectsBySpellId = effects.GroupBy(e => e.SpellId)
             .ToDictionary(e => e.Key, e =>
             {
-                var array = new IDatabaseSpellEffectDbc[e.Max(x => x.EffectIndex) + 1];
+                var array = new IDatabaseSpellEffectDbc?[e.Max(x => x.EffectIndex) + 1];
                 foreach (var effect in e)
                     array[effect.EffectIndex] = effect;
                 return array;
@@ -70,18 +71,19 @@ public class DatabaseSpellService : IDatabaseSpellService
 
     public string GetName(uint spellId) => spells[spellIdToIndex[spellId]].Name;
 
+    private IDatabaseSpellEffectDbc? EffectOf(uint spellId, int effectIndex) => spells[spellIdToIndex[spellId]].Effects?[effectIndex];
+
     public int GetSpellEffectsCount(uint spellId) => spells[spellIdToIndex[spellId]].Effects?.Length ?? 0;
 
-    public SpellAuraType GetSpellAuraType(uint spellId, int effectIndex) => (SpellAuraType)spells[spellIdToIndex[spellId]].Effects![effectIndex].Aura;
+    public SpellAuraType GetSpellAuraType(uint spellId, int effectIndex) => (SpellAuraType)(EffectOf(spellId, effectIndex)?.Aura ?? 0);
         
-    public SpellEffectType GetSpellEffectType(uint spellId, int effectIndex) => (SpellEffectType)spells[spellIdToIndex[spellId]].Effects![effectIndex].Aura;
+    public SpellEffectType GetSpellEffectType(uint spellId, int effectIndex) => (SpellEffectType)(EffectOf(spellId, effectIndex)?.Effect ?? 0);
 
     public SpellTargetFlags GetSpellTargetFlags(uint spellId) => default;
 
     public (SpellTarget a, SpellTarget b) GetSpellEffectTargetType(uint spellId, int effectIndex)
     {
-        var effect = spells[spellIdToIndex[spellId]].Effects![effectIndex];
-        return ((SpellTarget)effect.ImplicitTarget1, (SpellTarget)effect.ImplicitTarget2);
+        return EffectOf(spellId, effectIndex) is not { } effect ? (SpellTarget.NoTarget, SpellTarget.NoTarget) : ((SpellTarget)effect.ImplicitTarget1, (SpellTarget)effect.ImplicitTarget2);
     }
 
     public event Action<ISpellService>? Changed;

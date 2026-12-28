@@ -73,7 +73,7 @@ namespace WDE.DbcStore.Spells.Cataclysm
             public SpellAttr9 Attr9 { get; init; }
             public SpellAttr10 Attr10 { get; init; }
             public uint SpellCastTimeIndex { get; init; }
-            public SpellEffect[]? SpellEffects { get; set; }
+            public SpellEffect[]? SpellEffects;
             public uint SpellCastingRequirementsId { get; init; }
             public SpellCastingRequirements? SpellCastingRequirements { get; init; }
 
@@ -201,13 +201,7 @@ namespace WDE.DbcStore.Spells.Cataclysm
                 if (!Exists(effect.SpellId))
                     continue;
                 var spell = spells[effect.SpellId];
-                if (spell.SpellEffects == null || spell.SpellEffects.Length >= effect.EffectIndex)
-                {
-                    var array = spell.SpellEffects;
-                    Array.Resize(ref array, (int)effect.EffectIndex + 1);
-                    spell.SpellEffects = array;
-                }
-                spell.SpellEffects[effect.EffectIndex] = effect;
+                SpellEffectSlots.Put(ref spell.SpellEffects, effect.EffectIndex, effect);
             }
 
 

@@ -92,7 +92,7 @@ public class MopSpellService : IDbcSpellService, IDbcSpellLoader
     private class SpellData
     {
         public uint Id { get; init; }
-        public SpellEffect[]? SpellEffects { get; set; }
+        public SpellEffect[]? SpellEffects;
         public uint SpellCastingRequirementsId { get; init; }
         public SpellCastingRequirements? SpellCastingRequirements { get; init; }
 
@@ -239,13 +239,7 @@ public class MopSpellService : IDbcSpellService, IDbcSpellLoader
             if (!Exists(effect.SpellId))
                 continue;
             var spell = spells[effect.SpellId];
-            if (spell.SpellEffects == null || spell.SpellEffects.Length >= effect.EffectIndex)
-            {
-                var array = spell.SpellEffects;
-                Array.Resize(ref array, (int)effect.EffectIndex + 1);
-                spell.SpellEffects = array;
-            }
-            spell.SpellEffects[effect.EffectIndex] = effect;
+            SpellEffectSlots.Put(ref spell.SpellEffects, effect.EffectIndex, effect);
         }
 
 
