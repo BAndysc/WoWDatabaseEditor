@@ -50,6 +50,15 @@ public class SmartScriptDraftWriterTests
         Assert.That(Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!.Select(p => (int)p), Is.EqualTo(new[] { 700, 701 }));
     }
 
+    [TestCase(4500, 32000, 2, Description = "one event would always cast both at once")]
+    [TestCase(9000, 9000, 1)]
+    public async Task OnlyExactTimersShareAnEvent(int min, int max, int events)
+    {
+        AmbientAction Of(uint spell) => new() { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = min, RepeatMax = max };
+        var drafts = await Writer.Ambient(7, [Of(10), Of(11)], new List<string>());
+        Assert.That(Json(drafts.Single()).SelectToken("script.events")!.Count(), Is.EqualTo(events));
+    }
+
     [Test]
     public async Task SpellsOfTheSpawnAndOfSomeDeaths()
     {

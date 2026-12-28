@@ -21,13 +21,17 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
     /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
     private const int ListsOfEntry = 100;
 
-    /// <summary>What a timer has in common with the ones which one event can do. The spell only tells apart the ones with a list.</summary>
-    private readonly record struct Timer(TimeRange First, TimeRange Repeat, uint ListOf)
+    /// <summary>What a timer has in common with the ones which one event can do.</summary>
+    /// <param name="First">the first time</param>
+    /// <param name="Repeat">the pauses</param>
+    /// <param name="OnlyFor">the only one which it is for: it has a list, or a random time, and nobody saw it together with another one</param>
+    private readonly record struct Timer(TimeRange First, TimeRange Repeat, AmbientKey? OnlyFor)
     {
         public static Timer Of(AmbientAction action)
         {
             var repeat = new TimeRange(action.RepeatMin, action.RepeatMax);
-            return new Timer(action.FirstMs is { } first ? new TimeRange(first, first) : repeat, repeat, action.Then.Count > 0 ? action.Spell : 0);
+            var isRandom = repeat.Length > 0 && !action.IsOnce;
+            return new Timer(action.FirstMs is { } first ? new TimeRange(first, first) : repeat, repeat, action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null);
         }
     }
 
