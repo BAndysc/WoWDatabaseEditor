@@ -429,7 +429,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             return $"-- a draft: the script editor adds it to the script which is there\n{sql}";
         if (candidate.Drafts.Count > 0)
             return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + draft.ToReadableText()));
-        return candidate.Summary.Count == 0 && candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
+        // (the summary and the notes tell it in words)
+        return candidate is { Summary.Count: 0, Notes.Count: 0 } && candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
     }
 
     /// <returns>null = there is none, the user was told why</returns>
