@@ -155,7 +155,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
             var notes = candidates.Where(c => c.Entry == entry).SelectMany(c => c.Notes).Concat(checkedNotes)
                 .Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
-            var why = !found.Contains(entry) ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
+            var why = !found.Contains(entry) && notes.Count == 0 ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
                 : candidates.Any(c => c.Entry == entry && c.Drafts.Count > 0)
                     ? "The sniffs show nothing which its script does in another way, or only with less confidence"
                     : "It does something, but nothing which can be drafted: the notes tell why";
