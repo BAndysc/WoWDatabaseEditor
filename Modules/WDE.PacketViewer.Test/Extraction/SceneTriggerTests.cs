@@ -43,6 +43,23 @@ public class SceneTriggerTests
         Assert.That((trigger?.Kind, trigger?.HealthPct), Is.EqualTo((healthPct == null ? (SceneTriggerKind?)null : SceneTriggerKind.LowHealth, healthPct)));
     }
 
+    [TestCase(true, 0f, SceneTriggerKind.LowHealth, Description = "it seems to die")]
+    [TestCase(true, 80f, SceneTriggerKind.UseItem)]
+    [TestCase(false, 0f, SceneTriggerKind.UseItem)]
+    public void TheLastHitOfAFightIsNoTrigger(bool fights, float health, SceneTriggerKind kind)
+    {
+        const string boss = "boss";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 5000, Type = SniffEventType.SpellCast, ObjectType = UniversalHighGuid.Player, Guid = "player", Spell = 9, Target = boss },
+            new SniffEvent { TimeMs = 5300, Type = SniffEventType.NpcFlagsChanged, Guid = boss, Entry = 8 },
+            new SniffEvent { TimeMs = 6400, Type = SniffEventType.SpellCast, Guid = boss, Entry = 8, HealthPct = health }
+        ];
+        if (fights)
+            events.Insert(0, new SniffEvent { TimeMs = 1000, Type = SniffEventType.CombatEnter, Guid = boss });
+        Assert.That(SceneTrigger.Find(events, boss, new HashSet<string>(), 5300)!.Kind, Is.EqualTo(kind));
+    }
+
     [TestCase(true, SceneTriggerKind.AreaTrigger)]
     [TestCase(false, SceneTriggerKind.UseGameObject)]
     public void WhatHappensBeforeEachPlayStartsTheScene(bool entersAgain, SceneTriggerKind kind)

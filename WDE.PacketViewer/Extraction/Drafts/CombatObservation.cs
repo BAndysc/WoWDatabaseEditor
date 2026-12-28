@@ -23,6 +23,8 @@ public sealed class CombatObservation
     public List<float> Health { get; init; } = new();
     /// <summary>The same, only of the casts on itself.</summary>
     public List<float> HealthOnSelf { get; init; } = new();
+    /// <summary>The health of the others when it was cast on them, in percent: less than all of it, or the client did not know better.</summary>
+    public List<float> HealthOfOthers { get; init; } = new();
     /// <summary>Null = one event can make all casts.</summary>
     public HealSides? Sides { get; set; }
     /// <summary>The least health it had in each fight long before the first cast: the health was no reason to cast yet.</summary>
@@ -79,6 +81,8 @@ public sealed class CombatObservation
             if (cast.OnSelf)
                 HealthOnSelf.Add(health);
         }
+        if (cast.TargetHealthPct is < CombatSpell.Always and var hurt)
+            HealthOfOthers.Add(hurt);
         if (cast.OnSelf)
             OnSelf++;
         else
@@ -146,6 +150,12 @@ public sealed class CombatObservation
 
     /// <summary>Never cast twice, and always when the creature sees its enemy.</summary>
     public bool BeginsFights(int withinMs) => Repeat.Count == 0 && First.Count > 0 && FirstSinceEnemy.Count(ms => ms > withinMs) * OutliersOf <= First.Count;
+
+    private const int OpeningMs = 5000, LongAfterOpening = 2;
+    /// <summary>It gives itself something when it begins to fight, now and then twice. It never came later though the fights went on.</summary>
+    public bool IsOnlyInOpenings => OnSelf > OnOthers && Repeat.Count > 0 && First.Count > 0 && LatestMs <= OpeningMs && LongestWithout >= LongAfterOpening * Repeat.Max();
+    /// <summary>From the beginning of a fight to its last cast, the longest one.</summary>
+    public int LatestMs { get; set; }
 
     /// <summary>It was cast again and again, but then a fight went on much longer without it.</summary>
     public bool Stops(int repeatMax) => Repeat.Count > 0 && TimerComparison.IsNeverRepeated(LongestWithout, Math.Max(repeatMax, Repeat.Max()));

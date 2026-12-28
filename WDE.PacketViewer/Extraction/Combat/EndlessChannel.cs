@@ -15,6 +15,8 @@ internal sealed class ChannelSights
     /// <summary>On itself, or without a target.</summary>
     public int OnSelf { get; set; }
     public int OnPlayers { get; set; }
+    /// <summary>By the creature which channels.</summary>
+    public Dictionary<string, FartherTarget> Farther { get; } = new();
     /// <summary>The longest time in which the player saw a creature keep it up and not cast it again, in milliseconds.</summary>
     public long KeptMs { get; private set; }
 
@@ -42,6 +44,9 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
     /// <summary>In percent of the creatures. The ones without the channel do something else, which it would stop.</summary>
     private const int MostUnits = 75;
 
+    /// <summary>Whose target is not the closest one.</summary>
+    public IReadOnlyCollection<FartherTarget> Farther { get; init; } = [];
+
     public bool IsOfMost => Amounts.IsAtLeast(Units.Count, Units.Count + Others, MostUnits);
 
     /// <param name="spell">an endless channel</param>
@@ -63,6 +68,9 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
             return null;
         HashSet<string> units = [.. sights?.Units ?? [], .. casts?.Units ?? []];
         return new EndlessChannel(spell, targets.Count > 0 && targets.Values.Sum() > onSelf ? targets.MaxBy(t => t.Value).Key : null, units, idle.Count(unit => !units.Contains(unit)),
-            casts?.Count ?? 0, sights?.Packets.Count ?? 0, TimeRange.Of(regular), sights?.KeptMs ?? 0, [.. (sights?.Packets ?? []).Concat(casts?.Packets ?? []).Order()]);
+            casts?.Count ?? 0, sights?.Packets.Count ?? 0, TimeRange.Of(regular), sights?.KeptMs ?? 0, [.. (sights?.Packets ?? []).Concat(casts?.Packets ?? []).Order()])
+        {
+            Farther = sights?.Farther.Values ?? (IReadOnlyCollection<FartherTarget>)[]
+        };
     }
 }

@@ -18,9 +18,9 @@ public class GossipExtractorTests
             new[]
             {
                 new GossipWindow(1, 100, true, 10, 1000, new[] { Option(0, "Who are you?") }) { IsFirst = true },
-                new GossipWindow(2, 100, true, 11, 1001, new[] { Option(0, "Go on.") }) { OpenedBy = (10, 0) },
+                new GossipWindow(2, 100, true, 11, 1001, new[] { Option(0, "Go on.") }) { OpenedBy = new GossipChoice(10, 0) },
                 // made by a script
-                new GossipWindow(3, 100, true, 0, 1002, new[] { Option(0, "?") }) { OpenedBy = (11, 0) },
+                new GossipWindow(3, 100, true, 0, 1002, new[] { Option(0, "?") }) { OpenedBy = new GossipChoice(11, 0) },
             },
             new[] { new GossipWindow(5, 101, true, 10, 1005, new[] { Option(0, "Who is it?"), Option(3, "Bye.") }) }
         });

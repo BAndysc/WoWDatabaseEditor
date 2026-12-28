@@ -244,6 +244,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.Differ("It was cast only some time before a fight: what starts the fight makes it cast", fights.PacketsOf(spell));
         else if (fights.FarewellSpells.Contains(spell))
             part.Differ("It was cast only right before the creature despawned, died or stopped to fight", fights.PacketsOf(spell));
+        else if (fights.ChangeSpells.Contains(spell))
+            part.Differ("It was cast only in the moment in which its faction changed or a passenger left: a step of a scene, and no timer", fights.PacketsOf(spell));
         else if (fights.StepSpells.Contains(spell))
             part.CantTell("It was cast once, in the same moment as other spells: rather a step of a scene than a timer", fights.PacketsOf(spell));
         else if (fights.FeignedDeathSpells.Contains(spell))

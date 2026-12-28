@@ -44,6 +44,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     /// <summary>What it keeps forever, e.g. to see somebody hidden, is no spell of the fight, also when it comes a little later.</summary>
     private const int KeptAtSpawnMs = 3000;
 
+    private readonly record struct LastCast(uint Spell, long TimeMs, bool IsOnSelf);
+
     /// <summary>What has to be known about a creature to understand its next event.</summary>
     private sealed class Unit(uint entry)
     {
@@ -61,6 +63,8 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         public long? AnsweredAt;
         /// <summary>When it saw an enemy the last time.</summary>
         public long? ReactedAt;
+        /// <summary>When a script changed what it is the last time.</summary>
+        public long? ChangedAt;
         /// <summary>The one before the first change, null = it did not change yet.</summary>
         public uint? FirstFaction;
         public FightEnablers.Pending Changes { get; } = new();
@@ -71,7 +75,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         /// <summary>When it began the casts which are not done yet, in fights and outside of them.</summary>
         public Dictionary<uint, long> Begun { get; } = new();
         /// <summary>What it cast lately: some of it can be the end.</summary>
-        public List<TimedCast> LastCasts { get; } = new();
+        public List<LastCast> LastCasts { get; } = new();
         /// <summary>When it saw an enemy and what it cast outside of fights: the last of it can begin the next fight.</summary>
         public List<SniffEvent> Opening { get; } = new();
 
@@ -247,8 +251,10 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             moments.OnSelf++;
         if (unit.Surrender != null)
             moments.AfterSurrender++;
+        if (IsOnSelf(e) && e.TimeMs - unit.ChangedAt <= SameUpdateMs)
+            moments.WithChange++;
         unit.LastCasts.RemoveAll(c => e.TimeMs - c.TimeMs > FarewellMs);
-        unit.LastCasts.Add(new TimedCast(spell, e.TimeMs));
+        unit.LastCasts.Add(new LastCast(spell, e.TimeMs, IsOnSelf(e)));
     }
 
     private bool IsRightBeforeFight(SniffEvent e) => NextFight(e) - e.TimeMs <= OpensFightMs;
@@ -264,7 +270,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     private void CountLastCasts(Unit unit, uint entry, SniffEvent end)
     {
-        foreach (var (spell, time) in unit.LastCasts)
+        foreach (var (spell, time, _) in unit.LastCasts)
             if (end.TimeMs - time <= (end.Type == SniffEventType.Death ? LastCastMs : FarewellMs))
                 RecordOf(entry).Moments[spell].AtEnd++;
         unit.LastCasts.Clear();
@@ -323,6 +329,12 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 break;
             case SniffEventType.GossipSelect:
                 unit.AnsweredAt = e.TimeMs;
+                break;
+            case SniffEventType.FactionChanged or SniffEventType.VehicleExit:
+                foreach (var cast in unit.LastCasts)
+                    if (cast.IsOnSelf && e.TimeMs - cast.TimeMs <= SameUpdateMs && !(cast.TimeMs - unit.ChangedAt <= SameUpdateMs))
+                        RecordOf(entry).Moments[cast.Spell].WithChange++;
+                unit.ChangedAt = e.TimeMs;
                 break;
         }
     }
@@ -459,7 +471,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
             }
         var target = TargetOf(record, e, spell);
         fight.Casts.Add(new FightCast(spell, startMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature,
-            e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e)));
+            e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e), TargetHealthPct: e.TargetHealthPct));
     }
 
     /// <summary>Only the end of a cast tells it.</summary>
@@ -472,7 +484,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
         if (cast.Target != null || cast.OnSelf)
             return cast;
         var target = TargetOf(record, end, spell);
-        return cast with { OnSelf = target.IsSelf, Target = target.Guid, OnCreature = target.IsCreature };
+        return cast with { OnSelf = target.IsSelf, Target = target.Guid, OnCreature = target.IsCreature, TargetHealthPct = end.TargetHealthPct };
     }
 
     /// <summary>The guid is null when there is none, or several.</summary>

@@ -68,6 +68,8 @@ public sealed class SniffEvent
     public bool? WhileControlled { get; set; }
     /// <summary>The health of the creature when it cast or spoke.</summary>
     public float? HealthPct { get; set; }
+    /// <summary>The health of the creature which is the target of the cast, when it is another one.</summary>
+    public float? TargetHealthPct { get; set; }
     public string? Target { get; set; }
     public List<string>? Targets { get; set; }
     /// <summary>true = the cast missed its target, or was resisted.</summary>
@@ -109,7 +111,8 @@ public sealed class SniffEvent
 /// <summary>A creature channels a spell.</summary>
 /// <param name="Spell">the spell</param>
 /// <param name="Target">the entry of the first target, 0 = a player, null = none, or itself</param>
-public readonly record struct SniffChannelling(uint Spell, uint? Target);
+/// <param name="TargetGuid">the creature itself, null = no creature</param>
+public readonly record struct SniffChannelling(uint Spell, uint? Target, string? TargetGuid = null);
 
 /// <param name="Faction">0 = the sniff doesn't tell</param>
 /// <param name="NpcFlags">the flags which the player was shown: the server leaves some of them out, e.g. of trainers of other classes</param>

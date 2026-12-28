@@ -32,7 +32,7 @@ public sealed class AmbientObservation
     private readonly Dictionary<(string line, string next), int> followedBy = new();
 
     /// <summary>The first event of each line, and how many times it was said.</summary>
-    public Dictionary<string, (SniffEvent First, int Count)> Lines { get; } = new();
+    public SeenLines Lines { get; } = new();
     /// <summary>What each creature says, by its guid.</summary>
     private readonly Dictionary<string, HashSet<string>> linesOf = new();
 
@@ -54,7 +54,7 @@ public sealed class AmbientObservation
 
     public void AddLine(SniffEvent e, string? before)
     {
-        Lines[e.Text!] = Lines.TryGetValue(e.Text!, out var said) ? (said.First, said.Count + 1) : (e, 1);
+        Lines.Add(e);
         if (!linesOf.TryGetValue(e.Guid ?? "", out var own))
             own = linesOf[e.Guid ?? ""] = new HashSet<string>();
         own.Add(e.Text!);

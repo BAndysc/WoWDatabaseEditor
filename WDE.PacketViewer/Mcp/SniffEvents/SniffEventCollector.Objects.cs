@@ -156,7 +156,8 @@ public unsafe partial class SniffEventCollector
     private readonly List<UniversalGuid> channelTargets = [];
 
     private SniffChannelling? ChannelOf(ref readonly CreateObject created) => !created.Values.TryGetChannelSpell(out var spell) || spell == 0 ? null
-        : new SniffChannelling(spell, created.Values.TryGetChannelTargets(channelTargets) && channelTargets[0] is var target && !target.IsEmpty() && !target.Equals(created.Guid) ? target.Entry : null);
+        : created.Values.TryGetChannelTargets(channelTargets) && channelTargets[0] is var target && !target.IsEmpty() && !target.Equals(created.Guid) ? new SniffChannelling(spell, target.Entry, target.Entry > 0 ? target.ToHexString() : null)
+        : new SniffChannelling(spell, null);
 
     /// <summary>From how far the player saw it come into range.</summary>
     private void TakeDistance(PacketBase basePacket, SniffObjectInfo info, Vec3 position)

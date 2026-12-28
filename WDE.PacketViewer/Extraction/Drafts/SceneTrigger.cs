@@ -219,7 +219,7 @@ public sealed record SceneTrigger
             health = e.HealthPct ?? health;
             // the health is told only with the next thing it does
             if (change != null && e.HealthPct != null)
-                return Surrender(change, health!.Value, health <= 1 ? 1 : (int)MathF.Ceiling(health.Value / HealthStep) * HealthStep);
+                return Surrender(change, health!.Value, LimitOf(health.Value));
             switch (e.Type)
             {
                 case SniffEventType.CombatEnter:
@@ -242,6 +242,9 @@ public sealed record SceneTrigger
             Description = $"{change.Entry} gives up in a fight, its health was {health:0.#}%"
         };
     }
+
+    /// <summary>The event of the health comes there.</summary>
+    private static int LimitOf(float health) => health <= 1 ? 1 : (int)MathF.Ceiling(health / HealthStep) * HealthStep;
 
     /// <summary>The first line of the scene is said once more, and the player entered the area trigger before that, too.</summary>
     private static bool StartsItAgain(IReadOnlyList<SniffEvent> events, SceneTrigger area, string mainActor, long start)
@@ -273,10 +276,46 @@ public sealed record SceneTrigger
             else if (e.Guid == mainActor && SceneBuilder.IsStep(e))
                 step ??= e;
         }
-        return spell == null || (step?.TimeMs ?? line) - spell.TimeMs > MaxAnswerMs ? null : new SceneTrigger
+        if (spell == null || (step?.TimeMs ?? line) - spell.TimeMs > MaxAnswerMs)
+            return null;
+        // one of the hits of a fight, and not a spell which its script waits for
+        if (HealthAfter(events, spell, mainActor) is { } health and <= BeatenHealth)
+            return new SceneTrigger
+            {
+                Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = EntryOf(events, spell, mainActor), TimeMs = spell.TimeMs, HealthPct = LimitOf(health), Description = $"the player beats it in a fight, its health was {health:0.#}%"
+            };
+        return new SceneTrigger
         {
             Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, Description = $"the player casts {spell.Spell} on the main actor"
         };
+    }
+
+    /// <summary>The health is told with the next thing which the creature does.</summary>
+    private const int HealthKnownMs = 2000;
+
+    /// <returns>null = not known, or it does not fight</returns>
+    private static float? HealthAfter(IReadOnlyList<SniffEvent> events, SniffEvent hit, string mainActor)
+    {
+        var fights = false;
+        foreach (var e in events)
+        {
+            if (e.TimeMs > hit.TimeMs + HealthKnownMs)
+                return null;
+            if (e.Guid != mainActor)
+                continue;
+            if (e.TimeMs >= hit.TimeMs && e.HealthPct is { } health)
+                return fights || e.InCombat == true ? health : null;
+            fights = e.Type switch { SniffEventType.CombatEnter => true, SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Spawn => false, _ => fights };
+        }
+        return null;
+    }
+
+    private static uint? EntryOf(IReadOnlyList<SniffEvent> events, SniffEvent hit, string mainActor)
+    {
+        for (int i = events.FirstAt(hit.TimeMs); i < events.Count; ++i)
+            if (events[i].Guid == mainActor)
+                return events[i].Entry;
+        return null;
     }
 
     public static bool IsSpellOfPlayer(SniffEvent e) => e is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player, Spell: > 0 };

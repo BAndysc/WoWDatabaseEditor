@@ -17,8 +17,10 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="Aim">whom it was cast on, next to the one the creature hits with its weapon</param>
 /// <param name="HasNoTarget">neither a unit nor a place, and it hit nobody</param>
 /// <param name="IsTwice">two events cast it in the same moment</param>
+/// <param name="TargetHealthPct">of somebody else, before the cast. null = not known</param>
 public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null,
-    bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown, bool IsTwice = false, bool HasNoTarget = false);
+    bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown, bool IsTwice = false, bool HasNoTarget = false,
+    float? TargetHealthPct = null);
 
 public enum CastAim : byte
 {

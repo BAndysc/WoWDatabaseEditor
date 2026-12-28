@@ -147,7 +147,19 @@ internal static class SpellServiceExtensions
     /// <summary>Part of a quest or of a scene, not of a fight: a credit, the animation of the spawn, a signal to another creature or its death, the way into a vehicle.</summary>
     public static bool IsNoCombatSpell(this IDbcSpellService spells, uint spell) => spells.IsNoTimerSpell(spell)
         || spells.Exists(spell) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.InstaKill))
-        && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry);
+        && spells.HasTarget(spell, t => t == SpellTarget.UnitNearbyEntry) || spells.IsHiddenMark(spell) || spells.ChangesOwnFaction(spell);
+
+    /// <summary>It does nothing but to mark the caster for a script, and the player sees neither its aura nor a line in the combat log.</summary>
+    private static bool IsHiddenMark(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.IsOnCaster(spell) &&
+        !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.ApplyAura)) &&
+        !spells.HasAura(spell, a => a is not (SpellAuraType.None or SpellAuraType.Dummy)) &&
+        spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog);
+
+    private static bool IsOnCaster(this IDbcSpellService spells, uint spell) => !spells.HasTarget(spell, t => t is not (SpellTarget.UnitCaster or SpellTarget.NoTarget));
+
+    /// <summary>It makes the caster an enemy of others for a while, e.g. to spar with them: the fight begins with it.</summary>
+    private static bool ChangesOwnFaction(this IDbcSpellService spells, uint spell) =>
+        spells.HasAura(spell, a => a == SpellAuraType.ModFaction) && spells.IsOnCaster(spell);
 
     /// <summary>Credits, spawns and the way into a vehicle: something happens then, a creature does not do it again and again.</summary>
     public static bool IsNoTimerSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&

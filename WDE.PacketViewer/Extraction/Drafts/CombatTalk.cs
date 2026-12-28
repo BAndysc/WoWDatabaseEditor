@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -68,7 +69,7 @@ public sealed class CombatTalk
     {
         public int Fights, Deaths, Spawns, Fled, KilledAtOnce;
         public float FleeHealth;
-        public Dictionary<CombatCast, Dictionary<string, (SniffEvent first, int count)>> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
+        public Dictionary<CombatCast, SeenLines> Lines { get; } = new() { [CombatCast.Aggro] = new(), [CombatCast.Death] = new(), [CombatCast.Spawn] = new() };
         /// <summary>What was said right after a spawn, also when a fight began then.</summary>
         public HashSet<string> SaidAfterSpawn { get; } = new();
         /// <summary>The first line after a spawn which came later than the ones at once, and how much later than the spawn.</summary>
@@ -207,7 +208,7 @@ public sealed class CombatTalk
         if (early != null)
         {
             data.SaidAfterSpawn.Add(early.Text!);
-            Count(data.Lines[CombatCast.Spawn], early);
+            data.Lines[CombatCast.Spawn].Add(early);
         }
         else
             spawned[guid] = timeMs;
@@ -252,7 +253,7 @@ public sealed class CombatTalk
             AddLine(data, current, e);
         else if (spawned.Remove(guid, out var spawnTime) && e.TimeMs - spawnTime <= AfterSpawnMs)
         {
-            Count(data.Lines[CombatCast.Spawn], e);
+            data.Lines[CombatCast.Spawn].Add(e);
             if (appearances[guid].IsFighting)
                 data.SaidInFightFromSpawn.Add(e.Text!);
         }
@@ -290,7 +291,7 @@ public sealed class CombatTalk
         // some say two lines at once when they see their enemy, but a later one tells that the first one was of the aggro
         var isWithFirst = fight.Unclear is { } together && e.TimeMs - together.TimeMs <= TogetherMs;
         if (!isWithFirst && fight.Unclear is { } first && data.Unclear.Remove(first))
-            Count(data.Lines[CombatCast.Aggro], first);
+            data.Lines[CombatCast.Aggro].Add(first);
         if (isWithFirst)
             data.Unclear.Add(e);
         else if (atStart && fight.Death - fight.Start <= AfterAggroMs)
@@ -298,7 +299,7 @@ public sealed class CombatTalk
         else if (atStart && fight.IsWithItem)
             data.AfterItem.Add(e);
         else
-            Count(data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death], e);
+            data.Lines[atStart ? CombatCast.Aggro : CombatCast.Death].Add(e);
     }
 
     /// <summary>The first lines are of the spawn when nearly all spawns have one, no matter that a pause is before them.</summary>
@@ -307,13 +308,13 @@ public sealed class CombatTalk
         if (data.Late.Count == 0)
             return;
         var lines = data.Lines[CombatCast.Spawn];
-        var isOfSpawn = data.Late.Count >= MinLate && Amounts.IsAtLeast(data.Late.Count + lines.Values.Sum(l => l.count), data.Spawns, NearlyEach);
+        var isOfSpawn = data.Late.Count >= MinLate && Amounts.IsAtLeast(data.Late.Count + lines.Times, data.Spawns, NearlyEach);
         // (each spawn with another line: they are parts of an event)
         var texts = data.Late.Select(l => l.Line.Text!).Concat(lines.Keys).Distinct().Count();
-        isOfSpawn &= texts == 1 || texts < data.Late.Count + lines.Values.Sum(l => l.count);
+        isOfSpawn &= texts == 1 || texts < data.Late.Count + lines.Times;
         foreach (var (line, _) in data.Late)
             if (isOfSpawn)
-                Count(lines, line);
+                lines.Add(line);
             else
                 CountElsewhere(data, line.Text!);
         if (isOfSpawn)
@@ -330,7 +331,7 @@ public sealed class CombatTalk
         var (onSpawn, onAggro) = (data.Lines[CombatCast.Spawn], data.Lines[CombatCast.Aggro]);
         var lines = onSpawn.Count > 0 && onAggro.Count == 0 ? onSpawn : onAggro;
         foreach (var line in data.AfterBoth)
-            Count(lines, line);
+            lines.Add(line);
         data.AfterBoth.Clear();
     }
 
@@ -346,7 +347,7 @@ public sealed class CombatTalk
                 CountElsewhere(data, line.Text!);
             }
             else
-                Count(onAggro, line);
+                onAggro.Add(line);
         data.AfterItem.Clear();
     }
 
@@ -387,16 +388,13 @@ public sealed class CombatTalk
                 data.KilledAtOnce++;
                 data.SaidWhenKilledAtOnce.Add(line.Text!);
             }
-            Count(data.Lines[when ?? CombatCast.Aggro], line);
+            data.Lines[when ?? CombatCast.Aggro].Add(line);
         }
         data.Unclear.Clear();
     }
 
     /// <returns>null = both or none, that tells nothing</returns>
     private static CombatCast? MomentOf(bool isOfAggro, bool isOfDeath) => isOfAggro == isOfDeath ? null : isOfAggro ? CombatCast.Aggro : CombatCast.Death;
-
-    private static void Count(Dictionary<string, (SniffEvent first, int count)> lines, SniffEvent e) => lines[e.Text!] = lines.TryGetValue(e.Text!, out var said)
-        ? (said.first, said.count + 1) : (e, 1);
 
     private SniffEvent? Take(string guid, long since) => pending.TryGetValue(guid, out var line) && line.TimeMs >= since && pending.Remove(guid) ? line : null;
 
@@ -436,18 +434,18 @@ public sealed class CombatTalk
         foreach (var (when, times, what) in new[] { (CombatCast.Aggro, data.Fights, "beginnings of fights"), (CombatCast.Death, data.Deaths, "deaths"), (CombatCast.Spawn, data.Spawns, "spawns") })
         {
             // what it says at any time is there by accident
-            var said = data.Lines[when].Where(l => l.Value.count > data.Elsewhere.GetValueOrDefault(l.Key)).OrderByDescending(l => l.Value.count).ToList();
+            var said = data.Lines[when].Where(l => l.Value.Count > data.Elsewhere.GetValueOrDefault(l.Key)).OrderByDescending(l => l.Value.Count).ToList();
             if (said.Count == 0)
                 continue;
             // every time something else, and mostly nothing: events make single ones say something, not the spawn
-            if (when == CombatCast.Spawn && said.Count > 1 && said.All(l => l.Value.count == 1) && said.Count * 2 <= times)
+            if (when == CombatCast.Spawn && said.Count > 1 && said.All(l => l.Value.Count == 1) && said.Count * 2 <= times)
             {
                 notes.Add($"{said.Count} of {times} spawns say something, each another line: rather parts of an event, they are not drafted: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
                 continue;
             }
-            var count = Math.Min(said.Sum(l => l.Value.count), times);
+            var count = Math.Min(said.Sum(l => l.Value.Count), times);
             var chance = times >= FightsToTellChance ? Amounts.RoundPercent(count * 100f / times) : 100;
-            result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.first)))
+            result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.First)))
             {
                 Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.KilledAtOnce
             });

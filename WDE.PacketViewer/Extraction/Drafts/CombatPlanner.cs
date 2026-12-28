@@ -50,12 +50,12 @@ public static class CombatPlanner
     {
         var groups = precedents.GroupBy(p => p.Cast.Cast).Where(g => Fits(g.Key, g.ToList(), seen)).OrderByDescending(g => g.Select(p => p.Entry).Distinct().Count()).ToList();
         var likeThis = groups.Count > 0 ? groups[0].Select(p => p.Cast).ToList() : null;
-        var cast = likeThis?[0].Cast ?? Guess(seen);
+        var cast = seen.IsOnlyInOpenings ? CombatCast.Aggro : likeThis?[0].Cast ?? Guess(seen);
         var target = TargetOf(seen, cast, likeThis);
         var first = cast == CombatCast.Timed ? CombatTimes.First(seen, likeThis) : default;
         var repeat = CombatTimes.Repeats(seen, likeThis, cast, notes, name);
         var range = cast == CombatCast.Range ? RangeOf(seen, likeThis) : default;
-        var isMain = (seen.Repeat.Count < (likeThis == null ? 1 : CombatTimes.EnoughSamples) || seen.Repeat.Min() <= MaxMainSpellPauseMs) &&
+        var isMain = !IsRareOrLate(seen, repeat) && (seen.Repeat.Count < (likeThis == null ? 1 : CombatTimes.EnoughSamples) || seen.Repeat.Min() <= MaxMainSpellPauseMs) &&
                      (likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) && (seen.IsShot || !NeedsDistance(seen)) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count);
         if (cast == CombatCast.Range && !isMain && ComesAfterEnemy(seen, range))
             (cast, range, first) = (CombatCast.Timed, default, CombatTimes.First(seen, null));
@@ -115,9 +115,24 @@ public static class CombatPlanner
     private static int HealthPctOf(CombatObservation seen, CombatCast cast, List<CombatSpell>? likeThis) => cast switch
     {
         CombatCast.LowHealth => BelowUnused(likeThis != null ? CombatTimes.Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen), seen),
+        CombatCast.HurtFriend when seen.HealthOfOthers.Count >= CombatTimes.EnoughSamples => HurtStepOf(seen.HealthOfOthers),
         CombatCast.HurtFriend => likeThis != null && CombatTimes.Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
         _ => 0
     };
+
+    /// <summary>The health which scripts wait for, in percent.</summary>
+    private static readonly int[] HurtSteps = [25, 50, 75, 90];
+    /// <summary>One in so many was hit in the meantime: the client knows of more health than the server.</summary>
+    private const int StaleHealthOf = 4;
+
+    /// <summary>The least step which nearly all of the healed were below.</summary>
+    private static int HurtStepOf(IReadOnlyCollection<float> health)
+    {
+        var highest = health.Order().ElementAt(health.Count - 1 - health.Count / StaleHealthOf);
+        return HurtSteps.FirstOrDefault(step => highest <= step + HealthInaccuracyPct, HurtSteps[^1]);
+    }
+
+    private const float HealthInaccuracyPct = 2.5f;
 
     /// <summary>From one distance to the other, in yards.</summary>
     private readonly record struct Reach(int Min, int Max);
@@ -163,6 +178,10 @@ public static class CombatPlanner
         CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || CombatTimes.Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
         _ => !IsFromAfar(seen) && !IsOfLowHealth(seen)
     };
+
+    /// <summary>A caster which stands far away for such a spell would do nothing most of the time, or at the beginning of each fight.</summary>
+    private static bool IsRareOrLate(CombatObservation seen, TimeRange repeat) =>
+        repeat.Min > MaxMainSpellPauseMs || seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Min() > ReachesEnemyMs;
 
     /// <summary>The range is not what it waits for: it comes long after the enemy is there.</summary>
     private static bool ComesAfterEnemy(CombatObservation seen, Reach range) => range.Min < MeleeRange && seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Max() > 2 * ReachesEnemyMs

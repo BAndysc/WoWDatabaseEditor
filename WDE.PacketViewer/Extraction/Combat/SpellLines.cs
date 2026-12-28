@@ -45,7 +45,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
     /// <param name="explained">the lines of the beginnings of fights and such</param>
     public static SpellLines Find(uint entry, IReadOnlyList<Fight> fights, IReadOnlyCollection<uint> spells, IReadOnlySet<string> explained)
     {
-        var times = new Dictionary<string, (SniffEvent First, int Count)>();
+        var times = new SeenLines();
         var moments = new List<(string Text, LineMoment Moment)>();
         var together = new Dictionary<(string Text, uint Spell), int>();
         foreach (var fight in fights)
@@ -54,7 +54,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
                 var text = line.Text!;
                 if (explained.Contains(text))
                     continue;
-                times[text] = times.TryGetValue(text, out var said) ? (said.First, said.Count + 1) : (line, 1);
+                times.Add(line);
                 moments.Add((text, new LineMoment(fight.StartMs is { } start ? (int)(line.TimeMs - start) : null, line.HealthPct) { IsUnhurt = !fight.Health.Exists(h => h.TimeMs <= line.TimeMs) }));
                 foreach (var spell in fight.Casts.Where(c => Math.Abs(c.TimeMs - line.TimeMs) <= TogetherMs && spells.Contains(c.Spell)).Select(c => c.Spell).Distinct())
                     together[(text, spell)] = together.GetValueOrDefault((text, spell)) + 1;

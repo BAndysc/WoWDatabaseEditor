@@ -106,6 +106,7 @@ public sealed class AmbientObserver
         private readonly List<SniffEvent> spoken;
         private readonly ILookup<string, long> fightsOf;
         private readonly SpellHitObserver hits;
+        private readonly ChannelledTargets targets;
         private readonly Dictionary<string, Unit> units = new();
         private SniffEvent? lastDeath;
 
@@ -124,7 +125,9 @@ public sealed class AmbientObserver
             entryOf = sniff.Objects.GroupBy(o => o.Value.Guid).ToDictionary(o => o.Key, o => o.First().Key.Entry);
             spoken = events.Where(IsLine).ToList();
             fightsOf = events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
-            hits = new SpellHitObserver(sniff.ObjectsByGuid(), entry => IsLeftOut(entry) ? null : RecordOf(entry).Hits, spells, withPlayers: true);
+            var objects = sniff.ObjectsByGuid();
+            targets = new ChannelledTargets(objects);
+            hits = new SpellHitObserver(objects, entry => IsLeftOut(entry) ? null : RecordOf(entry).Hits, spells, withPlayers: true);
         }
 
         public void Observe()
@@ -178,7 +181,7 @@ public sealed class AmbientObserver
         private void AddSight(SniffEvent e, Unit unit)
         {
             var (guid, record) = (unit.Guid, unit.Record);
-            if (e.Channels is not var (spell, target) || !spells.IsEndlessChannel(spell))
+            if (e.Channels is not var (spell, target, targetGuid) || !spells.IsEndlessChannel(spell))
             {
                 if (e.Type == SniffEventType.InRange && e.InCombat != true)
                     record.SeenIdle.Add(guid);
@@ -188,6 +191,8 @@ public sealed class AmbientObserver
             var sights = record.SightsOf(spell);
             sights.Units.Add(guid);
             sights.Packets.Add(e.Packet);
+            if (targetGuid != null && targets.Find(guid, targetGuid) is { } farther)
+                sights.Farther[guid] = farther;
             if (target == null)
                 sights.OnSelf++;
             else if (target is > 0 and var entry)

@@ -104,6 +104,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfLinesOfPlayer(events, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfOthersNearby(events, scene.Content.Objects, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfVehicles(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        notes.AddRange(SceneNotes.OfFalls(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfLooks(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(new SceneObjects(events, scene.Content.Objects, spells.Value, database).NotesOf(scene.Steps, scene.Content.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfSpawnsBefore(events, scene.Content.Actors, scene.Steps, scene.Content.Objects, spells.Value, scene.StartMs));
@@ -119,7 +120,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfOtherPlaces(events, steps, scene.Content.Objects));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneNotes.OfRepeats(steps));
-        notes.AddRange(SceneNotes.OfUnknownSpells(steps, spells.Value));
+        notes.AddRange(SceneNotes.OfUnknownSpells(steps, trigger, spells.Value));
         notes.AddRange(SceneNotes.OfPlaces(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
         notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));

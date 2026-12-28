@@ -100,6 +100,10 @@ public unsafe partial class SniffEventCollector
         else if ((updateObjectFollower.GetIntOrDefault(caster, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.PlayerControlled) != 0)
             e.ByPlayer = true;
         e.HealthPct = HealthOf(caster);
+        // (with old clients only the hits tell whom it is for)
+        var target = data->TargetUnit.Type == UniversalHighGuid.Null && data->HitTargets.Count == 1 ? data->HitTargets.AsSpan()[0] : data->TargetUnit;
+        if (!target.Equals(caster))
+            e.TargetHealthPct = HealthOf(target);
     }
 
     /// <summary>The client asks the creature which it controls to cast something.</summary>

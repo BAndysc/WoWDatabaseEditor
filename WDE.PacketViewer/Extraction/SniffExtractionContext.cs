@@ -19,6 +19,9 @@ namespace WDE.PacketViewer.Extraction;
 /// <param name="Info">what the sniff tells about the object</param>
 public readonly record struct Sighting(int Sniff, SniffObjectInfo Info);
 
+/// <summary>Seen in a sniff, but the database has no template for it.</summary>
+public readonly record struct UnknownEntry(bool IsGameObject, uint Entry);
+
 /// <summary>A creature or a gameobject of the sniffs. One server object seen in several sniffs is one item.</summary>
 public sealed class SniffedObject
 {
@@ -60,7 +63,7 @@ public sealed class SniffExtractionContext
     public required List<SniffedObject> Creatures { get; init; }
     public required List<SniffedObject> GameObjects { get; init; }
     /// <summary>Entries the database has no template for, e.g. of a newer expansion. Their objects are left out.</summary>
-    public required IReadOnlyCollection<(bool isGameObject, uint entry)> UnknownEntries { get; init; }
+    public required IReadOnlyCollection<UnknownEntry> UnknownEntries { get; init; }
     public required IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> CreatureSpawns { get; init; }
     public required GameObjectSpawns GameObjectSpawns { get; init; }
     /// <summary>Scripts which make creatures act though they have no script of their own.</summary>
@@ -154,11 +157,11 @@ public sealed class SniffExtractionContext
     }
 
     /// <summary>The creatures and gameobjects of all sniffs, and the entries which the database does not have.</summary>
-    private static (IReadOnlyCollection<SniffedObject> Objects, HashSet<(bool, uint)> UnknownEntries) FindObjects(
+    private static (IReadOnlyCollection<SniffedObject> Objects, HashSet<UnknownEntry> UnknownEntries) FindObjects(
         IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database, uint? onlyEntry)
     {
         var objects = new Dictionary<UniversalGuid, SniffedObject>();
-        var unknownEntries = new HashSet<(bool, uint)>();
+        var unknownEntries = new HashSet<UnknownEntry>();
         for (int i = 0; i < sniffs.Count; ++i)
         {
             foreach (var (guid, info) in sniffs[i].Objects)
@@ -170,7 +173,7 @@ public sealed class SniffExtractionContext
                 var name = isGameObject ? database.GetCachedGameObjectTemplate(guid.Entry)?.Name : database.GetCachedCreatureTemplate(guid.Entry)?.Name;
                 if (name == null)
                 {
-                    unknownEntries.Add((isGameObject, guid.Entry));
+                    unknownEntries.Add(new UnknownEntry(isGameObject, guid.Entry));
                     continue;
                 }
                 if (!objects.TryGetValue(guid, out var item))

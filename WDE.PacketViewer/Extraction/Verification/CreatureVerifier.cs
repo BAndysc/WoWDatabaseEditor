@@ -46,6 +46,7 @@ public static class CreatureVerifier
         known.UnionWith(comparison.Ambient?.EndlessChannels.Select(c => c.Spell) ?? []);
         known.UnionWith(fights.FarewellSpells);
         known.UnionWith(fights.StepSpells);
+        known.UnionWith(fights.ChangeSpells);
         known.UnionWith(fights.FeignedDeathSpells);
         known.UnionWith(fights.SpawnSpells.Keys);
         known.UnionWith(fights.UnknownSpells);

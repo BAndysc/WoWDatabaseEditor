@@ -78,6 +78,19 @@ public class AmbientObserverTests
         Assert.That(channels.Select(c => (c.Target, c.Units.Count, c.Others, c.Casts, c.Sights, c.Repeat?.Min)), Is.EqualTo(isChannel ? new[] { ((uint?)bunny, 1, 1, 2, 1, (int?)pause) } : []));
     }
 
+    [TestCase(10, null)]
+    [TestCase(30, 20f, Description = "the other one is closer")]
+    public void TheTargetOfABeamCanBeFartherThanTheClosest(float yards, float? closest)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["a"] = At("a", 1, 0), ["target"] = At("target", 9, yards), ["other"] = At("other", 9, -20)
+        };
+        Assert.That(new ChannelledTargets(objects).Find("a", "target")?.ClosestYards, Is.EqualTo(closest));
+
+        static SniffObjectInfo At(string guid, uint entry, float x) => new() { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature, Map = 0, FirstPosition = [x, 0, 0] };
+    }
+
     [TestCase(0, true)]
     [TestCase(1500, false, Description = "a timer of its own")]
     public void AnEmoteInTheMomentOfAHitAnswersIt(int after, bool isAnswer)

@@ -74,7 +74,7 @@ public unsafe partial class SniffEventCollector
         {
             IsFirst = isFirst,
             // another object: the option did something else and it is a later conversation
-            OpenedBy = !isFirst && gossipSelected is { } selected && selected.Source.Equals(packet.GossipSource) ? (selected.Menu, selected.Option) : null
+            OpenedBy = !isFirst && gossipSelected is { } selected && selected.Source.Equals(packet.GossipSource) ? new GossipChoice(selected.Menu, selected.Option) : null
         });
         gossipHellosPending = isFirst ? gossipHellosPending - 1 : 0;
         gossipSelected = null;

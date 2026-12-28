@@ -377,6 +377,18 @@ public class CombatObserverTests
         Assert.That((record.EndlessChannels.Contains(Rush), record.Spells.ContainsKey(Rush)), Is.EqualTo((isSeenInPeace, !isSeenInPeace)));
     }
 
+    [TestCase(0, false, Description = "a script gives up the fight for a scene")]
+    [TestCase(4000, true)]
+    public void ASpellInTheMomentOfANewFactionIsNoTimer(int before, bool isOfFight)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 9000, Rush);
+        sniff.Events[^1].Target = sniff.Events[^1].Guid;
+        Add(SniffEventType.FactionChanged, 9000 + before);
+        Add(SniffEventType.CombatExit, 60000);
+        Assert.That(Observe().Spells.ContainsKey(Rush), Is.EqualTo(isOfFight));
+    }
+
     [TestCase(1200, 1)]
     [TestCase(2500, 0, Description = "two timers")]
     public void TwoSpellsWithTheSamePauseAreAPair(int second, int pairs)

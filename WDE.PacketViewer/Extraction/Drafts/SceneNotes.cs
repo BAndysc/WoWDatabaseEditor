@@ -45,9 +45,21 @@ public static class SceneNotes
     }
 
     /// <summary>A server casts nothing which it does not know.</summary>
-    public static IEnumerable<string> OfUnknownSpells(IReadOnlyList<SceneStep> steps, IDbcSpellService spells) =>
-        spells.SpellCount == 0 ? [] : steps.Where(s => s.Kind == SceneStepKind.Cast && !spells.Exists(s.Id)).Select(s => (s.Entry, s.Id)).Distinct()
-            .Select(cast => $"{cast.Entry} casts {cast.Id}, which is not in the client data: the server needs the spell in its own tables, or casts nothing");
+    public static IEnumerable<string> OfUnknownSpells(IReadOnlyList<SceneStep> steps, SceneTrigger? trigger, IDbcSpellService spells)
+    {
+        if (spells.SpellCount == 0)
+            return [];
+        var ofTrigger = trigger is { Kind: SceneTriggerKind.UseItem, Id: var used } && !spells.Exists(used)
+            ? (string[])[$"The scene seems to begin with the spell {used} of the player, which is not in the client data: no server has it, so the event never comes. Look for another reason, e.g. the health of the creature"] : [];
+        return ofTrigger.Concat(steps.Where(s => s.Kind == SceneStepKind.Cast && !spells.Exists(s.Id)).Select(s => (s.Entry, s.Id)).Distinct()
+            .Select(cast => $"{cast.Entry} casts {cast.Id}, which is not in the client data: the server needs the spell in its own tables, or casts nothing"));
+    }
+
+    /// <summary>Who falls does it on its own when nothing keeps it in the air any more, a script has no step for that.</summary>
+    public static IEnumerable<string> OfFalls(IReadOnlyList<SniffEvent> events, IReadOnlyCollection<string> actors, int fromPacket, int toPacket, long startMs) =>
+        events.Where(e => e is { Type: SniffEventType.Move, Falls: true, Guid: { } guid } && e.Packet >= fromPacket && e.Packet <= toPacket && actors.Contains(guid))
+            .Select(e => $"{e.Entry} falls{(ScenePosition.Of(e.Position) is { } ground ? $" to the height {ground.Z:0.#}" : "")} at {e.TimeMs - startMs} ms (packet {e.Packet}): the draft has no step for it. " +
+                "Spawned in the air it can stay there: take away what makes it hover or fly in that moment, or spawn it on the ground");
 
     /// <summary>The drafts cast on creatures and players, not at a place.</summary>
     public static IEnumerable<string> OfPlaces(IReadOnlyList<SceneStep> steps, IDbcSpellService spells) =>

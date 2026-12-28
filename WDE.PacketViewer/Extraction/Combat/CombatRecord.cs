@@ -37,6 +37,8 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> FarewellSpells { get; internal set; } = [];
     /// <summary>What it cast in its death on the one it was hitting.</summary>
     internal HashSet<uint> DeathSpellsOnEnemy { get; } = new();
+    /// <summary>On itself, only when its faction changes or a passenger leaves.</summary>
+    public IReadOnlyList<uint> ChangeSpells { get; internal set; } = [];
     /// <summary>What it cast only once, in the same moment as another one of them: rather one step of a scene than several timers.</summary>
     public IReadOnlyList<uint> StepSpells { get; internal set; } = [];
     /// <summary>What it casts only without health, in fights in which it seems to die and does not.</summary>
@@ -196,4 +198,6 @@ internal sealed class CastMoments
     public int AtEnd;
     /// <summary>On itself, in the moment in which it stopped to fight.</summary>
     public int AtExit;
+    /// <summary>On itself, in the moment in which it got another faction, or somebody left it as a vehicle.</summary>
+    public int WithChange;
 }

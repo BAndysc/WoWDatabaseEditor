@@ -141,6 +141,9 @@ internal sealed class AmbientPlanner
         }
         if (channel.Others > 0)
             plan.Notes.Add($"{channel.Others} creature(s) of the entry were seen without {spells.Named(channel.Spell)}: look at them, they can need a script of their own");
+        if (channel.Farther.Count > 0)
+            plan.Notes.Add($"The draft takes the closest target, but {channel.Farther.Count} of {channel.Units.Count} creatures channel on one farther away: " +
+                           $"{string.Join(", ", channel.Farther.Take(MaxTargetsTold).Select(f => $"{f.Unit} on {f.Target} ({f.Yards:0} yd, the closest is {f.ClosestYards:0} yd away)"))}. Their spawns need the guid of the target");
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = channel.Spell, FirstMs = BuffAfterMs, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),

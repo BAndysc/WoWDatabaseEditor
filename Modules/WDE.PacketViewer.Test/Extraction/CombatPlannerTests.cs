@@ -105,6 +105,35 @@ public class CombatPlannerTests
         Assert.That((plan.NeedsNoAura, plan.OnlyPlayers), Is.EqualTo((needsNoAura, onlyPlayers)));
     }
 
+    [Test]
+    public void ASpellOfTheOpeningIsCastOnce()
+    {
+        var seen = new CombatObservation { Spell = 1, OnSelf = 5, First = { 0, 0, 0 }, Repeat = { 1200, 2400 }, LatestMs = 3600, LongestWithout = 7250 };
+        Assert.That(Plan(seen), Has.Property(nameof(CombatSpell.Cast)).EqualTo(CombatCast.Aggro).And.Property(nameof(CombatSpell.RepeatMax)).Zero);
+        seen.LatestMs = 20000;
+        Assert.That(Plan(seen).Cast, Is.EqualTo(CombatCast.Timed));
+    }
+
+    [TestCase(new[] { 0, 500, 900 }, 2500, true)]
+    [TestCase(new[] { 6500, 7000, 18000 }, 4800, false, Description = "it fights in melee until then")]
+    [TestCase(new[] { 0, 500, 900 }, 23500, false, Description = "it would only stand there")]
+    public void ACasterKeepsItsDistanceOnlyForWhatItCastsAllTheTime(int[] first, int pause, bool isMain)
+    {
+        var other = Other(5, CombatCast.Range) with { Cast = new CombatSpell { Spell = 1, Cast = CombatCast.Range, IsMainSpell = true, RangeMax = 30, RepeatMin = pause, RepeatMax = pause * 2 } };
+        var seen = new CombatObservation { Spell = 1, OnOthers = 3, IsShot = true, Range = new SpellRange(0, 30) };
+        seen.First.AddRange(first);
+        Assert.That(Plan(seen, other).IsMainSpell, Is.EqualTo(isMain));
+    }
+
+    [TestCase(new[] { 72f, 86, 79, 40, 30 }, 90)]
+    [TestCase(new[] { 45f, 20, 48, 99 }, 50, Description = "one of them was hit in the meantime")]
+    public void TheHealedOnesTellTheHealth(float[] health, int pct)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { 2000 }, OnOthers = 5, IsHeal = true, IsForFriends = true };
+        seen.HealthOfOthers.AddRange(health);
+        Assert.That(Plan(seen).HealthPct, Is.EqualTo(pct));
+    }
+
     [TestCase(0, 2)]
     [TestCase(1, 0)]
     public void ACastBarIsNotTriggered(int withBar, int flags)

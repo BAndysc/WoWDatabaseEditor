@@ -23,6 +23,8 @@ public sealed class CombatObserver
     private const int MinAtOnce = 2;
     /// <summary>In percent: the other spell can be out of sight.</summary>
     private const int MostlyFollows = 80;
+    /// <summary>The same, when the names tell that it is a part of the other spell.</summary>
+    private const int PartMostlyFollows = 60;
     private const int MinInPeace = 2;
     /// <summary>In percent: some scripts leave one point of health to who seems to die.</summary>
     private const float SeemsDeadPct = 0.1f;
@@ -108,6 +110,8 @@ public sealed class CombatObserver
         cast.ExceptWith(record.FarewellSpells);
         record.FeignedDeathSpells = FindFeignedDeath(record, cast);
         cast.ExceptWith(record.FeignedDeathSpells);
+        record.ChangeSpells = cast.Where(s => record.Moments.GetValueOrDefault(s) is { WithChange: > 0 } moments && moments.WithChange == moments.All).ToList();
+        cast.ExceptWith(record.ChangeSpells);
         record.StepSpells = FindSteps(record, cast);
         cast.ExceptWith(record.StepSpells);
         var travels = cast.Where(s => record.Moments.GetValueOrDefault(s) is { All: 1 } && spells.IsTravel(s)).ToList();
@@ -163,6 +167,8 @@ public sealed class CombatObserver
         if (record.StepSpells.Count > 0)
             notes.Add($"{string.Join(" and ", record.StepSpells.Select(s => spells.Named(s)))}: cast once, in the same moment as each other (packet {record.PacketsOf(record.StepSpells[0]).First()}). " +
                 "Rather a step of a scene in the fight than timers, so they are not drafted: see with sniff_events what comes before them");
+        foreach (var spell in record.ChangeSpells)
+            notes.Add($"{spells.Named(spell)}: cast only in the moment in which a script gives it another faction, or its passenger leaves (packet {record.PacketsOf(spell).First()}): a step of a scene and no timer, so it is not drafted");
         if (record.FeignedDeathSpells.Count > 0)
             notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
                 "the steps of a scene, which begins when its health would be 0. They are not drafted: sniff_scene_draft from that packet on drafts them. " +
@@ -302,7 +308,8 @@ public sealed class CombatObserver
         }
         var result = new Dictionary<uint, uint>();
         foreach (var ((spell, first), times) in after.OrderByDescending(a => a.Value))
-            if ((times >= MinFollowing && Amounts.IsAtLeast(times, count[spell], MostlyFollows) || times == count[spell] && spells.IsPartOf(spell, first)) && !result.ContainsKey(first))
+            if ((times >= MinFollowing && Amounts.IsAtLeast(times, count[spell], MostlyFollows) || times == count[spell] && spells.IsPartOf(spell, first) ||
+                    times >= MinFollowing && Amounts.IsAtLeast(times, count[spell], PartMostlyFollows) && spells.IsPartOf(spell, first)) && !result.ContainsKey(first))
                 AddPair(spell, first);
         foreach (var ((spell, first), times) in atOnce)
             if (times >= MinAtOnce && times == count[spell] && !result.ContainsKey(first))
@@ -404,6 +411,7 @@ public sealed class CombatObserver
             }
             if (last is { } end)
             {
+                seen.LatestMs = Math.Max(seen.LatestMs, (int)(end - fight.SeenFromMs));
                 seen.LongestWithout = Math.Max(seen.LongestWithout, (int)(fight.EndMs - end));
                 seen.FightsWith++;
                 if (fight.StartMs != null)
