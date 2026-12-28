@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -19,6 +18,10 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 public class RandomMovementExtractor : ISniffCandidateExtractor
 {
     private const int MinMoves = 4;
+    /// <summary>Enough to be sure.</summary>
+    private const int ManyMoves = 10;
+    /// <summary>The points further away than that part of them can be a chase.</summary>
+    private const float UsualPart = 0.95f;
     private const float MaxWanderDistance = 30;
 
     private readonly IQueryGenerator<CreatureMovementUpdate> movement;
@@ -46,8 +49,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var distances = units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => Vector3.Distance(p.Position, home)).Order().ToList();
             if (distances.Count == 0)
                 continue;
-            // the furthest points can be a chase
-            var distance = Math.Clamp(MathF.Ceiling(distances[(int)((distances.Count - 1) * 0.95f)]), 2, MaxWanderDistance);
+            var distance = Math.Clamp(MathF.Ceiling(distances[(int)((distances.Count - 1) * UsualPart)]), 2, MaxWanderDistance);
             var notes = new List<string> { $"{moves} random moves" };
             if (spawn.MovementType != MovementType.Idle)
                 notes.Add($"The database has movement {spawn.MovementType}, distance {spawn.WanderDistance}");
@@ -58,7 +60,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                 Id = $"wander:{guid}", Kind = Kind, Entry = spawn.Entry, DatabaseGuid = guid, Notes = notes,
                 SniffGuids = units.Select(u => u.GuidString).ToList(),
                 Packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = moves >= 10 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = moves >= ManyMoves ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{units[0].Name} ({spawn.Entry}): wanders up to {distance:0} yd",
                 Details = new { distance, moves },
                 CreateQuery = _ => Task.FromResult<IQuery?>(movement.TryUpdate(new CreatureMovementUpdate

@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Managers;
+using WDE.Common.Services;
+using WDE.Common.Services.Mcp;
+using WDE.Module.Attributes;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+public sealed class SniffEventsInput
+{
+    [Description("Index of the packet viewer document (packet_documents)")]
+    public int DocumentIndex { get; init; }
+    public int? FromPacket { get; init; }
+    public int? ToPacket { get; init; }
+    [Description("Only events of this object - as the actor, or as a target. The full guid as returned by sniff_objects, or its last hex digits (e.g. 3D397F) when they identify one object")]
+    public string? Guid { get; init; }
+    [Description("Only events of objects with this entry, as the actor")]
+    public uint? Entry { get; init; }
+    [Description("With entry: also what others do to these objects, e.g. the spells which a player casts on them")]
+    public bool IncludeTargets { get; init; }
+    [Description("Only these event types: chat, emote, sound, object_sound, music, scene_play (id = scene, 0 or none = started by its script package), scene_trigger (text = name of the event of the scene), scene_complete, scene_skipped (by the player), scene_cancel (by the server), cinematic, movie, anim_kit_oneshot, anim_kit_set, spell_visual_kit, spell_visual (of a spell without its cast, position = where it goes), spell_cast_start, spell_cast, spell_cast_failed, aura_applied, aura_removed, gossip_hello, gossip_menu, gossip_select, vendor_list (count = items), loot (id = 1 corpse, 2 pickpocketing, 3 fishing, 6 skinning, value = copper, options = items), quest_details (the window which offers a quest), quest_offer_reward (the window of the reward, with its text), quest_accept, quest_objectives_complete, quest_reward, quest_failed, quest_kill_credit, player_use_gameobject, player_spell_click, player_use_item, player_enter_areatrigger, player_leave_areatrigger, phase_shift, move, move_random, turn (only the facing changes), jump, vehicle_enter, vehicle_exit, spawn, in_range, despawn, out_of_range, death, combat_enter, combat_exit, ai_reaction (Hostile = the moment of aggro), gameobject_state (a door opens, something is used), gameobject_custom_anim, gameobject_anim_kit, quest_mark (the ! or ? above a quest giver changed), world_state (only changes), weather, npc_flags_changed, faction_changed, display_changed, stand_state (sits, kneels, sleeps...), emote_state (an emote which stays)")]
+    public List<SniffEventType>? Types { get; init; }
+    [Description("Drop path points from move events (only start/end), for a compact overview")]
+    public bool NoPathPoints { get; init; }
+    public int Offset { get; init; }
+    public const int MaxLimit = 2000;
+    [Description("Max events to return (default 200, at most 2000: page with offset)")]
+    public int Limit { get; init; } = 200;
+}
+
+public sealed class SniffEventDto
+{
+    public required SniffEvent Event { get; init; }
+    public string? Name { get; init; }
+    public string? SpellName { get; init; }
+    public string? TargetName { get; init; }
+    public string? QuestName { get; init; }
+}
+
+public sealed class SniffEventsOutput
+{
+    public int Total { get; init; }
+    public bool Truncated { get; init; }
+    public required List<SniffEventDto> Events { get; init; }
+}
+
+[AutoRegister]
+[SingleInstance]
+public class SniffEventsTool : McpTool<SniffEventsInput, SniffEventsOutput>
+{
+    private readonly IDocumentManager documentManager;
+    private readonly SniffEventIndexService index;
+    private readonly ICachedDatabaseProvider databaseProvider;
+    private readonly ISpellService spellService;
+
+    public SniffEventsTool(IDocumentManager documentManager, SniffEventIndexService index,
+        ICachedDatabaseProvider databaseProvider, ISpellService spellService)
+    {
+        this.documentManager = documentManager;
+        this.index = index;
+        this.databaseProvider = databaseProvider;
+        this.spellService = spellService;
+    }
+
+    public override string Name => "sniff_events";
+    public override string Description => "Returns what happened in an open sniff as structured events (JSON), filtered by packet range, " +
+        "object guid/entry and event types, paged: chat lines (with emote/sound), spell casts (caster, targets, destination), aura changes, " +
+        "gossip menus/selections, quest accept/kill credit/complete/reward, player interactions (use gameobject/item, spell click, area triggers), paths (from, " +
+        "points, waits, duration; not what a creature walks or turns while it fights: packet_get shows these packets), spawns/despawns (position, despawn timer), " +
+        "deaths, combat and aggro, marks of quest givers, world states, weather, npcflags/faction/display changes, " +
+        "phase shifts (with the phases which came and went). Use it to turn a sniff into scripts: e.g. a quest's packet range + the quest giver's guid. " +
+        "Time is ms from the start of the sniff.";
+
+    protected override async Task<SniffEventsOutput> Execute(SniffEventsInput input, CancellationToken token)
+    {
+        var (_, collector) = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
+        var wantedGuid = input.Guid == null ? null : SniffQueryHelpers.ResolveGuid(collector, input.Guid, input.Entry);
+        var types = input.Types?.ToHashSet();
+        var entryByGuid = collector.Objects.Values.ToDictionary(o => o.Guid, o => (o.Entry, o.ObjectType));
+        var filtered = collector.Events
+            .Where(e => (input.FromPacket is not { } from || e.Packet >= from) &&
+                        (input.ToPacket is not { } to || e.Packet <= to) &&
+                        (types == null || types.Contains(e.Type)) &&
+                        (input.Entry is not { } entry || e.Entry == entry || input.IncludeTargets && IsTargeted(e, entry)) &&
+                        (wantedGuid == null || string.Equals(e.Guid, wantedGuid, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(e.Target, wantedGuid, StringComparison.OrdinalIgnoreCase) ||
+                         (e.Targets?.Any(t => string.Equals(t, wantedGuid, StringComparison.OrdinalIgnoreCase)) ?? false)))
+            .ToList();
+        bool IsTargeted(SniffEvent e, uint entry) => IsOf(e.Target, entry) || (e.Targets?.Any(t => IsOf(t, entry)) ?? false);
+        bool IsOf(string? guid, uint entry) => guid != null && entryByGuid.TryGetValue(guid, out var target) && target.Entry == entry;
+
+        var limit = Math.Clamp(input.Limit, 1, SniffEventsInput.MaxLimit);
+        var page = filtered.Skip(Math.Max(0, input.Offset)).Take(limit).Select(e =>
+        {
+            var ev = e;
+            if (input.NoPathPoints && e.Points is { Count: > 2 })
+                ev = e.WithPoints([e.Points[0], e.Points[^1]]);
+            string? targetName = null;
+            if (e.Target != null && entryByGuid.TryGetValue(e.Target, out var target))
+                targetName = SniffQueryHelpers.Name(databaseProvider, collector, target.ObjectType, target.Entry);
+            return new SniffEventDto
+            {
+                Event = ev,
+                Name = SniffQueryHelpers.Name(databaseProvider, collector, e.ObjectType, e.Entry),
+                SpellName = e.Spell is { } spell && spellService.Exists(spell) ? spellService.GetName(spell) : null,
+                TargetName = targetName,
+                QuestName = e.Quest is { } quest ? databaseProvider.GetCachedQuestTemplate(quest)?.Name : null
+            };
+        }).ToList();
+        return new SniffEventsOutput
+        {
+            Total = filtered.Count,
+            Truncated = input.Offset + page.Count < filtered.Count,
+            Events = page
+        };
+    }
+}

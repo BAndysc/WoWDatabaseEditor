@@ -4,8 +4,6 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
-using WDE.PacketViewer.Extraction.Extractors;
-using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction.Verification;
 

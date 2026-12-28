@@ -1,5 +1,4 @@
 using System;
-using System.Numerics;
 using WDE.Common.Database;
 using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;

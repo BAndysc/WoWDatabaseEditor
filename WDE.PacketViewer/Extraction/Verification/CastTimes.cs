@@ -86,7 +86,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
 
     private static IEnumerable<CastProblem> HealthProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
     {
-        if (seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.Health.Count)
+        if (seen.Health.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && Amounts.IsMoreThanThird(healthy, seen.Health.Count))
             yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.Health.Count} casts were at more health, up to {seen.Health.Max():0}%");
         else if (seen.Health.Count >= ManyHealth && seen.Health.Max() is var highest && highest * 2 < how.HealthPct)
             yield return new CastProblem(ScriptFaults.Moment, $"All {seen.Health.Count} casts were at much less health, never above {highest:0}%");
@@ -95,14 +95,14 @@ internal sealed class CastTimes(CreatureComparison comparison)
                 $"In {tooEarly} fights it had less health long before the first cast, down to {seen.HealthBefore.Min():0}%, and did not cast: the event would come too early. " +
                 $"The first casts came at {string.Join(", ", seen.Health.Take(ShownHealth).Select(h => $"{h:0}"))}%");
 
-        if (how.HealthMinPct > 0 && seen.Health.Count(h => h < how.HealthMinPct - HealthTolerance) is > 0 and var weak && weak * 3 > seen.Health.Count)
+        if (how.HealthMinPct > 0 && seen.Health.Count(h => h < how.HealthMinPct - HealthTolerance) is > 0 and var weak && Amounts.IsMoreThanThird(weak, seen.Health.Count))
             yield return new CastProblem(ScriptFaults.Moment, $"{weak} of {seen.Health.Count} casts were at less health, down to {seen.Health.Min():0}%");
     }
 
     /// <summary>The event finds the creature itself, too, and only its health is known.</summary>
     public static IEnumerable<CastProblem> FriendHealthProblems(CombatSpell how, CombatObservation seen)
     {
-        if (how.HealthPct > 0 && seen.HealthOnSelf.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && healthy * 3 > seen.HealthOnSelf.Count)
+        if (how.HealthPct > 0 && seen.HealthOnSelf.Count(h => h > how.HealthPct + HealthTolerance) is > 0 and var healthy && Amounts.IsMoreThanThird(healthy, seen.HealthOnSelf.Count))
             yield return new CastProblem(ScriptFaults.Moment, $"{healthy} of {seen.HealthOnSelf.Count} casts on itself were at more than {how.HealthPct}% health, up to {seen.HealthOnSelf.Max():0}%: " +
                                                               "something else starts it, e.g. an aura which it removes");
     }

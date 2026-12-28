@@ -22,6 +22,9 @@ public class VehicleExtractor : ISniffCandidateExtractor
     private readonly ICachedDatabaseProvider database;
     private readonly IVehicleAccessoryProvider? accessories;
 
+    /// <summary>A rider which is there less often can come from a script.</summary>
+    private const int UsualPercent = 75, HalfPercent = 50;
+
     public VehicleExtractor(ICachedDatabaseProvider database, IEnumerable<IVehicleAccessoryProvider> accessories)
     {
         this.database = database;
@@ -69,7 +72,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 notes.Add($"The database has {string.Join(", ", known.OrderBy(k => k.Seat).Select(k => $"seat {k.Seat}: {Name(k.Rider)}"))}");
             foreach (var place in missing)
             {
-                if (place.Seen * 4 < seen * 3)
+                if (!Amounts.IsAtLeast(place.Seen, seen, UsualPercent))
                     notes.Add($"Seat {place.Seat}: {Name(place.Rider)} was on {place.Seen} of {seen}, a script can put it there");
                 if (place.Others.Count > 0)
                     notes.Add($"Seat {place.Seat} was also taken by {place.Others.First(ShownItems.InNote, Name)}");
@@ -83,7 +86,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 Id = $"vehicle:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = riders.Select(VehicleOf).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = riders.Select(r => r.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = fewest * 2 < seen ? ExtractionConfidence.Low : fewest >= 2 && fewest * 4 >= seen * 3 ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = !Amounts.IsAtLeast(fewest, seen, HalfPercent) ? ExtractionConfidence.Low : fewest >= 2 && Amounts.IsAtLeast(fewest, seen, UsualPercent) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database"
                     : $"{template.Name} ({entry}) comes with " +
                     $"{missing.First(ShownItems.InTitle, p => $"{Name(p.Rider)} on seat {p.Seat}")}",

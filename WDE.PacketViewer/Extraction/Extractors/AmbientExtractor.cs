@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -9,7 +8,6 @@ using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
-using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction.Extractors;

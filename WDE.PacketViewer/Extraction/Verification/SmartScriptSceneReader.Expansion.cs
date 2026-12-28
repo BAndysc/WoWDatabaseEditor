@@ -1,0 +1,361 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
+
+namespace WDE.PacketViewer.Extraction.Verification;
+
+public partial class SmartScriptSceneReader
+{
+    /// <summary>Writes the actions of an event, and of everything it starts, on one line of time.</summary>
+    private sealed partial class Expansion(Library library, ScriptedScene scene)
+    {
+        /// <summary>A creature on a path which the script started.</summary>
+        private sealed class Walk
+        {
+            public required SmartActor Actor { get; init; }
+            public required uint Path { get; init; }
+            /// <summary>The script leads it. Otherwise it walks like a creature without a script, and the points have other events.</summary>
+            public required bool IsEscort { get; init; }
+            /// <summary>Whose path it is, the ones of the movement tell in each point if the creature runs.</summary>
+            public required SmartPathSource Source { get; init; }
+            public required bool IsOptional { get; init; }
+            /// <summary>Where it starts, null = where the walk before it ends.</summary>
+            public ScenePosition? From { get; init; }
+            /// <summary>What the script does after the start is no part of it.</summary>
+            public required bool Runs { get; set; }
+            /// <summary>When it goes on: a script can make a pause.</summary>
+            public TimeRange GoesAt { get; set; }
+        }
+
+        private readonly Dictionary<SmartActor, bool> runs = new();
+        /// <summary>Where they are, as far as it is known without the walks which are not followed yet.</summary>
+        private readonly Dictionary<SmartActor, ScenePosition> places = new();
+        private readonly Dictionary<SmartActor, ScenePosition> endsOfWalks = new();
+        private readonly Dictionary<SmartActor, Walk> walks = new();
+        private readonly Queue<Walk> newWalks = new();
+        /// <summary>What each script stored, by the id.</summary>
+        private readonly Dictionary<(SmartActor Of, long Id), SmartTarget> stored = new();
+        /// <summary>The one whose points are visited now.</summary>
+        private Walk? current;
+        /// <summary>When the last timed list of each creature ends.</summary>
+        private readonly Dictionary<SmartActor, TimeRange> busyUntil = new();
+        private LostReason lost;
+
+        /// <summary>A player who does not fight starts it.</summary>
+        public bool IsInPeace { get; init; }
+
+        /// <summary>The events which came at the points of paths, by the creature.</summary>
+        public Dictionary<SmartActor, HashSet<int>> EventsOfPaths { get; } = new();
+
+        /// <summary>Goes along the paths which were started, once, with the events of their points.</summary>
+        public async Task FollowPaths()
+        {
+            for (int i = 0; i < MaxPaths && newWalks.TryDequeue(out var walk); ++i)
+                await Follow(current = walk);
+            current = null;
+            if (newWalks.Count > 0)
+                scene.Notes.Add($"More than {MaxPaths} paths are started, the rest is left out");
+        }
+
+        private async Task Follow(Walk walk)
+        {
+            // another one was started in the same moment: it never goes there
+            if (walks[walk.Actor] is var last && last != walk && last.GoesAt.Min <= walk.GoesAt.Min)
+                return;
+            var name = $"path {walk.Path}";
+            var points = await (walk.Source == SmartPathSource.Movement ? library.MovementPathOf(walk.Path) : library.PathOf(walk.Path));
+            if (points.Count == 0)
+            {
+                scene.AddMissing(name);
+                return;
+            }
+            scene.Notes.Add($"The times on the {name} are computed from the distances and the speed");
+            var template = await library.TemplateOf(walk.Actor.Entry);
+            var from = walk.From ?? (endsOfWalks.TryGetValue(walk.Actor, out var end) ? (ScenePosition?)end : null)
+                ?? await library.SpawnOf(walk.Actor.Entry, points[0].Position) ?? points[0].Position;
+            var (reached, ended) = walk.IsEscort ? (SmartEventType.WaypointReached, SmartEventType.WaypointEnded) : (SmartEventType.MovementPathReached, SmartEventType.MovementPathEnded);
+            var leaves = walk.GoesAt;
+            var time = leaves;
+            var route = new List<ScenePosition> { from };
+            for (int i = 0; i < points.Count; ++i)
+            {
+                var point = points[i];
+                var isRunning = point.Runs ?? walk.Runs;
+                time = time.Later(PathTravel.TimeOf(from.DistanceTo(point.Position), isRunning, template));
+                from = places[walk.Actor] = endsOfWalks[walk.Actor] = point.Position;
+                route.Add(from);
+                walk.GoesAt = time;
+                bool IsHere(SmartEvent e) => (e.Params[0] == 0 || e.Params[0] == point.Id) && (e.Params[1] == 0 || e.Params[1] == walk.Path);
+                await StartOfPath(walk, reached, IsHere, time);
+                if (i == points.Count - 1)
+                    await StartOfPath(walk, ended, IsHere, time);
+                var goes = walk.GoesAt.Later(point.WaitMs);
+                // it goes without a stop to where it stops
+                if (goes != time || i == points.Count - 1)
+                {
+                    scene.Steps.Add(new ScriptedStep
+                    {
+                        Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Actor.Entry, Time = leaves, Position = point.Position, Runs = isRunning, IsOptional = walk.IsOptional,
+                        Route = route, Arrival = time
+                    });
+                    route = [from];
+                    leaves = goes;
+                }
+                time = goes;
+                // another path instead of the rest: the clients were told about all of this one
+                if (walks[walk.Actor] is var next && next != walk && next.GoesAt.Min <= time.Min)
+                {
+                    if (route.Count > 1)
+                        scene.Steps.Add(new ScriptedStep
+                        {
+                            Place = new ScriptRow(name, i), Kind = SceneStepKind.Move, Entry = walk.Actor.Entry, Time = leaves, Position = points[^1].Position,
+                            Runs = isRunning, IsOptional = walk.IsOptional,
+                            Route = [.. route, .. points.Skip(i + 1).Select(p => p.Position)], Arrival = time
+                        });
+                    return;
+                }
+            }
+        }
+
+        /// <summary>It goes away: where it is then tells only the walk.</summary>
+        private ScenePosition? Leave(SmartActor actor) => places.Remove(actor, out var place) ? place : null;
+
+        private async Task StartOfPath(Walk walk, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time)
+        {
+            var started = EventsOfPaths.TryGetValue(walk.Actor, out var known) ? known : EventsOfPaths[walk.Actor] = new();
+            started.UnionWith(await Start(walk.Actor, id, isIt, time, walk.IsOptional, 0));
+        }
+
+        public async Task<TimeRange> Add(SmartEvent e, string script, int row, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            var before = lost;
+            isOptional |= e.Chance is < Always;
+            var actions = e.Actions ?? [];
+            for (int i = 0; i < actions.Count; ++i)
+            {
+                if (actions[i].Id == SmartActionType.After)
+                    time = time.Later(new TimeRange((int)actions[i].Params[0], (int)actions[i].Params[1]));
+                else if (actions[i].Id != SmartActionType.BeginInlineActionList)
+                    await Add(actions[i], new ScriptRow(script, row, i), self, time, isOptional, depth);
+                else if (IsInPeace && (SmartActionListTimer)actions[i].Params[0] == SmartActionListTimer.InCombat)
+                    lost = LostReason.OnlyInFight;
+            }
+            lost = before;
+            return time;
+        }
+
+        /// <summary>Each row waits after the one before it.</summary>
+        public async Task AddTimedList(long id, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            var (events, _) = await library.EventsOf(new SmartScriptReference(id, SmartScriptType.TimedActionList));
+            if (events.Count == 0)
+                scene.AddMissing($"timed action list {id}");
+            for (int i = 0; i < events.Count; ++i)
+            {
+                time = time.Later(new TimeRange((int)events[i].Params[0], (int)events[i].Params[1]));
+                time = await Add(events[i], $"{SmartScriptType.TimedActionList} {id}", i, self, time, isOptional, depth);
+            }
+        }
+
+        /// <summary>A list which an action starts: it can be refused, or its timer can stand still.</summary>
+        private async Task CallTimedList(SmartAction action, SmartActor actor, TimeRange time, bool isOptional, int depth)
+        {
+            var before = lost;
+            var (events, _) = await library.EventsOf(new SmartScriptReference(action.Params[0], SmartScriptType.TimedActionList));
+            if (action.Params[2] == 0 && busyUntil.TryGetValue(actor, out var busy) && time.Min <= busy.Min)
+                lost = LostReason.ListIsRefused;
+            else
+            {
+                if (IsInPeace && (SmartActionListTimer)action.Params[1] == SmartActionListTimer.InCombat)
+                    lost = LostReason.OnlyInFight;
+                if (!isOptional && events.Count > 0)
+                    busyUntil[actor] = events.Aggregate(time, (end, row) => end.Later(new TimeRange((int)row.Params[0], (int)row.Params[1])));
+            }
+            await AddTimedList(action.Params[0], actor, time, isOptional, depth + 1);
+            lost = before;
+        }
+
+        private async Task Add(SmartAction action, ScriptRow place, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            if (depth > MaxDepth || scene.Steps.Count > MaxSteps)
+            {
+                scene.Notes.Add("The scripts start each other for ever, the rest is left out");
+                return;
+            }
+            action = action with { Source = FromStored(action.Source, self), Target = FromStored(action.Target, self) };
+            foreach (var target in new[] { action.Source, action.Target })
+                if (target is { Id: SmartTargetType.ClosestCreature } && target.Params[1] is > 0 and var yards)
+                    scene.Searches.Add(new ScriptedSearch(place, self.Entry, (uint)target.Params[0], (int)yards, time));
+            var actor = action.Id == SmartActionType.Talk ? action.Source.SpeakerOf(self) : action.Source.ActorOf(self);
+            switch (action.Id)
+            {
+                case SmartActionType.CallTimedActionList when actor.Entry != 0:
+                    await CallTimedList(action, actor, time, isOptional, depth);
+                    return;
+                case SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList when actor.Entry != 0:
+                    foreach (var list in action.RandomLists())
+                        await AddTimedList(list, actor, time, true, depth + 1);
+                    return;
+                case SmartActionType.StoreTarget when ReceiverOf(action) is { } toStore:
+                    stored[(self, action.Params[0])] = toStore;
+                    return;
+                case SmartActionType.SetData:
+                    var receiver = ReceiverOf(action);
+                    if (receiver.GameObjectOf() is { } gameObject)
+                    {
+                        await SendToGameObject(action, place, self, gameObject, time);
+                        return;
+                    }
+                    var receivedBy = receiver.ActorOf(self);
+                    if ((await Start(receivedBy, SmartEventType.DataSet, e => IsDataOf(e, action), time, isOptional, depth)).Count == 0)
+                    {
+                        var who = receivedBy.Entry == 0 ? "something which is no known creature" : receivedBy.Entry.ToString();
+                        TellNobodyWaits(action, place, self, who, time);
+                    }
+                    return;
+                case SmartActionType.CreateTimedEvent:
+                    await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0],
+                        time.Later(new TimeRange((int)action.Params[1], (int)action.Params[2])), isOptional || action.Params[5] is > 0 and < Always, depth);
+                    return;
+                case SmartActionType.TriggerTimedEvent:
+                    await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], time, isOptional, depth);
+                    return;
+                case SmartActionType.WaypointStart when actor.Entry != 0:
+                    runs[actor] = library.RunsOnPath(action) ?? runs.GetValueOrDefault(actor);
+                    if (action.Params[2] != 0)
+                        scene.Notes.Add($"The path {action.Params[1]} is walked again and again, only the first time is compared");
+                    newWalks.Enqueue(walks[actor] = new Walk { Actor = actor, Path = (uint)action.Params[1], IsEscort = true, Source = SmartPathSource.SmartAi,
+                        IsOptional = isOptional, Runs = runs[actor], From = Leave(actor), GoesAt = time });
+                    return;
+                case SmartActionType.MovementPathStart when actor.Entry != 0:
+                    newWalks.Enqueue(walks[actor] = new Walk
+                    {
+                        Actor = actor, Path = (uint)action.Params[0], IsEscort = false, Source = (SmartPathSource)action.Params[2], IsOptional = isOptional,
+                        Runs = runs.GetValueOrDefault(actor), From = Leave(actor), GoesAt = time
+                    });
+                    return;
+                case SmartActionType.WaypointPause when walks.TryGetValue(actor, out var walk):
+                    walk.GoesAt = time.Later((int)action.Params[0]);
+                    return;
+                case SmartActionType.SetRun:
+                    runs[actor] = action.Params[0] != 0;
+                    if (current?.Actor == actor)
+                        current.Runs = runs[actor];
+                    return;
+            }
+            // the source is the one who gets it
+            if (action.Id == SmartActionType.CallKilledMonster)
+                actor = self;
+            if (actor.Entry == 0)
+                return;
+            if (action.Id == SmartActionType.Talk && (await library.TextsOf(actor.Entry, action.Params[0])).Count == 0)
+            {
+                scene.Failures.Add(new ScriptedFailure(place, time, $"{actor.Entry}: Talk group {action.Params[0]}", "The group is not in creature_text: nothing is said"));
+                return;
+            }
+            if (await Read(action, actor) is not { } step)
+            {
+                scene.Notes.Add($"Not compared: {action.Name ?? action.Id.ToString()}");
+                return;
+            }
+            if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
+                places[actor] = position;
+            if (step.Kind == SceneStepKind.Despawn)
+                time = time.Later((int)action.Params[0]);
+            var isForFighter = IsInPeace && step.Kind == SceneStepKind.KillCredit && action.Source is null
+                or { Id: SmartTargetType.None or SmartTargetType.Self } && action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self };
+            step = step with
+            {
+                Place = place, Time = time, IsOptional = isOptional || step.IsOptional, IsOfAll = action.Source.IsAllCreatures(), Runner = self.Entry,
+                Lost = lost != LostReason.None ? lost : isForFighter ? LostReason.NoFighter : LostReason.None
+            };
+            scene.Steps.Add(step);
+            if (action.Id == SmartActionType.SetNpcFlags)
+                scene.Steps.Add(step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [~(uint)action.Params[0]], IsOptional = true });
+            if (action.Id == SmartActionType.Talk && !isOptional)
+                await Start(self, SmartEventType.TextOver, e => e.Params[0] == action.Params[0] && (e.Params[1] == 0 || e.Params[1] == actor.Entry),
+                    time.Later((int)action.Params[1]), isOptional, depth);
+            if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
+                places[new SmartActor(step.Ids[0])] = spawnedAt;
+            if (step.Kind == SceneStepKind.Summon)
+                await Summon(step.Ids[0], (SmartSummonType)action.Params[1] is >= SmartSummonType.TimedOrDeadDespawn and <= SmartSummonType.TimedDespawn
+                    && action.Params[2] > 0 ? (int)action.Params[2] : null, time, isOptional, depth);
+            else if (step.Kind == SceneStepKind.Cast)
+            {
+                foreach (var creature in library.SummonedBy(step.Ids[0]))
+                    await Summon(creature, null, time, isOptional, depth);
+                SmartActor[] hit = step.TargetEntry != null ? [action.Target.ActorOf(actor)] : [.. library.HitBy(actor.Entry, step.Ids[0])];
+                if (hit.Length == 0 && step.OnSelf == true)
+                    hit = [actor];
+                foreach (var target in hit)
+                    await Start(target, SmartEventType.SpellHit, e => e.Params[0] == step.Ids[0], time.Later(library.CastTimeOf(step.Ids[0])), isOptional, depth);
+            }
+        }
+
+        /// <summary>The editor writes the one who gets something as the source.</summary>
+        private static SmartTarget? ReceiverOf(SmartAction action) => action.Target is { Id: not SmartTargetType.None } ? action.Target : action.Source;
+
+        /// <summary>What a script stored is what it found then.</summary>
+        private SmartTarget? FromStored(SmartTarget? target, SmartActor self) =>
+            target is { Id: SmartTargetType.Stored } && stored.TryGetValue((self, target.Params[0]), out var found) ? found : target;
+
+        /// <summary>What a gameobject does with it is not compared.</summary>
+        private async Task SendToGameObject(SmartAction action, ScriptRow place, SmartActor self, uint gameObject, TimeRange time)
+        {
+            var (events, _) = await library.EventsOf(new SmartScriptReference(gameObject, SmartScriptType.GameObject));
+            if (!events.Any(e => IsDataOf(e, action)))
+                TellNobodyWaits(action, place, self, $"the gameobject {gameObject}", time);
+        }
+
+        private static bool IsDataOf(SmartEvent e, SmartAction action) => e.Id == SmartEventType.DataSet && e.Params[0] == action.Params[0] && e.Params[1] == action.Params[1];
+
+        private void TellNobodyWaits(SmartAction action, ScriptRow place, SmartActor self, string who, TimeRange time)
+        {
+            // (of the database: the C++ script of the other one can wait for it)
+            if (scene.Origin == ScriptOrigin.Draft)
+                scene.Failures.Add(new ScriptedFailure(place, time, $"{self.Entry}: sends the data {action.Params[0]} {action.Params[1]} to {who}",
+                    "No event of its SmartScript waits for it: nothing happens"));
+            else
+                scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {who}, and no event of its SmartScript waits for it");
+        }
+
+        private async Task Summon(uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)
+        {
+            scene.Summons.Add(new ScriptedSummon(entry, time, staysMs));
+            foreach (var id in EventsOfSummons)
+                await Start(new SmartActor(entry), id, _ => true, time, isOptional, depth);
+        }
+
+        /// <summary>What runs when a summon appears.</summary>
+        private static readonly SmartEventType[] EventsOfSummons = [SmartEventType.AiInit, SmartEventType.Respawn, SmartEventType.JustSummoned];
+
+        /// <returns>the events which were started</returns>
+        private async Task<IReadOnlyList<int>> Start(SmartActor actor, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time, bool isOptional, int depth)
+        {
+            if (actor.Entry == 0)
+                return [];
+            var started = new List<int>();
+            var (events, entryOrGuid) = await library.EventsOf(actor);
+            Dictionary<int, DeadEventReason>? dead = null;
+            for (int i = 0; i < events.Count; ++i)
+                if (events[i].Id == id && isIt(events[i]))
+                {
+                    dead ??= await library.DeadEventsOf(events);
+                    if (dead.TryGetValue(i, out var reason))
+                    {
+                        scene.Notes.Add($"Event {i} of {entryOrGuid} would go on with the scene. {reason.Describe()}");
+                        continue;
+                    }
+                    if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
+                        scene.Notes.Add($"Event {i} of {entryOrGuid} {limits}");
+                    started.Add(i);
+                    await Add(events[i], ScriptedScene.NameOfCreature(entryOrGuid), i, actor, time, isOptional, depth + 1);
+                }
+            return started;
+        }
+    }
+}

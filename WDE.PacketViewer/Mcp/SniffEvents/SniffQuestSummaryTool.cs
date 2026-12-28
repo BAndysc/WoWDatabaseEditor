@@ -10,7 +10,6 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
-using WDE.PacketViewer.Extraction.Drafts;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;

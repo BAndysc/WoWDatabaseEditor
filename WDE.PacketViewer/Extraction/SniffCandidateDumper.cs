@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -12,7 +11,6 @@ using WDE.PacketViewer.Processing;
 using WDE.PacketViewer.Processing.ProcessorProviders;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
-using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction;
 

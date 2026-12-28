@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using WDE.Common.Database;
 using WDE.PacketViewer.Mcp.SniffEvents;
 

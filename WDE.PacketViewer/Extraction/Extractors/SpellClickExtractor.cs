@@ -7,7 +7,6 @@ using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
-using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
 using WDE.SqlQueryGenerator;

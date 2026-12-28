@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Numerics;
 
 namespace WDE.PacketViewer.Extraction.Movement;
 

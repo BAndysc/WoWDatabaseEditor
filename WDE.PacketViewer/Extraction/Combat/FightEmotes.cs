@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
-using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;

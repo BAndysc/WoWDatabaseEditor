@@ -4,7 +4,6 @@ using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
-using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 

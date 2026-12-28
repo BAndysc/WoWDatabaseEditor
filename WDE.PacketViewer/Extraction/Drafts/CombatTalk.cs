@@ -298,7 +298,7 @@ public sealed class CombatTalk
                 continue;
             }
             var count = Math.Min(said.Sum(l => l.Value.count), times);
-            var chance = times >= FightsToTellChance ? Math.Clamp((int)MathF.Round(count * 20f / times) * 5, 5, 100) : 100;
+            var chance = times >= FightsToTellChance ? Amounts.RoundPercent(count * 100f / times) : 100;
             result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.first)))
             {
                 Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : data.UnclearLines
@@ -317,7 +317,7 @@ public sealed class CombatTalk
         if (data.Fled > 0)
         {
             // the health it had was just below the limit
-            var health = data.FleeHealth > 0 ? Math.Max(DefaultFleeHealth, (int)MathF.Ceiling(data.FleeHealth / 5) * 5) : DefaultFleeHealth;
+            var health = data.FleeHealth > 0 ? Math.Max(DefaultFleeHealth, Amounts.RoundPercentUp(data.FleeHealth)) : DefaultFleeHealth;
             result.Add(new CombatLine(CombatCast.LowHealth, 100, health, new SceneStep { Kind = SceneStepKind.Talk, Entry = entry, Time = 0, TargetsSelf = true }));
             notes.Add($"Ran for help {data.Fled} times");
         }

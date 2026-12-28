@@ -46,6 +46,11 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     public string Kind => "template";
     public string Description => "Faction, npc flags and speeds of creatures which are not as in the database";
 
+    private const int UsualPercent = 75;
+    private const int SpeedDecimals = 5;
+    /// <summary>So many creatures are enough to be sure.</summary>
+    private const int ManyCreatures = 3;
+
     /// <summary>What nearly all of them have. Null = they differ, so something (a script, a spell) changes it.</summary>
     public static T? Usual<T>(IEnumerable<T> values) where T : struct
     {
@@ -53,15 +58,15 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         if (all.Count == 0)
             return null;
         var usual = all.GroupBy(v => v).MaxBy(g => g.Count())!;
-        return usual.Count() * 4 >= all.Count * 3 ? usual.Key : null;
+        return Amounts.IsAtLeast(usual.Count(), all.Count, UsualPercent) ? usual.Key : null;
     }
 
     /// <summary>What to change, null = nothing.</summary>
     public static CreatureTemplateUpdate? Compare(ICreatureTemplate template, IReadOnlyList<SniffCreatureLook> looks, bool sameNpcFlags)
     {
         var faction = Usual(looks.Where(l => l.Faction != 0).Select(l => l.Faction));
-        var walk = Usual(looks.Where(l => l.SpeedWalk > 0).Select(l => MathF.Round(l.SpeedWalk, 5)));
-        var run = Usual(looks.Where(l => l.SpeedRun > 0).Select(l => MathF.Round(l.SpeedRun, 5)));
+        var walk = Usual(looks.Where(l => l.SpeedWalk > 0).Select(l => MathF.Round(l.SpeedWalk, SpeedDecimals)));
+        var run = Usual(looks.Where(l => l.SpeedRun > 0).Select(l => MathF.Round(l.SpeedRun, SpeedDecimals)));
         // not every player gets every flag, but whoever gets it, gets it from the template
         var npcFlags = sameNpcFlags ? looks.Aggregate(0u, (all, l) => all | l.NpcFlags) & TemplateNpcFlags & ~(uint)template.NpcFlags : 0;
         var update = new CreatureTemplateUpdate
@@ -117,7 +122,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                     parts.Add($"walks {Speed(walk)} (not {Speed(template.SpeedWalk)})");
                 if (diff.SpeedRun is { } run)
                     parts.Add($"runs {Speed(run)} (not {Speed(template.SpeedRun)})");
-                if ((diff.SpeedWalk ?? diff.SpeedRun).HasValue && units.Count < 3)
+                if ((diff.SpeedWalk ?? diff.SpeedRun).HasValue && units.Count < ManyCreatures)
                     notes.Add("A spell on it (a slow, a haste) can change the speed, few were seen");
             }
             result.Add(new SniffCandidate
@@ -125,7 +130,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 Id = $"template:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = units.Count >= 3 && !maybeByScript ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = units.Count >= ManyCreatures && !maybeByScript ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = changes ? $"{template.Name} ({entry}): {string.Join(", ", parts)}" : $"{template.Name} ({entry}) is as in the database",
                 Details = new
                 {
