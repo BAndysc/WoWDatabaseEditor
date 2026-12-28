@@ -70,6 +70,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList()).ToList();
         SpawnPools? creaturePools = null, gameObjectPools = null;
         var events = await context.SpawnEventsOf(database);
+        uint previewIndex = 0;
         foreach (var place in FindPlaces(context, token))
         {
             token.ThrowIfCancellationRequested();
@@ -77,7 +78,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, (uint)result.Count));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, previewIndex++));
         }
     }
 
