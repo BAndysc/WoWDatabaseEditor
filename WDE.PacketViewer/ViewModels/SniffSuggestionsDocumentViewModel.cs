@@ -153,7 +153,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             RaisePropertyChanged(nameof(ShowIn3DText));
             RaisePropertyChanged(nameof(ShowIn3DTip));
             Packets = row == null ? Array.Empty<SniffSuggestionPacket>() : row.Items.SelectMany(i => (row.IsGroup ? i.Candidate.Packets.Take(1) : i.Candidate.Packets.Distinct())
-                .Select(packet => new SniffSuggestionPacket(packet, new DelegateCommand(() => GoToPacket(i, packet))))).Take(MaxPackets).ToList();
+                .Select(packet => new SniffSuggestionPacket(packet, new DelegateCommand(() => GoToPacket(i, packet))))).DistinctBy(p => p.Packet).Take(MaxPackets).ToList();
             RaiseChosenChanged();
             ShowDetails(row).ListenErrors();
         });
@@ -446,12 +446,13 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private async Task Apply()
     {
-        const int maxTitles = 15;
+        const int maxLines = 15;
         var chosen = GetChosen();
+        var lines = SniffSuggestionGroup.Summarize(chosen);
         if (chosen.Count > 0 && !await messageBoxService.ShowDialog(new MessageBoxFactory<bool>()
                 .SetTitle("Apply suggestions")
                 .SetMainInstruction(chosen.Count == 1 ? "Apply this suggestion to the database?" : $"Apply {chosen.Count} suggestions to the database?")
-                .SetContent(string.Join("\n", chosen.Take(maxTitles).Select(c => "• " + c.Candidate.Title)) + (chosen.Count > maxTitles ? $"\n... and {chosen.Count - maxTitles} more" : ""))
+                .SetContent(string.Join("\n", lines.Take(maxLines).Select(line => "• " + line)) + (lines.Count > maxLines ? $"\n... and {lines.Count - maxLines} more" : ""))
                 .WithButton("Apply", true, true)
                 .WithCancelButton(false)
                 .Build()))

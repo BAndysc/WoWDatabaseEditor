@@ -12,7 +12,7 @@ public readonly record struct WanderArea(Vector3 Home, float Distance)
     public const int MinMoves = 4;
     /// <summary>The points further away than that part of them can be a chase.</summary>
     private const float UsualPart = 0.95f;
-    private const float MinDistance = 2;
+    private const float MinDistance = 1;
     private const float MaxDistance = 30;
 
     /// <summary>null = the units did not wander. Nobody knows the home of a creature without a spawn: it is the point

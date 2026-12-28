@@ -48,6 +48,11 @@ public class SniffSuggestionRowTests
             Is.EqualTo(new[] { "It runs (12.6 yd/s), 2 more like this", "Check it" }));
 
     [Test]
+    public void ManyOfACreatureAreOneLine() =>
+        Assert.That(SniffSuggestionGroup.Summarize([Row("Kobold (6) guid 5: emote 10", 6, 5), Row("Wolf (7): mount 10", 7), Row("Kobold (6) guid 8: emote 10", 6, 8)]),
+            Is.EqualTo(new[] { "Kobold (6) ×2: emote 10", "Wolf (7): mount 10" }));
+
+    [Test]
     public void InAGroupOnlyTheSpawnIsLeft()
     {
         var items = new[] { Row("Kobold (6) guid 5: emote 10", 6, 5), Row("Kobold (6) guid 8: emote 10", 6, 8) };

@@ -151,6 +151,12 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
     internal static IEnumerable<string> MergeNotes(IEnumerable<string> notes) =>
         notes.Distinct().GroupBy(note => Numbers().Replace(note, "#")).Select(same => same.Count() == 1 ? same.First() : $"{same.First()}, {same.Count() - 1} more like this");
 
+    /// <summary>A line per creature or object and kind, a single suggestion with its whole title.</summary>
+    internal static List<string> Summarize(IEnumerable<SniffSuggestionViewModel> items) =>
+        items.GroupBy(i => (i.Category, i.Subject)).Select(same => same.ToList()).Select(same => same.Count == 1
+            ? same[0].Candidate.Title
+            : $"{same[0].Subject} ×{same.Count}: {Summary(same.Select(i => i.Finding).Distinct().ToList())}").ToList();
+
     [GeneratedRegex(@"\d+(\.\d+)?")]
     private static partial Regex Numbers();
 
