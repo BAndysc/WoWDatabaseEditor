@@ -483,7 +483,6 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private long StartOf(Unit unit, Fight fight, SniffEvent end, uint spell) =>
         spells.CastTimeOf(spell) is > 0 and <= LongestBarMs and var bar && (end.TimeMs - unit.SeenSince <= bar + SameUpdateMs || end.TimeMs - fight.StartMs <= bar + SameUpdateMs) ? end.TimeMs - bar : end.TimeMs;
 
-    /// <summary>Whom the casts of the fight are for.</summary>
     /// <summary>With its shield it can go on to fight.</summary>
     private bool AttacksIn(FightBreak pause, Fight fight) =>
         fight.Casts.Exists(c => !c.OnSelf && c.TimeMs > pause.FromMs + SameUpdateMs && c.TimeMs < pause.ToMs - SameUpdateMs) ||

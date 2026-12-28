@@ -231,11 +231,11 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
 
     /// <summary>The draft casts it once, at the beginning of the fight. But the sniff has nothing against the pauses of the user: its fights were too short for them.</summary>
     private bool IsTimerOfBeginning(JsonObject old, JsonObject draft, ScriptFaults faults) => (int)draft[Id]! == AggroEvent && (faults & (ScriptFaults.Moment | ScriptFaults.Repeat)) == 0 &&
-        (faults & ScriptFaults.FirstTime) != 0 && HasUsualSlots((int)old[Id]!) && RangeAt(ParametersOf(old), RepeatMin).Max > 0;
+        (faults & ScriptFaults.FirstTime) != 0 && HasRepeat(old);
 
     /// <summary>The script casts it once, at the beginning of the fight, and the draft again and again. No fight was seen from its beginning, so that one stays.</summary>
     private bool IsAggroWithRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen) => (int)old[Id]! == AggroEvent && (int)draft[Id]! != HealthEvent &&
-        (faults & (ScriptFaults.Repeat | ScriptFaults.Moment | ScriptFaults.FirstTime | ScriptFaults.Chance)) == ScriptFaults.Repeat && seen is { FirstCount: 0 } && HasUsualSlots((int)draft[Id]!) && RangeAt(ParametersOf(draft), RepeatMin).Max > 0;
+        (faults & (ScriptFaults.Repeat | ScriptFaults.Moment | ScriptFaults.FirstTime | ScriptFaults.Chance)) == ScriptFaults.Repeat && seen is { FirstCount: 0 } && HasRepeat(draft);
 
     /// <summary>Without a second cast in the sniff the pauses of the draft are a guess, and the user knows better. So does one whose pauses can be the seen ones.</summary>
     /// <returns>null = the ones of the draft are right</returns>
@@ -255,8 +255,12 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private const ScriptFaults InAllTimers = ScriptFaults.Repeat | OfActions;
 
     /// <summary>The draft has a plain timer when the sniff doesn't tell more. That is no reason to lose the range or the health of the user.</summary>
-    private bool CanStay(JsonObject old, JsonObject draft, ScriptFaults faults) => (faults & ScriptFaults.Health) != 0 && (faults & ~(ScriptFaults.Health | OfActions)) == 0 || (faults & ~InAllTimers) == 0 && HasUsualSlots((int)old[Id]!) && HasUsualSlots((int)draft[Id]!) &&
-        RangeAt(ParametersOf(old), RepeatMin).Max > 0 && RangeAt(ParametersOf(draft), RepeatMin).Max > 0;
+    private bool CanStay(JsonObject old, JsonObject draft, ScriptFaults faults) =>
+        (faults & ScriptFaults.Health) != 0 && (faults & ~(ScriptFaults.Health | OfActions)) == 0 ||
+        (faults & ~InAllTimers) == 0 && HasRepeat(old) && HasRepeat(draft);
+
+    /// <summary>It comes again and again, with the times in the usual slots.</summary>
+    private bool HasRepeat(JsonObject e) => HasUsualSlots((int)e[Id]!) && RangeAt(ParametersOf(e), RepeatMin).Max > 0;
 
     /// <summary>The highest value is in the next slot.</summary>
     private static TimeRange RangeAt(ScriptParameters values, int slot) => new((int)values[slot], (int)Math.Max(values[slot], values[slot + 1]));

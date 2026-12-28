@@ -188,7 +188,7 @@ public class CreatureDrafter
         if (subjects.Count == 0)
             does = does.Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : "a line").Distinct());
         if (script.Started.TryGetValue(place, out var started) && started.Casts.Count > 0)
-            does = does.Append($"{(started.AfterSpawn is { } after ? $"once {after} after its spawn casts" : "starts scripts which cast")} {string.Join(", ", started.Casts.Select(s => spells.Named(s)))}");
+            does = does.Append($"{(started.AfterSpawn is { } after ? $"once {after} after its spawn casts" : "starts scripts which cast")} {spells.Named(started.Casts)}");
         var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
         return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) && !modes.HasFlag(DungeonModesExtensions.Everywhere) ? $" (only in {modes.Describe()})" : "");
     }

@@ -113,7 +113,7 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
         }
         if (spellsOfEvent.Count > 0 && fights.SpellLines.OfSpells.FirstOrDefault(l => l.SelectMany(said => said.Texts).Any(t => IsOneOf(line.Texts, t))) is { } ofOther)
         {
-            part.Differ($"It says it when it casts {spells.Named(ofOther.Key)}, and not with {string.Join(", ", spellsOfEvent.Select(s => spells.Named(s)))}");
+            part.Differ($"It says it when it casts {spells.Named(ofOther.Key)}, and not with {spells.Named(spellsOfEvent)}");
             return;
         }
 

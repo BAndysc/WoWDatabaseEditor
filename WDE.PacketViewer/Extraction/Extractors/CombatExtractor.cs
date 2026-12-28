@@ -186,13 +186,13 @@ public class CombatExtractor : ISniffCandidateExtractor
     private void AddNotes(CombatRecord record, IReadOnlyList<CombatSpell> combat, List<string> notes)
     {
         if (record.NoCombatSpells.Count > 0)
-            notes.Add($"Left out, a credit, a signal or the way into a vehicle rather than an attack: {string.Join(", ", record.NoCombatSpells.Select(s => spells.Named(s)))}");
+            notes.Add($"Left out, a credit, a signal or the way into a vehicle rather than an attack: {spells.Named(record.NoCombatSpells)}");
         if (record.SpellsOfAnyTime.Count > 0)
-            notes.Add($"Left out, cast outside of fights as often: {string.Join(", ", record.SpellsOfAnyTime.Select(s => spells.Named(s)))}");
+            notes.Add($"Left out, cast outside of fights as often: {spells.Named(record.SpellsOfAnyTime)}");
         foreach (var spell in record.EndlessChannels)
             notes.Add($"Left out: {spells.Named(spell)} (packet {record.PacketsOf(spell).First()}) is a channel without an end, which it keeps up outside of fights. With a timer of the fight it would stop to fight for it");
         if (record.CastByPlayer.Count > 0)
-            notes.Add($"Left out, cast by the player who controls it: {string.Join(", ", record.CastByPlayer.Select(s => spells.Named(s)))}");
+            notes.Add($"Left out, cast by the player who controls it: {spells.Named(record.CastByPlayer)}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
             notes.Add($"{spells.Named(spell)}: cast on {creatures.First(ShownItems.InNote, c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})")}");
         if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}"
@@ -201,7 +201,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);
         foreach (var limited in combat.Where(spell => spell.OnlyIn != DungeonModes.None).GroupBy(spell => spell.OnlyIn))
-            notes.Add($"{string.Join(", ", limited.Select(spell => spells.Named(spell.Spell)))}: " +
+            notes.Add($"{spells.Named(limited.Select(spell => spell.Spell))}: " +
                 $"seen only in {limited.Key.Describe()}, and other spells have the same names, " +
                 "so new events of the draft cast them only there. For the other difficulties the script needs the spells of the same names in events of their " +
                 "own, with the same times. Take the difficulty flags away when the spell is the same everywhere");

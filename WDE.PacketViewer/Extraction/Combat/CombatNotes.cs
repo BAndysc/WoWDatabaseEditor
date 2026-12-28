@@ -75,17 +75,17 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         foreach (var spell in record.ChangeSpells)
             notes.Add($"{spells.Named(spell)}: cast only in the moment in which a script gives it another faction, or its passenger leaves (packet {record.PacketsOf(spell).First()}): a step of a scene and no timer, so it is not drafted");
         if (record.FeignedDeathSpells.Count > 0)
-            notes.Add($"It seems to die, and casts without health {string.Join(", ", record.FeignedDeathSpells.Select(s => spells.Named(s)))} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
+            notes.Add($"It seems to die, and casts without health {spells.Named(record.FeignedDeathSpells)} (packet {record.PacketsOf(record.FeignedDeathSpells[0]).First()}): " +
                 "the steps of a scene, which begins when its health would be 0. They are not drafted: sniff_scene_draft from that packet on drafts them. " +
                 "Something has to keep it alive until then, and its other spells have to stop");
         if (record.SpellsWithFeignedDeath.Count > 0)
-            notes.Add($"Left out: {string.Join(", ", record.SpellsWithFeignedDeath.Select(s => spells.Named(s)))}. In fights this comes only in the moment in which the creature begins to seem dead " +
+            notes.Add($"Left out: {spells.Named(record.SpellsWithFeignedDeath)}. In fights this comes only in the moment in which the creature begins to seem dead " +
                 $"(packet {record.PacketsOf(record.SpellsWithFeignedDeath[0]).First()}): steps of one scene, and no timers. sniff_scene_draft from that packet on drafts them");
         if (record.CastWhileControlled.Spells.ToList() is { Count: > 0 } controlled)
-            notes.Add($"Cast on its own while a player controls it: {string.Join(", ", controlled.Select(s => spells.Named(s)))} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
+            notes.Add($"Cast on its own while a player controls it: {spells.Named(controlled)} (packet {controlled.Min(s => record.CastWhileControlled.Of(s)![0])}). " +
                 "More likely the steps of a scene than timers of a fight, see sniff_events. In SmartAI only events with the flag 'while charmed' occur then");
         if (record.SpellsAfterSurrender.Count > 0)
-            notes.Add($"{string.Join(", ", record.SpellsAfterSurrender.Select(s => spells.Named(s)))}: cast only after it gives up (packet {record.AllCasts.Of(record.SpellsAfterSurrender[0])![0]}), so a step of that scene");
+            notes.Add($"{spells.Named(record.SpellsAfterSurrender)}: cast only after it gives up (packet {record.AllCasts.Of(record.SpellsAfterSurrender[0])![0]}), so a step of that scene");
         foreach (var spell in record.SpellsBeforeFights)
             notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
                 "a step of a scene or an answer to that creature, so it is not drafted");

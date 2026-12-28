@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -12,6 +14,8 @@ public static class ExtractionNames
 {
     public static string Named(this IDbcSpellService spells, uint spell) =>
         spells.SpellCount > 0 && spells.Exists(spell) && spells.GetName(spell) is { Length: > 0 } name ? $"{name} ({spell})" : $"spell {spell}";
+
+    public static string Named(this IDbcSpellService spells, IEnumerable<uint> all) => string.Join(", ", all.Select(spell => spells.Named(spell)));
 
     /// <returns>e.g. "ONESHOT_TALK (1)", without the name only the number</returns>
     public static string Named(this IParameterFactory parameters, string parameter, uint value) =>

@@ -62,7 +62,8 @@ public static class TimerComparison
     /// <summary>A timer never comes before its shortest time, also when only a chance decides what it does.</summary>
     /// <returns>what is wrong, null = the timer can be the one of the sniff</returns>
     public static string? TooEarly(IReadOnlyCollection<int> seen, TimeRange timer) =>
-        seen.Count(s => s < timer.Min - EarlyMs) is var early && early * EarlyOutliers > seen.Count && !IsPetty(early, seen.Min(), timer) ? $"{early} of {seen.Count} came more than {EarlyMs.Seconds()} earlier, after {seen.Min().Seconds()}" : null;
+        seen.Count(s => s < timer.Min - EarlyMs) is var early && early * EarlyOutliers > seen.Count && !IsPetty(early, seen.Min(), timer)
+            ? $"{early} of {seen.Count} came more than {EarlyMs.Seconds()} earlier, after {seen.Min().Seconds()}" : null;
 
     private const int FewEarly = 3;
     /// <summary>In percent of the shortest time of the timer.</summary>

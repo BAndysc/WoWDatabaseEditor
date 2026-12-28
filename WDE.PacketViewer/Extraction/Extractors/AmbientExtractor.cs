@@ -48,10 +48,14 @@ public class AmbientExtractor : ISniffCandidateExtractor
             new(what.Kind, what.Spell, seen.Emotes, seen.Lines.ToDictionary(l => l.Key, l => l.Value.Count), seen.Intervals.Order().Take(Samples).ToList(), seen.TargetEntries);
     }
 
+    private bool IsSeenOften(AmbientRecord record, AmbientKey key, AmbientObservation seen) => record.OnceAfterSpawn(key, seen, spells) != null
+        ? seen.Count >= GoodIntervals
+        : record.ShareOf(seen) == AmbientShare.Most && seen.Intervals.Count >= GoodIntervals;
+
     private IEnumerable<string> WhatItDoes(AmbientRecord record, IReadOnlyCollection<EndlessChannel> beams, IReadOnlyCollection<KeyValuePair<AmbientKey, AmbientObservation>> repeated)
     {
         if (beams.Count > 0)
-            yield return $"channels {string.Join(", ", beams.Select(c => spells.Named(c.Spell)))}";
+            yield return $"channels {spells.Named(beams.Select(c => c.Spell))}";
         if (repeated.Count > 0)
         {
             var once = repeated.ToLookup(r => record.OnceAfterSpawn(r.Key, r.Value, spells) != null, r => namer.NameOf(r.Key, r.Value));
@@ -61,7 +65,12 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 yield return $"repeats {string.Join(", ", once[false])}";
         }
         else if (record.Answers.Count > 0 || record.AnswersToSeveral.Count > 0 || record.EmotesOfHits != null)
-            yield return $"answers to spells with {string.Join(", ", record.Answers.Keys.Concat(record.AnswersToSeveral.Select(a => a.Reaction.Spell)).Distinct().Select(s => spells.Named(s)).Concat(record.EmotesOfHits is { } played ? [namer.NameOf(AmbientKey.Emotes, played.Seen)] : []))}";
+        {
+            var answers = record.Answers.Keys.Concat(record.AnswersToSeveral.Select(a => a.Reaction.Spell)).Distinct().Select(s => spells.Named(s)).ToList();
+            if (record.EmotesOfHits is { } played)
+                answers.Add(namer.NameOf(AmbientKey.Emotes, played.Seen));
+            yield return $"answers to spells with {string.Join(", ", answers)}";
+        }
     }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -72,7 +81,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var (entry, things) = (record.Entry, record.Actions);
             token.ThrowIfCancellationRequested();
             var triggered = things.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
-            var repeated = things.Where(t => (t.Value.Intervals.Count >= MinIntervals || record.OnceAfterSpawn(t.Key, t.Value, spells) != null || record.BuffDurationOf(t.Key, t.Value, spells) != null) && t.Key.Kind switch
+            bool IsOfScript(AmbientKey key, AmbientObservation seen) =>
+                seen.Intervals.Count >= MinIntervals || record.OnceAfterSpawn(key, seen, spells) != null || record.BuffDurationOf(key, seen, spells) != null;
+            var repeated = things.Where(t => IsOfScript(t.Key, t.Value) && t.Key.Kind switch
                 {
                     AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),
                     AmbientKind.Lines => !t.Value.IsScene,
@@ -101,8 +112,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !ofClass && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost)
-                    && repeated.All(r => record.OnceAfterSpawn(r.Key, r.Value, spells) != null ? r.Value.Count >= GoodIntervals : record.ShareOf(r.Value) == AmbientShare.Most && r.Value.Intervals.Count >= GoodIntervals)
+                Confidence = !ofClass && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
