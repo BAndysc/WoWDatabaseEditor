@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
@@ -33,15 +34,18 @@ public class SceneExtractor : ISniffCandidateExtractor
     private const int MaxActors = 8;
 
     private readonly ICachedDatabaseProvider database;
+    private readonly IDbcSpellService spells;
     private readonly ISniffScriptUsageProvider? scriptUsage;
 
-    public SceneExtractor(ICachedDatabaseProvider database, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
+    public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
+        this.spells = spells;
         this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
     }
 
-    public string Kind => "scene";
+    public const string KindName = "scene";
+    public string Kind => KindName;
     public string Description => "Talks of creatures outside of combat: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
 
     public sealed class Scene
@@ -90,7 +94,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             var notes = new List<string>();
             if (scripted > 0)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already");
-            AddNotes(context, plays, notes);
+            await AddNotes(context, plays, notes);
             result.Add(await Suggest(plays, entries, notes));
         }
     }
@@ -119,12 +123,12 @@ public class SceneExtractor : ISniffCandidateExtractor
         : context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null && (await database.GetCreatureTextsByEntryAsync(line.Entry)).Any(t => SceneText.Same(t.Text, line.Text));
 
     /// <summary>What starts the scene, and how often.</summary>
-    private static void AddNotes(SniffExtractionContext context, IReadOnlyList<Scene> plays, List<string> notes)
+    private async Task AddNotes(SniffExtractionContext context, IReadOnlyList<Scene> plays, List<string> notes)
     {
         var scene = plays[0];
         var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
         foreach (var trigger in triggers.Take(ShownTriggers))
-            notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {trigger.Key}");
+            notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
         var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
         // two spawns can play it, each at its own times
         var starts = inSniff.Where(p => p.Actors[0] == scene.Actors[0]).Select(p => p.StartMs).Order().ToList();
@@ -151,6 +155,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(firstLine)}\"",
+            Summary = [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],
             Details = new
             {
                 sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors,

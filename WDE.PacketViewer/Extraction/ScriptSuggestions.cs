@@ -57,6 +57,21 @@ public class ScriptSuggestions(CreatureDrafter drafter, ScriptToolClient client)
         };
     }
 
+    /// <returns>null = it has no drafts, or no tool makes SQL of them</returns>
+    public async Task<string?> SqlOfDrafts(SniffCandidate candidate)
+    {
+        if (!client.CanMakeSql(candidate.Drafts))
+            return null;
+        try
+        {
+            return await client.SqlOf(candidate.Drafts);
+        }
+        catch (McpToolException)
+        {
+            return null;
+        }
+    }
+
     private static List<string> WhatIsWrong(CreatureVerification verification) =>
         [.. verification.OnlyProblems().Checks.Select(c => $"{c.What}: {c.Why}"), .. verification.Missing.Select(m => $"Missing: {m.What}")];
 

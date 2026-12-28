@@ -27,6 +27,7 @@ using WDE.Module.Attributes;
 using WDE.MVVM;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -363,14 +364,19 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public string Heading => Selected is SniffSuggestionViewModel item ? item.Subject : Selected?.Name ?? "";
     public string SubHeading => Selected == null ? "" : Selected.Category.Name + (Selected.IsGroup ? $", {Selected.CountText} suggestions" : "") +
         ", " + string.Join(" / ", new[] { Selected.HasHigh ? "sure" : null, Selected.HasMedium ? "likely" : null, Selected.HasLow ? "a guess" : null }.OfType<string>());
-    public string PreviewCaption => Selected is { HasSql: false } ? "WHAT WAS SEEN" : "SQL";
+    public string PreviewCaption => Selected is { HasSql: false } && !HasDraft ? "WHAT WAS SEEN" : "SQL";
     public bool HasPackets => Selected?.HasPackets ?? false;
     /// <summary>What the selected suggestion does, in words.</summary>
     public IReadOnlyList<string> Summary => Selected is SniffSuggestionViewModel { Candidate.Summary: { Count: > 0 } summary } ? summary : [];
     public bool HasSummary => Summary.Count > 0;
     /// <summary>The summary tells the same with less words.</summary>
     public bool HasDetail => !HasSummary && Selected is { Detail.Length: > 0 };
-    public string SummaryCaption => Selected?.Category.Kind == ScriptSuggestions.Correction ? HasDraft ? "WHAT CHANGES IN THE SCRIPT" : "WHAT DIFFERS FROM THE SNIFF" : "WHAT THE SCRIPT DOES";
+    public string SummaryCaption => Selected?.Category.Kind switch
+    {
+        ScriptSuggestions.Correction => HasDraft ? "WHAT CHANGES IN THE SCRIPT" : "WHAT DIFFERS FROM THE SNIFF",
+        SceneExtractor.KindName => "WHAT THEY SAY",
+        _ => "WHAT THE SCRIPT DOES"
+    };
     public bool HasNotes => Selected?.Items.Any(i => i.Candidate.Notes.Count > 0) ?? false;
     /// <summary>What the 3D view can open of the selected row, all on one map.</summary>
     private List<SniffPreview> Previews { get; set; } = new();
@@ -415,13 +421,15 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         HasPreview = text.Length > 0;
     }
 
-    private static async Task<string> Describe(SniffCandidate candidate)
+    private async Task<string> Describe(SniffCandidate candidate)
     {
         if (candidate.CreateQuery is { } create)
             return (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
+        if (await scripts.SqlOfDrafts(candidate) is { } sql)
+            return $"-- a draft: the script editor adds it to the script which is there\n{sql}";
         if (candidate.Drafts.Count > 0)
             return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + draft.ToReadableText()));
-        return candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
+        return candidate.Summary.Count == 0 && candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
     }
 
     /// <returns>null = there is none, the user was told why</returns>

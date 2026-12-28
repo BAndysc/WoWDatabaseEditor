@@ -10,6 +10,8 @@
         <SolidColorBrush x:Key="SuggestionHigh" Color="#3FA34D" />
         <SolidColorBrush x:Key="SuggestionMedium" Color="#D99A0B" />
         <SolidColorBrush x:Key="SuggestionLow" Color="#8A8A8A" />
+        <!-- a run of a text has no opacity: this grey is readable on the backgrounds of all themes -->
+        <SolidColorBrush x:Key="SuggestionSoftText" Color="#808080" />
         <SolidColorBrush x:Key="SuggestionLine" Color="#30808080" />
         <SolidColorBrush x:Key="SuggestionPill" Color="#28808080" />
     </UserControl.Resources>
@@ -37,6 +39,15 @@
         </Style>
         <Style Selector="TextBlock.soft">
             <Setter Property="Opacity" Value="0.65" />
+        </Style>
+        <Style Selector="TextBlock.top Run.name">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock Run.detail">
+            <Setter Property="Foreground" Value="{StaticResource SuggestionSoftText}" />
+        </Style>
+        <Style Selector="ScrollViewer.whole">
+            <Setter Property="Grid.RowSpan" Value="3" />
         </Style>
         <Style Selector="TextBlock.caption">
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -156,23 +167,23 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="viewModels:SniffSuggestionRow">
                                 <Border BorderBrush="{StaticResource SuggestionLine}" BorderThickness="0,0,0,1" Background="Transparent" Height="30">
-                                    <Grid ColumnDefinitions="24,28,Auto,Auto,Auto,*,Auto,Auto" Margin="4,0,8,0">
+                                    <Grid ColumnDefinitions="24,28,Auto,*,Auto,Auto,Auto" Margin="4,0,8,0">
                                         <ToggleButton Classes="expander" IsVisible="{CompiledBinding IsGroup}" IsChecked="{CompiledBinding IsExpanded, Mode=OneWay}"
                                                       Command="{Binding #Root.DataContext.ToggleExpandCommand}" CommandParameter="{CompiledBinding}" />
                                         <CheckBox Grid.Column="1" MinWidth="0" VerticalAlignment="Center" IsVisible="{CompiledBinding HasSql}" IsChecked="{CompiledBinding IsChecked}" />
                                         <Border Grid.Column="2" Width="22" IsVisible="{CompiledBinding IsChild}" />
                                         <WdeImage Grid.Column="2" Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,8,0" IsVisible="{CompiledBinding IsTopLevel}" />
-                                        <TextBlock Grid.Column="3" Text="{CompiledBinding Name}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{CompiledBinding IsTopLevel}" />
-                                        <TextBlock Grid.Column="3" Text="{CompiledBinding Name}" VerticalAlignment="Center" IsVisible="{CompiledBinding IsChild}" />
-                                        <Border Grid.Column="4" Classes="pill" Margin="8,0,0,0" IsVisible="{CompiledBinding IsGroup}">
+                                        <!-- one text: a long name takes the place of the details, and not of what comes after them -->
+                                        <TextBlock Grid.Column="3" Classes.top="{CompiledBinding IsTopLevel}" Margin="0,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Detail}">
+                                            <Run Classes="name" Text="{CompiledBinding Name, Mode=OneWay}" /><Run Text="   " /><Run Classes="detail" Text="{CompiledBinding Detail, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <Border Grid.Column="4" Classes="pill" Margin="0,0,8,0" IsVisible="{CompiledBinding IsGroup}">
                                             <TextBlock Text="{CompiledBinding CountText}" />
                                         </Border>
-                                        <TextBlock Grid.Column="5" Classes="soft" Text="{CompiledBinding Detail}" Margin="10,0" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Detail}" />
-                                        <Border Grid.Column="6" Classes="pill" Margin="0,0,8,0" IsVisible="{CompiledBinding Type, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <Border Grid.Column="5" Classes="pill" Margin="0,0,8,0" IsVisible="{CompiledBinding Type, Converter={x:Static ObjectConverters.IsNotNull}}">
                                             <TextBlock Text="{CompiledBinding Type}" />
                                         </Border>
-                                        <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="3">
+                                        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="3">
                                             <Ellipse Classes="confidence high" IsVisible="{CompiledBinding HasHigh}" />
                                             <Ellipse Classes="confidence medium" IsVisible="{CompiledBinding HasMedium}" />
                                             <Ellipse Classes="confidence" IsVisible="{CompiledBinding HasLow}" />
@@ -195,7 +206,7 @@
                     <TextBlock Classes="soft" TextAlignment="Center" TextWrapping="Wrap">Double click goes to its packet in the sniff.</TextBlock>
                 </StackPanel>
                 <Grid RowDefinitions="3*,5,2*" IsVisible="{CompiledBinding HasSelected}">
-                    <ScrollViewer><StackPanel Margin="12,10" Spacing="10">
+                    <ScrollViewer Classes.whole="{CompiledBinding !HasPreview}"><StackPanel Margin="12,10" Spacing="10">
                         <DockPanel>
                             <WdeImage Image="{CompiledBinding Selected.Icon}" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Top" />
                             <StackPanel Spacing="3">
