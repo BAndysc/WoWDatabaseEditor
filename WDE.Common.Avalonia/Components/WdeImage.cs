@@ -43,7 +43,7 @@ namespace WDE.Common.Avalonia.Components
             // An icon without a picture for screens of a high density is drawn bigger than it is: smoothed, or its
             // pixels show as blocks. (The classic look is made of sharp pixels, there they stay.)
             if (SystemTheme.EffectiveTheme != SystemThemeOptions.Windows9x)
-                RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
+                InterpolationMode = BitmapInterpolationMode.HighQuality;
         }
 
         static WdeImage()
@@ -188,9 +188,9 @@ namespace WDE.Common.Avalonia.Components
         public static async Task<IImage?> LoadBitmapAsync(ImageUri img)
         {
             IImage? bitmap = null;
-            if (img.Uri != null && img.Uri.StartsWith("Spell/"))
+            if (img.Uri != null && img.Uri.StartsWith(SpellFolder))
             {
-                if (uint.TryParse(img.Uri.Substring(6), out var id))
+                if (uint.TryParse(img.Uri.AsSpan(SpellFolder.Length), out var id))
                     bitmap = cache[img] = await ViewBind.ResolveViewModel<ISpellIconDatabase>().GetIcon(id);
                 else
                     bitmap = cache[img] = null;
@@ -201,6 +201,47 @@ namespace WDE.Common.Avalonia.Components
             }
 
             return bitmap;
+        }
+
+        private const string SpellFolder = "Spell/", BigSuffix = "_big";
+
+        /// <summary>Many icons have a bigger version, for the places where they are bigger than usual.</summary>
+        /// <returns>null = there is none. The classic look has only pictures which are drawn as they are</returns>
+        public static async Task<Bitmap?> LoadBigBitmapAsync(ImageUri img)
+        {
+            if (img.Uri is not { Length: > 0 } uri || SystemTheme.EffectiveTheme == SystemThemeOptions.Windows9x || uri.StartsWith(SpellFolder))
+                return null;
+            var name = Path.ChangeExtension(uri, null);
+            return name.EndsWith(BigSuffix) ? null : await LoadBitmapAsync(new ImageUri(name + BigSuffix + Path.GetExtension(uri))) as Bitmap;
+        }
+
+        /// <summary>The picture is smaller than its place: maybe there is a bigger one.</summary>
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            var size = base.ArrangeOverride(finalSize);
+            if (Source is { } source && source != lookedForBiggerThan && size.Height * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) > source.PixelSize.Height)
+            {
+                lookedForBiggerThan = source;
+                LoadBigger(source).ListenErrors();
+            }
+            return size;
+        }
+
+        private Bitmap? lookedForBiggerThan;
+
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            // the bigger one is of the old picture
+            if (change.Property == SourceProperty)
+                ClearValue(LargeSourceProperty);
+        }
+
+        private async Task LoadBigger(Bitmap source)
+        {
+            var bigger = await LoadBigBitmapAsync(ImageUri is { } uri ? new ImageUri(uri) : Image);
+            if (Source == source)
+                SetCurrentValue(LargeSourceProperty, bigger);
         }
 
         public static IImage? LoadBitmapNowOrAsync(ImageUri img, Action<IImage?> onLoaded)
