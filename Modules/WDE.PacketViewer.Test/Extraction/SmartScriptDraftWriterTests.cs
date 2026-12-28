@@ -78,6 +78,15 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task ALineSomeTimeAfterTheSpawnWaits()
+    {
+        var line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = "A good perch." };
+        var drafts = await Writer.Combat(7, [], [new CombatLine(CombatCast.Spawn, 100, 0, line) { After = new TimeRange(2000, 3000) }], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts[^1]).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"] ?? new JArray())}".Trim())),
+            Is.EqualTo("9997 2 0; 9996 2000 3000; 1"));
+    }
+
+    [Test]
     public async Task TheAnswersToAHitAreOneEvent()
     {
         AmbientAction Answer(uint spell, uint hit) => new() { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(hit, default) };

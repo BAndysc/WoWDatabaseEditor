@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -14,6 +15,8 @@ public sealed record CombatLine(CombatCast When, int Chance, int HealthPct, Scen
 {
     /// <summary>Only when it is timed.</summary>
     public LineTimer? Timer { get; init; }
+    /// <summary>How long after its moment it comes, in milliseconds. null = at once</summary>
+    public TimeRange? After { get; init; }
     /// <summary>How many times it could say the line, 0 = not counted.</summary>
     public int Occasions { get; init; }
     /// <summary>How many times it said one of the lines then.</summary>

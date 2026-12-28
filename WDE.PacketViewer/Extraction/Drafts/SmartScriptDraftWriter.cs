@@ -7,6 +7,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -51,7 +52,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 {
                     Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn,
                         CombatCast.Timed => SmartEventType.UpdateInCombat, _ => SmartEventType.Aggro },
-                    Chance = line.Chance, Params = ParametersOf(line.Timer), Actions = [Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
+                    Chance = line.Chance, Params = ParametersOf(line.Timer), Actions = [.. WaitFor(line.After), Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
                 });
             foreach (var flee in lines.Where(l => l.When == CombatCast.LowHealth))
                 events.Add(new SmartEvent
@@ -92,6 +93,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             });
         return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
+
+    private static IEnumerable<SmartAction> WaitFor(TimeRange? pause) => pause is { } after
+        ? [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), Meta(SmartActionType.After, [after.Min, after.Max])] : [];
 
     private static ScriptParameters ParametersOf(LineTimer? timer)
     {

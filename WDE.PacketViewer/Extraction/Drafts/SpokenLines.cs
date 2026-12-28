@@ -174,11 +174,11 @@ internal sealed class SpokenLines
             var chance = times >= FightsToTellChance ? Amounts.RoundPercent(count * 100f / times) : 100;
             result.Add(new CombatLine(when, chance, 0, SceneStep.Saying(entry, said.Select(l => l.Value.First)))
             {
-                Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : KilledAtOnce
+                Occasions = times, Times = count, UnclearTimes = when == CombatCast.Spawn ? 0 : KilledAtOnce,
+                After = when == CombatCast.Spawn && LateAfter is { } pause ? new TimeRange(TimeRounding.Down(pause.Min), TimeRounding.Up(pause.Max)) : null
             });
             if (when == CombatCast.Spawn && LateAfter is { } late)
-                notes.Add($"The line comes up to {late.Max.Seconds()} after the spawn: the draft says it at once. " +
-                    "When more follows, draft the scene of the spawn (sniff_scene_draft), it has the pauses");
+                notes.Add($"The line comes {late} after the spawn. When more follows, draft the scene of the spawn (sniff_scene_draft), it has the pauses");
             notes.Add($"Speaks at {count} of {times} {what}{(times < FightsToTellChance ? ", too few to tell the chance" : "")}: {string.Join(", ", said.Select(l => $"'{l.Key}'"))}");
         }
         if (Answers.Count > 0)

@@ -87,7 +87,11 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         {
             foreach (var line in lines.Where(l => l.When == when))
                 if (Say(line.Line, texts, notes) is { } action)
+                {
                     events.Add(new EventAiEvent { Id = id, Chance = line.Chance, Actions = [action] });
+                    if (line.After != null)
+                        notes.Add("EventAI cannot wait: the draft says the line at once. A relay started by the event has the pause");
+                }
         }
         foreach (var atSpawn in spells.Where(s => s.Cast == CombatCast.Spawn).Chunk(EventAiEvent.MaxActions))
             events.Add(new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [.. atSpawn.Select(Cast)] });

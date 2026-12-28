@@ -165,7 +165,7 @@ internal sealed class SmartEventReader
         else if (e.Id == SmartEventType.UpdateOutOfCombat && !isInList && !isOnce)
             creature.Ambient.Add(new ScriptedAmbient(place, ScriptedAmbient.Saying(lines, RepeatTime.Min, RepeatTime.Max), IsAlways) { Chance = AmbientChance });
         else
-            creature.Lines.Add(new ScriptedLine(place, chance, IsPlain ? MomentOfLine() : null, lines)
+            creature.Lines.Add(new ScriptedLine(place, chance, MomentOfLine(), lines)
             {
                 Health = e.Id == SmartEventType.Health && IsPlain ? new HealthRange((int)e.Params[0], (int)e.Params[1]) : null,
                 RepeatInFights = e.Id == SmartEventType.UpdateInCombat && IsPlain && RepeatTime.Max > 0 && !isOnce ? RepeatTime : null
@@ -174,9 +174,12 @@ internal sealed class SmartEventReader
 
     private CombatCast? MomentOfLine() => e.Id switch
     {
+        _ when isInPhase => null,
+        // (some creatures wait before they say it)
+        SmartEventType.Respawn or SmartEventType.JustSummoned => CombatCast.Spawn,
+        _ when isInList => null,
         SmartEventType.Aggro => CombatCast.Aggro,
         SmartEventType.Death => CombatCast.Death,
-        SmartEventType.Respawn or SmartEventType.JustSummoned => CombatCast.Spawn,
         _ when ScriptedStart.Of(e) is { IsAtSpawn: true } => CombatCast.Spawn,
         _ => null
     };
