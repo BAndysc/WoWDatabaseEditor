@@ -38,9 +38,9 @@ public sealed record SeenTimes
 {
     public required int Count { get; init; }
     [Description("From the beginning of the fight to the first time, in ms")]
-    public TimeRange? First { get; init; }
+    public SeenRange? First { get; init; }
     [Description("Between two times, in ms")]
-    public TimeRange? Repeat { get; init; }
+    public SeenRange? Repeat { get; init; }
     /// <summary>How many first times and pauses there are.</summary>
     [JsonIgnore]
     public int FirstCount { get; init; }

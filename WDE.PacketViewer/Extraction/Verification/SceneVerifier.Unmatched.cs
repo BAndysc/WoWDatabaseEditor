@@ -46,6 +46,9 @@ public sealed partial class SceneVerifier
             return moment.Kind != ActorMomentKind.UnclearLine ? check with { SeenAt = moment.TimeMs, Packet = moment.Packet }
                 : check with { Result = VerificationResult.CantTell, SeenAt = moment.TimeMs, Packet = moment.Packet,
                     Why = "It says something then, but in a language which the player does not understand" };
+        // another step took the change, which has the flag of this one, too
+        if (IsOfFlags(step.Kind) && seen.FirstOrDefault(s => IsSame(step, s) && IsInTime(step, s, offset)) is { } change)
+            return check with { SeenAt = change.Time, Packet = change.Packet != 0 ? change.Packet : null };
         // the line is early or late, and the emote with it
         if (IsEmote(step.Kind) && LineWith(step) is { } moved && partsTaken.Add((moved, false)))
             return check with { SeenAt = moved.Time, Packet = moved.Packet != 0 ? moved.Packet : null };

@@ -5,7 +5,7 @@ namespace WDE.PacketViewer.Extraction.Drafts.Models;
 /// <summary>A point of waypoint_data.</summary>
 public sealed record WaypointDataRow
 {
-    public const string Table = "waypoint_data";
+    public const string Table = "waypoint_data", Orientation = "orientation";
 
     [JsonPropertyName("id")]
     public required uint Path { get; init; }
@@ -19,6 +19,12 @@ public sealed record WaypointDataRow
     public required float Z { get; init; }
     [JsonPropertyName("move_type")]
     public WaypointMoveType MoveType { get; init; }
+    /// <summary>In yards per second, null = the usual one, or the table doesn't have it.</summary>
+    [JsonPropertyName("velocity")]
+    public float? Velocity { get; init; }
+    /// <summary>It goes in curves. null = the table doesn't have it.</summary>
+    [JsonPropertyName("smoothTransition")]
+    public int? SmoothTransition { get; init; }
 }
 
 [JsonConverter(typeof(JsonNumberEnumConverter<WaypointMoveType>))]
@@ -68,7 +74,7 @@ public sealed record WaypointPathRow
 
 public sealed record WaypointPathNodeRow
 {
-    public const string Table = "waypoint_path_node";
+    public const string Table = "waypoint_path_node", Orientation = "Orientation";
 
     [JsonPropertyName(nameof(PathId))]
     public required uint PathId { get; init; }
@@ -97,4 +103,12 @@ public sealed record MangosWaypointRow
     public required float Y { get; init; }
     [JsonPropertyName("PositionZ")]
     public required float Z { get; init; }
+}
+
+/// <summary>The paths which creatures walk on their own (CMaNGOS).</summary>
+public static class MangosMovementTables
+{
+    public const string OfSpawn = "creature_movement", OfEntry = "creature_movement_template", ScriptId = "ScriptId", Orientation = "Orientation";
+    /// <summary>The path of an entry which its spawns walk without a script.</summary>
+    public const int DefaultPath = 0;
 }

@@ -103,7 +103,9 @@ public unsafe partial class SniffEventCollector
     {
         hasClientPackets |= packet.Opcode.Span.StartsWith("CMSG_"u8);
         if (IsRequest(packet.Opcode))
-            lastRequestMs = (long)(packet.Time.ToDateTime() - startTime!.Value).TotalMilliseconds;
+            lastRequestMs = TimeOf(packet.Time.ToDateTime());
+        else if (packet.Opcode.Equals("SMSG_GOSSIP_COMPLETE"u8) && gossipSelected is { } selected && TimeOf(packet.Time.ToDateTime()) - selected.Event.TimeMs <= AnswerMs)
+            selected.Event.ClosesWindow = true;
     }
 
     /// <summary>The server lets a creature cast also while a player controls it. The requests tell which casts are the ones of the player,

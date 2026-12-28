@@ -82,7 +82,7 @@ public class SmartScriptComposerTests
     [TestCase(1200, 2300, 5, 1000, 2500)]
     public async Task FewTimesOnlyMakeTheRangeWider(int seenMin, int seenMax, int count, int min, int max)
     {
-        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new TimeRange(seenMin, seenMax), RepeatCount = count });
+        var e = await Corrected(ScriptFaults.Repeat, new SeenTimes { Count = count + 1, Repeat = new SeenRange(seenMin, seenMax, null), RepeatCount = count });
         Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, min, max }));
     }
 
@@ -96,7 +96,7 @@ public class SmartScriptComposerTests
                 Id = EventAiEventType.Range, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5, 30, 7000, 9000], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])]
             }]))
         };
-        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults) { Seen = seen }], []))).Single()).Single()!;
+        var e = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults) { Seen = seen }], []))).Single()).Single()!;
         Assert.That((int)e["phaseMask"]!, Is.EqualTo(2));
         return DraftJson.Read<EventAiEvent>(e.ToJsonString());
     }
@@ -137,7 +137,7 @@ public class SmartScriptComposerTests
             }]))
         };
 
-        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults)], []))).Single()).Single()!;
+        var e = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults)], []))).Single()).Single()!;
 
         var merged = DraftJson.Read<EventAiEvent>(e.ToJsonString());
         Assert.That(((int)merged.Id, merged.Params), Is.EqualTo((id, ScriptParameters.Create(parameters))));
@@ -156,7 +156,7 @@ public class SmartScriptComposerTests
             }]))
         };
 
-        var e = EventsOf((await new EventAiComposer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", ScriptFaults.Repeat)], []))).Single()).Single()!;
+        var e = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", ScriptFaults.Repeat)], []))).Single()).Single()!;
 
         Assert.That(DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions![0].Params[1], Is.EqualTo((long)EventAiTarget.EventTarget));
     }

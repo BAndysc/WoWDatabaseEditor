@@ -60,6 +60,7 @@ public enum DbScriptCommand
     Sound = 16,
     Despawn = 18,
     SetMovement = 20,
+    Active = 21,
     Faction = 22,
     SetRun = 25,
     AttackStart = 26,
@@ -68,7 +69,8 @@ public enum DbScriptCommand
     TerminateScript = 31,
     Face = 36,
     StartRelay = 45,
-    CastWithValues = 46
+    CastWithValues = 46,
+    UnitFlags = 48
 }
 
 /// <summary>Who does the step, and to whom.</summary>
@@ -91,7 +93,7 @@ public enum DbScriptBuddyMode
     Pet
 }
 
-public enum DbScriptNpcFlagsMode
+public enum DbScriptFlagsMode
 {
     Remove = 0,
     Add = 1
@@ -117,7 +119,7 @@ public enum DbScriptForcedMovement
 public static class DbScriptParameters
 {
     public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
-        StandState = "Stand state", NpcFlags = "NPC flags", Mode = "Mode", Faction = "Faction", Creature = "Creature", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
+        StandState = "Stand state", NpcFlags = "NPC flags", UnitFlags = "Unit flags", Mode = "Mode", Active = "Active", Faction = "Faction", Creature = "Creature", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
         RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement",
         SearchCreature = "Search creature", PoolId = "Pool id", SearchCondition = "Search condition";
 
@@ -131,6 +133,7 @@ public static class DbScriptParameters
     public static string RandomEmote(int number) => $"Random emote {number}";
     public const int MaxRandom = 4;
 
+    public const string ActiveSummonVariant = "Summon creature (as active object)";
     public const string JumpVariant = "Movement: Jump", WaypointVariant = "Movement: Waypoint", SplineVariant = "Movement: Spline path",
         LinearVariant = "Movement: Linear waypoint", TeleportVariant = "Teleport to position", ResetFacingVariant = "Reset facing";
 }

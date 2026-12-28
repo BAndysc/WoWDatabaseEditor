@@ -1,3 +1,6 @@
+using WowPacketParser.Proto;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.Common.Services;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -25,7 +28,7 @@ public class DbScriptSceneReaderTests
             tool == ScriptTools.EventAiGet ? Task.FromResult($$"""{"script": {"events": [{{Events}}]}, "fromOpenDocument": false}""") : Rows.TryGetValue((DbScriptReference)arguments, out var rows) ? Task.FromResult($$"""{"rows": [{{rows}}]}""") : throw new McpNotFoundException("no script");
     }
 
-    private static IDatabaseSelectResult Table(params object[][] rows)
+    internal static IDatabaseSelectResult Table(params object[][] rows)
     {
         var result = Substitute.For<IDatabaseSelectResult>();
         result.Rows.Returns(rows.Length);
@@ -262,5 +265,59 @@ public class DbScriptSceneReaderTests
         // the relay is a part of it, not another scene
         var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
         Assert.That(scene.Steps.Select(s => (s.Time.Min, s.Ids.Single(), s.OnSelf)), Is.EqualTo(new[] { (1000, 50u, (bool?)true), (6000, 100u, false) }));
+    }
+
+    /// <summary>The spell of the player sends the event, so the player is the source of its script.</summary>
+    [TestCase(true, LostReason.None)]
+    [TestCase(false, LostReason.NoPlayer)]
+    public async Task TheScriptOfAnEventKnowsWhoSendsIt(bool isSent, LostReason lost)
+    {
+        const uint spell = 5, sent = 33;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(spell).Returns(true);
+        spells.GetSpellEffectsCount(spell).Returns(1);
+        spells.GetSpellEffectType(spell, 0).Returns(SpellEffectType.SendEvent);
+        spells.GetSpellEffectMiscValueA(spell, 0).Returns(sent);
+        var events = PlayerEvents.Of([new SniffEvent { Type = SniffEventType.SpellCast, ObjectType = UniversalHighGuid.Player, Spell = spell }], spells);
+        var script = new DbScriptReference(DbScriptTable.Event, sent);
+        var tools = new Scripts
+        {
+            Rows = { [script] = """{"kind": "Step", "command": 8, "source": "OriginalSource", "target": "OriginalSource", "params": [{"name": "Creature", "value": 5}]}""" }
+        };
+        var scene = (await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools, [])
+            .Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []) { Events = isSent ? events : PlayerEvents.None })).Single();
+        Assert.That(scene.Steps.Single().Lost, Is.EqualTo(lost));
+        Assert.That(scene.Trigger, Is.EqualTo(isSent ? new ScriptedTrigger(SceneTriggerKind.SpellEvent, spell) : null));
+    }
+
+    /// <summary>The one with the gossip can summon another creature of its own entry.</summary>
+    [TestCase(Entry, null)]
+    [TestCase(Entry + 1, false)]
+    public async Task ASummonedDoubleIsNotTheOneWithTheScript(uint summoned, bool? isByAnother)
+    {
+        var script = new DbScriptReference(DbScriptTable.QuestEnd, 1);
+        var scene = await ReadOne(new Scripts
+        {
+            Rows =
+            {
+                [script] = $$"""
+                    {"kind": "Step", "command": 10, "source": "OriginalSource", "params": [{"name": "Creature", "value": {{summoned}}}, {"name": "Despawn delay", "value": 5000}, {"name": "X", "value": 1}]},
+                    {"kind": "Step", "command": 1, "source": "OriginalSource", "params": [{"name": "Emote", "value": 5}]}
+                    """
+            }
+        }, script);
+        Assert.That(scene.Steps.Single(s => s.Kind == SceneStepKind.Emote).IsByAnother, Is.EqualTo(isByAnother));
+    }
+
+    [TestCase(false, 1)]
+    [TestCase(true, 0)]
+    public async Task DraftsCanCountAlone(bool areAlone, int scenes)
+    {
+        var tools = new Scripts { Rows = { [new DbScriptReference(DbScriptTable.Relay, 1)] = Emote } };
+        var draft = MangosDrafts.DbScript(DbScriptTable.Event, 2,
+            [new DbScriptRow { Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.OriginalSource, Params = [new DbScriptParameter(DbScriptParameters.Relay, 1)] }]);
+        var read = await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools, [])
+            .Read(new SceneScripts(null, null, ScriptDrafts.Of([draft], areAlone)), new SceneContent(Entry, [Entry], []));
+        Assert.That(read, Has.Count.EqualTo(scenes));
     }
 }

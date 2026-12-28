@@ -20,29 +20,23 @@ public class EventAiScriptReader : ISniffScriptReader
     /// <summary>In the spell lists it is only the attack itself.</summary>
     private const uint SpellAttack = 2;
 
-    private enum SpellListTarget
-    {
-        Victim = 1,
-        Self = 2,
-        RandomPlayer = 100,
-        RandomPlayerNotTop = 101
-    }
-
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
     private readonly IMcpToolCaller tools;
+    private readonly MangosSpellLists lists;
 
     public EventAiScriptReader(IDatabaseProvider database, IMySqlExecutor executor, IMcpToolCaller tools)
     {
         this.database = database;
         this.executor = executor;
+        lists = new MangosSpellLists(executor);
         this.tools = tools;
     }
 
     public async Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts)
     {
         var draft = drafts.Of<EventAiDraft>(ScriptTools.EventAiUpdate).FirstOrDefault(d => d.EntryOrGuid == entryOrGuid);
-        var current = draft == null ? await tools.TryRead<EventAiContent>(ScriptTools.EventAiGet, new EventAiReference(entryOrGuid)) : null;
+        var current = draft == null ? await tools.TryReadExisting<EventAiContent>(drafts, ScriptTools.EventAiGet, new EventAiReference(entryOrGuid)) : null;
         var events = draft?.Script.Events ?? current?.Script.Events ?? [];
         var creature = new ScriptedCreature
         {
@@ -63,7 +57,7 @@ public class EventAiScriptReader : ISniffScriptReader
             creature.LimitedEvents.Add(index);
             creature.EventModes[index] = ModesOf(e);
         }
-        await ReadSpellList(creature, entry);
+        await ReadSpellList(creature, entry, drafts);
         return creature;
     }
 
@@ -242,7 +236,7 @@ public class EventAiScriptReader : ISniffScriptReader
 
     private async Task<IReadOnlyList<DbScriptRow>> RowsOf(long relay, ScriptDrafts drafts) =>
         drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).FirstOrDefault(d => d.Type == DbScriptTable.Relay && d.Id == relay)?.Rows
-        ?? (await tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
+        ?? (await tools.TryReadExisting<DbScriptContent>(drafts, ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay)))?.Rows ?? [];
 
     /// <param name="Action">what the relay does</param>
     /// <param name="AtMs">from its start</param>
@@ -305,32 +299,11 @@ public class EventAiScriptReader : ISniffScriptReader
     private static IEnumerable<uint> OneOf(DbScriptRow row, string first, Func<int, string> others) =>
         Enumerable.Range(1, DbScriptParameters.MaxRandom).Select(others).Prepend(first).Select(name => (uint)row[name]).Where(id => id != 0);
 
-    private async Task ReadSpellList(ScriptedCreature creature, uint entry)
+    private async Task ReadSpellList(ScriptedCreature creature, uint entry, ScriptDrafts drafts)
     {
-        var rows = await executor.ExecuteSelectSql(
-            "SELECT l.`Position`, l.`SpellId`, l.`CombatCondition`, l.`TargetId`, l.`Availability`, l.`InitialMin`, l.`InitialMax`, l.`RepeatMin`, l.`RepeatMax` " +
-            $"FROM `creature_spell_list` l JOIN `creature_template` t ON t.`SpellList` = l.`Id` WHERE t.`Entry` = {entry} ORDER BY l.`Position`");
-        foreach (var row in rows)
-        {
-            int Column(int column) => Convert.ToInt32(rows.Value(row, column));
-            var spell = (uint)Column(1);
-            if (spell == SpellAttack)
-                continue;
-            CombatTarget? target = (SpellListTarget)Column(3) switch
-            {
-                SpellListTarget.Victim => CombatTarget.Victim,
-                SpellListTarget.Self => CombatTarget.Self,
-                SpellListTarget.RandomPlayer => CombatTarget.RandomEnemy,
-                SpellListTarget.RandomPlayerNotTop => CombatTarget.RandomEnemyButVictim,
-                _ => null
-            };
-            var hasCondition = Column(2) != NoCondition;
-            creature.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, Column(0)), Column(4), spell, hasCondition ? null : new CombatSpell
-            {
-                Spell = spell, Cast = CombatCast.Timed, Target = target ?? CombatTarget.Victim, FirstMin = Column(5), FirstMax = Column(6), RepeatMin = Column(7), RepeatMax = Column(8)
-            }, target.HasValue));
-        }
+        if (await lists.Find(entry, drafts) is not { } list)
+            return;
+        foreach (var row in list.Rows.Where(row => row.SpellId != SpellAttack))
+            creature.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, row.Position), row.Availability, row.SpellId, SpellListSpells.Read(row), SpellListSpells.IsKnown(row.TargetId)));
     }
-
-    private const int NoCondition = -1;
 }

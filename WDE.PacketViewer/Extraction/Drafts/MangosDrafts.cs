@@ -21,6 +21,17 @@ internal static class MangosDrafts
         EventAiTarget target = EventAiTarget.Self) =>
         EventAi(entry, [new EventAiEvent { Id = id, Flags = flags, Params = parameters, Actions = [StartRelayAction(relay, target)] }]);
 
+    /// <summary>The summon of the main actor, when a dbscript can do it. null = none, or an area trigger or a click causes it: they start no dbscripts.</summary>
+    public static SceneSummon? SummonOf(SceneTrigger? trigger) => trigger?.Summon is { Cause.Kind: not (SceneTriggerKind.AreaTrigger or SceneTriggerKind.SpellClick) } summon ? summon : null;
+
+    /// <param name="summon">a step with a position</param>
+    public static (string Name, double Value)[] SummonParameters(SceneStep summon) =>
+    [
+        (DbScriptParameters.Creature, summon.Id), (DbScriptParameters.DespawnDelay, summon.StaysMs ?? SceneStep.UsualStayMs),
+        (DbScriptParameters.X, summon.Position![0]), (DbScriptParameters.Y, summon.Position[1]), (DbScriptParameters.Z, summon.Position[2]),
+        (DbScriptParameters.O, summon.Orientation ?? 0)
+    ];
+
     /// <summary>The core says a text in the way of its broadcast text, a script can't change that.</summary>
     public static void NoteOtherChatType(string? said, int? chatType, IBroadcastText text, List<string> notes)
     {

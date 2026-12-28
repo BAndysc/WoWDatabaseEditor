@@ -20,11 +20,13 @@ public class SniffSceneDraftInput
     public List<int>? OtherDocumentIndexes { get; init; }
     [Description("Leave out steps of these kinds")]
     public List<SceneStepKind>? Skip { get; init; }
+    [Description("The drafts as if no scripts were there: without the events which the creatures have in the database, and the verification tells only about the drafts. Don't apply such drafts, they would remove these events")]
+    public bool IgnoreExisting { get; init; }
 
     /// <summary>The same scene with other actors, or in another order.</summary>
     internal SniffSceneDraftInput With(List<string> actors) => new()
     {
-        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip
+        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip, IgnoreExisting = IgnoreExisting
     };
 }
 

@@ -3,15 +3,25 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>The lines without a reason of their own, which always come so long after a spell of the creature: a script waits.</summary>
+/// <param name="Spell">which it casts before</param>
+/// <param name="After">from the cast to the line</param>
+/// <param name="Count">of the lines</param>
+public readonly record struct SpellBeforeLines(uint Spell, TimeRange After, int Count);
 
 /// <summary>The lines in the middle of fights: a warning or a shout often comes with a spell, and is a part of its event.</summary>
 /// <param name="OfSpells">what the creature says when it casts a spell: all of the lines, each with the other texts it says instead</param>
 /// <param name="Others">the lines which come with no spell, the most frequent first</param>
 public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList<UnexplainedLine> Others)
 {
+    /// <summary>null = nothing comes always before the other lines</summary>
+    public SpellBeforeLines? Before { get; init; }
+
     public static readonly SpellLines None = new(Array.Empty<(uint Spell, SceneStep Line)>().ToLookup(l => l.Spell, l => l.Line), []);
 
     /// <summary>The line and the spell are done by one event.</summary>
@@ -20,6 +30,11 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
     private const int MostlyTogether = 80;
     /// <summary>In percent: a spell which is cast mostly without the line has it by accident, or by a chance.</summary>
     private const int MostlySaid = 50;
+
+    private const int LongestWaitMs = 10000;
+    /// <summary>A script waits always about the same time.</summary>
+    private const int WaitSpreadMs = 1500;
+    private const int MinWaits = 3;
 
     public static bool IsForAll(SniffEvent line) => (CreatureTextType?)line.ChatType is null or CreatureTextType.Say or CreatureTextType.Yell or CreatureTextType.Emote or CreatureTextType.BossEmote;
 
@@ -61,7 +76,27 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
             taken.UnionWith(texts);
             ofSpells.Add((spell, SceneStep.Saying(entry, texts.Select(text => times[text].First))));
         }
+        var others = fights.SelectMany(f => f.Lines.Where(l => !taken.Contains(l.Text!) && !explained.Contains(l.Text!)).Select(line => (Fight: f, Line: line))).ToList();
         return new SpellLines(ofSpells.ToLookup(l => l.Spell, l => l.Line), [.. moments.Where(m => !taken.Contains(m.Text)).GroupBy(m => m.Text, m => m.Moment)
-            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]);
+            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]) { Before = FindBefore(others) };
+    }
+
+    private static SpellBeforeLines? FindBefore(IReadOnlyList<(Fight Fight, SniffEvent Line)> lines)
+    {
+        if (lines.Count < MinWaits)
+            return null;
+        var waits = new Dictionary<uint, List<int>>();
+        foreach (var (fight, line) in lines)
+            foreach (var cast in fight.Casts.Where(c => line.TimeMs - c.TimeMs is > TogetherMs and <= LongestWaitMs).GroupBy(c => c.Spell, c => c.TimeMs))
+            {
+                if (!waits.TryGetValue(cast.Key, out var ofSpell))
+                    ofSpell = waits[cast.Key] = [];
+                ofSpell.Add((int)(line.TimeMs - cast.Max()));
+            }
+        SpellBeforeLines? best = null;
+        foreach (var (spell, ms) in waits)
+            if (ms.Count == lines.Count && TimeRange.Of(ms) is { } after && after.Max - after.Min <= WaitSpreadMs && (best == null || after.Max < best.Value.After.Max))
+                best = new SpellBeforeLines(spell, after, ms.Count);
+        return best;
     }
 }

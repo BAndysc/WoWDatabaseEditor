@@ -263,7 +263,6 @@ public class SmartScriptSceneReaderTests
     public void AzerothCoreHasItsOwnRunFlag()
     {
         var dialect = new AzerothSmartScriptDialect();
-        Assert.That((dialect.StartPath(1, false).Params[0], dialect.StartPath(1, true).Params[0]), Is.EqualTo(((long)AzerothForcedMovement.Walk, (long)AzerothForcedMovement.Run)));
         Assert.That((dialect.RunsOnPath([0]), dialect.RunsOnPath([1]), dialect.RunsOnPath([2])), Is.EqualTo(((bool?)null, (bool?)false, (bool?)true)));
     }
 

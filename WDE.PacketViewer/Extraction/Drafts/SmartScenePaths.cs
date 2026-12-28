@@ -34,7 +34,8 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
     private async Task<uint> FindFree(uint entry, uint from)
     {
         var path = Math.Max(from, entry * PathsOfCreature);
-        while ((await dialect.PathOf(database, path)).Count > 0)
+        // (a core can have two tables of paths: the same id in both would be hard to tell apart)
+        while ((await dialect.PathOf(database, path)).Count > 0 || (await dialect.MovementPathOf(database, path)).Count > 0)
             path++;
         return path;
     }

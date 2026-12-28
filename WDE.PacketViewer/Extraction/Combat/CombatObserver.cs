@@ -134,7 +134,10 @@ public sealed class CombatObserver
     {
         foreach (var lines in record.SpellLines.OfSpells)
             notes.Add($"Says {string.Join(" and ", lines.Select(line => string.Join(" or ", line.Texts.Select(t => $"'{t}'"))))} when it casts {spells.Named(lines.Key)}");
-        if (record.SpellLines.Others.Count > 0)
+        if (record.SpellLines is { Before: { } before, Others: var waiting })
+            notes.Add($"Says always {before.After} after it casts {spells.Named(before.Spell)} ({before.Count} times): {string.Join(", ", waiting.Take(ShownLines).Select(l => $"'{l.Text}'"))}. " +
+                "What makes it cast that starts a script which waits and then says one of them");
+        else if (record.SpellLines.Others.Count > 0)
             notes.Add($"Says in the middle of fights, nothing tells for sure why: {string.Join(", ", record.SpellLines.Others.Take(ShownLines))}. " +
                 "See sniff_events: health, a timer, an answer to another creature?");
         foreach (var spell in record.FarewellSpells)

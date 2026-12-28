@@ -6,6 +6,7 @@ using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Movement;
 using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -142,6 +143,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             : null;
         SmartAction ToAction(AmbientAction action) => action.Kind switch
         {
+            AmbientKind.Spell when action.Answers is { IsOnCaster: true } => Action(SmartActionType.Cast, Invoker, [action.Spell]),
             AmbientKind.Spell => CastOn(action.Spell, action.TargetEntry),
             AmbientKind.Lines => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
             _ => action.Emotes.Count == 1 ? Action(SmartActionType.Emote, null, [action.Emotes[0]])
@@ -217,6 +219,43 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     }
 
 
+    public async Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes)
+    {
+        var known = new List<PathPointEvent>(await PathPointEventsOf((int)entry));
+        foreach (var path in paths)
+            known.AddRange(await PathPointEventsOf(-(int)path.Spawn));
+        var newTexts = new List<CreatureTextRow>();
+        var texts = new SmartCreatureTexts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await inUse.Of(entry)).NextGroup,
+            await SceneBroadcastTexts.Find(database, paths.SelectMany(p => p.Stops).SelectMany(s => s.Stop.Steps)), newTexts);
+        var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), [], 0, notes);
+        var events = new List<SmartEvent>();
+        foreach (var path in paths)
+            foreach (var stop in path.Stops)
+                foreach (var point in stop.Stop.Steps.Count > 0 ? stop.Points : [])
+                    if (!known.Exists(e => e.IsAt(point, path.Path.Id)))
+                        events.Add(new SmartEvent
+                        {
+                            Id = dialect.PathPointReached, Params = [point, path.Path.Id],
+                            Actions = await new SmartActorWriter(scene, texts, ClosestPlayer, 0, new Queue<SceneStep>()).Write(stop.Stop.Steps)
+                        });
+        return events.Count == 0 ? [] : newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
+    }
+
+    public SniffScriptDraft FaceAt(SpawnPath path, uint point, float orientation) => dialect.FaceAt(path.Id, point, orientation);
+
+    /// <summary>The parameters of an event for a point of a path, 0 = any.</summary>
+    private readonly record struct PathPointEvent(long Point, long Path)
+    {
+        public bool IsAt(uint point, uint path) => (Point == 0 || Point == point) && (Path == 0 || Path == path);
+    }
+
+    private async Task<IEnumerable<PathPointEvent>> PathPointEventsOf(int entryOrGuid) =>
+        from line in await database.GetScriptForAsync((uint)System.Math.Max(entryOrGuid, 0), entryOrGuid, SmartScriptType.Creature)
+        where line.EventType == (int)dialect.PathPointReached
+        select new PathPointEvent(line.EventParam1, line.EventParam2);
+
+    private static readonly SmartTarget ClosestPlayer = new(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch]);
+
     public Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes) =>
-        new SmartSceneWriter(mainEntry, steps, trigger, repeat, database, inUse, dialect, notes).Write();
+        new SmartSceneWriter(mainEntry, dialect.KeepsWalkersActive ? SceneActivity.Keep(steps, canSummonActive: false) : steps, trigger, repeat, database, inUse, dialect, notes).Write();
 }

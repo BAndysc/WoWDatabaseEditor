@@ -93,7 +93,10 @@ internal sealed class SpellReactions
     private const int MinStepsOfPlayers = 3;
     private const int MaxStepSpreadMs = 250;
 
-    private readonly record struct Pair(uint Spell, uint To);
+    private readonly record struct Pair(uint Spell, uint To)
+    {
+        public bool IsSame => Spell == To;
+    }
 
     /// <summary>What a creature cast after a hit, and when it did it last.</summary>
     private readonly record struct Chain(Pair Pair, long LastMs);
@@ -107,6 +110,8 @@ internal sealed class SpellReactions
         public readonly List<Chain> Chains = new();
         /// <summary>When it cast each spell the last time.</summary>
         public readonly Dictionary<uint, long> Casts = new();
+        /// <summary>All times when each spell hit it, and when it cast each one.</summary>
+        public readonly Dictionary<uint, List<long>> HitTimes = new(), CastTimes = new();
     }
 
     private sealed class Answers
@@ -171,6 +176,7 @@ internal sealed class SpellReactions
         if (creature.Hits.TryGetValue(spell, out var last) && hit.ArrivalMs - last.ArrivalMs <= SameHitMs)
             return;
         creature.Hits[spell] = hit;
+        AddTime(creature.HitTimes, spell, hit.ArrivalMs);
         creature.Chains.RemoveAll(c => c.Pair.To == spell);
         hits[spell] = hits.GetValueOrDefault(spell) + 1;
     }
@@ -191,6 +197,7 @@ internal sealed class SpellReactions
         var hasCast = creature.Casts.TryGetValue(spell, out var lastMs);
         var isGoingOn = hasCast && timeMs - lastMs <= AgainMs;
         creature.Casts[spell] = timeMs;
+        AddTime(creature.CastTimes, spell, timeMs);
         foreach (var (to, (launchMs, hitMs)) in creature.Hits)
         {
             var pair = new Pair(spell, to);
@@ -218,6 +225,13 @@ internal sealed class SpellReactions
         }
     }
 
+    private static void AddTime(Dictionary<uint, List<long>> times, uint spell, long timeMs)
+    {
+        if (!times.TryGetValue(spell, out var ofSpell))
+            ofSpell = times[spell] = new List<long>();
+        ofSpell.Add(timeMs);
+    }
+
     /// <summary>The spells which are never cast without such a hit before, and which most of these hits make it cast.</summary>
     public IEnumerable<SpellReaction> Find()
     {
@@ -237,8 +251,8 @@ internal sealed class SpellReactions
                     after.Max <= LongestAnswerTo(pair) && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, unknownFlights.ContainsKey(pair.To) ? default : after, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts)
                         { SinceLaunch = unknownFlights.ContainsKey(pair.To) ? after : null };
-                else if (IsInStep(pair, known) && TimeRange.Of(known.StepsMs) is { } step && (best == null || step.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, step, known.StepsMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
+                else if (StepOf(pair, known) is { } step && (best == null || step.Max < best.Value.After.Max))
+                    best = new SpellReaction(pair.Spell, pair.To, step, casts[pair.Spell], SourceOf(pair), hits[pair.To], casts[pair.Spell]);
             if (best is { } reaction)
                 yield return reaction;
         }
@@ -253,12 +267,43 @@ internal sealed class SpellReactions
         _ => ExactAnswerMs
     };
 
+    /// <summary>From each hit to its own cast, when that is always the same time.</summary>
+    private TimeRange? StepOf(Pair pair, Answers known)
+    {
+        var sinceLast = IsInStep(pair, known) ? TimeRange.Of(known.StepsMs) : null;
+        // the more exact one is right
+        return InTheSameOrder(pair) is { } inOrder && (sinceLast is not { } step || inOrder.Length < step.Length) ? inOrder : sinceLast;
+    }
+
     /// <summary>Every cast came after its own hit, and always after the same time.</summary>
     private bool IsInStep(Pair pair, Answers known)
     {
         var isOfPlayer = SourceOf(pair) != HitSource.Creature;
         return known.StepsMs.Count == casts[pair.Spell] && known.StepsMs.Count >= (isOfPlayer ? MinStepsOfPlayers : MinSteps) && known.StepsMs.Count * 3 >= hits[pair.To] * 2 &&
                known.StepsMs.Max() - known.StepsMs.Min() <= MaxStepSpreadMs && known.StepsMs.Max() <= (isOfPlayer ? SameMomentMs : ExactAnswerMs);
+    }
+
+    /// <summary>The next hit comes before the answer to the last one: each creature casts as often as it is hit, and each cast comes the same time after its own hit.</summary>
+    /// <returns>null = no answers</returns>
+    private TimeRange? InTheSameOrder(Pair pair)
+    {
+        if (SourceOf(pair) != HitSource.Creature || pair.IsSame || casts[pair.Spell] < MinSteps || casts[pair.Spell] * 3 < hits[pair.To] * 2)
+            return null;
+        long min = long.MaxValue, max = long.MinValue;
+        foreach (var creature in creatures.Values)
+        {
+            if (!creature.CastTimes.TryGetValue(pair.Spell, out var answered))
+                continue;
+            // (it can leave before the last answer)
+            if (!creature.HitTimes.TryGetValue(pair.To, out var hitBy) || hitBy.Count - answered.Count is not (0 or 1))
+                return null;
+            for (int i = 0; i < answered.Count; ++i)
+            {
+                var delay = answered[i] - hitBy[i];
+                (min, max) = (Math.Min(min, delay), Math.Max(max, delay));
+            }
+        }
+        return min >= 0 && max <= ExactAnswerMs && max - min <= MaxStepSpreadMs ? new TimeRange((int)min, (int)max) : null;
     }
 
     private static int MinCountOf(HitSource source) => source switch

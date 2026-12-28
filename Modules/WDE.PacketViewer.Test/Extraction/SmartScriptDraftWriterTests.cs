@@ -231,4 +231,34 @@ public class SmartScriptDraftWriterTests
         Assert.That(Event(new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new CataSmartScriptDialect())), Is.EqualTo("0 50 40 9000 12000"));
         Assert.That(Event(new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new AzerothSmartScriptDialect())), Is.EqualTo("0 0 9000 12000 50 40"));
     }
+
+    /// <summary>The owner of what the player did summons the main actor.</summary>
+    [TestCase(SceneTriggerKind.UseGameObject, 9u, true, null, "GameObject 9: 64")]
+    [TestCase(SceneTriggerKind.GossipSelect, 9u, false, null, "Creature 9: 62")]
+    [TestCase(SceneTriggerKind.GossipSelect, 1u, false, null, "Creature 1: 62 54")]
+    [TestCase(SceneTriggerKind.AreaTrigger, null, false, null, "AreaTrigger 4: 46")]
+    [TestCase(SceneTriggerKind.UseItem, null, false, 33u, null, Description = "the event of a spell has no SmartScript")]
+    public async Task WhatThePlayerDidSummonsTheActor(SceneTriggerKind kind, uint? owner, bool isGameObject, uint? sent, string? expected)
+    {
+        var cause = new SceneTrigger { Kind = kind, Id = 4, Entry = owner, IsGameObject = isGameObject, TimeMs = 0, Description = "" };
+        var summon = new SceneStep { Kind = SceneStepKind.Summon, Entry = 9, Id = 1, Time = 1000, Position = [1, 2, 3] };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = 1, TimeMs = 1000, Description = "", Summon = new SceneSummon(cause, sent, summon) };
+        var notes = new List<string>();
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 1, Time = 0, Id = 5 }], null, trigger, notes);
+        Assert.That(notes, Has.One.Contains("a script has to do it"));
+        var scripts = drafts.Select(d => $"{Json(d)["scriptType"]} {Json(d)["entryOrGuid"]}: {string.Join(" ", Json(d).SelectTokens("script.events[*].id"))}").ToList();
+        Assert.That(scripts, expected == null ? Has.Count.EqualTo(1) : Has.One.EqualTo(expected));
+    }
+
+    /// <summary>The first thing is to close the window of the player, whoever the scene is about.</summary>
+    [TestCase(1u, true, "9997 72:7 5:1")]
+    [TestCase(9u, true, "72:7 45:19")]
+    [TestCase(1u, false, "9997 5:1")]
+    public async Task TheWindowOfTheGossipIsClosed(uint speaker, bool closes, string expected)
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.GossipSelect, Id = 4, Entry = speaker, TimeMs = 0, Description = "", ClosesGossip = closes };
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 1, Time = 0, Id = 5 }], null, trigger, []);
+        var script = drafts.Select(Json).Single(d => (uint)d["entryOrGuid"]! == speaker);
+        Assert.That(string.Join(" ", script.SelectTokens("script.events[0].actions[*]").Select(a => $"{a["id"]}{(a.SelectToken("source.id") is { } source ? $":{source}" : "")}")), Is.EqualTo(expected));
+    }
 }

@@ -6,6 +6,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -37,7 +38,8 @@ public sealed class AmbientAction
 /// <summary>When the spell hits the creature, it does something.</summary>
 /// <param name="Hit">the spell</param>
 /// <param name="After">the time from the hit</param>
-public readonly record struct SpellAnswer(uint Hit, TimeRange After)
+/// <param name="IsOnCaster">it casts on the one who cast the spell</param>
+public readonly record struct SpellAnswer(uint Hit, TimeRange After, bool IsOnCaster = false)
 {
     /// <summary>In milliseconds: so soon is at once.</summary>
     private const int AtOnceMs = 500;
@@ -77,6 +79,9 @@ public enum SceneStepKind
     AnimKitState,
     AddNpcFlags,
     RemoveNpcFlags,
+    /// <summary>Who can attack it, and if it can be clicked.</summary>
+    AddUnitFlags,
+    RemoveUnitFlags,
     /// <summary>0 = back to its own.</summary>
     Faction,
     /// <summary>The actor summons another one.</summary>
@@ -86,7 +91,9 @@ public enum SceneStepKind
     /// <summary>It begins to fight with its target.</summary>
     Attack,
     /// <summary>It loses an aura which it had for as long as it wants.</summary>
-    RemoveAura
+    RemoveAura,
+    /// <summary>The server goes on with it when no player is near, 0 = not any more. No sniff has it.</summary>
+    Active
 }
 
 /// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly
@@ -177,6 +184,10 @@ public sealed class SceneStep
 
     /// <summary>What the points of a drafted path do not tell. Every core turns the creature at the end of a path in another way.</summary>
     public string FacingAfterPath => Route != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
+    /// <summary>How long a move takes.</summary>
+    public int MovesMs { get; init; }
+    /// <summary>Of a summon: see <see cref="SceneStepKind.Active"/>.</summary>
+    public bool SummonsActive { get; set; }
     /// <summary>A move faster than a walk.</summary>
     public bool Runs { get; init; }
     public bool TargetsSelf { get; init; }
@@ -184,6 +195,8 @@ public sealed class SceneStep
     public bool TargetsPlayer { get; init; }
     /// <summary>How far away from the main actor it is done, in yards. null = not known, or it is the main actor.</summary>
     public float? FromMain { get; set; }
+    /// <summary>The same until all actors came to their last places.</summary>
+    public float? FromMainAtEnd { get; set; }
 
     /// <summary>A usual one, or a longer one when the actor was farther away.</summary>
     public int SearchDistance => SearchFor(FromMain);
@@ -214,4 +227,11 @@ public interface ISniffScriptDraftWriter
     /// <summary>What the actors do, with the pauses between the steps. A scene which repeats is started by a timer, else the
     /// trigger is the one seen in the sniff, or left to the author. What is missing in the draft is added to the notes.</summary>
     Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes);
+
+    /// <summary>What creatures of an entry do at the stops of the paths which they walk on their own.</summary>
+    /// <returns>empty = they have scripts for it already</returns>
+    Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes);
+
+    /// <summary>Where the creature looks while it waits at a point: the path does it without a script.</summary>
+    SniffScriptDraft FaceAt(SpawnPath path, uint point, float orientation);
 }

@@ -25,8 +25,16 @@ public enum SceneTriggerKind
     /// <summary>Only of scripts: the player begins to talk to it.</summary>
     GossipHello,
     /// <summary>It has little health. In a scene: it gives up in a fight instead of dying.</summary>
-    LowHealth
+    LowHealth,
+    /// <summary>Only of scripts: the player casts a spell which sends their event.</summary>
+    SpellEvent
 }
+
+/// <summary>A script summons the main actor of a scene after something which the player did.</summary>
+/// <param name="Cause">what the player did</param>
+/// <param name="Event">which the spell of the used item sends, null = another cause</param>
+/// <param name="Step">the summon: its time counts from the cause</param>
+public sealed record SceneSummon(SceneTrigger Cause, uint? Event, SceneStep Step);
 
 /// <summary>What happened right before a scene, so what probably starts it.</summary>
 public sealed record SceneTrigger
@@ -44,6 +52,8 @@ public sealed record SceneTrigger
     /// <summary>The quest giver, the creature of the gossip, what was clicked or spawned. Null = unknown.</summary>
     public uint? Entry { get; init; }
     public bool IsGameObject { get; init; }
+    /// <summary>The window of the gossip closes when the option is selected.</summary>
+    public bool ClosesGossip { get; init; }
     public required long TimeMs { get; init; }
     public required string Description { get; init; }
     /// <summary>From it to the first step of the scene. Negative = something else happened before it.</summary>
@@ -54,6 +64,11 @@ public sealed record SceneTrigger
     public int HealthPct { get; init; }
     /// <summary>The main actor is a summon of the player.</summary>
     public bool SummonedByPlayer { get; init; }
+
+    /// <summary>Of a spawn: the last thing the player did before it.</summary>
+    public SceneTrigger? Before { get; init; }
+    /// <summary>Of a spawn: null = a spell or the database spawns it, or it is not known what does.</summary>
+    public SceneSummon? Summon { get; init; }
 
     /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
     public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer
@@ -124,9 +139,21 @@ public sealed record SceneTrigger
         if (spawn == null && killed != null && (action == null || action is { Kind: SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick, HitsMainActor: false }
             && !isOfOtherActor && start - action.TimeMs > MaxAnswerMs))
             return OfDeath(killed);
+        if (spawn != null && FindBefore(events, spawn.TimeMs) is { } before)
+            return spawn with { Description = $"{spawn.Description} ({before.Description})", Before = before };
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start);
+    }
+
+    /// <summary>The last thing the player did before a spawn. The scene can begin long after both.</summary>
+    private static SceneTrigger? FindBefore(IReadOnlyList<SniffEvent> events, long spawnMs)
+    {
+        SceneTrigger? last = null;
+        for (int i = events.FirstAt(spawnMs - MaxDelay); i < events.Count && events[i].TimeMs <= spawnMs; ++i)
+            if (Of(events[i]) is { Kind: not SceneTriggerKind.Spawn } action)
+                last = action;
+        return last;
     }
 
     /// <summary>The spell of the item hits the main actor only after the start: what it did before the hit, without a word, does not belong to the scene.</summary>
@@ -277,7 +304,7 @@ public sealed record SceneTrigger
             return null;
         return new SceneTrigger
         {
-            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null,
+            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, ClosesGossip = e.ClosesWindow == true,
             IsGameObject = e.ObjectType == UniversalHighGuid.GameObject, TimeMs = e.TimeMs, Description = f.text
         };
     }

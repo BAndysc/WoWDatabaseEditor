@@ -1,0 +1,56 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Movement;
+
+/// <summary>A place on a path where the creature stands and does something each time.</summary>
+/// <param name="Position">of the place</param>
+/// <param name="Visits">how many times it was seen there from its coming to its going</param>
+/// <param name="Steps">what it does, in the time since it came</param>
+/// <param name="Packets">of all the times it did that</param>
+/// <param name="Facing">where it looks each time as soon as it is there, null = where it came to, or not always to the same side</param>
+public sealed record PathStop(Vector3 Position, int Visits, IReadOnlyList<SceneStep> Steps, IReadOnlyList<PathStopPacket> Packets, float? Facing = null)
+{
+    /// <summary>The same steps can be so much apart at two stops.</summary>
+    private const int SameTimeMs = 1000;
+
+    /// <returns>null = nothing is left of it</returns>
+    internal PathStop? Without(IReadOnlySet<StepKind> kinds)
+    {
+        var left = Steps.Where(s => !kinds.Contains(StepKind.Of(s))).ToList();
+        return left.Count == Steps.Count ? this : left.Count == 0 && Facing == null ? null : this with { Steps = left, Packets = [.. Packets.Where(p => !kinds.Contains(p.Step))] };
+    }
+
+    public bool IsSameAs(PathStop other) => Steps.Count == other.Steps.Count && Steps.Zip(other.Steps).All(steps => IsSame(steps.First, steps.Second));
+
+    // (a turn is to another place each time)
+    private static bool IsSame(SceneStep a, SceneStep b) => a.Kind == b.Kind && a.Id == b.Id && a.Kind != SceneStepKind.Turn && System.Math.Abs(a.Time - b.Time) <= SameTimeMs
+        && a.TargetEntry == b.TargetEntry && a.Texts.ToHashSet().SetEquals(b.Texts);
+}
+
+/// <param name="Sniff">its index</param>
+/// <param name="Number">of the packet</param>
+public readonly record struct SniffPacket(int Sniff, int Number);
+
+/// <param name="Packet">which tells the step</param>
+/// <param name="Step">what the creature did then</param>
+public readonly record struct PathStopPacket(SniffPacket Packet, StepKind Step);
+
+/// <summary>What a creature does, whenever it does it. All lines are one: it can say another one each time.</summary>
+/// <param name="Kind">of the step</param>
+/// <param name="Id">of the emote, the spell and so on</param>
+public readonly record struct StepKind(SceneStepKind Kind, uint Id)
+{
+    public static StepKind Of(SceneStep step) => new(step.Kind, step.Kind == SceneStepKind.Talk ? 0 : step.Id);
+
+    /// <returns>null = it is no step which can come by a timer</returns>
+    public static StepKind? Of(SniffEvent e) => e.Type switch
+    {
+        SniffEventType.Chat => new StepKind(SceneStepKind.Talk, 0),
+        SniffEventType.Emote => new StepKind(SceneStepKind.Emote, (uint)(e.Emote ?? 0)),
+        SniffEventType.SpellCast => new StepKind(SceneStepKind.Cast, e.Spell ?? 0),
+        _ => null
+    };
+}

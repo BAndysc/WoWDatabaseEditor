@@ -12,9 +12,12 @@ internal sealed class MangosFreeIds(IMySqlExecutor executor, IMcpToolCaller tool
     /// <summary>The scripts and the paths of a creature have ids from its entry * 100</summary>
     private const int IdsOfCreature = 100;
 
+    /// <summary>Where the ids of a creature begin.</summary>
+    public static long FirstOf(uint entry) => (long)entry * IdsOfCreature;
+
     public async Task<long> FindRelay(uint entry, long from = 0)
     {
-        var relay = Math.Max(from, (long)entry * IdsOfCreature);
+        var relay = Math.Max(from, FirstOf(entry));
         while (true)
         {
             relay = await Find(DbScriptTable.Relay, relay);
@@ -26,7 +29,7 @@ internal sealed class MangosFreeIds(IMySqlExecutor executor, IMcpToolCaller tool
     }
 
     public Task<long> FindPath(uint entry, long from = 0) =>
-        Find(MangosWaypointRow.Table, nameof(MangosWaypointRow.PathId), Math.Max(from, (long)entry * IdsOfCreature));
+        Find(MangosWaypointRow.Table, nameof(MangosWaypointRow.PathId), Math.Max(from, FirstOf(entry)));
 
     /// <returns>the first free id from the given one</returns>
     public Task<long> Find(DbScriptTable table, long from) => Find(table.TableName(), "id", from);

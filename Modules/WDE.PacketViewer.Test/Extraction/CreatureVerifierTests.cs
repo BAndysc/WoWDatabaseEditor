@@ -789,7 +789,7 @@ public class CreatureVerifierTests
         var check = Verify().Checks.Single();
         Assert.That(check.Result, Is.EqualTo(VerificationResult.Differs));
         Assert.That(check.Why, Does.Contain("The next casts"));
-        Assert.That(check.Seen!.Repeat, Is.EqualTo(new TimeRange(5000, 5000)));
+        Assert.That(check.Seen!.Repeat, Is.EqualTo(new SeenRange(5000, 5000, 5000)));
     }
 
     [Test]

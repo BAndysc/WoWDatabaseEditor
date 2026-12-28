@@ -72,6 +72,7 @@ public static class SceneBuilder
         SniffEventType.AnimKitOneshot => SceneStepKind.AnimKit,
         SniffEventType.AnimKitSet => SceneStepKind.AnimKitState,
         SniffEventType.NpcFlagsChanged => SceneStepKind.AddNpcFlags,
+        SniffEventType.UnitFlagsChanged => SceneStepKind.AddUnitFlags,
         SniffEventType.FactionChanged => SceneStepKind.Faction,
         _ => null
     };

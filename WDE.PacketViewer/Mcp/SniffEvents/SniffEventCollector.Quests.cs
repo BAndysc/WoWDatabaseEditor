@@ -21,7 +21,7 @@ public unsafe partial class SniffEventCollector
     // two clicks get two answers, and an addon can choose an option between them
     private int gossipHellosPending;
     private DateTime gossipHelloTime;
-    private (UniversalGuid Source, uint Menu, uint Option)? gossipSelected;
+    private (UniversalGuid Source, uint Menu, uint Option, SniffEvent Event)? gossipSelected;
 
     /// <summary>The gossip menus which the player saw.</summary>
     public List<GossipWindow> GossipWindows { get; } = new();
@@ -92,7 +92,7 @@ public unsafe partial class SniffEventCollector
         var e = Add(basePacket, SniffEventType.GossipSelect, packet.GossipUnit);
         e.Id = packet.MenuId;
         e.OptionId = packet.OptionId;
-        gossipSelected = (packet.GossipUnit, packet.MenuId, packet.OptionId);
+        gossipSelected = (packet.GossipUnit, packet.MenuId, packet.OptionId, e);
         if (gossipOptions.TryGetValue(packet.MenuId, out var options) && options.TryGetValue(packet.OptionId, out var text))
             e.Text = text;
         return base.Process(in basePacket, in packet);

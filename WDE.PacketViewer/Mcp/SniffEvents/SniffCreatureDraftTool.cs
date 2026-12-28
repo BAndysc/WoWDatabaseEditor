@@ -119,7 +119,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var sniffs = new List<SniffEventCollector>();
         foreach (var document in input.DocumentIndexes.Distinct())
             sniffs.Add(await SniffQueryHelpers.Load(documentManager, index, document, token));
-        var candidates = await Task.Run(() => service.Value.Extract(sniffs, Kinds, only, true, token), token);
+        var candidates = await Task.Run(() => service.Value.ExtractToMerge(sniffs, Kinds, only, true, token), token);
         var checker = await CreatureChecker.Create(sniffs, only, database, spells.Value, reader, token);
 
         var summons = new PlayerSummons(sniffs);
@@ -163,6 +163,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         var existing = await checker.Read(entry, null, ScriptDrafts.None);
         var before = checker.Verify(entry, existing);
         IReadOnlyList<string> changes, planNotes = [];
+        NativeDrafts native;
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
@@ -171,19 +172,23 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             if (plan.IsEmpty && !before.HasProblems)
                 return null;
             drafts = plan.IsEmpty ? kept.TextDrafts : await composer.Merge(CreatureChecker.ScriptIdOf(entry, null), drafts, plan);
-            var added = existing.Events;
             var merged = plan.IsEmpty ? drafted : await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+            var added = existing.Events;
+            List<ChangedEvent> changed = [.. plan.Taken.Select(t => new ChangedEvent(t.InsteadOf ?? added++, t))];
+            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, false, changed.Select(c => c.Index).ToHashSet()), drafts);
             changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
                 .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
-                .. plan.Taken.Select(t => t.InsteadOf is { } old ? $"Event {old} corrected: {Describe(merged, old, t.Subjects)}. Before: {t.Why}"
-                : $"Event {added} added: {Describe(merged, added++, t.Subjects)}")];
+                .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}" +
+                    (c.Taken.IsCorrection ? $". Before: {c.Taken.Why}" : ""))];
             planNotes = plan.Notes;
         }
         else
         {
             var script = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
-            changes = [.. Enumerable.Range(0, script.Events).Select(i => (Index: i, Does: Describe(script, i, []))).Where(e => e.Does.Length > 0).Select(e => $"Event {e.Index}: {e.Does}")];
+            native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, true), drafts);
+            changes = [.. Enumerable.Range(0, script.Events).Select(i => (Place: NameOf(native.PlaceOf(i)), Does: Describe(script, i, []))).Where(e => e.Does.Length > 0).Select(e => $"{e.Place}: {e.Does}")];
         }
+        drafts = native.Drafts;
         var final = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
         var targetNotes = await spellTargets.Value.NotesOf(sniffs, final.AllCasts);
         return new CreatureDraftDto
@@ -191,11 +196,17 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
             Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
             Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyDoubts(),
-            Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes,
+            Notes = [.. ServerScript.NoteOf(await database.GetCreatureTemplate(entry)) is { } onServer ? [onServer] : Array.Empty<string>(), .. planNotes, .. native.Notes,
                 .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses)
                 .Distinct()]
         };
     }
+
+    /// <param name="Index">in the merged script</param>
+    /// <param name="Taken">from the draft</param>
+    private readonly record struct ChangedEvent(int Index, TakenEvent Taken);
+
+    private static string NameOf(ScriptPlace place) => place.Part == ScriptPart.Event ? $"Event {place.Index}" : $"Position {place.Index} of the spell list";
 
     /// <summary>The script of the database, which can say more when its groups get new texts.</summary>
     /// <param name="Script">read together with the new texts</param>

@@ -17,7 +17,11 @@ public sealed partial class SceneVerifier
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
     private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKitState
-        or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.Faction or SceneStepKind.RemoveAura;
+        or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags
+        or SceneStepKind.Faction or SceneStepKind.RemoveAura;
+
+    /// <summary>One change in the sniff can be several steps of the script.</summary>
+    private static bool IsOfFlags(SceneStepKind kind) => kind is SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags;
 
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
@@ -32,7 +36,7 @@ public sealed partial class SceneVerifier
         {
             SceneStepKind.Talk => script.Texts.Any(t => SceneText.Same(t, step.Text) || step.OtherTexts.Any(other => SceneText.Same(t, other))),
             SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
-            SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags => script.Ids.Any(id => (id & step.Id) != 0),
+            _ when IsOfFlags(script.Kind) => script.Ids.Any(id => (id & step.Id) != 0),
             SceneStepKind.Turn or SceneStepKind.Despawn => true,
             // (the sniff has only the attacks on the player)
             SceneStepKind.Attack => script.TargetEntry == null,

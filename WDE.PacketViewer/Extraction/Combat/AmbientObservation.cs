@@ -147,6 +147,9 @@ public sealed class AmbientObservation
     public bool IsOwnBuff(int durationMs) => Units.Count >= BuffedUnits && OnSelf == Count && Intervals.All(pause => pause >= durationMs / 2) &&
         SilentBefore.Count(ms => ms > durationMs) * 2 <= Units.Count;
 
+    /// <summary>How many of the casts are on somebody who is no creature.</summary>
+    public int OnPlayers { get; internal set; }
+
     /// <summary>null = itself</summary>
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
 }

@@ -12,6 +12,7 @@ internal static class SmartDrafts
     public const int StartData = 1;
 
     public static readonly SmartTarget Self = new(SmartTargetType.Self);
+    public static readonly SmartTarget Invoker = new(SmartTargetType.Invoker);
 
     public static SmartTarget Closest(uint entry, int yards = SceneStep.UsualSearch) => new(SmartTargetType.ClosestCreature, [entry, yards]);
 
@@ -26,6 +27,15 @@ internal static class SmartDrafts
     {
         Source = spawnGuid is { } guid ? new SmartTarget(SmartTargetType.CreatureGuid, [guid, entry]) : Closest(entry, yards)
     };
+
+    /// <param name="summon">a step with a position</param>
+    public static SmartAction Summon(SceneStep summon) => Action(SmartActionType.Summon, SmartTarget.At(summon.Position![0], summon.Position[1], summon.Position[2], summon.Orientation ?? 0),
+        [summon.Id, (long)SmartSummonType.TimedOrDeadDespawn, summon.StaysMs ?? SceneStep.UsualStayMs]);
+
+    /// <summary>The actions after it run one after another, with pauses between them.</summary>
+    public static SmartAction BeginList() => Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]);
+
+    public static SmartAction Pause(long milliseconds) => Meta(SmartActionType.After, [milliseconds, milliseconds]);
 
     public static SniffScriptDraft Draft(uint entry, IEnumerable<SmartEvent> events, SmartScriptType type = SmartScriptType.Creature) =>
         new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(entry, type, new SmartScript(events.ToList())) };

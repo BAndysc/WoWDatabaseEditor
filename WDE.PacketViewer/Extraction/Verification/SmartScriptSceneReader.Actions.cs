@@ -1,3 +1,4 @@
+using WDE.Common.Database;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -20,6 +21,7 @@ public partial class SmartScriptSceneReader
             var at = action.Target is { Id: SmartTargetType.Position } or { Id: SmartTargetType.None, X: not (null or 0) } ? action.Target
                 : action.Source is { X: not (null or 0) } ? action.Source : null;
             ScenePosition? position = at == null ? null : new ScenePosition((float)(at.X ?? 0), (float)(at.Y ?? 0), (float)(at.Z ?? 0));
+            ScriptedStep UnitFlags(uint flags, bool adds) => step with { Kind = adds ? SceneStepKind.AddUnitFlags : SceneStepKind.RemoveUnitFlags, Ids = [flags] };
             switch (action.Id)
             {
                 case SmartActionType.Talk:
@@ -71,6 +73,14 @@ public partial class SmartScriptSceneReader
                     return step with { Kind = SceneStepKind.AddNpcFlags, Ids = [id] };
                 case SmartActionType.RemoveNpcFlags:
                     return step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [id] };
+                case SmartActionType.SetUnitFlags or SmartActionType.RemoveUnitFlags when action.Params[1] == 0:
+                    return UnitFlags(id, action.Id == SmartActionType.SetUnitFlags);
+                case SmartActionType.SetImmuneToPlayers:
+                    return UnitFlags((uint)GameDefines.UnitFlags.ImmuneToPc, id != 0);
+                case SmartActionType.SetImmuneToCreatures:
+                    return UnitFlags((uint)GameDefines.UnitFlags.ImmuneToNpc, id != 0);
+                case SmartActionType.SetUninteractible:
+                    return UnitFlags((uint)GameDefines.UnitFlags.Uninteractible, id != 0);
                 case SmartActionType.SetFaction:
                     return step with { Kind = SceneStepKind.Faction, Ids = [id] };
                 case SmartActionType.CallKilledMonster:

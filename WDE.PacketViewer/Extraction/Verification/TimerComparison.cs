@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -10,7 +11,10 @@ public readonly record struct TimeRange(int Min, int Max)
 {
     public static TimeRange? Of(IReadOnlyCollection<int> samples) => samples.Count == 0 ? null : new TimeRange(samples.Min(), samples.Max());
 
+    [JsonIgnore]
     public int Middle => (int)(((long)Min + Max) / 2);
+    [JsonIgnore]
+    public long Length => (long)Max - Min;
     public TimeRange Later(TimeRange by) => new(Min + by.Min, Max + Math.Max(by.Min, by.Max));
     public TimeRange Later(int milliseconds) => Later(new TimeRange(milliseconds, milliseconds));
 
@@ -18,6 +22,16 @@ public readonly record struct TimeRange(int Min, int Max)
     private const int ShortMs = 100;
 
     public override string ToString() => Max is > 0 and < ShortMs ? Min == Max ? $"{Min} ms" : $"{Min} - {Max} ms" : Min == Max ? Min.Seconds() : $"{Min / (float)Amounts.MsPerSecond:0.#} - {Max.Seconds()}";
+}
+
+/// <summary>Of many times, in milliseconds.</summary>
+/// <param name="Min">the shortest one</param>
+/// <param name="Max">the longest one</param>
+/// <param name="Median">half of the times are shorter. null = only the range is known</param>
+public readonly record struct SeenRange(int Min, int Max, int? Median)
+{
+    public static SeenRange? Of(IReadOnlyCollection<int> samples) => TimeRange.Of(samples) is { } range ? new SeenRange(range.Min, range.Max, CombatTimes.Median(samples)) : null;
+    public static SeenRange Of(TimeRange range) => new(range.Min, range.Max, null);
 }
 
 /// <summary>Compares the pauses which were seen with a timer of a script. The server acts late when the creature is busy,
@@ -42,13 +56,13 @@ public static class TimerComparison
         if (TooEarly(seen, timer) is { } early)
             return early;
         var late = seen.Count(s => s > timer.Max + LateMs);
-        return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came later, after up to {seen.Max().Seconds()}" : null;
+        return late >= EnoughLate && late * 2 > seen.Count ? $"{late} of {seen.Count} came more than {LateMs.Seconds()} later, after up to {seen.Max().Seconds()}" : null;
     }
 
     /// <summary>A timer never comes before its shortest time, also when only a chance decides what it does.</summary>
     /// <returns>what is wrong, null = the timer can be the one of the sniff</returns>
     public static string? TooEarly(IReadOnlyCollection<int> seen, TimeRange timer) =>
-        seen.Count(s => s < timer.Min - EarlyMs) is var early && early * EarlyOutliers > seen.Count ? $"{early} of {seen.Count} came earlier, after {seen.Min().Seconds()}" : null;
+        seen.Count(s => s < timer.Min - EarlyMs) is var early && early * EarlyOutliers > seen.Count ? $"{early} of {seen.Count} came more than {EarlyMs.Seconds()} earlier, after {seen.Min().Seconds()}" : null;
 
     /// <summary>Less than this is no accident.</summary>
     private const double Unlikely = 0.01;

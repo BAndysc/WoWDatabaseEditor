@@ -112,14 +112,15 @@ public class CreatureScriptMergerTests
         Assert.That(Taken(CreatureScriptMerger.Plan(script, Check(), Saying("DIE!"))), Is.EqualTo("0->new"));
     }
 
-    [Test]
-    public void TheSpellListIsNotRepeatedInTheScript()
+    [TestCase(VerificationResult.Confirmed, "")]
+    [TestCase(VerificationResult.Differs, "0->new")]
+    public void TheDraftCorrectsThePositionOfTheSpellList(VerificationResult result, string taken)
     {
-        var script = new ScriptedCreature { Origin = ScriptOrigin.None };
+        var script = Script();
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, 1), 100, Bolt, null));
-        var plan = CreatureScriptMerger.Plan(script, Check((new ScriptPlace(ScriptPart.SpellList, 1), VerificationResult.Differs)), Script((0, Bolt)));
-        Assert.That(plan.IsEmpty);
-        Assert.That(plan.Notes.Single(), Does.Contain("creature_spell_list"));
+        var plan = CreatureScriptMerger.Plan(script, Check((new ScriptPlace(ScriptPart.SpellList, 1), result)), Script((0, Bolt)));
+        Assert.That(Taken(plan), Is.EqualTo(taken));
+        Assert.That(plan.Taken.Select(t => t.Position), Is.All.EqualTo(1));
     }
 
     private sealed class OneScript : IMcpToolCaller

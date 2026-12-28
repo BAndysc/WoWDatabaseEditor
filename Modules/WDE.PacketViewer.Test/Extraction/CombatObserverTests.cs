@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
@@ -521,5 +522,20 @@ public class CombatObserverTests
         Add(SniffEventType.SpellCast, 500000, Rush);
         sniff.Events[^1].InCombat = true;
         Assert.That(Observe().PreparingSpells, isPreparing ? Is.EqualTo(new[] { Rush }) : Is.Empty);
+    }
+
+    [TestCase(0, true)]
+    [TestCase(3000, false, Description = "a script waits always the same time")]
+    public void LinesCanWaitAfterASpell(int drift, bool isTold)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            var guid = $"c{i}";
+            Add(SniffEventType.CombatEnter, i * 60000, guid: guid);
+            Add(SniffEventType.SpellCast, i * 60000 + 9000 * i, Rush, guid: guid);
+            Add(SniffEventType.Chat, i * 60000 + 9000 * i + 3500 + i * 200 + i % 2 * drift, guid: guid);
+            sniff.Events[^1].Text = $"line {i % 2}";
+        }
+        Assert.That(Observe().SpellLines.Before, Is.EqualTo(isTold ? new SpellBeforeLines(Rush, new TimeRange(3500, 4100), 4) : (SpellBeforeLines?)null));
     }
 }

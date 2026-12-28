@@ -125,7 +125,11 @@ public sealed class SniffExtractionContext
                 item.Sightings.Add(new Sighting(i, info));
                 if (sniffs[i].Waypoints.State.TryGetValue(guid, out var movement) && movement.Paths.Count > 0)
                 {
-                    item.Tracks.AddRange(PatrolPathFinder.Split(movement));
+                    foreach (var track in PatrolPathFinder.Split(movement))
+                    {
+                        track.Sniff = i;
+                        item.Tracks.Add(track);
+                    }
                     var moves = movement.Paths.Count;
                     var ratio = Math.Clamp(sniffs[i].RandomMovement.RandomMovementPacketRatio(guid), 0, 1);
                     item.RandomRatio = (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);

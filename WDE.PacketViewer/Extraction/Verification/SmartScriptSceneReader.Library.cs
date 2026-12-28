@@ -39,7 +39,7 @@ public partial class SmartScriptSceneReader
                 return known;
             if (drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.EntryOrGuid == script.EntryOrGuid && d.ScriptType == script.ScriptType) is { } draft)
                 return scripts[script] = new LoadedScript(draft.Script.Events, ScriptOrigin.Draft);
-            var current = await reader.tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, script);
+            var current = await reader.tools.TryReadExisting<SmartScriptContent>(drafts, ScriptTools.SmartScriptGet, script);
             return scripts[script] = new LoadedScript(current?.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
         }
 

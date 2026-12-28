@@ -37,13 +37,14 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var entries = Steps.Select(s => s.Entry).Distinct().ToList();
         var texts = Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
         var hits = SpellHits.Of(Events, Actors, Objects);
+        var sent = PlayerEvents.Of(Events, spells);
         // the script can belong to any actor: it starts the others
         var leaders = new Dictionary<ScriptedScene, string>();
         var scenes = new List<ScriptedScene>();
         foreach (var leader in LeadersOf(scripts))
         {
             var entry = Objects[leader].Entry;
-            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)) };
+            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent };
             foreach (var scene in await reader.Read(scripts, content))
                 if (scenes.All(s => s.Name != scene.Name) && leaders.TryAdd(scene, leader))
                     scenes.Add(scene);
@@ -53,11 +54,20 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             foreach (var entry in entries)
                 own.Add(ScriptedScene.OfCreature(entry, await creatures.ReadCreature(entry, entry, scripts.Drafts)));
         return scenes.Select(s => Verify(s, [.. scenes.Where(other => other != s), .. own], spells,
-            s.Trigger is { } trigger ? TriggerCheck.TimeOf(trigger, Events, leaders[s], StartMs) - StartMs : null) with { Leader = leaders[s] })
+            TriggeredAt(s, leaders[s]) - StartMs) with { Leader = leaders[s] })
             // (what the other actors do somewhere else says nothing about the scene)
             .Where(r => r.Leader == Actors[0] || r.Matched > 0)
             // (several objects can have the same script: the right one is the one which was used)
             .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ThenByDescending(r => WithTrigger(r).Trigger is { Result: VerificationResult.Confirmed }).ToList();
+    }
+
+    /// <summary>When the start of the script happened: rather as long before the scene as the script waits.</summary>
+    private long? TriggeredAt(ScriptedScene script, string leader)
+    {
+        if (script.Trigger is not { } trigger)
+            return null;
+        var waits = script.Steps.Count > 0 ? script.Steps.Min(s => s.Time.Middle) : 0;
+        return (waits > 0 ? TriggerCheck.TimeOf(trigger, Events, leader, StartMs - waits) : null) ?? TriggerCheck.TimeOf(trigger, Events, leader, StartMs);
     }
 
     /// <summary>One actor of each entry, the main one first. When the script is given it is the one who has it.</summary>
@@ -137,9 +147,13 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var places = new ActorPlaces(sniff.Events, actors, objects, start);
         foreach (var step in steps.Where(s => s is { TargetEntry: not null, TargetsSelf: false }))
             step.ToTarget = places.DistanceOf(step.Entry, step.TargetEntry!.Value, step.Time);
-        foreach (var step in steps)
-            if (step.Actor != actors[0])
-                step.FromMain = places.FarthestOf(objects[actors[0]].Entry, step.Entry, Math.Max(0, places.SpawnOf(step.Entry) ?? 0), step.Time);
+        var end = steps.Count > 0 ? steps.Max(s => s.Time + s.MovesMs) : 0;
+        foreach (var step in steps.Where(s => s.Actor != actors[0]))
+        {
+            float? FarthestUntil(long time) => places.FarthestOf(objects[actors[0]].Entry, step.Entry, Math.Max(0, places.SpawnOf(step.Entry) ?? 0), time);
+            step.FromMain = FarthestUntil(step.Time);
+            step.FromMainAtEnd = FarthestUntil(end);
+        }
         return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(),
             [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events,
             start);
@@ -187,12 +201,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             if (objects[step.SummonedActor!] is not { IsPassenger: false } summoned || ScenePosition.Of(step.Position) is not { } place ||
                 steps.Any(s => s.Kind == SceneStepKind.Cast && s.Time <= step.Time && step.Time - s.Time <= SceneTrigger.MaxDelay && spells.SummonedBy(s.Id).Contains(step.Id)))
                 continue;
-            step.NeedsSummon = !(await database.GetCreaturesByEntryAsync(step.Id)).Any(c => c.Map == summoned.Map && place.DistanceTo(new ScenePosition(c.X, c.Y, c.Z)) <= SpawnYards);
+            step.NeedsSummon = !await SummonFinder.IsInDatabase(database, step.Id, summoned.Map, place);
         }
     }
-
-    /// <summary>A spawn so far away can have walked there.</summary>
-    private const float SpawnYards = 100;
 
     /// <returns>null = it is no entry of a creature which acts in the packets</returns>
     private static string? ActorOfEntry(SniffEventCollector sniff, string name, int fromPacket, int toPacket)

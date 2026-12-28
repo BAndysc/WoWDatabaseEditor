@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -12,8 +15,16 @@ namespace WDE.PacketViewer.Extraction.Verification;
 [AutoRegister]
 [SingleInstance]
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
-public class EventAiComposer(IMcpToolCaller tools) : ScriptComposerBase(tools)
+public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider database, IMySqlExecutor executor, IDbcSpellService spells) : ScriptComposerBase(tools)
 {
+    private readonly MangosSpellLists lists = new(executor);
+
+    public override Task<NativeDrafts> UseNative(NativeRequest request, IReadOnlyList<SniffScriptDraft> drafts) =>
+        new SpellListWriter(lists, spells, database.GetCachedCreatureTemplate(request.Entry)?.Name ?? $"Creature {request.Entry}").Move(request, drafts);
+
+    protected override async Task<JsonObject?> EventAt(uint entry, int position) =>
+        (await lists.Find(entry, ScriptDrafts.None))?.Rows.FirstOrDefault(r => r.Position == position) is { } row && SpellListSpells.AsEvent(row) is { } e ? DraftJson.ToJson(e) : null;
+
     protected override string UpdateTool => ScriptTools.EventAiUpdate;
     protected override string GetTool => ScriptTools.EventAiGet;
     protected override int SpeakAction => (int)EventAiActionType.Text;

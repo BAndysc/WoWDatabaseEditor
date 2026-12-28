@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
 
@@ -24,7 +25,7 @@ internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScene
 internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget player, long startsAt, Queue<SceneStep> toStart)
 {
     private readonly List<string> notes = scene.Notes;
-    private readonly List<SmartAction> actions = [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0])];
+    private readonly List<SmartAction> actions = [BeginList()];
     private long time = startsAt;
     private int point = 1;
     private bool? runs;
@@ -45,7 +46,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private void WaitUntil(long moment)
     {
         if (moment > time)
-            actions.Add(Meta(SmartActionType.After, [moment - time, moment - time]));
+            actions.Add(Pause(moment - time));
         time = Math.Max(time, moment);
     }
 
@@ -125,6 +126,12 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags:
                 Add(step.Kind == SceneStepKind.AddNpcFlags ? SmartActionType.AddNpcFlags : SmartActionType.RemoveNpcFlags, [step.Id]);
                 break;
+            case SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags:
+                var changes = scene.Dialect.ChangeUnitFlags((GameDefines.UnitFlags)step.Id, step.Kind == SceneStepKind.AddUnitFlags);
+                actions.AddRange(changes.Select(action => action with { Source = Self }));
+                if (changes.Count == 0)
+                    notes.Add(SceneNotes.NoUnitFlags(step));
+                break;
             case SceneStepKind.Faction:
                 Add(SmartActionType.SetFaction, [step.Id]);
                 break;
@@ -132,13 +139,16 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 // the editor writes the one who gets it as the source
                 actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = player });
                 break;
-            case SceneStepKind.Summon when step.Position is { } p:
-                Add(SmartActionType.Summon, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [step.Id, (long)SmartSummonType.TimedOrDeadDespawn, step.StaysMs ?? SceneStep.UsualStayMs]);
+            case SceneStepKind.Summon when step.Position != null:
+                actions.Add(Summon(step));
                 if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
                     actions.Add(SetData(step.Id, scene.LastSignal + step.SummonedNumber, yards: appeared.SearchDistance));
                 break;
             case SceneStepKind.RemoveAura:
                 Add(SmartActionType.RemoveAura, [step.Id]);
+                break;
+            case SceneStepKind.Active:
+                Add(SmartActionType.SetActive, [step.Id]);
                 break;
             case SceneStepKind.Attack:
                 Add(SmartActionType.AttackStart, player, default);

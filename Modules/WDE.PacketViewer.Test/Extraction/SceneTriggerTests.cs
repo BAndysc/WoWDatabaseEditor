@@ -144,4 +144,18 @@ public class SceneTriggerTests
         var trigger = SceneTrigger.Find(events, "a", new HashSet<string> { "a", "b" }, 3100)!;
         Assert.That((trigger.Kind, trigger.HitsMainActor, trigger.TimeMs), Is.EqualTo((SceneTriggerKind.UseItem, true, 1000)));
     }
+
+    /// <summary>It stands there for a while before it says anything.</summary>
+    [TestCase(1000, true)]
+    [TestCase(7000, false, Description = "after the spawn")]
+    public void WhatThePlayerDidBeforeASpawnIsKnown(long usedAt, bool isBefore)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 3000, Type = SniffEventType.Spawn, Guid = "voice", Entry = 8, ObjectType = UniversalHighGuid.Creature },
+            new SniffEvent { TimeMs = 7500, Type = SniffEventType.Chat, Guid = "voice", Text = "So..." }
+        ];
+        events.Insert(isBefore ? 0 : 1, new SniffEvent { TimeMs = usedAt, Type = SniffEventType.PlayerUseItem, Spell = 5 });
+        Assert.That(SceneTrigger.Find(events, "voice", new HashSet<string>(), 7500)!.Before?.Id, Is.EqualTo(isBefore ? 5u : (uint?)null));
+    }
 }

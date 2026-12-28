@@ -97,7 +97,7 @@ internal sealed class AmbientPlanner
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = spell, TargetEntry = answer.Seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
-            Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)))
+            Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)), answer.IsOnCaster)
         });
     }
 

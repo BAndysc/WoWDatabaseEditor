@@ -70,10 +70,11 @@ internal sealed class SceneStepReader
     /// <param name="toPacket">the last of the scene</param>
     /// <param name="spells">of the client</param>
     /// <param name="mainActor">summons the actors with an unknown summoner, null = summons are no steps</param>
+    /// <param name="startMs">of the scene, in the time of the sniff, null = it starts with its first step</param>
     public static List<SceneStep> Read(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor)
+        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor, long? startMs = null)
     {
-        var reader = new SceneStepReader(actors, objects, spells, mainActor);
+        var reader = new SceneStepReader(actors, objects, spells, mainActor) { start = startMs };
         var interrupted = InterruptedCasts(events, actors, fromPacket, toPacket, spells);
         var endedAuras = SceneAuras.EndedByScript(events, actors, fromPacket, toPacket, spells);
         foreach (var e in events)
@@ -132,7 +133,10 @@ internal sealed class SceneStepReader
             case SceneStepKind.Cast when !IsOwnCast(e, actor):
                 break;
             case SceneStepKind.AddNpcFlags:
-                AddNpcFlags(e);
+                AddFlags(e, SceneStepKind.AddNpcFlags, SceneStepKind.RemoveNpcFlags);
+                break;
+            case SceneStepKind.AddUnitFlags:
+                AddFlags(e, SceneStepKind.AddUnitFlags, SceneStepKind.RemoveUnitFlags);
                 break;
             case { } kind:
                 if (kind == SceneStepKind.Move)
@@ -176,8 +180,13 @@ internal sealed class SceneStepReader
     {
         foreach (var step in steps)
             if (step.SummonedActor is { } summoned && actors[summoned] is { LeftAt: { } left, SpawnedAt: { } spawned })
-                step.StaysMs = Math.Max(1, (int)Math.Round((left - spawned) / (double)Amounts.MsPerSecond)) * Amounts.MsPerSecond;
+                step.StaysMs = StayOf(spawned, left);
     }
+
+    /// <summary>How long a script has to let it stay.</summary>
+    /// <returns>null = it was not seen how it left</returns>
+    public static int? StayOf(long spawnedMs, long? leftMs) =>
+        leftMs is { } left ? Math.Max(1, (int)Math.Round((left - spawnedMs) / (double)Amounts.MsPerSecond)) * Amounts.MsPerSecond : null;
 
     /// <returns>The actor which summons it, null = no script does: a spell summons on its own.</returns>
     private string? SummonerOf(SniffEvent spawn)
@@ -208,15 +217,15 @@ internal sealed class SceneStepReader
     }
 
     /// <summary>The flags which come and which go are a step each.</summary>
-    private void AddNpcFlags(SniffEvent e)
+    private void AddFlags(SniffEvent e, SceneStepKind adds, SceneStepKind removes)
     {
         if (e.OldValue is not { } old)
             return;
         var (before, after) = ((uint)old, e.Id ?? 0);
-        AddFlags(SceneStepKind.RemoveNpcFlags, before & ~after);
-        AddFlags(SceneStepKind.AddNpcFlags, after & ~before);
+        Add(removes, before & ~after);
+        Add(adds, after & ~before);
 
-        void AddFlags(SceneStepKind change, uint flags)
+        void Add(SceneStepKind change, uint flags)
         {
             if (flags != 0)
                 steps.Add(new SceneStep { Kind = change, Entry = e.Entry!.Value, Actor = e.Guid, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = flags, TargetsSelf = true });
@@ -274,6 +283,7 @@ internal sealed class SceneStepReader
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
             Previous = kind is SceneStepKind.StandState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
             Route = isMove ? SceneRoute.Of(e) : null,
+            MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,
             TargetsSelf = targetGuid == null || targetGuid == e.Guid,

@@ -205,6 +205,9 @@ public unsafe partial class SniffEventCollector
 
     // ---- changes -----------------------------------------------------------------------------------
 
+    /// <summary>The server changes the other flags on its own.</summary>
+    public const GameDefines.UnitFlags ScriptedUnitFlags = GameDefines.UnitFlags.NonAttackable | GameDefines.UnitFlags.ImmuneToPc | GameDefines.UnitFlags.ImmuneToNpc | GameDefines.UnitFlags.Uninteractible;
+
     private void UnitUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
     {
         var guid = updated.Guid;
@@ -221,6 +224,9 @@ public unsafe partial class SniffEventCollector
             var wasInCombat = (old & (long)GameDefines.UnitFlags.InCombat) > 0;
             if (wasInCombat != inCombat)
                 Add(basePacket, inCombat ? SniffEventType.CombatEnter : SniffEventType.CombatExit, guid);
+            var (scripted, before) = (flags & (long)ScriptedUnitFlags, old & (long)ScriptedUnitFlags);
+            if (scripted != before && IsCreature(guid))
+                AddChange(basePacket, SniffEventType.UnitFlagsChanged, guid, scripted, before);
         }
 
         if (IsChanged(in updated, UpdateFields.UnitNpcFlags, out var npcFlags))

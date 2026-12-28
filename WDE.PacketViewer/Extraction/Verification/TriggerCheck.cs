@@ -26,7 +26,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
 
     /// <summary>The packet tells the moment when the script begins.</summary>
     public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject
-        or SceneTriggerKind.Spawn or SceneTriggerKind.Death;
+        or SceneTriggerKind.Spawn or SceneTriggerKind.Death or SceneTriggerKind.SpellEvent;
 
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
@@ -86,6 +86,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         SceneTriggerKind.GossipSelect => $"option {Option} of gossip menu {Id} is selected",
         SceneTriggerKind.UseItem => $"spell {Id} hits it",
         SceneTriggerKind.UseGameObject => $"gameobject {Entry} is used",
+        SceneTriggerKind.SpellEvent => $"the player casts {Id}, which sends the event",
         SceneTriggerKind.SpellClick => $"{Entry} is clicked",
         SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
         SceneTriggerKind.Aggro => "it begins to fight",
@@ -156,7 +157,7 @@ public sealed record TriggerCheck
             Packet = found?.Packet, Sniff = same != null || found == null ? null : SceneTrigger.Of(found)?.Description,
             // it was there before, or the player did something else: a sniff has all what the player does
             Result = same != null ? VerificationResult.Confirmed
-                : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger or SceneTriggerKind.LowHealth)
+                : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger or SceneTriggerKind.LowHealth or SceneTriggerKind.SpellEvent)
                 ? VerificationResult.Differs : VerificationResult.CantTell
         };
     }
@@ -184,12 +185,12 @@ public sealed record TriggerCheck
 
     private static Found Search(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, long startMs)
     {
-        SniffEvent? same = null, sameKind = null, other = null;
+        SniffEvent? hit = null, same = null, sameKind = null, other = null;
         for (int i = events.FirstAt(startMs - NearMs); i < events.Count && events[i].TimeMs <= startMs + NearMs; ++i)
         {
             var e = events[i];
             if (IsHit(trigger, e, mainActor))
-                same = Closer(same, e, startMs);
+                hit = Closer(hit, e, startMs);
             else if (SceneTrigger.Of(e) is { } seen && (seen.Kind != SceneTriggerKind.Spawn || e.Guid == mainActor))
             {
                 if (IsSame(trigger, seen) && !IsClickOnAnother(trigger, e, mainActor))
@@ -200,6 +201,8 @@ public sealed record TriggerCheck
                     other = Closer(other, e, startMs);
             }
         }
+        // (the player can have used the item on somebody else)
+        same = hit ?? same;
         // the player read the menu and then chose something
         if (trigger.Kind == SceneTriggerKind.GossipHello && other is { Type: SniffEventType.GossipSelect } chosen && same?.TimeMs < chosen.TimeMs
             && chosen.TimeMs <= startMs + SceneBuilder.SameMomentMs)
@@ -216,6 +219,7 @@ public sealed record TriggerCheck
     internal static bool IsHit(ScriptedTrigger trigger, SniffEvent e, string mainActor) => trigger.Kind switch
     {
         SceneTriggerKind.UseItem => e.Type == SniffEventType.SpellCast && (trigger.Id == 0 || e.Spell == trigger.Id) && e.IsOn(mainActor),
+        SceneTriggerKind.SpellEvent => SceneTrigger.IsSpellOfPlayer(e) && e.Spell == trigger.Id,
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
         SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
         SceneTriggerKind.GossipHello => e.Type == SniffEventType.GossipHello && e.Guid == mainActor,

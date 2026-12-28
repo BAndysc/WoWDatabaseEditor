@@ -156,4 +156,13 @@ public class TriggerCheckTests
         cast.Targets = [Actor];
         Assert.That(Check(trigger, cast).Result, Is.EqualTo(VerificationResult.Confirmed));
     }
+
+    /// <summary>The player uses the item again, on somebody else.</summary>
+    [Test]
+    public void TheHitTellsMoreThanTheUseOfTheItem()
+    {
+        var hit = new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = Start - 2000, Guid = "player", Spell = Spell, Target = Actor, ObjectType = UniversalHighGuid.Player };
+        var use = new SniffEvent { Type = SniffEventType.PlayerUseItem, TimeMs = Start + 500, Spell = Spell };
+        Assert.That(TriggerCheck.TimeOf(new ScriptedTrigger(SceneTriggerKind.UseItem, Spell), [hit, use], Actor, Start), Is.EqualTo(hit.TimeMs));
+    }
 }

@@ -49,7 +49,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        foreach (var record in observer.Observe(context.Sniffs, context.OnlyEntry))
+        var atStops = new PathStopReader(context.Sniffs, spells).PacketsOf(context.Creatures);
+        foreach (var record in observer.Observe(context.Sniffs, context.OnlyEntry, atStops))
         {
             var (entry, things) = (record.Entry, record.Actions);
             token.ThrowIfCancellationRequested();
@@ -69,7 +70,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
 
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database).Plan();
             if (things.ContainsKey(AmbientKey.Emotes))
-                notes.Add("Emotes can belong to a talk of two creatures or to the stops of a path: check with sniff_events if they come at the same places or as answers");
+                notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
 

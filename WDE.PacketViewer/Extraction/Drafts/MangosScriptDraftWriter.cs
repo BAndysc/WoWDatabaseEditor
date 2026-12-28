@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Movement;
 using static WDE.PacketViewer.Extraction.Drafts.MangosDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -31,27 +33,20 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
     private readonly MangosFreeIds freeIds;
+    private readonly MangosSpellLists spellLists;
 
     public MangosScriptDraftWriter(IDatabaseProvider database, IMySqlExecutor executor, IMcpToolCaller tools)
     {
         this.database = database;
         this.executor = executor;
         freeIds = new MangosFreeIds(executor, tools);
+        spellLists = new MangosSpellLists(executor);
     }
-
-    private static EventAiTarget ToTarget(CombatTarget target) => target switch
-    {
-        CombatTarget.Self => EventAiTarget.Self,
-        CombatTarget.Friend => EventAiTarget.EventTarget,
-        CombatTarget.RandomEnemy => EventAiTarget.Random,
-        CombatTarget.RandomEnemyButVictim => EventAiTarget.RandomNotTop,
-        _ => EventAiTarget.Victim
-    };
 
     private static EventAiAction Cast(uint spell, EventAiTarget target, int flags = 0) => new(EventAiActionType.Cast, [spell, (long)target, flags]);
 
     private static EventAiAction Cast(CombatSpell spell) =>
-        Cast(spell.Spell, ToTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
+        Cast(spell.Spell, SpellListSpells.ToEventTarget(spell.Target), spell.CastFlags | (int)((spell.IsMainSpell ? EventAiCastFlags.MainSpell : 0) |
             (spell.NeedsNoAura ? EventAiCastFlags.AuraNotPresent : 0) | (spell.OnlyPlayers ? EventAiCastFlags.PlayerOnly : 0)));
 
     private static EventAiEventFlags FlagsOf(DungeonModes modes) => (EventAiEventFlags)modes.ToEventFlags();
@@ -81,7 +76,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var events = new List<EventAiEvent>();
         var onAggro = spells.Where(s => s is { Cast: CombatCast.Aggro, Chance: CombatSpell.Always }).Select(s => (Modes: s.OnlyIn, Action: Cast(s)));
         if (spells.Any(s => s.IsMainSpell))
-            onAggro = onAggro.Prepend((DungeonModes.None, new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance])));
+            events.Add(new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [new EventAiAction(EventAiActionType.SetRangedMode, [RangedModeCaster, RangedModeDistance])] });
         foreach (var ofModes in onAggro.GroupBy(a => a.Modes, a => a.Action))
             foreach (var actions in ofModes.Chunk(EventAiEvent.MaxActions))
                 events.Add(new EventAiEvent { Id = EventAiEventType.Aggro, Flags = ofModes.Key == DungeonModes.None ? null : FlagsOf(ofModes.Key), Actions = actions });
@@ -161,6 +156,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                 for (int i = 0; i < EventAiEvent.MaxActions; ++i)
                     if (line.GetActionType(i) == (int)EventAiActionType.Cast && some.Contains((uint)line.GetActionParameter(i, 0)) && ToPrecedent(line, i) is { } cast)
                         result.Add(new CombatPrecedent((uint)line.CreatureIdOrGuid, cast));
+            result.AddRange(await spellLists.CastersOf(some));
         }
         return result.ToLookup(p => p.Cast.Spell);
     }
@@ -216,7 +212,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var texts = await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>());
         EventAiAction? ToAction(AmbientAction action) => action.Kind switch
         {
-            AmbientKind.Spell => relayOf.TryGetValue(action, out var relay) ? StartRelayAction(relay) : Cast(action.Spell, EventAiTarget.Self),
+            AmbientKind.Spell => relayOf.TryGetValue(action, out var relay) ? StartRelayAction(relay) : Cast(action.Spell, action.Answers is { IsOnCaster: true } ? EventAiTarget.Invoker : EventAiTarget.Self),
             AmbientKind.Lines => Say(action.Line!, texts, notes),
             _ => action.Emotes.Count == 1 ? new EventAiAction(EventAiActionType.Emote, [action.Emotes[0]])
                 : new EventAiAction(EventAiActionType.RandomEmote, [.. Enumerable.Range(0, MaxRandomEmotes).Select(i => (long)action.Emotes[i % action.Emotes.Count])])
@@ -258,7 +254,45 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                   (start.Count == 0 ? "Start the relay from the real trigger"
                       : trigger != null ? "The trigger starts the relay, check that it is the real one" : "The timer of the creature starts the relay"));
         var texts = await SceneBroadcastTexts.Find(database, steps);
-        var scene = await new MangosSceneWriter(mainEntry, trigger, texts, freeIds, notes).Write(steps, relay);
+        var scene = await new MangosSceneWriter(mainEntry, trigger, texts, freeIds, notes).Write(SceneActivity.Keep(steps, canSummonActive: true), relay);
         return [.. scene, .. start];
     }
+
+    public async Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes)
+    {
+        var texts = await SceneBroadcastTexts.Find(database, paths.SelectMany(p => p.Stops).SelectMany(s => s.Stop.Steps));
+        var written = new List<(PathStop Stop, long Script)>();
+        var drafts = new List<SniffScriptDraft>();
+        var last = MangosFreeIds.FirstOf(entry);
+        foreach (var path in paths)
+            foreach (var stop in path.Stops.Where(s => s.Stop.Steps.Count > 0))
+            {
+                // the spawns of an entry often do the same thing at their stops
+                var script = written.Find(w => w.Stop.IsSameAs(stop.Stop)).Script;
+                if (script == 0)
+                {
+                    script = last = await freeIds.Find(DbScriptTable.CreatureMovement, last + 1);
+                    written.Add((stop.Stop, script));
+                    drafts.AddRange(await new MangosSceneWriter(entry, null, texts, freeIds, notes) { Table = DbScriptTable.CreatureMovement }.Write(stop.Stop.Steps, script));
+                }
+                drafts.AddRange(stop.Points.Select(point => StartAt(path.Path, point, script)));
+            }
+        return drafts;
+    }
+
+    public SniffScriptDraft FaceAt(SpawnPath path, uint point, float orientation)
+    {
+        var (table, key) = RowOf(path, point);
+        return SniffScriptDraft.Face(table, key, MangosMovementTables.Orientation, orientation);
+    }
+
+    private static SniffScriptDraft StartAt(SpawnPath path, uint point, long script)
+    {
+        var (table, key) = RowOf(path, point);
+        return SniffScriptDraft.Update(table, key, MangosMovementTables.ScriptId, script);
+    }
+
+    private static (string Table, long[] Key) RowOf(SpawnPath path, uint point) => path.Table == WaypointTables.MangosCreatureMovement
+        ? (MangosMovementTables.OfSpawn, [path.Id, point])
+        : (MangosMovementTables.OfEntry, [path.Id, MangosMovementTables.DefaultPath, point]);
 }

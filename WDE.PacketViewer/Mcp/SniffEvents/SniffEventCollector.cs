@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using WDE.Common.DBC;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
@@ -52,6 +53,12 @@ IDespawnDetector, ISpellCastProcessor>
     }
 
     public List<SniffEvent> Events { get; } = new();
+
+    /// <summary>A moment of the sniff in the time of the events.</summary>
+    public long TimeOf(DateTime time) => (long)(time - startTime.GetValueOrDefault()).TotalMilliseconds;
+
+    /// <summary>The events of each object, by its guid.</summary>
+    public ILookup<string, SniffEvent> EventsByGuid => field ??= Events.Where(e => e.Guid != null).ToLookup(e => e.Guid!);
     public Dictionary<UniversalGuid, SniffObjectInfo> Objects { get; } = new();
 
     /// <summary>By the guids of the events.</summary>

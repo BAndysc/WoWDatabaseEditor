@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace WDE.PacketViewer.Extraction.Movement;
@@ -6,13 +7,24 @@ namespace WDE.PacketViewer.Extraction.Movement;
 /// observation ended there).</summary>
 public readonly record struct TrackPoint(Vector3 Position, uint? WaitMs = 0, float? Orientation = null);
 
+/// <summary>A unit came to a place, stood there and went on.</summary>
+/// <param name="Position">of the place</param>
+/// <param name="From">when it came</param>
+/// <param name="To">when it went on</param>
+/// <param name="ToPacket">the one with the next move</param>
+public readonly record struct TrackStop(Vector3 Position, DateTime From, DateTime To, int ToPacket);
+
 /// <summary>One uninterrupted observation of a moving unit.</summary>
 public sealed class MovementTrack
 {
     public List<TrackPoint> Points { get; } = new();
+    /// <summary>Seen from their beginning to their end.</summary>
+    public List<TrackStop> Stops { get; } = [];
     /// <summary>The server sent the whole path as one cyclic spline: the points are exactly one lap.</summary>
     public bool IsCyclic { get; init; }
     public int FirstPacket { get; init; }
+    /// <summary>The index of the sniff.</summary>
+    public int Sniff { get; set; }
     public float MoveSeconds { get; set; }
     public float Length => PatrolPathFinder.LengthOf(Points);
 }

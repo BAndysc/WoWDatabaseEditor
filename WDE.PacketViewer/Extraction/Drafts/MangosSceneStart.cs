@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using static WDE.PacketViewer.Extraction.Drafts.MangosDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -11,7 +13,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, long relay, IDatabaseProvider database, IMySqlExecutor executor, MangosFreeIds freeIds, List<string> notes)
 {
     private const int AnySchool = -1;
-    private const string Quests = "quest_template", GossipOptions = "gossip_menu_option", GossipScript = "action_script_id";
+    private const string Quests = "quest_template", GossipOptions = "gossip_menu_option", GossipScript = "action_script_id", GossipMenu = "action_menu_id";
+    /// <summary>The next menu of an option which closes the window.</summary>
+    private const int ClosesWindow = -1;
 
     /// <returns>nothing when the sniff doesn't tell what to change</returns>
     public async Task<IReadOnlyList<SniffScriptDraft>> Write()
@@ -25,6 +29,10 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
 
         switch (trigger.Kind)
         {
+            case SceneTriggerKind.Spawn when SummonOf(trigger) is { } summon:
+                notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft lets {summon.Cause.Description} summon it, " +
+                          "and that script starts the relay with the player as its target");
+                return await OfCause(summon.Cause, summon.Event, [.. Pause(summon.Step.Time), SummonRow(summon.Step), StartRelay(summon.Cause, summon.Event != null, summon.Step.SearchDistance)]);
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self)];
             case SceneTriggerKind.Death when trigger.Entry == mainEntry:
@@ -38,60 +46,89 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
                 ])];
             case SceneTriggerKind.UseItem when trigger.HitsMainActor:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0], EventAiTarget.Invoker)];
+            default:
+                return await OfCause(trigger, null, [StartRelay(trigger, false)]);
+        }
+    }
+
+    /// <summary>The script of what the player did.</summary>
+    /// <param name="cause">of the scene, or of the summon of its main actor</param>
+    /// <param name="sent">the event of a spell, null = the cause is no spell</param>
+    /// <param name="rows">of the script</param>
+    private async Task<IReadOnlyList<SniffScriptDraft>> OfCause(SceneTrigger cause, uint? sent, IReadOnlyList<DbScriptRow> rows)
+    {
+        switch (cause.Kind)
+        {
             case SceneTriggerKind.QuestAccept:
-                await NoteExisting(DbScriptTable.QuestStart, trigger.Id);
-                return [Script(DbScriptTable.QuestStart, trigger.Id), Update(Quests, [trigger.Id], "StartScript", trigger.Id)];
+                await NoteExisting(DbScriptTable.QuestStart, cause.Id);
+                return [DbScript(DbScriptTable.QuestStart, cause.Id, rows), SniffScriptDraft.Update(Quests, [cause.Id], "StartScript", cause.Id)];
             case SceneTriggerKind.QuestReward:
-                await NoteExisting(DbScriptTable.QuestEnd, trigger.Id);
-                return [Script(DbScriptTable.QuestEnd, trigger.Id), Update(Quests, [trigger.Id], "CompleteScript", trigger.Id)];
-            case SceneTriggerKind.UseGameObject when trigger.Entry is { } used:
+                await NoteExisting(DbScriptTable.QuestEnd, cause.Id);
+                return [DbScript(DbScriptTable.QuestEnd, cause.Id, rows), SniffScriptDraft.Update(Quests, [cause.Id], "CompleteScript", cause.Id)];
+            case SceneTriggerKind.UseGameObject when cause.Entry is { } used:
                 await NoteExisting(DbScriptTable.GoTemplateUse, used);
-                return [Script(DbScriptTable.GoTemplateUse, used)];
+                return [DbScript(DbScriptTable.GoTemplateUse, used, rows)];
+            case SceneTriggerKind.UseItem when sent is { } id:
+                await NoteExisting(DbScriptTable.Event, id);
+                return [DbScript(DbScriptTable.Event, id, rows)];
             case SceneTriggerKind.GossipSelect:
-                return await OfGossipOption();
+                return await OfGossipOption(cause, rows);
             default:
                 return [];
         }
     }
 
-    private async Task<IReadOnlyList<SniffScriptDraft>> OfGossipOption()
+    private async Task<IReadOnlyList<SniffScriptDraft>> OfGossipOption(SceneTrigger option, IReadOnlyList<DbScriptRow> rows)
     {
-        var options = await executor.ExecuteSelectSql($"SELECT `{GossipScript}` FROM `{GossipOptions}` WHERE `menu_id` = {trigger.Id} AND `id` = {trigger.Option}");
+        var options = await executor.ExecuteSelectSql($"SELECT `{GossipScript}`, `{GossipMenu}` FROM `{GossipOptions}` WHERE `menu_id` = {option.Id} AND `id` = {option.Option}");
+        var closes = option.ClosesGossip;
         foreach (var row in options)
+        {
+            closes &= Convert.ToInt64(options.Value(row, 1)) == 0;
             if (Convert.ToInt64(options.Value(row, 0)) is not 0 and var used)
             {
                 notes.Add($"The gossip option runs the script {used} of {DbScriptTable.Gossip.TableName()} already: the draft would replace it, add the step to the one of dbscript_get");
-                return [Script(DbScriptTable.Gossip, used)];
+                return closes ? [DbScript(DbScriptTable.Gossip, used, rows), Change(new() { [GossipMenu] = ClosesWindow })] : [DbScript(DbScriptTable.Gossip, used, rows)];
             }
-        var id = await freeIds.Find(DbScriptTable.Gossip, trigger.Id);
-        return [Script(DbScriptTable.Gossip, id), Update(GossipOptions, [trigger.Id, trigger.Option], GossipScript, id)];
+        }
+        var id = await freeIds.Find(DbScriptTable.Gossip, option.Id);
+        var changes = new Dictionary<string, long> { [GossipScript] = id };
+        if (closes)
+            changes[GossipMenu] = ClosesWindow;
+        return [DbScript(DbScriptTable.Gossip, id, rows), Change(changes)];
+
+        SniffScriptDraft Change(Dictionary<string, long> values) => SniffScriptDraft.Update(GossipOptions, [option.Id, option.Option], values);
     }
 
     /// <summary>The source of these scripts is what the player used or talked to.</summary>
-    private SniffScriptDraft Script(DbScriptTable table, long id)
+    /// <param name="cause">of the script</param>
+    /// <param name="isByPlayer">the player is the source, e.g. of the event of a spell</param>
+    /// <param name="yards">to the main actor</param>
+    private DbScriptRow StartRelay(SceneTrigger cause, bool isByPlayer, int yards = SceneStep.UsualSearch)
     {
-        var isSource = trigger.Entry == mainEntry && !trigger.IsGameObject;
-        return DbScript(table, id,
-        [
-            new DbScriptRow
-            {
-                Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay,
-                Source = isSource ? DbScriptObject.OriginalSource : DbScriptObject.Buddy,
-                // the player is the source of what happens to an object
-                Target = trigger.IsGameObject ? DbScriptObject.OriginalSource : DbScriptObject.OriginalTarget,
-                Buddy = isSource ? null : Nearest(mainEntry), Params = [new DbScriptParameter(DbScriptParameters.Relay, relay)]
-            }
-        ]);
+        // (the one which it summons is another creature, even with the same entry)
+        var isSource = cause == trigger && cause.Entry == mainEntry && !cause.IsGameObject;
+        return new DbScriptRow
+        {
+            Kind = DbScriptRowKind.Step, Command = DbScriptCommand.StartRelay,
+            Source = isSource ? DbScriptObject.OriginalSource : DbScriptObject.Buddy,
+            // the player is the source of what happens to an object, but a quest has its giver as the source
+            Target = isByPlayer || cause is { IsGameObject: true, Kind: not (SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward) } ? DbScriptObject.OriginalSource : DbScriptObject.OriginalTarget,
+            Buddy = isSource ? null : Nearest(mainEntry, yards), Params = [new DbScriptParameter(DbScriptParameters.Relay, relay)]
+        };
     }
+
+    private static IEnumerable<DbScriptRow> Pause(long milliseconds) => milliseconds >= SceneBuilder.SameMomentMs ? [DbScriptRow.Wait(milliseconds)] : [];
+
+    private static DbScriptRow SummonRow(SceneStep summon) => new()
+    {
+        Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Summon, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.OriginalTarget,
+        Params = [.. SummonParameters(summon).Select(p => new DbScriptParameter(p.Name, p.Value))]
+    };
 
     private async Task NoteExisting(DbScriptTable table, long id)
     {
         if (await freeIds.Find(table, id) != id)
             notes.Add($"{table.TableName()} has a script {id} already: the draft would replace it, add the step to the one of dbscript_get");
     }
-
-    private static SniffScriptDraft Update(string table, long[] key, string column, long value) => new()
-    {
-        Tool = ScriptTools.TableChange, Arguments = new TableUpdateDraft(table, key, new Dictionary<string, long> { [column] = value })
-    };
 }

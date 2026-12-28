@@ -37,7 +37,7 @@ public sealed class SniffCandidate
     /// query is going to be executed: only then ids of the user's range are taken.</summary>
     public Func<bool, Task<IQuery?>>? CreateQuery { get; init; }
     /// <summary>Scripts to review and to finish, for the script tools of the core.</summary>
-    public IReadOnlyList<SniffScriptDraft> Drafts { get; init; } = Array.Empty<SniffScriptDraft>();
+    public IReadOnlyList<SniffScriptDraft> Drafts { get; set; } = Array.Empty<SniffScriptDraft>();
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
     public SniffSceneRange? Scene { get; init; }
     /// <summary>What the 3D view can show and edit before it is saved.</summary>
@@ -74,6 +74,20 @@ public sealed class SniffScriptDraft
 
     /// <summary>New rows of a table.</summary>
     public static SniffScriptDraft Insert<TRow>(string table, IReadOnlyList<TRow> rows) => new() { Tool = ScriptTools.TableChange, Arguments = new TableInsertDraft<TRow>(table, rows) };
+
+    /// <summary>The decimals of an orientation: more of them are only noise.</summary>
+    private const int FacingDecimals = 4;
+
+    /// <summary>The orientation in a row.</summary>
+    public static SniffScriptDraft Face(string table, IReadOnlyList<long> key, string column, float orientation) => Update(table, key, column, System.Math.Round((double)orientation, FacingDecimals));
+
+    /// <summary>One number in a row.</summary>
+    public static SniffScriptDraft Update<TValue>(string table, IReadOnlyList<long> key, string column, TValue value) where TValue : struct =>
+        Update(table, key, new Dictionary<string, TValue> { [column] = value });
+
+    /// <summary>Several numbers in a row.</summary>
+    public static SniffScriptDraft Update<TValue>(string table, IReadOnlyList<long> key, IReadOnlyDictionary<string, TValue> values) where TValue : struct =>
+        new() { Tool = ScriptTools.TableChange, Arguments = new TableUpdateDraft<TValue>(table, key, values) };
 }
 
 /// <summary>Finds candidates of one kind. Extractors do not know the cores: SQL comes from the query generators.</summary>

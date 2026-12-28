@@ -1,0 +1,66 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
+
+namespace WDE.PacketViewer.Mcp.SniffEvents;
+
+/// <summary>Finds which creatures are only there when a script summons them.</summary>
+internal static class SummonFinder
+{
+    /// <summary>A spawn of the database so far away can have walked there.</summary>
+    private const float SpawnYards = 100;
+
+    /// <summary>The database spawns such a creature close to the place.</summary>
+    public static async Task<bool> IsInDatabase(IDatabaseProvider database, uint entry, int? map, ScenePosition place) =>
+        (await database.GetCreaturesByEntryAsync(entry)).Any(c => c.Map == map && place.DistanceTo(new ScenePosition(c.X, c.Y, c.Z)) <= SpawnYards);
+
+    /// <summary>Who summons the main actor of the scene, when a script of what the player did before has to do it.</summary>
+    /// <param name="scene">whose main actor is spawned</param>
+    /// <param name="spawn">the start of the scene</param>
+    /// <param name="cause">what the player did before it</param>
+    /// <param name="database">with the spawns and the quests</param>
+    /// <param name="spells">of the client</param>
+    /// <returns>null = something else spawns it, or no script belongs to the cause</returns>
+    public static async Task<SceneSummon?> Find(DraftedScene scene, SceneTrigger spawn, SceneTrigger cause, IDatabaseProvider database, IDbcSpellService spells)
+    {
+        var objects = scene.Content.Objects;
+        var summoned = objects[scene.MainActor];
+        if (summoned is { SummonedByPlayer: true } or { CreatedBySpell: > 0 } or { IsPassenger: true } || ScenePosition.Of(summoned.FirstPosition) is not { } place ||
+            summoned.SummonedBy is { } summoner && objects.GetValueOrDefault(summoner)?.Entry != cause.Entry)
+            return null;
+        var sent = cause.Kind == SceneTriggerKind.UseItem ? spells.EventOf(cause.Id) : null;
+        var hasScript = cause.Kind switch
+        {
+            SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward => await database.GetQuestTemplate(cause.Id) != null,
+            SceneTriggerKind.GossipSelect or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick => cause.Entry != null,
+            SceneTriggerKind.AreaTrigger => true,
+            SceneTriggerKind.UseItem => sent != null,
+            _ => false
+        };
+        if (!hasScript || await IsInDatabase(database, summoned.Entry, summoned.Map, place))
+            return null;
+        var isDespawnedByScene = scene.Steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == scene.MainActor);
+        // (the event of a spell comes with the end of its cast)
+        var startMs = sent == null ? cause.TimeMs : LastCast(scene.Sniff.Events, cause.Id, spawn.TimeMs) ?? cause.TimeMs;
+        return new SceneSummon(cause, sent, new SceneStep
+        {
+            Kind = SceneStepKind.Summon, Entry = cause.Entry ?? 0, Id = summoned.Entry, Time = spawn.TimeMs - startMs, SummonedActor = scene.MainActor,
+            Position = summoned.FirstPosition, Orientation = summoned.FirstOrientation, TargetsSelf = true,
+            StaysMs = isDespawnedByScene ? null : SceneStepReader.StayOf(spawn.TimeMs, scene.Sniff.Events.LastOrDefault(e => e.Type == SniffEventType.Despawn && e.Guid == scene.MainActor)?.TimeMs),
+            FromMain = objects.Values.Where(o => o.Entry == cause.Entry).Select(o => ScenePosition.Of(o.FirstPosition)?.DistanceTo(place)).Min()
+        });
+    }
+
+    private static long? LastCast(IReadOnlyList<SniffEvent> events, uint spell, long beforeMs)
+    {
+        for (int i = events.FirstAt(beforeMs + 1) - 1; i >= 0 && beforeMs - events[i].TimeMs <= SceneTrigger.MaxDelay; --i)
+            if (SceneTrigger.IsSpellOfPlayer(events[i]) && events[i].Spell == spell)
+                return events[i].TimeMs;
+        return null;
+    }
+}

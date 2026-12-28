@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.QueryGenerators.Base;
@@ -30,6 +31,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate;
     private readonly IQueryGenerator<IWaypointPathHeader> pathHeader;
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
+    private readonly SpawnPaths paths;
+    private readonly IDbcSpellService spells;
 
     public PatrolExtractor(ICachedDatabaseProvider database,
         IEnumerable<ICreaturePathAttachmentProvider> attachments,
@@ -37,10 +40,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
         IQueryGenerator<IMangosCreatureMovement> mangosMovement,
         IQueryGenerator<IMangosCreatureMovementTemplate> mangosTemplate,
         IQueryGenerator<IWaypointPathHeader> pathHeader,
-        IQueryGenerator<CreatureAddonUpdate> addons)
+        IQueryGenerator<CreatureAddonUpdate> addons,
+        IDbcSpellService spells)
     {
+        this.spells = spells;
         this.database = database;
         this.attachments = attachments.ToList();
+        paths = new SpawnPaths(database, this.attachments);
         this.waypointData = waypointData;
         this.mangosMovement = mangosMovement;
         this.mangosTemplate = mangosTemplate;
@@ -54,6 +60,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var walkers = context.Creatures.Where(c => !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
+        var stops = new PathStopReader(context.Sniffs, spells);
         var withoutSpawn = new Dictionary<uint, List<(SniffedObject unit, PatrolPath path, List<int> packets)>>();
         foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
         {
@@ -88,13 +95,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
             }
 
             var points = PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
-            var existing = await ExistingPath(spawn);
+            var existing = (await paths.Of(spawn))?.Points;
             if (existing is { Count: > 1 })
             {
                 if (!context.IncludeExisting)
                     continue;
                 notes.Add($"The spawn has a path of {existing.Count} points already, applying replaces it. The new points are up to " +
-                          $"{points.Max(p => PatrolPathFinder.DistanceTo(existing, p.Position)):0.#} yd from it");
+                          $"{points.Max(p => PatrolPathFinder.DistanceTo(existing.Select(e => new TrackPoint(e.Position)).ToList(), p.Position)):0.#} yd from it");
             }
             if (path.Shape == PatrolShape.Partial)
                 notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
@@ -102,6 +109,11 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 notes.Add($"It runs ({path.Speed:0.#} yd/s)");
             if (unit.AlternativeSpawns.Count > 0)
                 notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", unit.AlternativeSpawns)}");
+
+            if (existing is not { Count: > 1 } && stops.Read(units) is { Count: > 0 } busy)
+                notes.Add($"It does something at {busy.Count} of its stops: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
+            else if (existing is { Count: > 1 } && existing.Any(p => p.HasScript))
+                notes.Add("Points of the path in the database start scripts: the new points have none, set them again");
 
             var ofEntry = await IsPathOfEntry(context, spawn);
             if (ofEntry)
@@ -151,22 +163,6 @@ public class PatrolExtractor : ISniffCandidateExtractor
         speed = path.Speed,
         points = points.Select(p => new { x = p.Position.X, y = p.Position.Y, z = p.Position.Z, waitMs = p.WaitMs is > 0 ? p.WaitMs : null, o = p.Orientation }).ToList()
     };
-
-    private async Task<IReadOnlyList<TrackPoint>?> ExistingPath(ICreature spawn)
-    {
-        foreach (var attachment in attachments)
-        {
-            IBaseCreatureAddon? addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
-            addon ??= await database.GetCreatureTemplateAddon(spawn.Entry);
-            if (attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) is not { } pathId)
-                continue;
-            IEnumerable<IWaypoint>? points = attachment.PathTable == WaypointTables.MangosCreatureMovement
-                ? await database.GetMangosCreatureMovement(pathId)
-                : await database.GetWaypointData(pathId);
-            return points?.Select(p => new TrackPoint(new Vector3(p.X, p.Y, p.Z))).ToList();
-        }
-        return null;
-    }
 
     /// <summary>The path belongs to the entry when it has a single spawn, and that spawn has no path or addon of its own
     /// (it would be used instead).</summary>

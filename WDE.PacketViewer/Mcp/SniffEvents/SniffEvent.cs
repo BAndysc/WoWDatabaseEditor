@@ -37,7 +37,7 @@ public sealed class SniffEvent
     public string? Guid { get; set; }
     public uint? Entry { get; set; }
     public UniversalHighGuid? ObjectType { get; set; }
-    public SniffEvent WithPoints(List<float[]> points)
+    public SniffEvent WithPoints(List<float[]>? points)
     {
         var copy = (SniffEvent)MemberwiseClone();
         copy.Points = points;
@@ -86,6 +86,8 @@ public sealed class SniffEvent
     public uint? Id { get; set; }
     public uint? TextId { get; set; }
     public uint? OptionId { get; set; }
+    /// <summary>Of a gossip option: the server closes the window then. null = it does not.</summary>
+    public bool? ClosesWindow { get; set; }
     public List<string>? Options { get; set; }
     public uint? Count { get; set; }
     public uint? Required { get; set; }

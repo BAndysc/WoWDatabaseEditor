@@ -134,7 +134,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         var scene = new ScriptedScene
         {
             Name = root.Path?.ToString() ?? NameOf(root.Script!), Origin = isDraft ? ScriptOrigin.Draft : ScriptOrigin.Database,
-            Trigger = root.Script is { } started ? ScriptedTrigger.Of(started) : null
+            Trigger = root.Script is { } started ? SpellOf(started, reading) is { } spell ? new ScriptedTrigger(SceneTriggerKind.SpellEvent, spell) : ScriptedTrigger.Of(started) : null
         };
         var expansion = reading.Expand(this, scene);
         if (root.Script is { Type: DbScriptTable.Relay, Id: var startedRelay })
@@ -150,6 +150,10 @@ public partial class DbScriptSceneReader : ISniffSceneReader
             await expansion.Follow(path, actor, default, false, 0);
         else
             await expansion.Add(root.Script!, ActorsOf(root.Script!, actor, reading), default, false, 0);
+        // e.g. the player talks to one of the entry, and another one is summoned for the scene
+        if (scene.Summons.Exists(s => s.Entry == reading.MainEntry))
+            for (int i = 0; i < scene.Steps.Count; ++i)
+                scene.Steps[i] = scene.Steps[i] with { IsByAnother = null };
         if (otherGiver is { } source && scene.Steps.Any(s => s.Entry == source))
             scene.Notes.Add($"The source of {scene.Name} is the one with the quest: {source}, not {reading.MainEntry}. Steps of {reading.MainEntry} need it as a buddy");
         if (!expansion.IsStarted)
@@ -170,10 +174,14 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     {
         { Type: DbScriptTable.Relay, Id: var relay } when reading.RelayTargets.TryGetValue(relay, out var target) =>
             Actors.OfRelay(target, actor, target == EventAiTarget.Spawner ? reading.Summoner : default),
+        { Type: DbScriptTable.Event } when SpellOf(script, reading) != null => new Actors(default, actor, false),
         // the player uses it
         { Type: DbScriptTable.GoUse or DbScriptTable.GoTemplateUse } => new Actors(default, Actor.GameObject, false),
         _ => new Actors(actor, default, false)
     };
+
+    /// <returns>the spell of a player which sends the event of the script, null = none, or it has none</returns>
+    private static uint? SpellOf(DbScriptReference script, Reading reading) => script.Type == DbScriptTable.Event ? reading.Content.Events.SpellOf(script.Id) : null;
 
     /// <summary>The column of a table which tells when a script runs.</summary>
     /// <param name="Table">of the things which start scripts</param>
@@ -225,7 +233,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     {
         if (drafts.Of<EventAiDraft>(ScriptTools.EventAiUpdate).FirstOrDefault(d => d.EntryOrGuid == entry) is { } draft)
             return new SpawnScript(draft.Script.Events, ScriptOrigin.Draft);
-        var current = await tools.TryRead<EventAiContent>(ScriptTools.EventAiGet, new EventAiReference(entry));
+        var current = await tools.TryReadExisting<EventAiContent>(drafts, ScriptTools.EventAiGet, new EventAiReference(entry));
         return new SpawnScript(current?.Script.Events ?? [], current?.FromOpenDocument == true ? ScriptOrigin.OpenDocument : ScriptOrigin.Database);
     }
 

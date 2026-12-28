@@ -10,8 +10,6 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <summary>Writes the steps of a scene as a relay. When its source leaves before the end, the rest is a relay of another actor.</summary>
 internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, SceneBroadcastTexts texts, MangosFreeIds freeIds, List<string> notes)
 {
-    /// <summary>What most of the scripts give a summon which nothing despawns.</summary>
-
     /// <summary>One of the actors: several can have the same entry.</summary>
     private readonly record struct Actor(uint Entry, int Number)
     {
@@ -26,7 +24,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     }
 
     /// <summary>A script which the player did not start has no player.</summary>
-    private readonly bool hasPlayer = trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true };
+    private readonly bool hasPlayer = trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true } || SummonOf(trigger) != null;
     private readonly Dictionary<Actor, bool> runs = new();
     /// <summary>Creatures can go the same way together.</summary>
     private readonly List<(SceneRoute Route, long Path)> routes = new();
@@ -37,9 +35,15 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private long time = -(trigger?.DelayMs ?? 0);
     private long firstRelay, currentRelay, newestRelay;
 
+    /// <summary>Where the first script is. The ones which it starts are relays.</summary>
+    public DbScriptTable Table { get; init; } = DbScriptTable.Relay;
+
+    /// <param name="steps">of the scene</param>
+    /// <param name="relay">the id of the first script</param>
     public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<SceneStep> steps, long relay)
     {
-        firstRelay = currentRelay = newestRelay = relay;
+        firstRelay = currentRelay = relay;
+        newestRelay = Table == DbScriptTable.Relay ? relay : -1;
         for (int i = 0; i < steps.Count; ++i)
         {
             var step = steps[i];
@@ -59,7 +63,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private void FinishRelay()
     {
         var isReversed = currentRelay == firstRelay && trigger?.IsPlayerTheSource(mainEntry) == true;
-        relays.Add(DbScript(DbScriptTable.Relay, currentRelay, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
+        relays.Add(DbScript(currentRelay == firstRelay ? Table : DbScriptTable.Relay, currentRelay, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
     }
 
     // ---- one step ----------------------------------------------------------------------------------
@@ -124,8 +128,12 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 notes.Add(SceneNotes.NoAnimKit(step));
                 break;
             case SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags:
-                var mode = step.Kind == SceneStepKind.AddNpcFlags ? DbScriptNpcFlagsMode.Add : DbScriptNpcFlagsMode.Remove;
+                var mode = step.Kind == SceneStepKind.AddNpcFlags ? DbScriptFlagsMode.Add : DbScriptFlagsMode.Remove;
                 Add(roles, DbScriptCommand.NpcFlags, (DbScriptParameters.NpcFlags, step.Id), (DbScriptParameters.Mode, (int)mode));
+                break;
+            case SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags:
+                var change = step.Kind == SceneStepKind.AddUnitFlags ? DbScriptFlagsMode.Add : DbScriptFlagsMode.Remove;
+                Add(roles, DbScriptCommand.UnitFlags, (DbScriptParameters.UnitFlags, step.Id), (DbScriptParameters.Mode, (int)change));
                 break;
             case SceneStepKind.Faction:
                 Add(roles, DbScriptCommand.Faction, (DbScriptParameters.Faction, step.Id));
@@ -135,12 +143,14 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                     notes.Add($"The credit {step.Id} needs the player as the target of the script: start the relay from what the player does");
                 Add(roles, DbScriptCommand.KillCredit, (DbScriptParameters.Creature, step.Id));
                 break;
-            case SceneStepKind.Summon when step.Position is { } p:
-                Add(roles, DbScriptCommand.Summon, (DbScriptParameters.Creature, step.Id), (DbScriptParameters.DespawnDelay, step.StaysMs ?? SceneStep.UsualStayMs),
-                    (DbScriptParameters.X, p[0]), (DbScriptParameters.Y, p[1]), (DbScriptParameters.Z, p[2]), (DbScriptParameters.O, step.Orientation ?? 0));
+            case SceneStepKind.Summon when step.Position != null:
+                AddVariant(roles, DbScriptCommand.Summon, step.SummonsActive ? DbScriptParameters.ActiveSummonVariant : null, SummonParameters(step));
                 break;
             case SceneStepKind.RemoveAura:
                 Add(roles, DbScriptCommand.RemoveAura, (DbScriptParameters.Spell, step.Id));
+                break;
+            case SceneStepKind.Active:
+                Add(roles, DbScriptCommand.Active, (DbScriptParameters.Active, step.Id));
                 break;
             case SceneStepKind.Attack:
                 if (!hasPlayer)

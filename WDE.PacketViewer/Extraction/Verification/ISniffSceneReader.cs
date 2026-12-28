@@ -23,6 +23,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public IDbcSpellService? Spells { get; init; }
     /// <summary>For the spells which choose their targets on their own.</summary>
     public SpellHits Hits { get; init; } = SpellHits.None;
+    /// <summary>What the players of the sniff send.</summary>
+    public PlayerEvents Events { get; init; } = PlayerEvents.None;
     /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>
     public uint? SummonerEntry { get; init; }
     /// <summary>The main creature was never seen in a fight.</summary>

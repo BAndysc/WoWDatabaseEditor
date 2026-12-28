@@ -214,4 +214,19 @@ public class SpellReactionsTests
         record.AddCast("a", Answer, 100 + after);
         Assert.That(record.Find().Count(r => r.Source == HitSource.Item && r.SinceLaunch == new TimeRange(after, after)), Is.EqualTo(reactions));
     }
+
+    /// <summary>The next hit comes before the answer to the last one.</summary>
+    [TestCase(0, 1)]
+    [TestCase(400, 0, Description = "it has its own timer")]
+    public void AnswersCanComeAfterTheNextHit(int drift, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < 10; ++i)
+        {
+            record.AddHit("a", Hit, i * 1000 + i % 3 * 50);
+            if (i > 0)
+                record.AddCast("a", Answer, (i - 1) * 1000 + (i - 1) % 3 * 50 + 1200 + i % 2 * drift);
+        }
+        Assert.That(record.Find().Select(r => r.After), reactions == 0 ? Is.Empty : Is.EqualTo(new[] { new TimeRange(1200, 1200) }));
+    }
 }

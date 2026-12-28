@@ -36,6 +36,9 @@ public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyLis
 {
     /// <summary>The times in the sniff, null = not known.</summary>
     public SeenTimes? Seen { get; init; }
+    /// <summary>It is for this position of the spell list, null = for the script.</summary>
+    public int? Position { get; init; }
+    public bool IsCorrection => InsteadOf.HasValue || Position.HasValue;
 }
 
 /// <summary>What an event of the draft says is added to one of the script, which casts the spell already. From 0.</summary>
@@ -109,7 +112,7 @@ public sealed class CreatureScriptMerger
         var why = string.Join("; ", differing.Select(d => $"{d.What}: {d.Why}"));
         if (place.Part == ScriptPart.SpellList)
         {
-            notes.Add($"The position {index} of the spell list differs, change creature_spell_list: {why}");
+            CorrectSpellList(index, differing, why);
             return;
         }
         var subjects = ownSubjects[index].Distinct().ToList();
@@ -131,6 +134,19 @@ public sealed class CreatureScriptMerger
             });
         else
             notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
+    }
+
+    private void CorrectSpellList(int position, IReadOnlyList<ScriptCheck> differing, string why)
+    {
+        var spell = script.Casts.FirstOrDefault(c => c.Place == new ScriptPlace(ScriptPart.SpellList, position))?.Spell;
+        var subject = new ScriptSubject(ScriptSubjectKind.Spell, spell ?? 0);
+        if (spell != null && !differing.All(IsSeldomAndLate) && drafted.FirstOrDefault(d => d.Count() == 1 && d.First() == subject) is { } better && known[subject].Count() == 1)
+            taken.Add(new TakenEvent(better.Key, null, [subject], why, differing.Aggregate(ScriptFaults.None, (all, one) => all | one.Faults))
+            {
+                Seen = differing.Select(d => d.Seen).FirstOrDefault(s => s != null), Position = position
+            });
+        else
+            notes.Add($"The position {position} of the spell list differs, change creature_spell_list by hand: {why}");
     }
 
     private bool IsSeldomAndLate(ScriptCheck differing) => (differing.Faults & ~ScriptFaults.Chance) == ScriptFaults.FirstTime && differing.Seen is { FirstCount: < FewTimes, First: { } first }

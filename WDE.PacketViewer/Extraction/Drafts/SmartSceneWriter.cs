@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -41,9 +42,10 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
 
         // the one who starts the main actor, when it is an actor of the scene, too
         var starter = IsStartedByAnother && trigger is { IsGameObject: false, Entry: { } triggered } ? others.Find(o => o.Entry == triggered) : null;
-        var startsMain = IsStartedByAnother ? triggerEvent! with { Actions = [SetData(mainEntry, lastSignal + 1, yards: starter?.SearchDistance ?? SceneStep.UsualSearch)] } : null;
+        var startsMain = IsStartedByAnother ? triggerEvent! with { Actions = AnswerTo(trigger!, [SetData(mainEntry, lastSignal + 1, yards: starter?.SearchDistance ?? SceneStep.UsualSearch)]) } : null;
         var isStartedInScene = starter != null;
         TellStart(lastSignal);
+        var summonsMain = trigger?.Summon is { } summon ? SummonBy(summon) : null;
 
         var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), others, lastSignal, notes);
         var newTexts = new List<CreatureTextRow>();
@@ -55,22 +57,57 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             var events = new List<SmartEvent>();
             if (isStartedInScene && trigger!.Entry == ofEntry.Key)
                 events.Add(startsMain!);
+            if (summonsMain is { Type: SmartScriptType.Creature } own && own.Entry == ofEntry.Key)
+            {
+                events.Add(own.Event);
+                summonsMain = null;
+            }
             // the actors of one entry have one script, each has its own event
             foreach (var actor in ofEntry.GroupBy(s => s.Number).OrderBy(g => g.Key))
                 await AddActor(events, scene, texts, ofEntry.Key, actor);
             scripts.Add(Draft(ofEntry.Key, events));
             await inUse.AddNotes(ofEntry.Key, SmartScriptType.Creature, notes);
         }
-        if (startsMain != null && !isStartedInScene)
-        {
-            var (type, entry) = trigger!.Kind == SceneTriggerKind.AreaTrigger ? (SmartScriptType.AreaTrigger, trigger.Id)
-                : (trigger.IsGameObject ? SmartScriptType.GameObject : SmartScriptType.Creature, trigger.Entry!.Value);
-            scripts.Add(Draft(entry, [startsMain], type));
-            await inUse.AddNotes(entry, type, notes);
-        }
+        if (startsMain != null && !isStartedInScene && ScriptOf(trigger!, startsMain) is { } starts)
+            await AddScript(starts);
+        if (summonsMain is { } ofCause)
+            await AddScript(ofCause);
         if (newTexts.Count > 0)
             scripts.Insert(0, SmartCreatureTexts.Insert(newTexts, notes));
         return [.. scene.Paths.Drafts, .. scripts];
+
+        async Task AddScript(OwnedEvent owned)
+        {
+            scripts.Add(Draft(owned.Entry, [owned.Event], owned.Type));
+            await inUse.AddNotes(owned.Entry, owned.Type, notes);
+        }
+    }
+
+    /// <summary>An event with the thing whose script gets it.</summary>
+    private readonly record struct OwnedEvent(SmartScriptType Type, uint Entry, SmartEvent Event);
+
+    /// <returns>null = nobody knows what gets the event</returns>
+    private static OwnedEvent? ScriptOf(SceneTrigger cause, SmartEvent e) => cause switch
+    {
+        { Kind: SceneTriggerKind.AreaTrigger } => new OwnedEvent(SmartScriptType.AreaTrigger, cause.Id, e),
+        { Entry: { } entry } => new OwnedEvent(cause.IsGameObject ? SmartScriptType.GameObject : SmartScriptType.Creature, entry, e),
+        _ => null
+    };
+
+    /// <summary>What the player did before lets its owner summon the main actor.</summary>
+    private OwnedEvent? SummonBy(SceneSummon summon)
+    {
+        if (summon.Event is { } sent)
+        {
+            notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The spell {summon.Cause.Id} of the item sends the event {sent}, " +
+                      "which no SmartScript gets: something else has to summon it");
+            return null;
+        }
+        if (EventOf(summon.Cause) is not { } cause)
+            return null;
+        notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft does it when {summon.Cause.Description}");
+        List<SmartAction> actions = summon.Step.Time < SceneBuilder.SameMomentMs ? [Summon(summon.Step)] : [BeginList(), Pause(summon.Step.Time), Summon(summon.Step)];
+        return ScriptOf(summon.Cause, cause with { Actions = AnswerTo(summon.Cause, actions) });
     }
 
     private void TellStart(long lastSignal)
@@ -81,7 +118,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             var hasEvent = IsStartedByTrigger || IsStartedByAnother;
             notes.Add($"Right before the scene: {trigger.Description}" + (hasEvent ? ". The draft starts with it, check that it is the real trigger"
                 : $". The draft can't start with it, it starts with {signal}: set it from the real trigger"));
-            if (trigger.Kind == SceneTriggerKind.Spawn && hasEvent)
+            if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null } && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
         }
         else if (repeat == null)
@@ -105,7 +142,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             }
             if (trigger.Kind == SceneTriggerKind.Death && actor.Any(s => s.Time > SceneBuilder.SameMomentMs))
                 notes.Add($"{entry} is dead when the scene starts, and the AI of a dead creature stops: its steps which come later never run. Let another actor or a summoned trigger do them");
-            events.Add(triggerEvent! with { Flags = trigger.Kind == SceneTriggerKind.LowHealth ? SmartEventFlags.NotRepeatable : null, Actions = actions });
+            events.Add(triggerEvent! with { Flags = trigger.Kind == SceneTriggerKind.LowHealth ? SmartEventFlags.NotRepeatable : null, Actions = AnswerTo(trigger, actions) });
         }
         else if (isMain && trigger == null && repeat != null)
             events.Add(new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [repeat.Min, repeat.Max, repeat.Min, repeat.Max], Actions = actions });
@@ -120,6 +157,16 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         { Kind: SceneTriggerKind.Spawn, SummonedByPlayer: true } when isMain => new SmartTarget(SmartTargetType.OwnerOrSummoner),
         _ => new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch])
     };
+
+    /// <summary>The window of a gossip stays open until a script closes it.</summary>
+    /// <param name="cause">what the player did</param>
+    /// <param name="actions">of its event</param>
+    private static List<SmartAction> AnswerTo(SceneTrigger cause, List<SmartAction> actions)
+    {
+        if (cause is { Kind: SceneTriggerKind.GossipSelect, ClosesGossip: true })
+            actions.Insert(actions[0].Id == SmartActionType.BeginInlineActionList ? 1 : 0, new SmartAction(SmartActionType.CloseGossip, default) { Source = new SmartTarget(SmartTargetType.Invoker) });
+        return actions;
+    }
 
     private static SmartEvent? EventOf(SceneTrigger trigger) => trigger.Kind switch
     {

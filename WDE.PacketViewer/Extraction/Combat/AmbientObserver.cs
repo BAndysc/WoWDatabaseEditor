@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
@@ -50,11 +51,17 @@ public sealed class AmbientObserver
         public List<TimedCast>? Run;
     }
 
-    public IReadOnlyList<AmbientRecord> Observe(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry)
+    /// <param name="sniffs">to read</param>
+    /// <param name="onlyEntry">null = all creatures</param>
+    /// <param name="atStops">what creatures do at the stops of their paths: no timer makes it. null = not known</param>
+    public IReadOnlyList<AmbientRecord> Observe(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, IReadOnlySet<SniffPacket>? atStops = null)
     {
         var records = new Dictionary<uint, AmbientRecord>();
-        foreach (var sniff in sniffs)
-            new SniffPass(sniff, onlyEntry, records, spells).Observe();
+        for (int i = 0; i < sniffs.Count; ++i)
+        {
+            var sniff = i;
+            new SniffPass(sniffs[i], onlyEntry, records, spells, atStops == null ? null : packet => atStops.Contains(new SniffPacket(sniff, packet))).Observe();
+        }
         foreach (var record in records.Values)
         {
             var answers = new Dictionary<uint, AmbientAnswer>();
@@ -75,6 +82,7 @@ public sealed class AmbientObserver
     {
         private readonly IDbcSpellService spells;
         private readonly uint? onlyEntry;
+        private readonly Func<int, bool>? isAtStop;
         private readonly Dictionary<uint, AmbientRecord> records;
         private readonly IReadOnlyList<SniffEvent> events;
         private readonly Dictionary<string, uint> entryOf;
@@ -88,8 +96,10 @@ public sealed class AmbientObserver
         /// <param name="onlyEntry">null = all creatures</param>
         /// <param name="records">by the entry, what was seen is added to them</param>
         /// <param name="spells">for what the spells do</param>
-        public SniffPass(SniffEventCollector sniff, uint? onlyEntry, Dictionary<uint, AmbientRecord> records, IDbcSpellService spells)
+        /// <param name="isAtStop">the packet is a part of a stop of a path, null = not known</param>
+        public SniffPass(SniffEventCollector sniff, uint? onlyEntry, Dictionary<uint, AmbientRecord> records, IDbcSpellService spells, Func<int, bool>? isAtStop)
         {
+            this.isAtStop = isAtStop;
             this.onlyEntry = onlyEntry;
             this.records = records;
             this.spells = spells;
@@ -133,7 +143,7 @@ public sealed class AmbientObserver
 
             if (e.Type.IsQuest() || e.Type.IsGossip())
                 unit.AnswersUntil = e.TimeMs + AnswerTime;
-            else if (!AddChange(e, unit) && unit.PeaceSince.HasValue && e.InCombat != true && e.TimeMs >= unit.AnswersUntil)
+            else if (!AddChange(e, unit) && unit.PeaceSince.HasValue && e.InCombat != true && e.TimeMs >= unit.AnswersUntil && isAtStop?.Invoke(e.Packet) != true)
                 AddAction(e, unit);
         }
 
@@ -217,6 +227,8 @@ public sealed class AmbientObserver
                 seen.OnSelf++;
             else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
                 seen.TargetEntries[targetEntry] = seen.TargetEntries.GetValueOrDefault(targetEntry) + 1;
+            else
+                seen.OnPlayers++;
         }
     }
 

@@ -119,6 +119,12 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         return events ?? [];
     }
 
+    public virtual Task<NativeDrafts> UseNative(NativeRequest request, IReadOnlyList<SniffScriptDraft> drafts) => Task.FromResult(NativeDrafts.Same(drafts));
+
+    /// <summary>What the creature does without its script, as an event, to correct it like one.</summary>
+    /// <returns>null = it is not known</returns>
+    protected virtual Task<JsonObject?> EventAt(uint entry, int position) => Task.FromResult<JsonObject?>(null);
+
     public async Task<IReadOnlyList<SniffScriptDraft>> Merge(long entryOrGuid, IReadOnlyList<SniffScriptDraft> joined, MergePlan plan)
     {
         var index = joined.ToList().FindIndex(d => d.Tool == UpdateTool && (long)d.ToJson()[EntryOrGuid]! == entryOrGuid);
@@ -138,6 +144,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             var e = drafted[taken.Draft]!.DeepClone().AsObject();
             if (taken.InsteadOf is { } old)
                 events[old] = Corrected(events[old]!.AsObject(), e, taken.Faults, taken.Seen);
+            else if (taken.Position is { } position && await EventAt((uint)entryOrGuid, position) is { } listed)
+                events.Add(Corrected(listed, e, taken.Faults, taken.Seen));
             else
                 events.Add(e);
         }
@@ -208,7 +216,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private static ScriptParameters WithRange(ScriptParameters values, int slot, TimeRange range) => values.With(slot, range.Min).With(slot + 1, range.Max);
 
     /// <summary>The times of the user, only wider so that they have what was seen, or the ones of the draft: the draft knows only the sniff.</summary>
-    private static TimeRange BetterOf(TimeRange old, TimeRange draft, TimeRange? seen, int count)
+    private static TimeRange BetterOf(TimeRange old, TimeRange draft, SeenRange? seen, int count)
     {
         if (seen is not { } times || times.Min >= old.Min && times.Max <= old.Max)
             return draft;

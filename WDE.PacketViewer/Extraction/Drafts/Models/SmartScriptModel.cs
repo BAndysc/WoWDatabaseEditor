@@ -63,6 +63,9 @@ public enum SmartActionType
     Cast = 11,
     Summon = 12,
     SetEmoteState = 17,
+    /// <summary>Not in all cores, see <see cref="ISmartScriptDialect.ChangeUnitFlags"/>.</summary>
+    SetUnitFlags = 18,
+    RemoveUnitFlags = 19,
     SetPhase = 22,
     ChangePhase = 23,
     Evade = 24,
@@ -75,6 +78,7 @@ public enum SmartActionType
     Despawn = 41,
     SetInvincibilityHealth = 42,
     SetData = 45,
+    SetActive = 48,
     AttackStart = 49,
     WaypointStart = 53,
     WaypointPause = 54,
@@ -83,6 +87,7 @@ public enum SmartActionType
     SetOrientation = 66,
     CreateTimedEvent = 67,
     MoveToPosition = 69,
+    CloseGossip = 72,
     TriggerTimedEvent = 73,
     CallTimedActionList = 80,
     SetNpcFlags = 81,
@@ -100,6 +105,9 @@ public enum SmartActionType
     PlayAnimKit = 128,
     TriggerRandomTimedEvent = 125,
     InvokerCast = 134,
+    SetImmuneToPlayers = 144,
+    SetImmuneToCreatures = 145,
+    SetUninteractible = 146,
     /// <summary>Only AzerothCore: the path is one which creatures walk without a script, too.</summary>
     MovementPathStart = 232,
     /// <summary>Only in the editor: a pause in an inline list.</summary>

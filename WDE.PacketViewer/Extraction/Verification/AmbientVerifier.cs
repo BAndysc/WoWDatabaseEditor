@@ -71,7 +71,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         // its other lines and emotes have pauses of their own
         var others = OthersOf(scripted, seen);
         var problems = ProblemsOf(scripted, seen, others == null).ToList();
-        var when = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals), RepeatCount = seen.Intervals.Count };
+        var when = new SeenTimes { Count = seen.Count, Repeat = SeenRange.Of(seen.Intervals), RepeatCount = seen.Intervals.Count };
         if (problems.Count > 0)
             part.Differ(string.Join("; ", problems.Select(p => p.Text)), seen.Packets, when, problems.Aggregate(ScriptFaults.None, (all, problem) => all | problem.Fault));
         else
@@ -176,7 +176,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                 comparison.AddMissing(new MissingInScript
                 {
                     What = $"casts {spells.Named(spell)} {answer.Reaction.Describe(spells.Named(answer.Reaction.To))}", Spell = spell,
-                    Seen = new SeenTimes { Count = answer.Seen.Count, First = answer.Reaction.After }
+                    Seen = new SeenTimes { Count = answer.Seen.Count, First = SeenRange.Of(answer.Reaction.After) }
                 }, answer.Seen.Packets);
 
         var triggered = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).SelectMany(a => spells.TriggeredSpells(a.Spell)).ToHashSet();
@@ -190,7 +190,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             {
                 What = $"outside of fights {Describe(key, seen)}{(isBuff ? " on itself, a long buff" : " again and again")}",
                 Spell = key.Kind == AmbientKind.Spell ? key.Spell : null,
-                Seen = new SeenTimes { Count = seen.Count, Repeat = TimeRange.Of(seen.Intervals) },
+                Seen = new SeenTimes { Count = seen.Count, Repeat = SeenRange.Of(seen.Intervals) },
                 IsOfLines = key.Kind == AmbientKind.Lines
             }, seen.Packets);
         }

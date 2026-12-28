@@ -141,7 +141,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         var packets = fights.AllCasts.Of(spell);
         var comes = $"{seen.Describe(spells.Named(seen.To))} ({seen.Count} times)";
-        var when = new SeenTimes { Count = seen.Count, First = seen.After };
+        var when = new SeenTimes { Count = seen.Count, First = SeenRange.Of(seen.After) };
         if (answer.Hit != seen.To && comparison.Ambient?.WasHitBy(answer.Hit) == true)
             part.CantTell($"{spells.Named(answer.Hit)} hit it, but the cast comes {comes}: find out with sniff_events which one it is", packets);
         else if (answer.Hit != seen.To)
@@ -369,8 +369,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         Aims = seen.OnVictim + seen.OnOtherEnemy > 0 ? new SeenAims(seen.OnVictim, seen.OnVictimOfSeveral, seen.OnOtherEnemy) : null,
         Count = seen.OnSelf + seen.OnOthers,
-        First = TimeRange.Of(seen.First), FirstCount = seen.First.Count,
-        Repeat = TimeRange.Of(seen.Repeat), RepeatCount = seen.Repeat.Count,
+        First = SeenRange.Of(seen.First), FirstCount = seen.First.Count,
+        Repeat = SeenRange.Of(seen.Repeat), RepeatCount = seen.Repeat.Count,
         HealthPct = seen.Health.Count > 0 ? seen.Health.Take(ShownHealth).Select(h => (int)MathF.Round(h)).ToList() : null
     };
 }

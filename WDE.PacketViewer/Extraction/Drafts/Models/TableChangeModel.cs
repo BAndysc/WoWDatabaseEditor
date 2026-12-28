@@ -10,8 +10,8 @@ public enum TableOperation
     Update
 }
 
-/// <summary>The arguments of table_change for one number in one row.</summary>
-public sealed record TableUpdateDraft(string Table, IReadOnlyList<long> Key, IReadOnlyDictionary<string, long> Fields)
+/// <summary>The arguments of table_change for numbers in one row.</summary>
+public sealed record TableUpdateDraft<TValue>(string Table, IReadOnlyList<long> Key, IReadOnlyDictionary<string, TValue> Fields) where TValue : struct
 {
     public TableOperation Operation => TableOperation.Update;
 }

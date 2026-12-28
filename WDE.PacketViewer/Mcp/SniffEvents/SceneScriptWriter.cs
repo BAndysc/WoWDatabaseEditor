@@ -26,7 +26,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
         List<string> notesOfScene = [.. notes];
         var written = await WriteSteps(scene, steps, repeat, trigger);
         // the creatures keep the events which they have: what those do in the scene is not written once more
-        if (written.Verification?.Steps.Select(s => s.Repeats).OfType<RepeatedStep>().ToList() is { Count: > 0 } repeated &&
+        if (!scene.Input.IgnoreExisting && written.Verification?.Steps.Select(s => s.Repeats).OfType<RepeatedStep>().ToList() is { Count: > 0 } repeated &&
             steps.Where(s => !repeated.Any(r => r.Kind == s.Kind && r.Packet == s.Packet)).ToList() is { Count: > 0 } others)
         {
             notes.Clear();
@@ -45,12 +45,14 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
 
     private async Task<WrittenScene> WriteSteps(DraftedScene scene, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger)
     {
-        var drafts = await KeepExisting(await writer.Scene(scene.MainEntry, steps, repeat, trigger, scene.Notes), scene.Notes);
+        var drafts = await writer.Scene(scene.MainEntry, steps, repeat, trigger, scene.Notes);
+        if (!scene.Input.IgnoreExisting)
+            drafts = await KeepExisting(drafts, scene.Notes);
         return new WrittenScene(drafts, await Verify(scene, drafts));
     }
 
     private async Task<SceneVerification?> Verify(DraftedScene scene, IReadOnlyList<SniffScriptDraft> drafts) =>
-        sceneReader == null ? null : (await scene.Content.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.Of(drafts)), spells)).FirstOrDefault();
+        sceneReader == null ? null : (await scene.Content.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.Of(drafts, scene.Input.IgnoreExisting)), spells)).FirstOrDefault();
 
     /// <summary>The drafts with the events which the creatures have already.</summary>
     private async Task<IReadOnlyList<SniffScriptDraft>> KeepExisting(IReadOnlyList<SniffScriptDraft> written, List<string> notes)

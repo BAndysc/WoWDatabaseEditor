@@ -1,7 +1,10 @@
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -12,6 +15,9 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class EventAiComposerTests
 {
+    internal static EventAiComposer Composer(IMcpToolCaller tools) =>
+        new(tools, Substitute.For<ICachedDatabaseProvider>(), DispatchProxy.Create<IMySqlExecutor, MangosScriptDraftWriterTests.NoRows>(), Substitute.For<IDbcSpellService>());
+
     private const uint Creature = 7, Bark = 100, Relay = 700;
 
     /// <summary>The creature gives the credit when the spell hits it, turns and despawns. The scene does the same.</summary>
@@ -38,7 +44,7 @@ public class EventAiComposerTests
             Arguments = new DbScriptDraft(DbScriptTable.Relay, Relay, [Row(DbScriptCommand.Face), Row(DbScriptCommand.KillCredit, (DbScriptParameters.Creature, Creature)), Row(DbScriptCommand.Despawn)])
         };
 
-        var (drafts, events) = await new EventAiComposer(tools).KeepExisting([scene, starts]);
+        var (drafts, events) = await Composer(tools).KeepExisting([scene, starts]);
 
         Assert.That(events, Is.EqualTo(new[] { new KeptEvents(Creature, kept, 1 - kept) }));
         Assert.That(drafts[1].ToJson()["script"]!["events"]!.AsArray(), Has.Count.EqualTo(1 + kept));

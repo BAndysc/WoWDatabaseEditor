@@ -61,11 +61,12 @@ public class MangosScriptDraftWriterTests
         Assert.That(Events(drafts[1]), Is.EqualTo("1 33 [1000 2000 1000 2000] 11(10 0 0), 53(700 0)"));
     }
 
-    [TestCase(0, 200, "8 1 [55 -1 0 0] 11(10 0 0)")]
-    [TestCase(1000, 4000, "8 1 [55 -1 0 0] 53(700 0)")]
-    public async Task AnAnswerIsAnEventOfTheHit(int from, int to, string expected)
+    [TestCase(0, 200, false, "8 1 [55 -1 0 0] 11(10 0 0)")]
+    [TestCase(0, 200, true, "8 1 [55 -1 0 0] 11(10 6 0)")]
+    [TestCase(1000, 4000, false, "8 1 [55 -1 0 0] 53(700 0)")]
+    public async Task AnAnswerIsAnEventOfTheHit(int from, int to, bool isOnCaster, string expected)
     {
-        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, new TimeRange(from, to)) };
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, new TimeRange(from, to), isOnCaster) };
         var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
         Assert.That(Events(drafts[^1]), Is.EqualTo(expected));
         if (drafts.Count > 1)
@@ -151,7 +152,7 @@ public class MangosScriptDraftWriterTests
             new CombatSpell { Spell = 4, Cast = CombatCast.FriendWithoutBuff, Target = CombatTarget.Friend, RepeatMin = 9000, RepeatMax = 12000 }
         }, System.Array.Empty<CombatLine>(), new List<string>())).Single();
 
-        Assert.That(Events(draft), Is.EqualTo("4 0 [] 57(2 35); 9 1025 [0 40 2000 3000] 11(1 1 256); 2 1024 [30 0 0 0] 11(2 0 0); " +
+        Assert.That(Events(draft), Is.EqualTo("11 0 [] 57(2 35); 9 1025 [0 40 2000 3000] 11(1 1 256); 2 1024 [30 0 0 0] 11(2 0 0); " +
                                               "14 1025 [40 40 9000 12000 1] 11(3 12 0); 16 1025 [4 40 9000 12000] 11(4 12 0)"));
     }
 
@@ -253,5 +254,37 @@ public class MangosScriptDraftWriterTests
         Assert.That(await RelayOfNewScene(), Is.EqualTo(700));
         Assert.That(await RelayOfNewScene((700, """[{"kind": "Comment"}]"""), (701, """[{"kind": "Comment"}]""")), Is.EqualTo(702));
         Assert.That(await RelayOfNewScene((700, "[]")), Is.EqualTo(700), "a new script without steps is free");
+    }
+
+    /// <summary>The script of what the player did summons the creature and starts the relay with the player.</summary>
+    [TestCase(SceneTriggerKind.UseGameObject, true, 0u, "GoTemplateUse 9", "OriginalSource")]
+    [TestCase(SceneTriggerKind.UseItem, false, 33u, "Event 33", "OriginalSource")]
+    [TestCase(SceneTriggerKind.GossipSelect, false, 0u, "Gossip 4", "OriginalTarget")]
+    public async Task WhatThePlayerDidSummonsTheActor(SceneTriggerKind kind, bool isGameObject, uint sent, string script, string player)
+    {
+        var cause = new SceneTrigger { Kind = kind, Id = 4, Entry = 9, IsGameObject = isGameObject, TimeMs = 0, Description = "" };
+        var summon = new SceneStep { Kind = SceneStepKind.Summon, Entry = 9, Id = 7, Time = 1000, Position = [1, 2, 3], FromMain = 80 };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = 7, TimeMs = 1000, Description = "", Summon = new SceneSummon(cause, sent == 0 ? null : sent, summon) };
+        var notes = new List<string>();
+        var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.KillCredit, Entry = 7, Time = 0, Id = 5 }], null, trigger, notes);
+        var starter = Json(drafts[1]);
+        Assert.That($"{starter["type"]} {starter["id"]}", Is.EqualTo(script));
+        Assert.That(string.Join("; ", starter["rows"]!.Select(r => r["milliseconds"] is { } wait ? $"{wait}" : $"{r["command"]} {r["source"]} {r["target"]} {r["buddy"]?["searchRadius"] ?? r["buddy"]?["radius"]}".TrimEnd())),
+            Does.StartWith("1000; 10 OriginalSource OriginalTarget; 45 Buddy " + player));
+        // the source of the relay is the creature, and the player is its target
+        Assert.That(Json(drafts[0]).SelectToken("rows[0].source")!.ToString(), Is.EqualTo("OriginalSource"));
+        Assert.That(notes, Has.None.Contains("needs the player"));
+    }
+
+    [TestCase(true, "action_script_id action_menu_id")]
+    [TestCase(false, "action_script_id")]
+    public async Task TheOptionClosesTheWindow(bool closes, string expected)
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.GossipSelect, Id = 4, Option = 1, Entry = 7, TimeMs = 0, Description = "", ClosesGossip = closes };
+        var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 }], null, trigger, []);
+        var option = drafts.Select(Json).Single(d => (string?)d["table"] == "gossip_menu_option");
+        Assert.That(string.Join(" ", ((Newtonsoft.Json.Linq.JObject)option["fields"]!).Properties().Select(p => p.Name)), Is.EqualTo(expected));
+        if (closes)
+            Assert.That((int)option["fields"]!["action_menu_id"]!, Is.EqualTo(-1));
     }
 }

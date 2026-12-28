@@ -36,7 +36,11 @@ public sealed class ScriptDrafts
 
     public IReadOnlyList<ToolCall> All => drafts;
 
-    public static ScriptDrafts Of(IEnumerable<SniffScriptDraft> drafts) => new([.. drafts.Select(d => new ToolCall(d.Tool, JsonSerializer.SerializeToElement(d.ToJson())))]);
+    /// <summary>There are no other scripts than the drafts: the ones of the editor and the database are not read.</summary>
+    public bool AreAlone { get; private init; }
+
+    public static ScriptDrafts Of(IEnumerable<SniffScriptDraft> drafts, bool areAlone = false) =>
+        new([.. drafts.Select(d => new ToolCall(d.Tool, JsonSerializer.SerializeToElement(d.ToJson())))]) { AreAlone = areAlone };
 
     /// <summary>The arguments for the tool, read as its type.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
@@ -49,8 +53,8 @@ public sealed class ScriptDrafts
 
     /// <summary>The changes of single rows of the table.</summary>
     /// <exception cref="McpToolException">they have another shape</exception>
-    public IEnumerable<TableUpdateDraft> UpdatesOf(string table) => drafts.Where(d => d.Tool == ScriptTools.TableChange && Read<TableName>(d.Arguments, d.Tool).Table == table)
-        .Select(d => Read<TableUpdateDraft>(d.Arguments, d.Tool)).Where(d => d is { Key: not null, Fields: not null });
+    public IEnumerable<TableUpdateDraft<long>> UpdatesOf(string table) => drafts.Where(d => d.Tool == ScriptTools.TableChange && Read<TableName>(d.Arguments, d.Tool).Table == table)
+        .Select(d => Read<TableUpdateDraft<long>>(d.Arguments, d.Tool)).Where(d => d is { Key: not null, Fields: not null });
 
     private readonly record struct TableName(string? Table);
 
@@ -70,6 +74,11 @@ public sealed class ScriptDrafts
 /// <summary>The answers of the tools which return scripts.</summary>
 public static class ScriptToolCalls
 {
+    /// <summary>A script which is none of the drafts.</summary>
+    /// <returns>default = there is no such script, or only the drafts count</returns>
+    public static async Task<T?> TryReadExisting<T>(this IMcpToolCaller tools, ScriptDrafts drafts, string tool, object arguments) where T : class =>
+        drafts.AreAlone ? null : await tools.TryRead<T>(tool, arguments);
+
     /// <returns>default = there is no such script, or no such tool on this core</returns>
     public static async Task<T?> TryRead<T>(this IMcpToolCaller tools, string tool, object arguments) where T : class
     {

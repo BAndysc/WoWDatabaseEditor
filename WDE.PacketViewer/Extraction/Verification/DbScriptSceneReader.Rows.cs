@@ -21,7 +21,7 @@ public partial class DbScriptSceneReader
                 scene.Notes.Add($"{name} is started too deep, it is left out");
                 return;
             }
-            var rows = drafts.GetValueOrDefault(script) ?? (await reader.tools.TryRead<DbScriptContent>(ScriptTools.DbScriptGet, script))?.Rows;
+            var rows = drafts.GetValueOrDefault(script) ?? (await reader.tools.TryReadExisting<DbScriptContent>(allDrafts, ScriptTools.DbScriptGet, script))?.Rows;
             if (rows == null)
             {
                 NotFound.Add(script);
@@ -226,8 +226,14 @@ public partial class DbScriptSceneReader
                 case DbScriptCommand.NpcFlags:
                     return step with
                     {
-                        Kind = (DbScriptNpcFlagsMode)row[DbScriptParameters.Mode] == DbScriptNpcFlagsMode.Remove ? SceneStepKind.RemoveNpcFlags : SceneStepKind.AddNpcFlags,
+                        Kind = (DbScriptFlagsMode)row[DbScriptParameters.Mode] == DbScriptFlagsMode.Remove ? SceneStepKind.RemoveNpcFlags : SceneStepKind.AddNpcFlags,
                         Ids = [Id(DbScriptParameters.NpcFlags)]
+                    };
+                case DbScriptCommand.UnitFlags when (DbScriptFlagsMode)row[DbScriptParameters.Mode] is DbScriptFlagsMode.Add or DbScriptFlagsMode.Remove:
+                    return step with
+                    {
+                        Kind = (DbScriptFlagsMode)row[DbScriptParameters.Mode] == DbScriptFlagsMode.Remove ? SceneStepKind.RemoveUnitFlags : SceneStepKind.AddUnitFlags,
+                        Ids = [Id(DbScriptParameters.UnitFlags)]
                     };
                 case DbScriptCommand.Face when row.Variant != DbScriptParameters.ResetFacingVariant && row[DbScriptParameters.ResetFacing] == 0:
                     return step with { Kind = SceneStepKind.Turn };

@@ -30,7 +30,7 @@ public class SmartScriptReader : ISniffScriptReader
     public async Task<ScriptedCreature> ReadCreature(long entryOrGuid, uint entry, ScriptDrafts drafts)
     {
         var draft = drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature);
-        var current = draft == null ? await tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, new SmartScriptReference(entryOrGuid, SmartScriptType.Creature)) : null;
+        var current = draft == null ? await tools.TryReadExisting<SmartScriptContent>(drafts, ScriptTools.SmartScriptGet, new SmartScriptReference(entryOrGuid, SmartScriptType.Creature)) : null;
         var events = draft?.Script.Events ?? current?.Events ?? [];
         var creature = new ScriptedCreature
         {
@@ -131,5 +131,5 @@ public class SmartScriptReader : ISniffScriptReader
 
     private async Task<IReadOnlyList<SmartEvent>> EventsOfList(long list, ScriptDrafts drafts) =>
         drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).FirstOrDefault(d => d.ScriptType == SmartScriptType.TimedActionList && d.EntryOrGuid == list)?.Script.Events
-        ?? (await tools.TryRead<SmartScriptContent>(ScriptTools.SmartScriptGet, new SmartScriptReference(list, SmartScriptType.TimedActionList)))?.Events ?? [];
+        ?? (await tools.TryReadExisting<SmartScriptContent>(drafts, ScriptTools.SmartScriptGet, new SmartScriptReference(list, SmartScriptType.TimedActionList)))?.Events ?? [];
 }

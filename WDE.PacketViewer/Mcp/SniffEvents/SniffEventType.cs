@@ -68,6 +68,8 @@ public enum SniffEventType
     WorldState,
     Weather,
     NpcFlagsChanged,
+    /// <summary>Only the flags which scripts set, see <see cref="SniffEventCollector.ScriptedUnitFlags"/>.</summary>
+    UnitFlagsChanged,
     FactionChanged,
     DisplayChanged,
     StandState,

@@ -58,7 +58,11 @@ public static partial class PatrolPathFinder
             {
                 var wait = (path.PathStartTime - lastEnd.Value).TotalMilliseconds;
                 if (wait >= MinWaitMs)
+                {
                     track.Points[^1] = track.Points[^1] with { WaitMs = wait <= MaxWaitMs ? (uint)wait : null };
+                    if (wait <= MaxWaitMs)
+                        track.Stops.Add(new TrackStop(track.Points[^1].Position, lastEnd.Value, path.PathStartTime, path.FirstPacketNumber));
+                }
             }
 
             foreach (var segment in path.Segments)
