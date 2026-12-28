@@ -40,9 +40,10 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             if (moves < WanderArea.MinMoves || spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
                 continue;
 
-            if (WanderArea.DistanceFrom(new Vector3(spawn.X, spawn.Y, spawn.Z), units) is not { } distance)
+            if (WanderArea.DistanceFrom(new Vector3(spawn.X, spawn.Y, spawn.Z), units) is not { } seen)
                 continue;
             var notes = new List<string> { $"{moves} random moves" };
+            var distance = context.WanderDistances.Widen(units[0], seen, notes);
             if (spawn.MovementType != MovementType.Idle)
                 notes.Add($"The database has movement {spawn.MovementType}, distance {spawn.WanderDistance}");
 

@@ -148,7 +148,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             notes.Add($"The nearest spawn of the entry is {far:0} yd away: maybe it is only there since a later expansion, the sniff is of a {age.Client}.x client");
         }
 
-        var row = await FindRow(place, area, siblings, notes);
+        var row = await FindRow(context, place, area, siblings, notes);
         var pool = FindPool(context, item, place.Position, pools);
         if (pool is { } found)
             notes.Add(found.Note);
@@ -157,7 +157,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = confidence,
             Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
-            Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = area?.Distance },
+            Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
             CreateQuery = execute => CreateQuery(item, position, phases, row, pool, execute ? null : previewIndex),
             Preview = MakePreview(item, position, phases)
         };
@@ -185,14 +185,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <summary>The columns besides the place.</summary>
     private readonly record struct SpawnRow(SiblingSpawns Siblings, float WanderDistance, int EquipmentId);
 
-    private async Task<SpawnRow> FindRow(SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
+    private async Task<SpawnRow> FindRow(SniffExtractionContext context, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
         if (siblings.Respawn == null)
             notes.Add(UnknownRespawn);
         var item = place.Units[0];
         return item.IsGameObject
             ? new SpawnRow(siblings, 0, 0)
-            : new SpawnRow(siblings, FindWanderDistance(place, area, siblings, notes), await FindEquipment(item, siblings, notes));
+            : new SpawnRow(siblings, FindWanderDistance(context.WanderDistances, place, area, siblings, notes), await FindEquipment(item, siblings, notes));
     }
 
     /// <summary>The phases the spawn can be of, as far as they can be told apart.</summary>
@@ -222,12 +222,13 @@ public class SpawnExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>0 = it stands.</summary>
-    private static float FindWanderDistance(SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
+    private static float FindWanderDistance(SeenWanderDistances others, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
         if (area is { } seen)
-            return seen.Distance;
-        // it walks, but not at random: a path
-        if (place.Units.Sum(u => u.Moves) >= WanderArea.MinMoves || siblings.WanderDistance is not { } usual)
+            return others.Widen(place.Units[0], seen.Distance, notes);
+        var moves = place.Units.Sum(u => u.Moves);
+        // with more it walks, but not at random: a path
+        if (moves >= WanderArea.MinMoves || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)
             return 0;
         notes.Add($"It wanders up to {usual:0.#} yd like most other spawns of the entry, it was not seen long enough");
         return usual;

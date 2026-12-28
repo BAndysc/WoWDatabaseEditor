@@ -82,6 +82,8 @@ public sealed class SniffExtractionContext
     /// <summary>The spawns which walk together in the sniffs.</summary>
     public IReadOnlyList<SeenFormation> SeenFormations => field ??= SeenFormation.Find(this);
 
+    public SeenWanderDistances WanderDistances => field ??= new SeenWanderDistances(Creatures);
+
     private Task<SpawnFormations>? formations;
     /// <summary>Read once for all extractors.</summary>
     public Task<SpawnFormations> FormationsOf(SpawnFormationsLoader loader) => formations ??= loader.Load();
