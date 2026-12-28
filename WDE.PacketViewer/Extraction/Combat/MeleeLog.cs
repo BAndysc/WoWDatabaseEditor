@@ -54,6 +54,9 @@ public sealed class MeleeLog
         return false;
     }
 
+    /// <summary>One of the two hit the other one. Who fights from far away never does.</summary>
+    public bool HasFoughtWith(string unit, string one) => swings.TryGetValue(unit, out var list) && list.Exists(swing => swing.Other == one);
+
     private List<Swing> ListOf(string unit) => swings.TryGetValue(unit, out var list) ? list : swings[unit] = [];
 
     /// <returns>the index of the first swing at this time or later</returns>

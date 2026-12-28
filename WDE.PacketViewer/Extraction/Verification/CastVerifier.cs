@@ -202,6 +202,10 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                 part.Confirm(packets: killing.Packets);
             else
                 part.Differ("It was cast only when it killed the creature", killing.Packets);
+        else if (fights.DeathSpellOf(spell, DeathSpellReason.EndOfSpell) is { EndOf: { } cause } end)
+            part.Differ($"It comes only when {spells.Named(cause)} ends with the death", end.Packets);
+        else if (fights.SpellsBeforeFights.Contains(spell))
+            part.Differ("It was cast only right before a fight, on a creature which it was not seen fighting with", fights.PacketsOf(spell));
         else if (fights.FarewellSpells.Contains(spell))
             part.Differ("It was cast only right before the creature despawned, died or stopped to fight", fights.PacketsOf(spell));
         else if (fights.StepSpells.Contains(spell))

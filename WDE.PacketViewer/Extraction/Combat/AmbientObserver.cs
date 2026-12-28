@@ -313,7 +313,7 @@ public sealed class AmbientObserver
         var units = new Dictionary<string, Unit>();
         var spoken = sniff.Events.Where(IsLine).ToList();
         var fightsOf = sniff.Events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
-        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits, spells);
+        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry.HasValue && entry != onlyEntry ? null : RecordOf(entry).Hits, spells, withPlayers: true);
         AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
 
         foreach (var e in sniff.Events)

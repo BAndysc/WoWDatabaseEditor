@@ -5,15 +5,24 @@ using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
+/// <summary>Who cast the spell which hits a creature.</summary>
+public enum HitSource
+{
+    Creature,
+    Player,
+    /// <summary>A player who clicked the creature.</summary>
+    Click
+}
+
 /// <summary>A creature casts it because a spell of somebody else hit it, and not by a timer.</summary>
 /// <param name="Spell">what it casts</param>
 /// <param name="To">what hit it before, each time</param>
 /// <param name="After">how long after that, the first time</param>
 /// <param name="Count">how many of the hits it answered</param>
-/// <param name="ByClick">the spell is the one of a player who clicked the creature</param>
+/// <param name="Source">who cast the spell which hits it</param>
 /// <param name="Hits">how many hits there were</param>
 /// <param name="Casts">how many times it was cast, more than the answers = it goes on with it after a hit</param>
-public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count, bool ByClick, int Hits = 0, int Casts = 0)
+public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After, int Count, HitSource Source, int Hits = 0, int Casts = 0)
 {
     /// <summary>When it comes: "2 s after 5 (Bolt) of another creature hits it".</summary>
     /// <param name="to">the name of the spell which hits</param>
@@ -21,7 +30,13 @@ public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After
     /// <summary>In milliseconds.</summary>
     private const int AtOnceMs = 500;
 
-    public string Caster => ByClick ? "the player who clicks it" : "another creature";
+    public bool ByClick => Source == HitSource.Click;
+    public string Caster => Source switch
+    {
+        HitSource.Click => "the player who clicks it",
+        HitSource.Player => "the player",
+        _ => "another creature"
+    };
     public bool GoesOn => Casts > Count + Count / RareAgain;
 
     /// <summary>One of so many answers can have another cast after it: a hit which was not seen.</summary>
@@ -56,6 +71,9 @@ internal sealed class SpellReactions
 
     /// <summary>A player rarely clicks a creature, so what follows is no accident.</summary>
     private const int MinCountOfClicks = 1;
+    /// <summary>A player casts all the time: only what comes in the same moment is an answer, and more than once.</summary>
+    private const int MinCountOfPlayers = 2;
+    private const int SameMomentMs = 100;
 
     private readonly record struct Pair(uint Spell, uint To);
 
@@ -83,13 +101,21 @@ internal sealed class SpellReactions
     private readonly Dictionary<string, Creature> creatures = new();
     private readonly Dictionary<uint, int> hits = new();
     private readonly Dictionary<uint, int> casts = new();
-    private readonly HashSet<uint> ofClicks = new();
+    /// <summary>Of the spells which creatures don't cast.</summary>
+    private readonly Dictionary<uint, HitSource> sources = new();
     private readonly Dictionary<Pair, Answers> answers = new();
 
     /// <summary>The spell of a player who clicked it.</summary>
     public void AddClick(string guid, uint spell, long timeMs)
     {
-        ofClicks.Add(spell);
+        sources[spell] = HitSource.Click;
+        AddHit(guid, spell, timeMs);
+    }
+
+    /// <summary>A spell of a player hit it, or will hit it when its missile arrives.</summary>
+    public void AddHitOfPlayer(string guid, uint spell, long timeMs)
+    {
+        sources.TryAdd(spell, HitSource.Player);
         AddHit(guid, spell, timeMs);
     }
 
@@ -149,15 +175,24 @@ internal sealed class SpellReactions
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
                 if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, ofClicks.Contains(pair.To), hits[pair.To], known.Casts);
-                else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= (ofClicks.Contains(pair.To) ? MinCountOfClicks : MinCount)
+                    best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
+                else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= MinCountOf(SourceOf(pair))
                     && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
-                    after.Max <= ExactAnswerMs && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
-                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, ofClicks.Contains(pair.To), hits[pair.To], known.Casts);
+                    after.Max <= (SourceOf(pair) == HitSource.Player ? SameMomentMs : ExactAnswerMs) && after.Max - after.Min <= MaxSpreadMs && (best == null || after.Max < best.Value.After.Max))
+                    best = new SpellReaction(pair.Spell, pair.To, after, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
             if (best is { } reaction)
                 yield return reaction;
         }
     }
 
-    private bool IsAfterMost(Pair pair, Answers known) => known.FirstMs.Count >= ManyAnswers && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];
+    private HitSource SourceOf(Pair pair) => sources.GetValueOrDefault(pair.To, HitSource.Creature);
+
+    private static int MinCountOf(HitSource source) => source switch
+    {
+        HitSource.Click => MinCountOfClicks,
+        HitSource.Player => MinCountOfPlayers,
+        _ => MinCount
+    };
+
+    private bool IsAfterMost(Pair pair, Answers known) => SourceOf(pair) != HitSource.Player && known.FirstMs.Count >= ManyAnswers && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];
 }

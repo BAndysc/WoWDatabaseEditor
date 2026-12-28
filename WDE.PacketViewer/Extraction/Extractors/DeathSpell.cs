@@ -16,6 +16,8 @@ public enum DeathSpellReason
     OfMany,
     /// <summary>It comes only with some deaths, so the death doesn't make it: rather it kills the creature, or despawns it.</summary>
     KillsCreature,
+    /// <summary>Only those cast it which cast another spell before: that one ends with the death, and casts it.</summary>
+    EndOfSpell,
     /// <summary>Nothing tells it: they are too few, or the fight had just begun, too.</summary>
     Unclear
 }
@@ -70,6 +72,24 @@ public sealed class DeathSpell(uint entry, uint spell)
         IsNeverOnSelf &= !OnSelf && cast.Target != guid && cast.Targets?.Contains(guid) != true;
     }
 
+    /// <summary>The spell which casts it when it ends, with <see cref="DeathSpellReason.EndOfSpell"/>.</summary>
+    public uint? EndOf { get; internal set; }
+
+    /// <summary>Of a spell which all of the dead cast before which had this one, and none of the others.</summary>
+    /// <param name="deadOfEntry">all of them</param>
+    /// <param name="castBy">what each creature cast in its life</param>
+    internal uint? FindCause(IReadOnlySet<string> deadOfEntry, IReadOnlyDictionary<string, HashSet<uint>> castBy)
+    {
+        var others = deadOfEntry.Where(guid => !dead.Contains(guid)).ToList();
+        if (!IsAlwaysTriggered || others.Count == 0)
+            return null;
+        foreach (var before in castBy.GetValueOrDefault(dead.First()) ?? [])
+            if (before != spell && dead.All(guid => castBy.TryGetValue(guid, out var own) && own.Contains(before)) &&
+                !others.Any(guid => castBy.TryGetValue(guid, out var own) && own.Contains(before)))
+                return before;
+        return null;
+    }
+
     /// <summary>In no other death than that one.</summary>
     internal bool ComesOnlyWith(DeathSpell other) => dead.IsSubsetOf(other.dead);
     internal bool NeverComesWith(DeathSpell other) => !dead.Overlaps(other.dead);
@@ -120,6 +140,8 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
     {
         var cast = new Dictionary<(uint Entry, uint Spell), DeathSpell>();
         var deathsOfEntry = new Dictionary<uint, int>();
+        var deadOfEntry = new Dictionary<uint, HashSet<string>>();
+        var castBy = new Dictionary<string, HashSet<uint>>();
         foreach (var events in sniffs)
         {
             var deaths = events.Where(e => e.Type == SniffEventType.Death && e.Guid != null).ToLookup(e => e.Guid!, e => e.TimeMs);
@@ -129,11 +151,19 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                 if (e.Guid == null || e.Entry is not { } entry || !e.IsOfCreature)
                     continue;
                 if (e.Type == SniffEventType.Death)
+                {
                     deathsOfEntry[entry] = deathsOfEntry.GetValueOrDefault(entry) + 1;
+                    if (!deadOfEntry.TryGetValue(entry, out var dead))
+                        dead = deadOfEntry[entry] = [];
+                    dead.Add(e.Guid);
+                }
                 else if (e.Type is SniffEventType.AiReaction or SniffEventType.CombatEnter)
                     reactions[e.Guid] = e.TimeMs;
                 else if (e is { Type: SniffEventType.SpellCastStart or SniffEventType.SpellCast, Spell: { } spell })
                 {
+                    if (!castBy.TryGetValue(e.Guid, out var own))
+                        own = castBy[e.Guid] = [];
+                    own.Add(spell);
                     if (!cast.TryGetValue((entry, spell), out var found))
                         found = cast[(entry, spell)] = new DeathSpell(entry, spell);
                     // the dead have no cast bar
@@ -171,6 +201,9 @@ public sealed class DeathSpells : IReadOnlyCollection<DeathSpell>
                     ofDeaths.Remove(death);
             }
         FindOneOfSeveral(ofDeaths, deathsOfEntry, isSuicide);
+        foreach (var death in ofDeaths.Where(s => s is { Reason: DeathSpellReason.Death, IsOneOfSeveral: false }))
+            if (death.FindCause(deadOfEntry[death.Entry], castBy) is { } cause)
+                (death.Reason, death.EndOf) = (DeathSpellReason.EndOfSpell, cause);
         return new DeathSpells(ofDeaths);
     }
 

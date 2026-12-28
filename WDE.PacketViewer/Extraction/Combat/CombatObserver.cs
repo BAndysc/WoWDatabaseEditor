@@ -77,6 +77,9 @@ public sealed class CombatObserver
         record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
         record.SpellsOfAnyTime = cast.Where(s => record.Moments.GetValueOrDefault(s)?.InPeace is >= MinInPeace and var inPeace && inPeace >= record.PacketsOf(s).Count()).ToList();
+        record.SpellsBeforeFights = cast.Where(spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
+            && !record.SpellsOfAnyTime.Contains(spell)).ToList();
+        cast.ExceptWith(record.SpellsBeforeFights);
         record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpawnSpells = FindSpawnSpells(record);
         cast.ExceptWith(record.SpawnSpells.Keys);
@@ -121,6 +124,12 @@ public sealed class CombatObserver
         foreach (var (spell, times, isOfScript) in record.SpawnSpells.Values)
             notes.Add($"{spells.Named(spell)} is cast only when it spawns ({times} of {record.Spawns} times, packet {record.AllCasts.Of(spell)![0]}): " +
                       (isOfScript ? "the draft has an event of the spawn" : "an aura which it always has (creature_template_addon), or an event of the spawn, and not of the fight"));
+        foreach (var spell in record.SpellsBeforeFights)
+            notes.Add($"{spells.Named(spell)} is cast right before a fight begins on somebody it was not seen fighting with ({string.Join(", ", record.TargetEntries.GetValueOrDefault(spell) ?? [])}, packet {record.CastsOnBystanders.Of(spell)![0]}): " +
+                "a step of a scene or an answer to that creature, so it is not drafted");
+        foreach (var death in record.DeathSpells.Because(DeathSpellReason.EndOfSpell))
+            notes.Add($"{spells.Named(death.Spell)} comes with the death only when the creature cast {spells.Named(death.EndOf!.Value)} before (packet {death.Packets[0]}): " +
+                "the end of that spell casts it, and no event of the death");
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         foreach (var death in record.DeathSpells.Because(DeathSpellReason.Unclear))
             notes.Add($"{spells.Named(death.Spell)} was cast only in the moment of a death (packet {death.Packets[0]}), " +

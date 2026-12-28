@@ -4,6 +4,7 @@ using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Combat;
 
@@ -11,13 +12,16 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="objects">of the sniff, by their guids</param>
 /// <param name="reactionsOf">null = the creatures of the entry are not observed</param>
 /// <param name="spells">how fast their missiles are</param>
-internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> objects, Func<uint, SpellReactions?> reactionsOf, IDbcSpellService spells)
+/// <param name="withPlayers">the spells of players count, too: in fights they hit all the time</param>
+internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> objects, Func<uint, SpellReactions?> reactionsOf, IDbcSpellService spells, bool withPlayers)
 {
     /// <summary>From the click of a player to the spell which it casts.</summary>
     private const int ClickMs = 1000;
 
     /// <summary>When a player clicked them, the click casts a spell on them.</summary>
     private readonly Dictionary<string, long> clicked = new();
+    /// <summary>They run no scripts: what a corpse casts is done by the spell of the player.</summary>
+    private readonly HashSet<string> dead = new();
     /// <summary>The last event of each creature which tells where it is.</summary>
     private readonly Dictionary<string, SniffEvent> places = new();
     private const int MillisecondsInSecond = 1000;
@@ -28,6 +32,12 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> obj
             places[moved] = e;
         switch (e)
         {
+            case { Type: SniffEventType.Death, Guid: { } killed }:
+                dead.Add(killed);
+                break;
+            case { Type: SniffEventType.Spawn, Guid: { } alive }:
+                dead.Remove(alive);
+                break;
             case { Type: SniffEventType.PlayerSpellClick, IsOfCreature: true, Guid: { } creature }:
                 clicked[creature] = e.TimeMs;
                 break;
@@ -38,9 +48,13 @@ internal sealed class SpellHits(IReadOnlyDictionary<string, SniffObjectInfo> obj
                 else if (e.Target != null)
                     AddHit(e, e.Target, spell);
                 break;
-            case { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer, Target: { } target }:
-                if (clicked.Remove(target, out var time) && e.TimeMs - time <= ClickMs && objects.TryGetValue(target, out var clickedOne))
-                    reactionsOf(clickedOne.Entry)?.AddClick(target, ofPlayer, e.TimeMs);
+            case { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer }:
+                if (e.Target is { } main && clicked.Remove(main, out var time) && e.TimeMs - time <= ClickMs && objects.TryGetValue(main, out var clickedOne))
+                    reactionsOf(clickedOne.Entry)?.AddClick(main, ofPlayer, e.TimeMs);
+                else if (withPlayers && e is { ObjectType: UniversalHighGuid.Player, InCombat: not true })
+                    foreach (var hitOne in e.Targets ?? (e.Target != null ? [e.Target] : []))
+                        if (!dead.Contains(hitOne) && objects.TryGetValue(hitOne, out var hit))
+                            reactionsOf(hit.Entry)?.AddHitOfPlayer(hitOne, ofPlayer, e.TimeMs + FlightOf(e, hitOne, ofPlayer));
                 break;
         }
     }

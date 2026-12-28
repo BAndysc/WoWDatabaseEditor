@@ -361,7 +361,7 @@ public class CreatureVerifierTests
     public void TheAnswerToAHitIsCompared(uint? hit, int afterMs, VerificationResult? expected)
     {
         var seen = new AmbientObservation { Count = 4 };
-        var record = new AmbientRecord { Entry = Entry, Answers = new Dictionary<uint, AmbientAnswer> { [Bolt] = new(new SpellReaction(Bolt, Shield, new TimeRange(900, 1300), 4, false, 4, 4), seen) } };
+        var record = new AmbientRecord { Entry = Entry, Answers = new Dictionary<uint, AmbientAnswer> { [Bolt] = new(new SpellReaction(Bolt, Shield, new TimeRange(900, 1300), 4, HitSource.Creature, 4, 4), seen) } };
         spells.Exists(Bolt).Returns(true);
         if (hit is { } by)
             script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { Answers = new SpellAnswer(by, new TimeRange(afterMs, afterMs)) });

@@ -25,4 +25,9 @@ public class MeleeLogTests
     [TestCase(1000, true)]
     [TestCase(60000, false)]
     public void TheOnesWhoHitItAreEnemiesToo(long time, bool several) => Assert.That(log.HasSeveralEnemies("boss", time), Is.EqualTo(several));
+
+    [TestCase("boss", "healer", true)]
+    [TestCase("boss", "king", false)]
+    [TestCase("nobody", "king", false)]
+    public void OneBlowIsAFight(string unit, string one, bool hasFought) => Assert.That(log.HasFoughtWith(unit, one), Is.EqualTo(hasFought));
 }

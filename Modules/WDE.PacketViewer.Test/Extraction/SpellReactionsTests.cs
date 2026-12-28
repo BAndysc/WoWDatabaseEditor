@@ -21,7 +21,7 @@ public class SpellReactionsTests
         var spells = Substitute.For<IDbcSpellService>();
         spells.GetMissileSpeed(Hit).Returns(speed);
         var record = new SpellReactions();
-        var hits = new WDE.PacketViewer.Extraction.Combat.SpellHits(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = entry } }, _ => record, spells);
+        var hits = new WDE.PacketViewer.Extraction.Combat.SpellHits(new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = entry } }, _ => record, spells, withPlayers: false);
         hits.Add(new SniffEvent { Type = SniffEventType.Spawn, Guid = "caster", ObjectType = UniversalHighGuid.Creature, Position = [0, 0, 0] });
         hits.Add(new SniffEvent { Type = SniffEventType.Move, Guid = "a", ObjectType = UniversalHighGuid.Creature, From = [30, 90, 0], Position = [30, 0, 0], DurationMs = 5000 });
         for (int i = 1; i < 4; ++i)
@@ -80,6 +80,20 @@ public class SpellReactionsTests
         for (int i = 0; i < alone; ++i)
             record.AddCast("b", Answer, i);
         Assert.That(record.Find().Count(r => r.ByClick), Is.EqualTo(reactions));
+    }
+
+    [TestCase(2, 0, 1)]
+    [TestCase(1, 0, 0, Description = "once can be an accident")]
+    [TestCase(3, 1000, 0, Description = "a player casts all the time")]
+    public void OnlyTheSameMomentAnswersToAPlayer(int hits, int afterMs, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < hits; ++i)
+        {
+            record.AddHitOfPlayer("a", Hit, i * 60000);
+            record.AddCast("a", Answer, i * 60000 + afterMs);
+        }
+        Assert.That(record.Find().Count(r => r.Source == HitSource.Player), Is.EqualTo(reactions));
     }
 
     [TestCase(20, 1, 1)]

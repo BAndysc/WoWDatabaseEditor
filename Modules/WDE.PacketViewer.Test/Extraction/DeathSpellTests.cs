@@ -32,6 +32,18 @@ public class DeathSpellTests
         Assert.That(found.Of(2, 30, DeathSpellReason.Unclear), Is.Not.Null);
     }
 
+    [TestCase(true, DeathSpellReason.EndOfSpell)]
+    [TestCase(false, DeathSpellReason.Death)]
+    public void TheEndOfAnotherSpellIsNoEventOfTheDeath(bool isTriggered, DeathSpellReason reason)
+    {
+        const uint fervor = 15, stun = 20;
+        var events = Enumerable.Range(0, 5).SelectMany(i => Fight(1, $"c{i}", i * 10000, i < 3 ? fervor : 10, i < 3 ? stun : null)).ToList();
+        foreach (var cast in events.Where(e => e.Spell == stun))
+            cast.Triggered = isTriggered;
+        var found = DeathSpells.Find([events], _ => false, _ => true).Single();
+        Assert.That((found.Reason, found.EndOf), Is.EqualTo((reason, isTriggered ? fervor : (uint?)null)));
+    }
+
     [TestCase(10, 100, true, true)]
     [TestCase(98, 100, true, false)]
     // killed in the moment of the aggro

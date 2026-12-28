@@ -40,6 +40,10 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
     public SpellPackets AllCasts { get; } = new();
+    /// <summary>The casts right before a fight on somebody whom the creature did not hit. Shots in a fight of several look the same.</summary>
+    internal SpellPackets CastsOnBystanders { get; } = new();
+    /// <summary>The spells which are cast only in that way, so they are no part of the fight.</summary>
+    public IReadOnlyList<uint> SpellsBeforeFights { get; internal set; } = [];
     /// <summary>The packets of the casts which an aura or another spell made.</summary>
     public SpellPackets TriggeredCasts { get; } = new();
     /// <summary>The spell which made it cast the other one, as the packets tell it.</summary>

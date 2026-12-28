@@ -94,7 +94,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
 
     public void Run()
     {
-        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null, spells);
+        var hits = new SpellHits(sniff.ObjectsByGuid(), entry => onlyEntry == null || entry == onlyEntry ? RecordOf(entry).Hits : null, spells, withPlayers: false);
         foreach (var e in sniff.Events)
         {
             hits.Add(e);
@@ -270,6 +270,9 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     private void EnterCombat(Unit unit, uint entry, SniffEvent e)
     {
         var opening = unit.TakeOpening(e.TimeMs);
+        // (who saw an enemy already casts because of it)
+        foreach (var other in opening.Where(cast => IsOnBystander(cast) && !(cast.TimeMs - unit.ReactedAt is >= 0 and <= OpensFightMs)))
+            RecordOf(entry).CastsOnBystanders.Add(other.Spell!.Value, other.Packet);
         var fight = unit.LastFight is { } last && e.TimeMs - unit.FoughtUntil <= SameFightMs ? unit.Fight = last
             : Begin(unit, entry, e, opening.Count > 0 ? opening[0].TimeMs : e.TimeMs);
         unit.LastFight = null;
@@ -350,6 +353,10 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
     /// <summary>What hits the caster, too, is no attack.</summary>
     private static bool IsCastOnOther(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && !IsOnSelf(e) && e.Targets?.Contains(e.Guid!) != true;
 
+    /// <summary>It is cast on a creature which nobody saw fighting with the caster: the fight can just happen to begin then.</summary>
+    private bool IsOnBystander(SniffEvent e) => e.Type is SniffEventType.SpellCastStart or SniffEventType.SpellCast && e.Spell != null && IsCastOnOther(e) &&
+        (e.Target ?? (e.Targets is [var only] ? only : null)) is { } target && IsCreature(target) && !sniff.Melee.HasFoughtWith(e.Guid!, target);
+
     private static bool IsOnSelf(SniffEvent cast) => cast.Target == null ? cast.Targets is not { Count: > 0 } targets || targets is [var only] && only == cast.Guid : cast.Target == cast.Guid;
 
     private void AddCast(CombatRecord record, Fight fight, SniffEvent e, uint spell)
@@ -398,7 +405,7 @@ internal sealed class FightRecorder(SniffEventCollector sniff, uint? onlyEntry, 
                 creatures.Add(creature);
             }
         return new CastTarget(target, false, target != null && IsCreature(target));
-
-        bool IsCreature(string guid) => entryOf.TryGetValue(guid, out var entry) && database.GetCachedCreatureTemplate(entry) != null;
     }
+
+    private bool IsCreature(string guid) => entryOf.TryGetValue(guid, out var entry) && database.GetCachedCreatureTemplate(entry) != null;
 }
