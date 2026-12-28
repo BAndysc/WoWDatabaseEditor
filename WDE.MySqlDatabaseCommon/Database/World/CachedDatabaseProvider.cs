@@ -161,7 +161,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
             gameObjectTemplateCache = templates;
             gameObjectTemplateByEntry = tempDict;
             Interlocked.Decrement(ref pendingGameObjectTemplateChanges);
-            return typeof(ICreatureTemplate);
+            return typeof(IGameObjectTemplate);
         }
         
         private async Task<Type> RefreshQuestTemplates()
