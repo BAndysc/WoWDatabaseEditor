@@ -1,3 +1,4 @@
+using WDE.PacketViewer.Extraction.Pools;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
@@ -36,6 +37,22 @@ public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMas
     public bool AreInOtherPhaseThan(uint? otherMask, SmallReadOnlyList<int>? otherIds) => PhaseMask is { } mask && otherMask is { } other
         ? (mask & other) == 0
         : PhaseId is { } phase && OnlyPhase(otherIds) is { } otherPhase && phase != otherPhase;
+
+    private const int Nearest = 3;
+    /// <summary>In yards: farther away is another place.</summary>
+    private const float NearestRange = 300;
+
+    /// <summary>An entry can be in one phase at a battle, and in another one everywhere else.</summary>
+    /// <param name="spawns">of the entry, which the player could see</param>
+    /// <param name="map">of the place</param>
+    /// <param name="position">of the place</param>
+    /// <returns>the phase of the closest ones, null = they have different ones, or there are too few</returns>
+    public static uint? PhaseOfNearest(IEnumerable<PlacedSpawn> spawns, int map, Vector3 position)
+    {
+        var phases = spawns.Where(s => s.Map == map && Vector3.Distance(s.Position, position) <= NearestRange).OrderBy(s => Vector3.Distance(s.Position, position))
+            .Take(Nearest).Select(s => OnlyPhase(s.Phases)).ToList();
+        return phases.Count == Nearest && phases[0] is { } phase && phases.TrueForAll(p => p == phase) ? phase : null;
+    }
 
     /// <returns>0 = none, null = several</returns>
     private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: > 0 } some ? some.Count == 1 ? (uint)some[0] : null : 0;

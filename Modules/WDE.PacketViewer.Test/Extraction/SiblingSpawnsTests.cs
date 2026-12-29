@@ -1,8 +1,11 @@
+using System.Collections.Generic;
+using System.Numerics;
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Pools;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -68,5 +71,18 @@ public class SiblingSpawnsTests
     {
         Assert.That(SiblingSpawns.Of([Spawn(Dungeon, new RespawnTime(-1), 1, 0)], Dungeon).Respawn, Is.Null);
         Assert.That(SiblingSpawns.Of(System.Array.Empty<ICreature>(), Dungeon), Is.EqualTo(default(SiblingSpawns)));
+    }
+
+    [TestCase(251, 251, 251, 251u)]
+    [TestCase(251, 251, 169, null)]
+    [TestCase(251, 251, null, null)]
+    public void TheClosestOnesTellThePhase(int first, int second, int? third, uint? phase)
+    {
+        List<PlacedSpawn> spawns = [At(1, 100, first), At(2, 150, second), At(3, 900, 169), At(4, 1000, 169), At(5, 1100, 169)];
+        if (third is { } more)
+            spawns.Add(At(6, 200, more));
+        Assert.That(SiblingSpawns.PhaseOfNearest(spawns, Northrend, Vector3.Zero), Is.EqualTo(phase));
+
+        static PlacedSpawn At(uint guid, float x, int phase) => new(guid, Northrend, new Vector3(x, 0, 0)) { Phases = new SmallReadOnlyList<int>(phase) };
     }
 }

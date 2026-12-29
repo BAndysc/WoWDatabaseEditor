@@ -246,6 +246,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var cameWithPhase = SpawnPhases.FoundFor(item) != null;
         if (!cameWithPhase && !context.HasPhaseMasks)
         {
+            if (SiblingSpawns.PhaseOfNearest(context.SpawnsOf(item).Where(s => item.CanBeIn(s.Phases)), item.Map, place.Position) is { } nearest)
+            {
+                if (nearest != 0 && nearest != siblings.PhaseId)
+                    notes.Add($"It gets the phase {nearest} like the closest spawns of the entry");
+                return nearest != 0 ? [nearest] : [];
+            }
             if (siblings.PhaseId is { } same && item.CanBeIn(same))
                 return same != 0 ? [same] : [];
             if (seenPhases.UsualAround(item, place.Position) is { } around)
@@ -258,9 +264,9 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var phases = seenPhases.Of(item);
         if (phases.Count == 0)
             return phases;
-        if (!context.HasPhaseMasks && seenPhases.UsualAround(item, place.Position) == 0 && !phases.Exists(p => seenPhases.IsUsed(p, item.Map)))
+        if (!context.HasPhaseMasks && (!cameWithPhase || seenPhases.UsualAround(item, place.Position) == 0) && !phases.Exists(p => seenPhases.IsUsed(p, item.Map)))
         {
-            notes.Add($"The player was in phase {string.Join(", ", phases)}, which the database does not have on this map. The seen spawns around it have none, so it gets none");
+            notes.Add($"The player was in phase {string.Join(", ", phases)}, which the database does not have on this map. {(cameWithPhase ? "The seen spawns around it have none" : "It did not come or go with it")}, so it gets none");
             return [];
         }
         var seen = cameWithPhase
