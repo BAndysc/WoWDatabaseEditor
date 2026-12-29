@@ -38,9 +38,10 @@ public class CreatureDrafter
     private readonly ICurrentCoreVersion core;
     private readonly ISniffScriptReader? reader;
     private readonly ISniffScriptComposer? composer;
+    private readonly ILinesOfOthersProvider? linesOfOthers;
 
     public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, EmoteNames emotes, SpellTargetCheck spellTargets,
-        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core)
+        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers, IEnumerable<ILinesOfOthersProvider> linesOfOthers, ICurrentCoreVersion core)
     {
         this.database = database;
         this.extraction = extraction;
@@ -50,6 +51,7 @@ public class CreatureDrafter
         this.core = core;
         reader = readers.FirstOrDefault();
         composer = composers.FirstOrDefault();
+        this.linesOfOthers = linesOfOthers.FirstOrDefault();
     }
 
     /// <summary>The core has scripts which can be drafted.</summary>
@@ -146,7 +148,9 @@ public class CreatureDrafter
         var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !existing.IsEmpty);
         var swapped = ignoreExisting ? null
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
-        IReadOnlyList<string> notes = [.. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
+        var saidTwice = linesOfOthers == null ? null : LineOfOther.NoteOf(ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Where(d => d.EntryOrGuid == entry && d.ScriptType == SmartScriptType.Creature)
+            .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), await linesOfOthers.Of(entry));
+        IReadOnlyList<string> notes = [.. saidTwice != null ? [saidTwice] : Array.Empty<string>(), .. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
             .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
         var verification = checker.Verify(entry, final);
         IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
