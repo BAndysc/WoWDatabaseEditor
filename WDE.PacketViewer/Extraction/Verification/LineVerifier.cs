@@ -150,7 +150,10 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
         foreach (var line in fights.Lines.Where(l => l.Line.Text != null && !(l.When == CombatCast.Timed && TextsOf(l).Any(script.Says))))
             foreach (var text in TextsOf(line).Where(IsMissing))
                 comparison.AddMissing(new MissingInScript { What = $"a line {CombatLine.NameOf(line.When)}", Text = text });
-        if (fights.LinesOfHits is { } answers && !answers.Line.Texts.Any(text => !IsMissing(text)))
+        if (fights.LinesOfHits is { } known && known.Line.Texts.Any(script.Says))
+            foreach (var text in known.Line.Texts.Where(IsMissing))
+                comparison.AddMissing(new MissingInScript { What = $"a line when {spells.Named(known.To)} hits it", Text = text, IsOfLines = true }, known.Packets);
+        else if (fights.LinesOfHits is { } answers && answers.Line.Texts.All(IsMissing))
             comparison.AddMissing(new MissingInScript
             {
                 What = $"says {ScriptDescriptions.OneOf(answers.Line.Texts)} at once when {spells.Named(answers.To)} hits it", Seen = new SeenTimes { Count = answers.Count }, IsOfLines = true

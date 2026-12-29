@@ -667,10 +667,18 @@ public class CreatureVerifierTests
         Assert.That(Verify().Missing.Single().What, Does.Contain("No whip!"));
     }
 
+    [Test]
+    public void OnlyTheNewTextOfARandomLineIsMissing()
+    {
+        fights.LinesOfHits = LinesOfHits(3, "Ouch!");
+        script.StartedBy(new ScriptPlace(ScriptPart.Event, 0)).Lines.Add("Ouch!");
+        Assert.That(Verify().Missing.Single().Text, Is.EqualTo("No whip!"));
+    }
+
     private const uint HitSpell = 78317, OtherHit = 100;
 
-    private static HitLines LinesOfHits(int times) =>
-        new(HitSpell, [HitSpell], times, times, SceneStep.Saying(Entry, [new SniffEvent { Type = SniffEventType.Chat, Text = "No whip!" }]), [1]);
+    private static HitLines LinesOfHits(int times, params string[] others) =>
+        new(HitSpell, [HitSpell], times, times, SceneStep.Saying(Entry, others.Prepend("No whip!").Select(text => new SniffEvent { Type = SniffEventType.Chat, Text = text })), [1]);
 
     [Test]
     public void ALineOfAnotherScriptIsNotMissing()
