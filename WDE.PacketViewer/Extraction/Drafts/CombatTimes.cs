@@ -149,6 +149,13 @@ public static class CombatTimes
 
     private static int Round(int ms, bool up) => up ? TimeRounding.Up(ms) : TimeRounding.Down(ms);
 
+    /// <summary>Without the shortest and the longest quarter.</summary>
+    public static TimeRange Middle(IEnumerable<int> values)
+    {
+        var sorted = values.Order().ToList();
+        return new TimeRange(sorted[sorted.Count / 4], sorted[^(1 + sorted.Count / 4)]);
+    }
+
     public static int Median(IEnumerable<int> values)
     {
         var sorted = values.Order().ToList();

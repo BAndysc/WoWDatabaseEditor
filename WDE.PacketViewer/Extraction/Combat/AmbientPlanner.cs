@@ -80,6 +80,11 @@ internal sealed class AmbientPlanner
         (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras, this.spawnCount) = (record, repeated, namer, spells, database, addonAuras, spawnCount);
         isDrafted = repeated.Where(r => (record.IsOfEntry(r.Key, r.Value) || record.OnceAfterSpawn(r.Key, r.Value, spells) != null) && record.BuffDurationOf(r.Key, r.Value, spells) == null
             && !(r.Key.Kind == AmbientKind.Spell && record.Parts.ContainsKey(r.Key.Spell))).ToDictionary(r => r.Key, r => r.Value);
+        // (a rare one of them can be too seldom for a timer of its own)
+        foreach (var choice in record.Choices.Where(c => c.Spells.Count(IsDrafted) >= SpellChoices.EnoughFrequent))
+            foreach (var rare in choice.Spells)
+                if (record.Actions.TryGetValue(AmbientKey.Of(rare), out var seen))
+                    isDrafted.TryAdd(AmbientKey.Of(rare), seen);
         next = record.Follows.Where(f => isDrafted.ContainsKey(f.Key) && IsDrafted(f.Value.First)).ToLookup(f => f.Value.First, f => new NextStep(f.Key, f.Value.DelayMs, f.Value.Times));
         follows = next.SelectMany(n => n).Select(n => n.Key).ToHashSet();
         choices = record.Choices.Where(c => c.Spells.All(s => IsDrafted(s) && !follows.Contains(AmbientKey.Of(s)) && !next.Contains(s))).ToDictionary(c => c.Spells[0]);
@@ -225,6 +230,8 @@ internal sealed class AmbientPlanner
                    "and none was seen: a script would cast nothing, the server chose the place in another way";
         if (seen.Units.Count == 1 && spawnCount >= ManySpawns)
             return $"Only one creature did it, and the database has {spawnCount} spawns: with a script of the entry all of them would do it. A script of this spawn is right";
+        if (ChoiceOf(key) == null && !others.Contains(key) && seen.FindDifferentTimers() is { } timers)
+            return $"The creatures have different timers: {Describe(timers.Fast)}, but {Describe(timers.Slow)}. One timer for all fits none of them: give each spawn a script of its own";
         if (seen.IsFarewell)
             return $"{seen.BeforeDespawn} creatures did it right before they despawned (first in packet {seen.Packets[0]}): a step of what makes them leave, and no timer";
         if (seen.AfterDeath is { } after)
@@ -232,7 +239,7 @@ internal sealed class AmbientPlanner
         if (key.Kind == AmbientKind.Spell && seen.AnswersPlayers)
             return $"{seen.AtHitsOfPlayers} of {seen.Count} casts came in the moment in which a spell of a player hit it: {spells.Named(seen.HitsOfPlayers.Keys)}. " +
                    "Events of these hits cast it, and no timer";
-        if (key.Kind == AmbientKind.Emotes && seen.IsIrregular)
+        if (key.Kind == AmbientKind.Emotes && seen.IsNoTimerOfEmotes)
             return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
         if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
             return $"It comes only in the same moment as {spells.Named(part.First)} ({part.Times} of {seen.Count} times), which is cast alone, too: " +
@@ -245,6 +252,9 @@ internal sealed class AmbientPlanner
                    $"but then nothing for up to {seen.LongestSilence.Seconds()}: something starts it, and no timer. See sniff_events for what comes before";
         return null;
     }
+
+    private static string Describe(IReadOnlyList<UnitTimer> units) =>
+        $"{string.Join(", ", units.Take(MaxTargetsTold).Select(u => u.Unit))} mostly every {DifferentTimers.RangeOf(units)}";
 
     private SpellChoice? ChoiceOf(AmbientKey key) => key.Kind == AmbientKind.Spell ? choices.GetValueOrDefault(key.Spell) : null;
 

@@ -19,10 +19,14 @@ public sealed record SpellChoice(IReadOnlyList<uint> Spells, IReadOnlyList<int> 
 /// <summary>Finds the spells which share one timer: together they come regularly, each alone does not.</summary>
 internal static class SpellChoices
 {
+    /// <summary>So many of them have to be frequent, then a rare one is one of them, too.</summary>
+    internal const int EnoughFrequent = 2;
     private const int MinPauses = 8;
     private const int MinCasts = 3;
     /// <summary>The longest pause of the shared timer is so many times the shortest one. Two timers make short pauses, too.</summary>
     private const int MaxSpread = 2;
+    /// <summary>With several timers two casts would come right after each other some time. When that never happens in so many pauses of so many spells, it is one timer, and it can be wider.</summary>
+    private const int ManySpells = 3, ManyPauses = 20, NeverSoonerMs = 2000, MaxWideSpread = 4;
     /// <summary>In percent of the shared pauses: the ones of one spell alone are longer.</summary>
     private const int AloneIsLonger = 150;
     /// <summary>In percent: the same spell twice in a row. Without it they take turns, and nothing is random.</summary>
@@ -72,10 +76,11 @@ internal static class SpellChoices
                 before = cast;
             }
         }
-        if (together.Count < MinPauses || !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count)
+        var isWide = spells.Count >= ManySpells && together.Count >= ManyPauses && together.Min() >= NeverSoonerMs;
+        if (together.Count < MinPauses || !isWide && !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count)
             return null;
         var shared = WithoutOutliers(together);
-        if (shared.Max > shared.Min * MaxSpread || alone.Values.Any(pauses => pauses.Count == 0 || !Amounts.IsAtLeast(WithoutOutliers(pauses).Max, shared.Max, AloneIsLonger)))
+        if (shared.Max > shared.Min * (isWide ? MaxWideSpread : MaxSpread) || alone.Values.Any(pauses => pauses.Count == 0 ? !isWide : !Amounts.IsAtLeast(WithoutOutliers(pauses).Max, shared.Max, AloneIsLonger)))
             return null;
         return new SpellChoice(spells, together) { Round = RoundOf([.. runs.Select(run => run.Where(cast => alone.ContainsKey(cast.Spell)).Select(cast => cast.Spell).ToList())]) };
     }

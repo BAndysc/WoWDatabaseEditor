@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -20,6 +21,16 @@ public readonly record struct AmbientKey(AmbientKind Kind, uint Spell = 0)
 {
     public static readonly AmbientKey Emotes = new(AmbientKind.Emotes), Lines = new(AmbientKind.Lines);
     public static AmbientKey Of(uint spell) => new(AmbientKind.Spell, spell);
+}
+
+/// <param name="Unit">the guid of the creature</param>
+/// <param name="Usual">the middle half of its pauses</param>
+public readonly record struct UnitTimer(string Unit, TimeRange Usual);
+
+/// <summary>Creatures of one entry which do the same with another timer.</summary>
+public sealed record DifferentTimers(IReadOnlyList<UnitTimer> Fast, IReadOnlyList<UnitTimer> Slow)
+{
+    public static TimeRange RangeOf(IReadOnlyList<UnitTimer> units) => new(units.Min(u => u.Usual.Min), units.Max(u => u.Usual.Max));
 }
 
 /// <summary>One thing which the creatures of an entry do outside of combat.</summary>
@@ -92,13 +103,42 @@ public sealed class AmbientObservation
     /// <summary>Gestures of a talk, a dance of many steps, reactions: no timer makes such pauses.</summary>
     public bool IsIrregular => Intervals.Count > 0 && Intervals.Max() > Intervals.Min() * MaxSpread;
 
+    /// <summary>The pauses of each creature, by its guid.</summary>
+    private readonly Dictionary<string, List<int>> pausesOf = new();
+    /// <summary>With fewer pauses nobody knows the timer of a creature.</summary>
+    private const int EnoughOwnPauses = 8;
+    /// <summary>In percent of the creatures: fewer were only disturbed.</summary>
+    private const int EnoughOthers = 25;
+
+    internal void AddPause(string unit, int ms)
+    {
+        Intervals.Add(ms);
+        if (!pausesOf.TryGetValue(unit, out var own))
+            own = pausesOf[unit] = [];
+        own.Add(ms);
+    }
+
+    /// <summary>The creatures which wait longer each time than the others do: they do something else, at other spawns or for another step of a quest.</summary>
+    /// <returns>null = all have the same timer, or nobody can tell</returns>
+    public DifferentTimers? FindDifferentTimers()
+    {
+        var units = pausesOf.Where(p => p.Value.Count >= EnoughOwnPauses).Select(p => new UnitTimer(p.Key, CombatTimes.Middle(p.Value))).OrderBy(u => u.Usual.Min).ToList();
+        for (int i = 1; i < units.Count; ++i)
+            if (units[i].Usual.Min > units[..i].Max(u => u.Usual.Max) && Amounts.IsAtLeast(Math.Min(i, units.Count - i), units.Count, EnoughOthers))
+                return new DifferentTimers(units[..i], units[i..]);
+        return null;
+    }
+
     private const int ManyPauses = 20;
     /// <summary>The longest of the usual pauses is so many times the shortest one.</summary>
     private const int UsualSpread = 3;
-    /// <summary>In percent of the pauses.</summary>
-    private const int MostPauses = 80;
+    /// <summary>In percent of the pauses. Gestures of a talk have some pauses of about the same length, too.</summary>
+    private const int MostPauses = 80, MostPausesOfEmotes = 90;
     /// <summary>The first of so many can be too short.</summary>
     private const int ShortOutliers = 20;
+
+    /// <summary>No timer plays these emotes, not even one which was interrupted.</summary>
+    public bool IsNoTimerOfEmotes => IsIrregular && !(RegularPauses is { } usual && Amounts.IsAtLeast(Intervals.Count(pause => pause <= usual.Max), Intervals.Count, MostPausesOfEmotes));
 
     /// <summary>Of an irregular action whose pauses are nearly all close to each other: a timer which was interrupted a few times. null = it is regular, or there is no such timer.</summary>
     public TimeRange? RegularPauses

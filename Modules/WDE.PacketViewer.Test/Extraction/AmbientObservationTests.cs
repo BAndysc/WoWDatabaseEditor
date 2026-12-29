@@ -53,6 +53,19 @@ public class AmbientObservationTests
         seen.Intervals.AddRange(Enumerable.Range(0, 30).Select(i => 4800 + i % 4 * 1200));
         seen.Intervals.AddRange(Enumerable.Repeat(660000, interrupted));
         Assert.That(seen.RegularPauses, Is.EqualTo(isTimer ? new TimeRange(4800, 8400) : (TimeRange?)null));
+        Assert.That(seen.IsNoTimerOfEmotes, Is.EqualTo(!isTimer));
+    }
+
+    [TestCase(1, 1, 7300, true)]
+    [TestCase(1, 1, 5000, false, Description = "it only waited a little longer by chance")]
+    [TestCase(9, 1, 7300, false, Description = "one of many was held up")]
+    public void SomeCreaturesHaveAnotherTimer(int fast, int slow, int slowMs, bool areDifferent)
+    {
+        var seen = new AmbientObservation();
+        for (int unit = 0; unit < fast + slow; ++unit)
+            for (int i = 0; i < 12; ++i)
+                seen.AddPause($"unit {unit}", (unit < fast ? 4800 : slowMs) + i % 3 * 1200);
+        Assert.That(seen.FindDifferentTimers()?.Slow.Count, Is.EqualTo(areDifferent ? slow : null));
     }
 
     [Test]

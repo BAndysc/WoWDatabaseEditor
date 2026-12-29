@@ -24,6 +24,15 @@ public class SpellChoicesTests
     public void TheSameOrderAgainAndAgainIsARound(uint[] casts, uint[] round) =>
         Assert.That(Find(casts.Select((spell, i) => (spell, i * Pause))).Single().Round, Is.EqualTo(round));
 
+    [TestCase(2400, 1)]
+    [TestCase(900, 0, Description = "two timers can make such a short pause")]
+    public void AWideTimerOfManySpellsIsAChoice(int shortest, int found)
+    {
+        int[] pauses = [shortest, 3600, 4800, 4900, 6100, 7300, 3700, 4800];
+        int time = 0;
+        Assert.That(Find(Enumerable.Range(0, 48).Select(i => ((uint)(i * i / 3 % 5 + 1), time += pauses[i % pauses.Length]))).Count, Is.EqualTo(found));
+    }
+
     [Test]
     public void SpellsWhichTakeTurnsAreNoChoice() => Assert.That(Find(Enumerable.Range(0, 20).Select(i => ((uint)(i % 2 + 1), i * Pause))), Is.Empty);
 

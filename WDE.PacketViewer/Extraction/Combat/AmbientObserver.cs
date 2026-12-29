@@ -411,7 +411,7 @@ public sealed class AmbientObserver
         if (!unit.Record.Actions.TryGetValue(what, out var seen))
             seen = unit.Record.Actions[what] = new AmbientObservation();
         if (again)
-            seen.Intervals.Add((int)(e.TimeMs - before));
+            seen.AddPause(e.Guid!, (int)(e.TimeMs - before));
         else
         {
             seen.Runs++;

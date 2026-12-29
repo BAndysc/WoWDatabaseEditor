@@ -290,7 +290,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind switch
         {
             AmbientKind.Lines => seen.IsScene,
-            AmbientKind.Emotes => seen.IsIrregular || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains),
+            AmbientKind.Emotes => seen.IsNoTimerOfEmotes || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains),
             _ => !spells.Exists(key.Spell) || script.CastsElsewhere.Contains(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null })
         };
 }
