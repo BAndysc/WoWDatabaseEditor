@@ -331,6 +331,8 @@ public sealed class AmbientObserver
             AddPauses(e, AmbientKey.Of(spell), unit);
 
             var target = e.Target ?? (e.Targets is { Count: 1 } targets ? targets[0] : null);
+            if (e is { Target: null, Position: [var x, var y, var z] } && seen.Aimed.Count < AmbientObservation.MaxAimed)
+                seen.Aimed.Add(new AimedCast(e.Guid!, new Vector3(x, y, z)));
             if (target == null || target == e.Guid)
                 seen.OnSelf++;
             else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)

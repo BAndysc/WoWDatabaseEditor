@@ -69,6 +69,9 @@ public sealed class AmbientObservation
     public List<int> Packets { get; } = new();
     public int Count { get; set; }
     public int OnSelf { get; set; }
+    /// <summary>The casts which had a place and no target, only the first ones.</summary>
+    internal List<AimedCast> Aimed { get; } = new();
+    internal const int MaxAimed = 200;
     /// <summary>How many came in the moment in which a spell of a player hit the creature.</summary>
     public int AtHitsOfPlayers { get; set; }
     /// <summary>How many of them came with each spell.</summary>

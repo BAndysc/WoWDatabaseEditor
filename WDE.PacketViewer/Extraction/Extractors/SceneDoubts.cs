@@ -12,6 +12,9 @@ internal static class SceneDoubts
     /// <summary>With fewer times it can be chance: the player left, and did not hear the rest.</summary>
     private const int EnoughAlone = 5;
 
+    /// <summary>What a creature says so soon after its spawn is of its spawn.</summary>
+    private const int AfterSpawnMs = 5000;
+
     /// <param name="plays">of one scene</param>
     /// <param name="sniffs">the events</param>
     /// <returns>why it is none, null = it looks like one</returns>
@@ -21,7 +24,10 @@ internal static class SceneDoubts
         if (scene.Escort != null || scene.Lines.Count < 2)
             return null;
         var speakers = scene.Lines.Select(l => l.Guid).Distinct().Count();
-        if (speakers > 1 && scene.Lines.TrueForAll(l => l.Entry == scene.Lines[0].Entry) && plays.Skip(1).Any(p => IsAnother(scene, p)))
+        var isOfOneEntry = speakers > 1 && IsOfOneEntry(scene);
+        if (isOfOneEntry && speakers == scene.Lines.Count && sniffs.ElementAtOrDefault(scene.Sniff) is { } own && scene.Lines.TrueForAll(l => HasJustSpawned(own, l)))
+            return $"{speakers} creatures of the same entry say one line each, right after their own spawn: an event of the spawn says one of the lines, and no scene";
+        if (isOfOneEntry && plays.Skip(1).Any(p => IsAnother(scene, p)))
             return $"{speakers} creatures of the same entry say the lines, and other times they say others: rather each one speaks on its own";
 
         var first = scene.Lines[0];
@@ -29,6 +35,12 @@ internal static class SceneDoubts
         return scene.Lines.TrueForAll(l => l.Guid == first.Guid) && starts >= EnoughAlone && starts > plays.Count * OftenAlone
             ? $"The first line is said {starts} times, and only {plays.Count} times something follows: rather what follows has a reason of its own" : null;
     }
+
+    /// <summary>All speakers are of the same entry.</summary>
+    public static bool IsOfOneEntry(SeenScene scene) => scene.Lines.TrueForAll(l => l.Entry == scene.Lines[0].Entry);
+
+    private static bool HasJustSpawned(SniffEventCollector sniff, SniffEvent line) =>
+        sniff.EventsByGuid[line.Guid!].Any(e => e.Type == SniffEventType.Spawn && line.TimeMs - e.TimeMs is >= 0 and <= AfterSpawnMs);
 
     /// <summary>It has other lines, or the same ones in another order.</summary>
     private static bool IsAnother(SeenScene scene, SeenScene other)

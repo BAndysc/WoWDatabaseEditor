@@ -35,11 +35,12 @@ public class WanderAreaTests
     [Test]
     public void FewMovesAreNoArea() => Assert.That(WanderArea.Of([Creature(1, (0, 0), (3, 3))]), Is.Null);
 
-    [Test]
-    public void WhoRoamsVeryFarIsTold()
+    [TestCase(100, false, Description = "a flying one")]
+    [TestCase(200, true)]
+    public void WhoRoamsVeryFarIsTold(float yards, bool isTooWide)
     {
-        var area = WanderArea.Of([Creature(1, (-90, 0), (0, 90), (0, 0), (90, 0), (0, -90))])!.Value;
-        Assert.That((area.IsTooWide, area.Seen), Is.EqualTo((true, 90f)));
-        Assert.That(area.Distance, Is.LessThan(90));
+        var area = WanderArea.Of([Creature(1, (-yards, 0), (0, yards), (0, 0), (yards, 0), (0, -yards))])!.Value;
+        Assert.That((area.IsTooWide, area.Seen), Is.EqualTo((isTooWide, yards)));
+        Assert.That(area.Distance < yards, Is.EqualTo(isTooWide));
     }
 }

@@ -22,8 +22,8 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
     /// more. Beyond that something called the creature away.</summary>
     private const float OutsideFactor = 4;
     private const float MinDistance = 1;
-    /// <summary>Hardly any spawn of the databases goes further.</summary>
-    private const float MaxDistance = 60;
+    /// <summary>Some flying ones go about 100 yd far, nobody was seen going further.</summary>
+    private const float MaxDistance = 120;
 
     /// <summary>null = the units did not wander. Nobody knows the home of a creature without a spawn: it is the point
     /// closest to the middle, because the middle itself can be in the ground.</summary>

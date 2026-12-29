@@ -149,7 +149,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         if (triggers.Count == 0 && context.Sniffs[scene.Sniff].PlayerGuid is { } player
             && AuraBeforeLines.Find(context.Sniffs[scene.Sniff].Events, player.ToHexString(), [.. scene.Lines.Select(l => l.TimeMs)]) is { } aura)
             notes.Add(aura.Describe(spells));
-        if (triggers.Count == 0 && context.Hits.SpellBeforeAll([.. scene.Lines.Select(l => new SeenHits.Deeds(scene.Sniff, l.Guid!, [l.TimeMs]))]) is { } hit)
+        if ((triggers.Count == 0 || SceneDoubts.IsOfOneEntry(scene) && scene.Lines.Select(l => l.Guid).Distinct().Count() > 1) && context.Hits.SpellBeforeAll([.. scene.Lines.Select(l => new SeenHits.Deeds(scene.Sniff, l.Guid!, [l.TimeMs]))]) is { } hit)
             notes.Add($"Right before every line {spells.Named(hit)} hit the speaker: the event for the hit of that spell says it, rather a random line than a scene");
         if (triggers.Count > 0 && triggers[0].Count() * 2 <= plays.Count)
             notes.Add("It is played without that as well: probably that was only chance, and a timer or something else starts it");

@@ -344,7 +344,9 @@ internal sealed class AmbientPlanner
         if (seen.UnitsWithOwnLines() is { Count: > 0 } different)
             plan.Notes.Add($"{what}: the creatures {string.Join(", ", different.Take(MaxTargetsTold))} have no line in common, " +
                            "with the draft each of them says all. Give each spawn a script with its own lines, or keep them apart with a condition");
-        if (seen.TargetEntries.Count > 1)
+        if (target == null && SeenAim.Of(seen.Aimed, creatures) is { } aim)
+            plan.Notes.Add(DraftQuestion.Of(aim.Describe(what)));
+        else if (seen.TargetEntries.Count > 1)
         {
             var targets = seen.TargetEntries.OrderByDescending(t => t.Value).Take(MaxTargetsTold).Select(t => $"{CreatureNamed(t.Key)} ({t.Value} times)");
             plan.Notes.Add($"{what}: the draft casts it on {target?.ToString() ?? "itself"}, but the targets were {string.Join(", ", targets)}");
