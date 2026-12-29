@@ -882,11 +882,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     /// and round (a drake over a camp) never does.</summary>
     private unsafe void AddWayOfCreated(long time, SniffObject obj, MovementSplineMoveData* way)
     {
-        var points = way->Points.AsSpan();
+        var points = SplineHelpers.WithoutHelpers(way->Points.AsSpan(), way->Flags);
         bool smooth = way->Flags.HasFlagFast(UniversalSplineFlag.CatmullRom);
-        // a curve is told with one more place at each end, which only bend it
-        if (smooth && points.Length >= 4)
-            points = points.Slice(1, points.Length - 2);
         if (points.Length < 2 || way->Duration == 0 || way->Flags.HasFlagFast(UniversalSplineFlag.Parabolic))
             return;
         bool goesRound = smooth && way->Flags.HasFlagFast(UniversalSplineFlag.Cyclic);

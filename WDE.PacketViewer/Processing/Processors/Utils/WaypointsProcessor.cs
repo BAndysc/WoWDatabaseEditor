@@ -124,10 +124,7 @@ namespace WDE.PacketViewer.Processing.Processors
             if (movement.SplineData->MoveData->Points.Count == 0)
                 return;
             
-            // a curve is told with one more place at each end, which only bend it
-            var points = movement.SplineData->MoveData->Points.AsSpan();
-            if ((movement.SplineData->MoveData->Flags & UniversalSplineFlag.CatmullRom) != 0 && points.Length >= 4)
-                points = points.Slice(1, points.Length - 2);
+            var points = SplineHelpers.WithoutHelpers(movement.SplineData->MoveData->Points.AsSpan(), movement.SplineData->MoveData->Flags);
 
             state.LastDestroyed = 0;
 
