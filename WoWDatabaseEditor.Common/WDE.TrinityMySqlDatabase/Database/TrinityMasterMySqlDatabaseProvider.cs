@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using LinqKit;
 using LinqToDB;
@@ -29,11 +30,15 @@ public class TrinityMasterMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvid
     // creature text dumper wrote BroadcastTextId 0 for every new line. Queried there when a hotfix db is configured.
     private const string BroadcastTextColumns = "ID, LanguageID, Text, Text1, EmoteID1, EmoteID2, EmoteID3, EmoteDelay1, EmoteDelay2, EmoteDelay3, SoundKitID1, SoundKitID2, EmotesID, Flags";
 
+    private bool missingHotfixReported;
+
     private async Task<IBroadcastText?> QueryHotfixBroadcastText(string where, string paramName, object value)
     {
         if (hotfixConnection.IsEmpty)
         {
-            Console.WriteLine("Broadcast text lookup: no hotfix database configured");
+            // (a sniff can ask for hundreds of texts)
+            if (!Interlocked.Exchange(ref missingHotfixReported, true))
+                Console.WriteLine("Broadcast text lookup: no hotfix database configured");
             return null;
         }
         try
