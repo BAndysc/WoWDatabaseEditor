@@ -244,15 +244,34 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
         var known = addon.AuraSpells();
         var missing = state.Auras.Where(a => !known.Contains(a) && ofScript?.Contains(a) != true && spells.Exists(a) && !IsTemporary(a)).Order();
+        var ofAuras = VisFlagsOfAuras(known.Union(state.Auras));
         return new Difference(
             Changed(state.Mount, addon?.Mount),
             Changed(state.StandState, addon?.StandState),
             (columns & CreatureAddonColumns.AnimTier) != 0 ? Changed(state.AnimTier, addon?.AnimTier) : null,
-            (columns & CreatureAddonColumns.VisFlags) != 0 ? Changed(state.VisFlags, addon?.VisFlags) : null,
+            (columns & CreatureAddonColumns.VisFlags) != 0 ? Changed((byte)(state.VisFlags & ~ofAuras), (byte)((addon?.VisFlags ?? 0) & ~ofAuras)) : null,
             // melee is what the core sets without an addon
             state.Sheath == SheathMelee ? null : Changed(state.Sheath, addon?.Sheath),
             Changed(state.Emote, addon?.Emote),
             string.Join(' ', missing));
+    }
+
+    private const byte VisFlagInvisible = 1, VisFlagStealth = 2, VisFlagUntrackable = 4;
+
+    /// <summary>The auras set these flags on their own.</summary>
+    private int VisFlagsOfAuras(IEnumerable<uint> auras)
+    {
+        int flags = 0;
+        foreach (var aura in auras)
+            for (int i = 0, count = spells.Exists(aura) ? spells.GetSpellEffectsCount(aura) : 0; i < count; ++i)
+                flags |= spells.GetSpellAuraType(aura, i) switch
+                {
+                    SpellAuraType.ModInvisibility => VisFlagInvisible,
+                    SpellAuraType.ModStealth => VisFlagStealth,
+                    SpellAuraType.Untrackable => VisFlagUntrackable,
+                    _ => 0
+                };
+        return flags;
     }
 
     private bool IsTemporary(uint spell) => spells.GetSpellDuration(spell) is { } duration && duration > TimeSpan.Zero && duration < TimeSpan.FromDays(1);
