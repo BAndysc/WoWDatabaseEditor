@@ -32,7 +32,7 @@ internal sealed class DungeonScripts(SniffExtractionContext context, ICachedData
         }
         else if (creatures[entry].Select(c => c.Map).Distinct().ToList() is [var map] && scriptsOfMap.GetValueOrDefault(map) is { Count: > 0 } scripts && (IsOnlyOne(entry, map) ? "is there only once" : IsOnlySummoned(entry) ? "is only summoned there" : null) is { } how)
             Lower(candidate, most, $"The code of the server has scripts for this dungeon ({string.Join(", ", scripts.Take(ShownNames))}{(scripts.Count > ShownNames ? $" and {scripts.Count - ShownNames} more" : "")}), " +
-                                   "and this creature {how}: one of them can play it, so look there first");
+                                   $"and this creature {how}: one of them can play it, so look there first");
     }
 
     /// <returns>how sure a script of the creature can be then, null = it is no script</returns>
