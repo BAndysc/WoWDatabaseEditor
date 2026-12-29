@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Utils;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
 
@@ -437,11 +438,21 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
             return base.Process(in basePacket, in packet);
         }
 
+        private readonly QuestStarters questStarters = new();
+
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
+        {
+            questStarters.Offered(packet.QuestId, packet.QuestGiver);
+            return base.Process(in basePacket, in packet);
+        }
+
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
         {
+            if (!questStarters.Accept(packet.QuestId, packet.QuestGiver, out var giver))
+                return base.Process(in basePacket, in packet);
             Event(basePacket, EventType.QuestAccepted)
                 .SetDescription($"Quest {packet.QuestId} accepted")
-                .AddActor(packet.QuestGiver)
+                .AddActor(giver)
                 .AddActor(playerGuidFollower.PlayerGuid)
                 .SetTimeFactor(0.4f)
                 .Push();

@@ -8,6 +8,7 @@ using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Phases;
 using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -141,7 +142,8 @@ public unsafe partial class SniffEventCollector
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
     {
-        Add(basePacket, SniffEventType.QuestAccept, packet.QuestGiver).Quest = packet.QuestId;
+        if (questStarters.Accept(packet.QuestId, packet.QuestGiver, out var giver))
+            Add(basePacket, SniffEventType.QuestAccept, giver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 
@@ -160,6 +162,7 @@ public unsafe partial class SniffEventCollector
 
     // the packet of the reward does not tell who gives it, the ones before it do
     private readonly Dictionary<uint, UniversalGuid> questEnders = new();
+    private readonly QuestStarters questStarters = new();
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverCompleteQuestRequest packet)
     {
@@ -248,6 +251,7 @@ public unsafe partial class SniffEventCollector
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
         QuestWindows.Add(new QuestWindow(basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
+        questStarters.Offered(packet.QuestId, packet.QuestGiver);
         Add(basePacket, SniffEventType.QuestDetails, packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }

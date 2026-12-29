@@ -118,7 +118,8 @@ namespace WDE.PacketViewer.Processing.Processors
 
         protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
         {
-            return packet.QuestGiver;
+            // a quest which is accepted automatically: the packet has no giver
+            return packet.QuestGiver.Type == UniversalHighGuid.Null ? null : packet.QuestGiver;
         }
 
         protected override UniversalGuid? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverCompleteQuestRequest packet)
