@@ -89,7 +89,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             {
                 // one row for all which appear there
                 if (spot.Places[0] == place)
-                    result.Add(await sharedSpots.Suggest(spot));
+                    result.Add(await sharedSpots.Suggest(spot, spots));
                 continue;
             }
             // each has its own: the previews of several can be run together
@@ -176,6 +176,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var row = await FindRow(context, place, area, siblings, verdict.IsOnlyTold ? [] : notes);
         if (pool is { } found)
             notes.Add(found.Note);
+        if (!verdict.IsOnlyTold && shared is null or { IsReplaced: false } && sharedSpots.NoteOfPartners(spots, item.IsGameObject, spot?.Entries ?? [item.Entry]) is { } partners)
+            notes.Add(partners);
         var ofEvents = events.UsualOf(item.IsGameObject, context.SpawnsOf(item).Select(s => s.Guid));
         if (ofEvents.Count > 0)
             notes.Add(events.Describe(ofEvents));

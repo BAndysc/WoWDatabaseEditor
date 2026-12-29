@@ -35,10 +35,16 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
 
     private static string NameOf(SniffedObject item) => $"{item.Name} ({item.Entry})";
 
-    private string NameOf(SharedSpot spot, uint entry) =>
-        $"{(spot.IsGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name)} ({entry})";
+    private string NameOf(SharedSpot spot, uint entry) => NameOf(spot.IsGameObject, entry);
+
+    private string NameOf(bool isGameObject, uint entry) =>
+        $"{(isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name)} ({entry})";
 
     internal string NamesOf(SharedSpot spot) => string.Join(" / ", spot.Entries.Select(e => NameOf(spot, e)));
+
+    /// <returns>null = nobody else is known to appear on such spots</returns>
+    internal string? NoteOfPartners(SharedSpots spots, bool isGameObject, IReadOnlyList<uint> entries) => spots.PartnersOf(isGameObject, entries) is not { Count: > 0 } partners ? null
+        : $"{partners.First(ShownItems.InNote, e => NameOf(isGameObject, e), ", ")} {(partners.Count == 1 ? "takes" : "take")} turns with {(entries.Count == 1 ? "it" : "all of them")} on other spots: probably here as well, though nobody saw it";
 
     internal string TitleOf(SharedSpot spot, IEnumerable<SniffedObject> added)
     {
@@ -47,11 +53,13 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
     }
 
     /// <summary>The spawn is there, only what appears on it is not complete. (when the core has a table for it)</summary>
-    internal async Task<SniffCandidate> Suggest(SharedSpot spot)
+    internal async Task<SniffCandidate> Suggest(SharedSpot spot, SharedSpots spots)
     {
         var (spawn, units) = (spot.Spawn, spot.Places.Select(p => p.Units[0]).ToList());
         var item = units[0];
         var notes = new List<string> { spot.Note };
+        if (!spot.IsReplaced && NoteOfPartners(spots, spot.IsGameObject, spot.Entries) is { } partners)
+            notes.Add(partners);
         // (the number of the set counts for all of them)
         if (!spot.IsGameObject && spawn.EquipmentId > 0 && equipment is { Rules.HasManySets: true })
             foreach (var unit in units)

@@ -80,12 +80,24 @@ internal sealed class SharedSpots
 
     private readonly Dictionary<SeenPlace, SharedSpot> spotOfPlace = new();
     private readonly Dictionary<SeenPlace, SeenPlace> inTurn = new();
+    /// <summary>How many spots two entries share, in the sniffs and in the database.</summary>
+    private readonly Dictionary<Pair, int> ofCreatures = new(), ofObjects = new();
 
     /// <returns>null = nothing else has a spawn there</returns>
     public SharedSpot? Of(SeenPlace place) => spotOfPlace.GetValueOrDefault(place);
 
     /// <summary>An earlier place without a spawn, on the same spot: never both were there.</summary>
     public SeenPlace? InTurnWith(SeenPlace place) => inTurn.GetValueOrDefault(place);
+
+    /// <summary>The ones which share many other spots with each of these: probably they appear here as well.</summary>
+    /// <param name="isGameObject">false = creatures</param>
+    /// <param name="entries">of one spot</param>
+    public IReadOnlyList<uint> PartnersOf(bool isGameObject, IReadOnlyList<uint> entries)
+    {
+        var shared = isGameObject ? ofObjects : ofCreatures;
+        return [.. shared.Keys.SelectMany(pair => new[] { pair.Lower, pair.Higher }).Distinct().Where(other => !entries.Contains(other)
+            && entries.All(entry => shared.GetValueOrDefault(Pair.Of(entry, other)) >= SurelyAlike)).Order()];
+    }
 
     /// <param name="context">the sniffs</param>
     /// <param name="database">for the other spawns</param>
@@ -123,6 +135,18 @@ internal sealed class SharedSpots
         var alike = found.CountBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary();
         found.RemoveAll(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry) is var pair && AreTogether(pair, alike[pair]));
 
+        var shared = places.Count > 0 && places[0].Units[0].IsGameObject ? ofObjects : ofCreatures;
+        foreach (var (pair, times) in alike)
+            if (!AreTogether(pair, times))
+                shared[pair] = times;
+        foreach (var ofSpawn in known)
+        {
+            var choices = ofSpawn.Distinct().Order().ToList();
+            for (int i = 0; i < choices.Count; ++i)
+                for (int j = i + 1; j < choices.Count; ++j)
+                    shared[Pair.Of(choices[i], choices[j])] = shared.GetValueOrDefault(Pair.Of(choices[i], choices[j])) + 1;
+        }
+
         var loose = FindLoose();
         found.AddRange(loose);
         var looseGuids = loose.Select(f => f.Spawn.Guid).ToHashSet();
@@ -141,6 +165,8 @@ internal sealed class SharedSpots
             var isReplaced = others is [var only] && !seenEntries.Contains(spawn.Entry) && sights[Pair.Of(spawn.Entry, only.Units[0].Entry)] >= ManySights;
             var spot = new SharedSpot(spawn, KnownOf(spawn), others, times, IsReplaced: isReplaced, IsOnWay: looseGuids.Contains(spawn.Guid), Confidence: isReplaced ? ExtractionConfidence.Low :
                 looseGuids.Contains(spawn.Guid) ? ExtractionConfidence.Medium : times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium);
+            if (isReplaced)
+                shared.Remove(Pair.Of(spawn.Entry, others[0].Units[0].Entry));
             foreach (var (_, place) in ofSpawn)
                 spotOfPlace[place] = spot;
         }

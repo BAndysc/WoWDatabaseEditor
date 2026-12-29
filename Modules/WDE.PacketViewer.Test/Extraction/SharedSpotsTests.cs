@@ -104,6 +104,21 @@ public class SharedSpotsTests
             Assert.That(found.Of(flyer)!.Confidence, Is.EqualTo(ExtractionConfidence.Medium));
     }
 
+    [TestCase(3, new[] { Child })]
+    [TestCase(2, new uint[0], Description = "they can have met there by chance")]
+    public void WhoSharesOtherSpotsWithAllOfThemIsOfTheGroup(int spots, uint[] partners)
+    {
+        for (uint i = 0; i < 3; ++i)
+            AddSpawn(100 + i, Man, i * 50);
+        for (uint i = 0; i < spots; ++i)
+            AddSpawn(200 + i, Woman, 1000 + i * 50);
+        var places = Enumerable.Range(0, 3).SelectMany(i => new[] { Seen(Woman, i * 50), Seen(Child, i * 50, 20, 30) }).Concat(Enumerable.Range(0, spots).Select(i => Seen(Child, 1000 + i * 50)));
+        var found = Find([.. places]);
+
+        Assert.That(found.PartnersOf(false, [Man, Woman]), Is.EqualTo(partners));
+        Assert.That(found.PartnersOf(true, [Man, Woman]), Is.Empty);
+    }
+
     [Test]
     public void AllWhichAppearThereAreOneSpot()
     {
