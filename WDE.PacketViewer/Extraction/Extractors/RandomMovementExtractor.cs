@@ -96,7 +96,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
         if (away <= distance * NearHome)
         {
             notes.Add($"It was {away:0} yd away from the spawn, which stays there: the area can be a bit wider than the one of the others");
-            return CandidateOf(units, distance, notes);
+            return CandidateOf(units, distance, notes, isSure: false);
         }
         notes.Add($"It was never closer than {away:0} yd to the spawn: it can be another creature, or the spawn has a wrong position. The spawn is moved to where it was, or it would wander somewhere else");
         return CandidateOf(units, distance, notes, WanderArea.MiddleOf(units), false);

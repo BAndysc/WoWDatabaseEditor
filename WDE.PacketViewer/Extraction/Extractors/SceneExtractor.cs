@@ -72,8 +72,11 @@ public class SceneExtractor : ISniffCandidateExtractor
             var notes = new List<string>();
             if (scripted > 0)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
-            await AddNotes(context, plays, notes);
-            var arrival = SceneChains.ArrivalFrom(plays, scenes, context.Sniffs[scene.Sniff].Events);
+            var signal = SignalOf(context, plays);
+            await AddNotes(context, plays, notes, signal != null);
+            if (signal is { } hit)
+                notes.Add(Describe(context, hit, scene));
+            var arrival = signal == null ? SceneChains.ArrivalFrom(plays, scenes, context.Sniffs[scene.Sniff].Events) : null;
             if (arrival == null && SceneChains.Before(plays, scenes) is { } before)
                 notes.Add($"It continues the scene of the packets {before.FromPacket} - {before.ToPacket} (\"{Shorten(before.Lines[0].Text!)}\"), whose last line is {(scene.StartMs - before.Lines[^1].TimeMs).Seconds()} " +
                     "before the first one here: probably one script plays both, so draft them together with one packet range");
@@ -116,6 +119,26 @@ public class SceneExtractor : ISniffCandidateExtractor
         var (from, walk) = arrival;
         return $"{database.GetCachedCreatureTemplate(walk.Entry ?? 0)?.Name} ({walk.Entry}) comes from the scene of the packets {from.FromPacket} - {from.ToPacket} (\"{Shorten(from.Lines[0].Text!)}\"), walks {((long)walk.DurationMs!).Seconds()} (packet {walk.Packet}) " +
             $"and arrives when this one begins: rather the end of that way starts it{(scene.Trigger is { Kind: SceneTriggerKind.AreaTrigger } ? ", and the player crossed the area trigger by chance" : "")}. Draft both together with one packet range";
+    }
+
+    private string Describe(SniffExtractionContext context, SeenHits.Signal signal, SeenScene scene)
+    {
+        var entry = context.Sniffs[scene.Sniff].EventsByGuid[signal.Guid].FirstOrDefault(e => e.IsOfCreature)?.Entry ?? 0;
+        return $"In the moment of the first line {spells.Named(signal.Spell)} hits {database.GetCachedCreatureTemplate(entry)?.Name} ({entry}) (packet {signal.Packet}), and that spell does nothing without a script: " +
+            (scene.Trigger == null ? "an event of that hit starts it" : "rather an event of that hit starts it, and what was seen before it only leads to that spell");
+    }
+
+    /// <returns>the spell which begins all plays, null = there is none</returns>
+    private SeenHits.Signal? SignalOf(SniffExtractionContext context, IReadOnlyList<SeenScene> plays)
+    {
+        SeenHits.Signal? first = null;
+        foreach (var play in plays)
+        {
+            if (play.Trigger is { HitsMainActor: true } || context.Hits.SignalAt(play.Sniff, play.Actors, play.StartMs, spells) is not { } signal || first is { } known && known.Spell != signal.Spell)
+                return null;
+            first ??= signal;
+        }
+        return first;
     }
 
     private readonly record struct RandomSpeaker(uint Entry, RandomOrder Order);
@@ -162,7 +185,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     private static bool IsStartedByChance(IReadOnlyList<SeenScene> plays) => TriggersOf(plays) is [var most, ..] && most.Count() * 2 <= plays.Count;
 
     /// <summary>What starts the scene, and how often.</summary>
-    private async Task AddNotes(SniffExtractionContext context, IReadOnlyList<SeenScene> plays, List<string> notes)
+    private async Task AddNotes(SniffExtractionContext context, IReadOnlyList<SeenScene> plays, List<string> notes, bool hasSignal)
     {
         var scene = plays[0];
         var triggers = TriggersOf(plays);
@@ -173,7 +196,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             var isSame = trigger.All(p => p.Trigger!.Description == first.Description);
             notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await (isSame ? first : first with { Description = first.Cause }).Describe(database, spells)}");
         }
-        if (triggers.Count == 0)
+        if (triggers.Count == 0 && !hasSignal)
             notes.Add(CreditAtStart.Find(context.Sniffs[scene.Sniff].Events, scene.StartMs) is { } credit ? await credit.Describe(database)
                 : "What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
         if (triggers.Count == 0 && context.Sniffs[scene.Sniff].PlayerGuid is { } player

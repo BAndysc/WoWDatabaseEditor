@@ -143,6 +143,35 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     /// <returns>null = there is none</returns>
     public uint? SignalBeforeAll(IReadOnlyList<Deeds> all, IDbcSpellService spells) => SpellBeforeAll(all) is { } spell && spells.Exists(spell) && spells.IsOnlyForScripts(spell) ? spell : null;
 
+    /// <summary>So long before it the signal must not have hit already: who is hit again and again reacts to the first time.</summary>
+    private const int SilenceMs = 20000;
+    /// <summary>The packet of the hit can come after what it causes.</summary>
+    private const int SameMomentMs = 50;
+
+    /// <summary>A spell which only a script can answer hit one of them in the moment in which something begins, and not before.</summary>
+    /// <param name="sniff">its position</param>
+    /// <param name="guids">who can be hit</param>
+    /// <param name="timeMs">when it begins</param>
+    /// <param name="spells">the client data</param>
+    /// <returns>null = there is none</returns>
+    public Signal? SignalAt(int sniff, IEnumerable<string> guids, long timeMs, IDbcSpellService spells)
+    {
+        foreach (var guid in guids)
+        {
+            var hits = ofSniffs[sniff].GetValueOrDefault(guid) ?? [];
+            foreach (var hit in hits)
+                if (timeMs - hit.TimeMs is >= -SameMomentMs and <= AtOnceMs && spells.Exists(hit.Spell) && spells.IsOnlyForScripts(hit.Spell)
+                    && !hits.Exists(h => h.Spell == hit.Spell && hit.TimeMs - h.TimeMs is > 0 and <= SilenceMs))
+                    return new Signal(hit.Spell, guid, hit.Packet);
+        }
+        return null;
+    }
+
+    /// <param name="Spell">it does nothing by itself</param>
+    /// <param name="Guid">whom it hit</param>
+    /// <param name="Packet">of the cast</param>
+    public readonly record struct Signal(uint Spell, string Guid, int Packet);
+
     /// <summary>A spell of somebody else throws the creature right then: the jump is no deed of its own.</summary>
     /// <param name="deeds">jumps</param>
     /// <param name="spells">the client data</param>
