@@ -124,7 +124,6 @@ public class SpellTargetsDumper : PacketProcessor<bool>, IPacketTextDumper, IUnf
             SpellTarget.UnitDestAreaEntry => true,
             SpellTarget.UnitNearbyEntry => true,
             SpellTarget.GameobjectNearbyEntry => true,
-            SpellTarget.DestRandomEntry => true,
             SpellTarget.UnitConeEntry => true,
             SpellTarget.DestAreaEntryExtra => true,
             SpellTarget.UnitConeEntry110 => true,

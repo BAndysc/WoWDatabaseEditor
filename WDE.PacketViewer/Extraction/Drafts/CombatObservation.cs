@@ -121,6 +121,8 @@ public sealed class CombatObservation
     public bool IsHeal { get; init; }
     /// <summary>It can be cast on friends only.</summary>
     public bool IsForFriends { get; init; }
+    /// <summary>It can't be cast on anybody but an enemy, though the packets tell only of the creature itself when nobody else was hit.</summary>
+    public bool NeedsEnemy { get; init; }
     /// <summary>It needs no target: it hits what is around the creature, or the creature itself.</summary>
     public bool IsAroundCaster { get; init; }
     /// <summary>Damage to one enemy which is not next to the creature.</summary>

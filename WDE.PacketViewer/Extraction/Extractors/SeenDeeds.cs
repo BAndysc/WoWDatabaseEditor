@@ -34,6 +34,16 @@ internal sealed class SeenDeeds
             lines.Add(text);
     }
 
+    /// <returns>how many there were</returns>
+    public int RemoveCasts(IReadOnlySet<uint> ofSpells)
+    {
+        var removed = 0;
+        foreach (var spell in ofSpells)
+            if (spells.Remove(spell, out var count))
+                removed += count;
+        return removed;
+    }
+
     /// <summary>One note for each kind, the most frequent first.</summary>
     public IEnumerable<string> Describe(IDbcSpellService spellNames, IParameterFactory parameters)
     {

@@ -75,7 +75,7 @@ public static class CombatPlanner
         else if (cast == CombatCast.Timed && seen.FightsWithout >= CombatTimes.EnoughSamples && seen.FightsWithout > seen.FightsWith)
             notes.Add($"{name}: only {seen.FightsWith} of {seen.FightsWith + seen.FightsWithout} fights had it: it may need a chance, a later first cast or a condition");
         if (repeat.Max > 0 && chance == CombatSpell.Always && !(cast == CombatCast.Range && range.Min >= MeleeRange) && seen.Stops(repeat.Max))
-            notes.Add(DraftQuestion.Of($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: rather it belongs to a phase of the fight, or to a condition" +
+            notes.Add(DraftQuestion.Of($"{name}: it stopped. A fight went on for {seen.LongestWithout.Seconds()} after its last cast: it had no mana left, or it belongs to a phase of the fight or to a condition" +
                 (seen.OnSelf > seen.OnOthers ? " (e.g. its aura has all its stacks: see spell_info)" : "")));
         if (cast == CombatCast.Range && seen.First.Count > 0 && seen.First.Min() > ReachesEnemyMs)
             notes.Add(DraftQuestion.Of($"{name}: the first one came {TimeRange.Of(seen.First)} after the start of the fight, the draft casts it as soon as the enemy is in range: rather a timer, or a later phase of the fight"));
@@ -116,10 +116,10 @@ public static class CombatPlanner
     private static CombatTarget TargetOf(CombatObservation seen, CombatCast cast, List<CombatSpell>? likeThis) => cast switch
     {
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => CombatTarget.Friend,
-        _ when seen.IsAroundCaster || seen.OnSelf + seen.WithoutTarget > seen.SurelyOnOthers => CombatTarget.Self,
+        _ when seen.IsAroundCaster || !seen.NeedsEnemy && seen.OnSelf + seen.WithoutTarget > seen.SurelyOnOthers => CombatTarget.Self,
         _ when seen.IsOnRandomEnemy => seen.IsNeverOnVictim ? CombatTarget.RandomEnemyButVictim : CombatTarget.RandomEnemy,
         _ when seen.IsOnlyOnVictim => CombatTarget.Victim,
-        _ when likeThis != null && MostFrequent(likeThis.Select(p => p.Target)) is var like && (like != CombatTarget.Self || seen.OnOthers == 0) => like,
+        _ when likeThis != null && MostFrequent(likeThis.Select(p => p.Target)) is var like && (like != CombatTarget.Self || seen.OnOthers == 0 && !seen.NeedsEnemy) => like,
         _ => CombatTarget.Victim
     };
 

@@ -4,6 +4,7 @@ using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -48,6 +49,14 @@ public class CreatureTemplateExtractorTests
     public void NpcFlagsOfTheFirstClientAreNotCompared()
     {
         Assert.That(CreatureTemplateExtractor.Compare(Template, new[] { Look(flags: GameDefines.NpcFlags.Vendor) }, false), Is.Null);
+    }
+
+    [Test]
+    public void UsualSpeedsOfANewerClientAreLeftOut()
+    {
+        var update = CreatureTemplateExtractor.WithoutUsualSpeeds(new CreatureTemplateUpdate { Faction = 14, SpeedWalk = 1, SpeedRun = 1.14286f });
+        Assert.That((update.Faction, update.SpeedWalk, update.SpeedRun), Is.EqualTo(((uint?)14, (float?)null, (float?)null)));
+        Assert.That(CreatureTemplateExtractor.WithoutUsualSpeeds(new CreatureTemplateUpdate { SpeedRun = 1.42857f }).SpeedRun, Is.EqualTo(1.42857f));
     }
 
     [Test]

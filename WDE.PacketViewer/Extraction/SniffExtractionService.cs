@@ -7,6 +7,7 @@ using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -68,7 +69,19 @@ public class SniffExtractionService
             if (kinds == null || kinds.Contains(extractor.Kind, StringComparer.OrdinalIgnoreCase))
                 await extractor.Extract(context, result, token);
         DoubtOtherWorlds(context, result);
+        DoubtSuggestedScripts(result);
         return result;
+    }
+
+    /// <summary>"It casts and has no script" says nothing new when a script which does it is suggested.</summary>
+    private static void DoubtSuggestedScripts(List<SniffCandidate> candidates)
+    {
+        var scripted = candidates.Where(c => c.Kind != CoverageExtractor.CoverageKind && c.Drafts.Count > 0 && c.Confidence > ExtractionConfidence.Low).Select(c => c.Entry).ToHashSet();
+        foreach (var candidate in candidates.Where(c => c.Kind == CoverageExtractor.CoverageKind && c.Entry != null && scripted.Contains(c.Entry)))
+        {
+            candidate.Confidence = ExtractionConfidence.Low;
+            candidate.Notes.Add("Another suggestion has a script for it");
+        }
     }
 
     /// <summary>What was seen on the old continents by a client from after Cataclysm says little about them before it.</summary>

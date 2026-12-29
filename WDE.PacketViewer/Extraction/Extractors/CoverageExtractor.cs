@@ -23,7 +23,6 @@ public class CoverageExtractor : ISniffCandidateExtractor
         SniffEventType.AnimKitSet, SniffEventType.ObjectSound, SniffEventType.Jump, SniffEventType.VehicleEnter
     ];
 
-
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly IParameterFactory parameters;
@@ -35,7 +34,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
         this.parameters = parameters;
     }
 
-    public string Kind => "coverage";
+    public const string CoverageKind = "coverage";
+    public string Kind => CoverageKind;
     public string Description => "Creatures which talk, cast or play emotes in the sniff and have no script in the database (a to-do list, no SQL)";
 
     private sealed record UnknownObject(uint Entry, string? Name);
@@ -44,7 +44,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
     private static List<UnknownObject> UnknownOf(SniffExtractionContext context, bool gameObjects) => context.UnknownEntries.Where(e => e.IsGameObject == gameObjects).Select(e => e.Entry).Order()
         .Select(entry => new UnknownObject(entry, context.Sniffs.Select(s => (gameObjects ? s.GameObjectNames : s.CreatureNames).GetValueOrDefault(entry)).FirstOrDefault(n => n != null))).ToList();
 
-    public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var deedsOf = new Dictionary<uint, SeenDeeds>();
         foreach (var e in context.Sniffs.SelectMany(s => s.Events))
@@ -66,9 +66,12 @@ public class CoverageExtractor : ISniffCandidateExtractor
             foreach (var (type, count) in group.SelectMany(c => c.Sightings).SelectMany(s => s.Info.EventCounts))
                 if (Interesting.Contains(type))
                     counts.Increase(type, count);
+            var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
+            // the core casts the auras of the database
+            if (deeds.RemoveCasts((await database.GetCreatureTemplateAddon(group.Key)).AuraSpells()) is > 0 and var ofDatabase && (counts[SniffEventType.SpellCast] -= ofDatabase) <= 0)
+                counts.Remove(SniffEventType.SpellCast);
             if (counts.Count == 0)
                 continue;
-            var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
             var summon = context.PlayerSummons.Of(group.Key);
             result.Add(new SniffCandidate
             {
@@ -87,6 +90,5 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Notes = new List<string> { "Another expansion than the database, or missing templates" },
                 Details = new UnknownObjects(UnknownOf(context, false), UnknownOf(context, true))
             });
-        return Task.CompletedTask;
     }
 }

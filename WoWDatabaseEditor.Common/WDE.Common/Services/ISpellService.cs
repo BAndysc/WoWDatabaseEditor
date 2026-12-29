@@ -662,7 +662,7 @@ namespace WDE.Common.Services
         UnitPassenger7                     = 103,
         UnitConeEnemy104                  = 104,
         UnitUnk105                         = 105, // 1 spell
-        DestRandomEntry                  = 106,
+        DestChannelCaster                = 106,
         DestAreaEntryExtra                = 107, // not enough info - only generic spells avalible
         GameobjectCone108                  = 108,
         GameobjectCone109                  = 109,

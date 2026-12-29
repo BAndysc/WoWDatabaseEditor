@@ -21,6 +21,10 @@ public class CombatPlannerTests
     });
 
     [Test]
+    public void WhatNeedsAnEnemyIsNotCastOnItself() =>
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnSelf = 3, NeedsEnemy = true }).Target, Is.EqualTo(CombatTarget.Victim));
+
+    [Test]
     public void ACastWhichComesLateDoesNotWaitForTheRange()
     {
         CombatCast After(params int[] first)

@@ -75,6 +75,6 @@ internal sealed class CastTargets(CreatureComparison comparison)
                    $"though others fought with it in {seen.OnVictimOfSeveral} of them";
         if (how.Target == CombatTarget.RandomEnemyButVictim && !seen.IsOnRandomEnemy && seen.OnVictim >= VerificationLimits.EnoughOccasions)
             return $"The script never casts it on the one with the most threat, it was cast on its victim {seen.OnVictim} of {onEnemies} times";
-        return how.Target != CombatTarget.Self && seen.OnSelf > seen.OnOthers ? $"It was cast on itself {seen.OnSelf} of {all} times" : null;
+        return how.Target != CombatTarget.Self && !seen.NeedsEnemy && seen.OnSelf > seen.OnOthers ? $"It was cast on itself {seen.OnSelf} of {all} times" : null;
     }
 }

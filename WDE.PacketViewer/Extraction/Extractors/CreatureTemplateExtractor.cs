@@ -84,6 +84,16 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         return update is { Faction: null, AddNpcFlags: null, SpeedWalk: null, SpeedRun: null } ? null : update;
     }
 
+    /// <summary>Of every creature without a speed of its own.</summary>
+    private const float UsualWalk = 1, UsualRun = 8 / 7f;
+
+    /// <summary>Later clients took the own speeds of many creatures away: there the usual one says nothing about the older ones.</summary>
+    internal static CreatureTemplateUpdate WithoutUsualSpeeds(CreatureTemplateUpdate update) => update with
+    {
+        SpeedWalk = update.SpeedWalk is { } walk && MathF.Abs(walk - UsualWalk) <= SameSpeed ? null : update.SpeedWalk,
+        SpeedRun = update.SpeedRun is { } run && MathF.Abs(run - UsualRun) <= SameSpeed ? null : update.SpeedRun
+    };
+
     /// <summary>The faction of the one who summoned it, null = not known.</summary>
     private static uint? FactionOfSummoner(SniffExtractionContext context, SniffedObject summon) => summon.First.SummonedBy is { } summoner
         ? context.Creatures.Find(c => c.GuidString == summoner)?.First.Look?.Faction : null;
@@ -110,6 +120,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 update = update.Value with { AddNpcFlags = others == 0 ? null : others };
                 notes.Add("The flag of vendors is left out: it sells nothing in the database, and the sniff is of a newer client");
             }
+            if (update is { } speeds && context.AgeOf(units[0]).IsNewer)
+                update = WithoutUsualSpeeds(speeds);
             // summons, e.g. totems, get the one of their summoner, whatever their template says
             if (update?.Faction is { } summoned && units.Exists(u => FactionOfSummoner(context, u) == summoned))
                 update = update.Value with { Faction = null };
