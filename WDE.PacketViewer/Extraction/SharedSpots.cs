@@ -37,14 +37,16 @@ internal readonly record struct OwnedSpot(PlacedSpawn Place, uint Entry, float? 
 /// <param name="Alike">so many spots are shared by the same ones</param>
 /// <param name="Confidence">that all of them belong to the spawn</param>
 /// <param name="IsReplaced">nobody saw what the database has there, on none of its spawns</param>
-internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IReadOnlyList<SeenPlace> Places, int Alike, ExtractionConfidence Confidence, bool IsReplaced = false)
+/// <param name="IsOnWay">the seen one moves around the spawn, and was not seen exactly there</param>
+internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IReadOnlyList<SeenPlace> Places, int Alike, ExtractionConfidence Confidence, bool IsReplaced = false, bool IsOnWay = false)
 {
     /// <summary>First the ones of the database.</summary>
     public List<uint> Entries => [.. Known, .. Places.Select(p => p.Units[0].Entry)];
 
     public bool IsGameObject => Places[0].Units[0].IsGameObject;
 
-    public string Note => IsReplaced ? $"The same ones share {Alike} {(Alike == 1 ? "spot" : "spots")}, but what the database has there was never seen on any of its spawns: rather it is wrong, or of another phase or time, and the seen one belongs there alone" : Confidence switch
+    public string Note => IsReplaced ? $"The same ones share {Alike} {(Alike == 1 ? "spot" : "spots")}, but what the database has there was never seen on any of its spawns: rather it is wrong, or of another phase or time, and the seen one belongs there alone"
+        : IsOnWay ? $"The same ones share {Alike} spots. This one was not seen exactly on the spawn, but it moves around it, and what the database has there was never seen: probably it is one more of these spots" : Confidence switch
     {
         ExtractionConfidence.High => $"The same ones share {Alike} spots, and never two of them were there at once: each time the server chooses one",
         ExtractionConfidence.Medium => "Never two of them were there at once: each time the server chooses one",
@@ -65,6 +67,8 @@ internal sealed class SharedSpots
     private const int SurelyAlike = 3;
     /// <summary>When each time one of two is chosen, one of them is hardly missing so often.</summary>
     private const int ManySights = 5;
+    /// <summary>In yards, for two entries which share other spots surely.</summary>
+    private const float NearWay = 3, HighestAbove = 15;
     /// <summary>In percent of their common spots: an egg lies in a nest, also when somebody took it from some of them.</summary>
     private const int Together = 20;
 
@@ -119,6 +123,10 @@ internal sealed class SharedSpots
         var alike = found.CountBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary();
         found.RemoveAll(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry) is var pair && AreTogether(pair, alike[pair]));
 
+        var loose = FindLoose();
+        found.AddRange(loose);
+        var looseGuids = loose.Select(f => f.Spawn.Guid).ToHashSet();
+
         var sights = found.GroupBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary(g => g.Key, g => g.Sum(f => f.Place.Units.Count));
         // 0 = one of several. (when each of two has spawns on which the other one was seen, both are right)
         var seenEntries = units.Where(u => u.DatabaseGuid != null).Select(u => u.Entry).Concat(found.Select(f => f.Place.Units[0].Entry)).Append(0u).ToHashSet();
@@ -131,8 +139,8 @@ internal sealed class SharedSpots
             var times = others.Min(p => alike[Pair.Of(spawn.Entry, p.Units[0].Entry)]);
             var isUnique = spawnCounts.GetValueOrDefault(spawn.Entry) == 1 && others.TrueForAll(p => spawnCounts.GetValueOrDefault(p.Units[0].Entry) <= 1);
             var isReplaced = others is [var only] && !seenEntries.Contains(spawn.Entry) && sights[Pair.Of(spawn.Entry, only.Units[0].Entry)] >= ManySights;
-            var spot = new SharedSpot(spawn, KnownOf(spawn), others, times, IsReplaced: isReplaced, Confidence: isReplaced ? ExtractionConfidence.Low :
-                times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium);
+            var spot = new SharedSpot(spawn, KnownOf(spawn), others, times, IsReplaced: isReplaced, IsOnWay: looseGuids.Contains(spawn.Guid), Confidence: isReplaced ? ExtractionConfidence.Low :
+                looseGuids.Contains(spawn.Guid) ? ExtractionConfidence.Medium : times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium);
             foreach (var (_, place) in ofSpawn)
                 spotOfPlace[place] = spot;
         }
@@ -151,6 +159,31 @@ internal sealed class SharedSpots
                 earlier[cell] = [place];
         }
         return;
+
+        // two which share many spots exactly share the others, too, where the moving one was not seen exactly at its home
+        List<(OwnedSpot Spawn, SeenPlace Place)> FindLoose()
+        {
+            var result = new List<(OwnedSpot, SeenPlace)>();
+            var pairs = alike.Where(p => p.Value >= SurelyAlike && !AreTogether(p.Key, p.Value)).Select(p => p.Key).ToList();
+            if (pairs.Count == 0)
+                return result;
+            var used = found.Select(f => f.Spawn.Guid).ToHashSet();
+            var exact = found.Select(f => f.Place).ToHashSet();
+            foreach (var place in places.Where(p => p.Units[0].Moves > 0 && !exact.Contains(p)))
+            {
+                var item = place.Units[0];
+                var siblings = siblingsOf(item);
+                var close = spawns.Where(s => s.Place.Map == item.Map && s.Entry != item.Entry && pairs.Contains(Pair.Of(s.Entry, item.Entry)) && !used.Contains(s.Guid) && !unitsOfSpawn[s.Guid].Any()
+                        && item.CanBeIn(s.PhaseId) && !siblings.AreInOtherPhaseThan(s.PhaseMask, s.PhaseId))
+                    .Select(s => (Spawn: s, Yards: YardsFromWay(place, s.Position))).Where(s => s.Yards <= NearWay).ToList();
+                if (close.Count == 0)
+                    continue;
+                var spawn = close.MinBy(s => s.Yards).Spawn;
+                used.Add(spawn.Guid);
+                result.Add((spawn, place));
+            }
+            return result;
+        }
 
         bool AreTogether(Pair pair, int apart) => together.TryGetValue(pair, out var times) && Amounts.IsAtLeast(times, times + apart, Together);
 
@@ -174,6 +207,28 @@ internal sealed class SharedSpots
                     return spawn;
             return null;
         }
+    }
+
+    /// <summary>From where it moves, or from the middle of its circles. The height does not matter, as those who fly do it above their home.</summary>
+    private static float YardsFromWay(SeenPlace place, Vector3 spawn)
+    {
+        if (MathF.Abs(place.Position.Z - spawn.Z) > HighestAbove)
+            return float.MaxValue;
+        var home = Flat(spawn);
+        var yards = Vector3.Distance(Flat(place.Position), home);
+        foreach (var track in place.Units.SelectMany(u => u.Tracks))
+        {
+            var way = track.Points.Select(p => p with { Position = Flat(p.Position) }).ToList();
+            if (track.IsCyclic && way.Count > 0)
+            {
+                yards = MathF.Min(yards, Vector3.Distance(way.Aggregate(Vector3.Zero, (sum, p) => sum + p.Position) / way.Count, home));
+                way.Add(way[0]);
+            }
+            yards = MathF.Min(yards, PatrolPathFinder.DistanceTo(way, home));
+        }
+        return yards;
+
+        static Vector3 Flat(Vector3 position) => position with { Z = 0 };
     }
 
     private static bool WereTogether(IEnumerable<SniffedObject> some, List<SniffedObject> others) => some.Any(s => others.Exists(o => SniffExtractionContext.Overlap(s, o)));

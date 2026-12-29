@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -79,6 +80,28 @@ public class SharedSpotsTests
         var places = Enumerable.Range(0, spots).Select(i => Seen(Woman, i * 50)).ToArray();
         var found = Find(sawKnown ? [man] : [], places);
         Assert.That(places.Select(p => found.Of(p)!.IsReplaced), Is.All.EqualTo(isReplaced));
+    }
+
+    [TestCase(3, 1000, true, Description = "the spawn is in the middle of the circle")]
+    [TestCase(3, 1030, true, Description = "the spawn is on the circle")]
+    [TestCase(3, 1015, false)]
+    [TestCase(2, 1000, false, Description = "the two are not known to share spots")]
+    public void WhoCirclesAroundTheSpawnOfItsTwinSharesIt(int exactSpots, float spawnX, bool isShared)
+    {
+        for (uint i = 0; i < exactSpots; ++i)
+            AddSpawn(100 + i, Man, i * 50);
+        AddSpawn(300, Man, spawnX);
+        var circle = new MovementTrack { IsCyclic = true, Flies = true };
+        for (var i = 0; i < 16; ++i)
+            circle.Points.Add(new TrackPoint(new Vector3(1000 + 30 * MathF.Cos(i * MathF.Tau / 16), 30 * MathF.Sin(i * MathF.Tau / 16), 10)));
+        var flyer = Seen(Woman, 970);
+        flyer.Units[0].Moves = 1;
+        flyer.Units[0].Tracks.Add(circle);
+        var found = Find([.. Enumerable.Range(0, exactSpots).Select(i => Seen(Woman, i * 50)), flyer]);
+
+        Assert.That(found.Of(flyer)?.Spawn.Guid, isShared ? Is.EqualTo(300) : Is.Null);
+        if (isShared)
+            Assert.That(found.Of(flyer)!.Confidence, Is.EqualTo(ExtractionConfidence.Medium));
     }
 
     [Test]
