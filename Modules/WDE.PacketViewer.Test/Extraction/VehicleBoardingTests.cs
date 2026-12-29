@@ -1,0 +1,33 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class VehicleBoardingTests
+{
+    private const uint Bat = 28875, Troll = 28873;
+
+    private static SniffEvent Event(SniffEventType type, long time, string guid, uint entry, string? target = null) =>
+        new() { Type = type, TimeMs = time, Guid = guid, Entry = entry, Target = target, ObjectType = UniversalHighGuid.Creature };
+
+    private static SniffObjectInfo Creature(string guid, uint entry, string? summonedBy = null) => new() { Guid = guid, Entry = entry, SummonedBy = summonedBy, ObjectType = UniversalHighGuid.Creature };
+
+    [TestCase(6000, true)]
+    [TestCase(5000, false, Description = "it comes with the vehicle")]
+    public void WhoGetsOnLaterDoesNotComeWithTheVehicle(long enters, bool isBoarding)
+    {
+        var found = VehicleRiders.FindBoarding([Event(SniffEventType.Spawn, 0, "troll", Troll), Event(SniffEventType.Spawn, 4500, "bat", Bat), Event(SniffEventType.VehicleEnter, enters, "troll", Troll, "bat")],
+            new Dictionary<string, SniffObjectInfo> { ["troll"] = Creature("troll", Troll), ["bat"] = Creature("bat", Bat) });
+        Assert.That(found.Contains((Bat, Troll)), Is.EqualTo(isBoarding));
+    }
+
+    [Test]
+    public void WhoCallsTheVehicleDoesNotComeWithIt()
+    {
+        var found = VehicleRiders.FindBoarding([], new Dictionary<string, SniffObjectInfo> { ["troll"] = Creature("troll", Troll), ["bat"] = Creature("bat", Bat, "troll") });
+        Assert.That(found, Is.EquivalentTo(new[] { (Bat, Troll) }));
+    }
+}

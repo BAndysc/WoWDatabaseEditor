@@ -69,6 +69,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
         var riding = context.Sniffs.SelectMany(s => s.Objects.Values)
             .Where(o => o is { RidesOn.Entry: not 0, SummonedByPlayer: false, Entry: not 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle })
             .GroupBy(o => o.RidesOn!.Value.Entry);
+        var boarding = context.Sniffs.SelectMany(s => VehicleRiders.FindBoarding(s.Events, s.ObjectsByGuid())).ToHashSet();
         foreach (var group in riding)
         {
             token.ThrowIfCancellationRequested();
@@ -82,7 +83,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
             var known = await accessories.GetRiders(entry);
             // (a vehicle can be known only from who sits on it, when it came in sight before the sniff began)
             var seen = Math.Max(vehicles.GetValueOrDefault(entry), riders.Select(VehicleOf).Distinct().Count());
-            var missing = places.Where(p => !known.Any(k => IsFor(k, p)) && !IsPassenger(p, riders, seen, context)).ToList();
+            var missing = places.Where(p => !known.Any(k => IsFor(k, p)) && !IsPassenger(p, riders, seen, context) && !boarding.Contains((entry, p.Rider))).ToList();
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 

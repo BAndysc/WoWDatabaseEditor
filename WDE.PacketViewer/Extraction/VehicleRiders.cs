@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction;
 
@@ -25,6 +26,36 @@ public static class VehicleRiders
             var riders = seat.GroupBy(s => s.Rider).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
             result.Add(new Place(seat.Key, riders[0].Key, riders[0].Count(), riders.Skip(1).Select(r => r.Key).ToList()));
         }
+        return result;
+    }
+
+    /// <summary>A rider which is there already when the vehicle spawns sits on it at once.</summary>
+    private const int LaterMs = 1000;
+
+    /// <summary>The creature came to the vehicle by a script: it called the vehicle itself, or it was there before and got on later.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="objects">of the sniff, by their guids</param>
+    /// <returns>the entries of the vehicles, each with the one of who got on</returns>
+    public static HashSet<(uint Vehicle, uint Rider)> FindBoarding(IEnumerable<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    {
+        var result = new HashSet<(uint, uint)>();
+        foreach (var info in objects.Values)
+            if (info.SummonedBy is { } by && objects.TryGetValue(by, out var summoner) && summoner is { IsCreature: true, Entry: not 0 } && info.IsCreature)
+                result.Add((info.Entry, summoner.Entry));
+        var since = new Dictionary<string, long>();
+        foreach (var e in events)
+            switch (e)
+            {
+                case { Type: SniffEventType.Spawn or SniffEventType.InRange, Guid: { } guid }:
+                    since[guid] = e.TimeMs;
+                    break;
+                // (who had been on it before only comes back)
+                case { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Guid: { } rider, Entry: { } entry, Target: { } vehicle }:
+                    if (since.TryGetValue(rider, out var there) && since.TryGetValue(vehicle, out var vehicleThere) && e.TimeMs - there >= LaterMs && e.TimeMs - vehicleThere >= LaterMs
+                        && objects.TryGetValue(rider, out var ofRider) && ofRider.RidesOn == null && objects.TryGetValue(vehicle, out var ofVehicle))
+                        result.Add((ofVehicle.Entry, entry));
+                    break;
+            }
         return result;
     }
 }
