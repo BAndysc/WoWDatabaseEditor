@@ -80,7 +80,7 @@ public sealed class FightEnablers
             changes.Add($"loses the unit flags {(UnitFlags)((long)freed[0].OldValue! & ~(long)(freed[0].Id ?? 0))}");
         if (hostile != null)
             changes.Add($"takes the faction {hostile[0].Id} instead of {hostile[0].OldValue}");
-        return $"It {string.Join(" and ", changes)} right when its fight begins ({times.Count} of {fights} fights, packet {first.Packet}), which the draft does not do. " +
+        return $"It {string.Join(" and ", changes)} right when its fight begins ({times.Count} of {fights} fights, packet {first.Packet}), which the draft does not add, unless the script which is there does it already. " +
                "Something makes it fight, e.g. a step of a scene or an option of its gossip: see sniff_events before that packet, sniff_scene_draft drafts the change. " +
                "When the database gives it the values from before, nobody can fight it without that";
     }

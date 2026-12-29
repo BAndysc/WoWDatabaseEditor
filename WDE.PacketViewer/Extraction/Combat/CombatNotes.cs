@@ -105,7 +105,7 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
             notes.Add($"It does not attack while it has {spells.Named(ofSpell.Key)} ({ofSpell.Count()} times, for {TimeRange.Of([.. ofSpell.Select(b => (int)b.LengthMs)])}): " +
                 "a phase or a scene of the fight. The timers of the draft leave that time out, but nothing in the draft stops the attacks then");
         if (record.SpawnFaction is { } becomes)
-            notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not do: without it the creature can be friendly and never fight. " +
+            notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not add, unless the script which is there does it already: without it the creature can be friendly and never fight. " +
                 $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
         if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
             notes.Add(enabled);
