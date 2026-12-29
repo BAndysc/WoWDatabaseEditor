@@ -89,6 +89,21 @@ public class SpellTargetCheck
         return notes;
     }
 
+    /// <summary>Auras which cast another spell again and again, and the database does not say whom that one hits: with the aura the creature would hit everybody.</summary>
+    /// <param name="auras">which a creature gets</param>
+    public async Task<IReadOnlyList<string>> NotesOfAuras(IEnumerable<uint> auras)
+    {
+        var notes = new List<string>();
+        if (targets == null)
+            return notes;
+        foreach (var aura in auras)
+            foreach (var spell in spells.TriggeredSpells(aura).Distinct())
+                if (spells.CastsAgainAndAgain(aura, spell) && SpellTargetSearch.Of(spells, spell) is { } search && (await targets.GetTargets(spell)).IsEmpty
+                    && (await database.GetSpellScriptNames((int)spell)).Count == 0)
+                    notes.Add($"{spells.Named(aura)} casts {spells.Named(spell)} again and again. That one looks for its targets by their entry, but the database does not say which one: {EffectOf(search)}. Add its targets before the aura");
+        return notes;
+    }
+
     /// <summary>What the server does without the rows.</summary>
     public static string EffectOf(SpellTargetSearch search) => search.IsNearby ? "on the server it takes the closest one of all around, or nothing" : "on the server it hits everything around, or nothing";
 

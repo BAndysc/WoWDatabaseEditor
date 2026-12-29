@@ -27,8 +27,10 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     private readonly CombatObserver observer;
     private readonly CreatureLookReader lookReader;
     private readonly InvisibilityDetection invisibility;
+    private readonly SpellTargetCheck spellTargets;
 
-    public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IQueryGenerator<CreatureAddonUpdate> addons, CreatureLookReader lookReader, InvisibilityDetection invisibility)
+    public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IQueryGenerator<CreatureAddonUpdate> addons, CreatureLookReader lookReader, InvisibilityDetection invisibility,
+        SpellTargetCheck spellTargets)
     {
         this.database = database;
         this.spells = spells;
@@ -36,6 +38,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         observer = new CombatObserver(database, spells);
         this.lookReader = lookReader;
         this.invisibility = invisibility;
+        this.spellTargets = spellTargets;
     }
 
     public string Kind => "addon";
@@ -79,11 +82,27 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                     result.Add(OfSpawns([.. ofEntry], template, castAlways));
             }
             for (int i = first; i < result.Count; ++i)
-                if (result[i].Details is AddonDetails { Auras.Length: > 0 } details && await invisibility.DoubtOf(context.Sniffs, ofEntry, CreatureAddonExtensions.AuraSpells(details.Auras)) is { } doubt)
-                {
-                    result[i].Confidence = ExtractionConfidence.Low;
-                    result[i].Notes.Insert(0, doubt);
-                }
+                if (result[i].Details is AddonDetails { Auras.Length: > 0 } details)
+                    await AddDoubts(result[i], context, ofEntry, CreatureAddonExtensions.AuraSpells(details.Auras));
+        }
+    }
+
+    /// <param name="candidate">which gives the auras</param>
+    /// <param name="context">the sniffs</param>
+    /// <param name="ofEntry">all creatures of the entry</param>
+    /// <param name="auras">the new ones</param>
+    private async Task AddDoubts(SniffCandidate candidate, SniffExtractionContext context, IGrouping<uint, SniffedObject> ofEntry, HashSet<uint> auras)
+    {
+        if (await spellTargets.NotesOfAuras(auras) is { Count: > 0 } withoutTargets)
+        {
+            if (candidate.Confidence == ExtractionConfidence.High)
+                candidate.Confidence = ExtractionConfidence.Medium;
+            candidate.Notes.InsertRange(0, withoutTargets);
+        }
+        if (await invisibility.DoubtOf(context.Sniffs, ofEntry, auras) is { } doubt)
+        {
+            candidate.Confidence = ExtractionConfidence.Low;
+            candidate.Notes.Insert(0, doubt);
         }
     }
 
