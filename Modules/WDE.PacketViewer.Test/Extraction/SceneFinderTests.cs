@@ -269,6 +269,25 @@ public class SceneFinderTests
         Assert.That(SceneChains.Before([next, first], [first, next]), Is.Null, "the same scene once more");
     }
 
+    [TestCase(SceneTriggerKind.AreaTrigger, 40000u, true)]
+    [TestCase(SceneTriggerKind.AreaTrigger, 20000u, false, Description = "it arrived long before")]
+    [TestCase(SceneTriggerKind.QuestReward, 40000u, false, Description = "the player starts it")]
+    public void WhoWalksFromOneSceneToTheNextStartsIt(SceneTriggerKind kind, uint walked, bool isArrival)
+    {
+        SeenScene Of(long time, SceneTrigger? trigger, string listener) => new()
+        {
+            Sniff = 0, FromPacket = (int)time, ToPacket = (int)time, StartMs = time, Trigger = trigger,
+            Lines = [Event(1, time, SniffEventType.Chat, listener, "One"), Event(2, time + 1000, SniffEventType.Chat, "w", "Two")]
+        };
+        var walk = Event(3, 10000, SniffEventType.Move, "w");
+        walk.DurationMs = walked;
+        SeenScene first = Of(0, null, "a"), next = Of(50000, new SceneTrigger { Kind = kind, Id = 1, Description = "", TimeMs = 49900 }, "b");
+
+        var arrival = SceneChains.ArrivalFrom([next], [first, next], [walk]);
+
+        Assert.That(arrival?.Scene, isArrival ? Is.SameAs(first) : Is.Null);
+    }
+
     [Test]
     public void CreaturesWhichReactTheSameWayAreNotOneScene()
     {

@@ -73,7 +73,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (scripted > 0)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
             await AddNotes(context, plays, notes);
-            if (SceneChains.Before(plays, scenes) is { } before)
+            var arrival = SceneChains.ArrivalFrom(plays, scenes, context.Sniffs[scene.Sniff].Events);
+            if (arrival == null && SceneChains.Before(plays, scenes) is { } before)
                 notes.Add($"It continues the scene of the packets {before.FromPacket} - {before.ToPacket} (\"{Shorten(before.Lines[0].Text!)}\"), whose last line is {(scene.StartMs - before.Lines[^1].TimeMs).Seconds()} " +
                     "before the first one here: probably one script plays both, so draft them together with one packet range");
             if (scene.Escort is { } escort)
@@ -92,6 +93,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             var doubt = random.Count > 0 ? null : SceneDoubts.Find(plays, context.Sniffs);
             if (doubt != null)
                 notes.Insert(0, DraftQuestion.Of(doubt));
+            else if (arrival is { } came)
+                notes.Insert(0, DraftQuestion.Of(Describe(came, scene)));
             else if (SceneTriggerMisses.Find(context.Sniffs[scene.Sniff].Events, [.. plays.Where(p => p.Sniff == scene.Sniff)]) is { } misses && await misses.Describe(database) is { } condition)
                 notes.Insert(0, DraftQuestion.Of(condition));
             var suggestion = await Suggest(plays, entries, notes, ofServer.Count > 0, random);
@@ -106,6 +109,13 @@ public class SceneExtractor : ISniffCandidateExtractor
                 order = orders[(scene.Sniff, entry)] = RandomOrder.Find(context.Sniffs[scene.Sniff].Events, entry);
             return order?.IsIn(scene.Lines.Where(l => l.Entry == entry).Select(l => l.Text)) == true ? order : null;
         }
+    }
+
+    private string Describe(SceneChains.Arrival arrival, SeenScene scene)
+    {
+        var (from, walk) = arrival;
+        return $"{database.GetCachedCreatureTemplate(walk.Entry ?? 0)?.Name} ({walk.Entry}) comes from the scene of the packets {from.FromPacket} - {from.ToPacket} (\"{Shorten(from.Lines[0].Text!)}\"), walks {((long)walk.DurationMs!).Seconds()} (packet {walk.Packet}) " +
+            $"and arrives when this one begins: rather the end of that way starts it{(scene.Trigger is { Kind: SceneTriggerKind.AreaTrigger } ? ", and the player crossed the area trigger by chance" : "")}. Draft both together with one packet range";
     }
 
     private readonly record struct RandomSpeaker(uint Entry, RandomOrder Order);
