@@ -45,6 +45,20 @@ public class SpellTargetSpawnsTests
     [Test]
     public void SeveralOnesAreOfTheEntry() => Assert.That(Find("far", "near"), Is.Null);
 
+    [TestCase(1, SpellTargetKind.GameObject, false, false, Description = "a cage and its prisoner")]
+    [TestCase(1, SpellTargetKind.Player, false, false, Description = "a creature, and the player next to it")]
+    [TestCase(3, SpellTargetKind.Player, false, true)]
+    [TestCase(3, SpellTargetKind.GameObject, false, false)]
+    [TestCase(1, SpellTargetKind.GameObject, true, true, Description = "nobody chooses a rat")]
+    public void WhatHitsEverybodyNeedsNoRows(int creatures, SpellTargetKind other, bool hitsCritters, bool hitsAll)
+    {
+        var seen = new SeenSpellTargets { Spell = 1, Search = new SpellTargetSearch(1, false, false) };
+        for (uint entry = 1; entry <= creatures; ++entry)
+            seen.Hits[new SpellTargetEntry(SpellTargetKind.Creature, entry)] = 1;
+        seen.Hits[new SpellTargetEntry(other, 0)] = 1;
+        Assert.That(new CheckedSpellTargets(seen, [], new KnownSpellTargets([], false), []) { HitsCritters = hitsCritters }.HitsAll, Is.EqualTo(hitsAll));
+    }
+
     [TestCase(6u, false, true, Description = "a condition for another creature")]
     [TestCase(5u, false, false)]
     [TestCase(6u, true, false, Description = "by an aura: who knows")]

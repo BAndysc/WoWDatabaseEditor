@@ -21,8 +21,12 @@ public sealed record CheckedSpellTargets(SeenSpellTargets Seen, IReadOnlyList<(S
     /// <summary>Among many others it hit a rat or a frog, which nobody would choose.</summary>
     public bool HitsCritters { get; init; }
 
-    /// <summary>Players and creatures alike: it works without any rows.</summary>
-    public bool HitsAll => !Seen.Search.IsNearby && Known.IsEmpty && (HitsCritters || Seen.Hits.Keys.Select(h => h.Kind).Distinct().Count() > 1);
+    /// <summary>With fewer entries the spell can still be meant for them, and the player only stood in the way.</summary>
+    private const int ManyEntries = 2;
+
+    /// <summary>Players and all kinds of creatures alike: it works without any rows.</summary>
+    public bool HitsAll => !Seen.Search.IsNearby && Known.IsEmpty &&
+                           (HitsCritters || Seen.Hits.Keys.Any(h => h.Kind == SpellTargetKind.Player) && Seen.Hits.Keys.Count(h => h.Kind == SpellTargetKind.Creature) >= ManyEntries);
 
     /// <summary>The database only lets it hit others than the seen ones.</summary>
     public bool MissesAll => Known is { HasOther: false, Targets.Count: > 0 } && Missing.Count == Hits.Count;

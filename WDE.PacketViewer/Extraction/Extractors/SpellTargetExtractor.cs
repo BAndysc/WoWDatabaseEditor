@@ -53,7 +53,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
                 || await check.Compare(seen) is not { } compared)
                 continue;
             // (the rows of another kind can allow them, too)
-            if ((compared.Missing.Count == 0 || compared.Known.HasOther) && !context.IncludeExisting)
+            if ((compared.HitsAll || compared.Missing.Count == 0 || compared.Known.HasOther) && !context.IncludeExisting)
                 continue;
 
             var (_, hits, known, missing) = compared;
