@@ -48,7 +48,7 @@ public sealed record SniffSuggestionPacket(int Packet, ICommand GoTo);
 public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISolutionItemDocument, ISolutionItemManualUpdateSessionOnSave
 {
     private const int MaxPackets = 8;
-    private const int MaxNotes = 12;
+    private const int MaxNotes = 20;
     private const int MaxPreviews = 40;
     private static readonly JsonSerializerOptions DraftFormat = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -382,7 +382,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         SceneExtractor.KindName => "WHAT THEY SAY",
         _ => "WHAT THE SCRIPT DOES"
     };
-    public bool HasNotes => Selected?.Items.Any(i => i.Candidate.Notes.Count > 0) ?? false;
+    public bool HasNotes => Notes.Count > 0;
     /// <summary>What the 3D view can open of the selected row, all on one map.</summary>
     private List<SniffPreview> Previews { get; set; } = new();
     public bool HasPreview3D => preview3D != null && Previews.Count > 0;
@@ -392,7 +392,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         : "Adds it as a new spawn in the 3D view. Move it there as you like, nothing is saved before you save it";
 
     /// <summary>What the button opens: of a group the first one which we are the most sure of.</summary>
-    private SniffCandidate? DraftToOpen => Selected?.Items.OrderByDescending(i => i.Confidence).Select(i => i.Candidate).FirstOrDefault(draftOpener.CanOpen);
+    private SniffSuggestionViewModel? DraftToOpen => Selected?.Items.OrderByDescending(i => i.Confidence).FirstOrDefault(i => draftOpener.CanOpen(i.Candidate));
     public bool HasDraft => DraftToOpen != null;
     public string OpenDraftText => Selected is { IsGroup: true } group && group.Items.Count(i => draftOpener.CanOpen(i.Candidate)) is > 1 and var count ? $"Open the best of {count} in script editor" : "Open in script editor";
     public bool HasChosen => HasChecked || Selected is { HasSql: true };
@@ -410,10 +410,16 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     [Notify] private bool hasPreview;
 
+    private void ShowNotes(SniffSuggestionRow? row)
+    {
+        Notes = row == null ? [] : [.. SniffSuggestionGroup.MergeNotes(row.Items.SelectMany(i => i.Notes)).Take(MaxNotes)];
+        RaisePropertyChanged(nameof(HasNotes));
+    }
+
     private async Task ShowDetails(SniffSuggestionRow? row)
     {
         var version = ++previewVersion;
-        Notes = row == null ? Array.Empty<string>() : SniffSuggestionGroup.MergeNotes(row.Items.SelectMany(i => i.Candidate.Notes)).Take(MaxNotes).ToList();
+        ShowNotes(row);
         var text = new StringBuilder();
         foreach (var item in row?.Items.Take(MaxPreviews) ?? Array.Empty<SniffSuggestionViewModel>())
         {
@@ -503,7 +509,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private async Task OpenDraft()
     {
-        if (DraftToOpen is not { } candidate)
+        if (DraftToOpen is not { Candidate: var candidate } suggestion)
             return;
         // a scene is read from its sniff again
         int document = -1;
@@ -514,14 +520,16 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
         try
         {
-            var (sql, notesOfDraft) = await draftOpener.Open(candidate, document);
+            (var sql, suggestion.NotesOfDraft) = await draftOpener.Open(candidate, document);
             if (sql.Length > 0)
             {
                 var why = candidate.Scene != null ? "-- for the scripts of the scene, execute it before they are used" : "-- this belongs to tables and not into a script: review it and execute it";
                 documentManager.OpenDocument(textDocumentService.CreateDocument($"{candidate.Title.Split(" (")[0]} (SQL)", $"{why}\n{sql}", "sql", true));
             }
-            if (notesOfDraft.Count > 0)
-                await Message("Before you save the draft", string.Join("\n\n", notesOfDraft.First(MaxNotes, n => "• " + n)));
+            ShowNotes(Selected);
+            // the user is in the script editor now and does not see the notes
+            if (DraftQuestion.In(suggestion.NotesOfDraft) is { Count: > 0 } questions)
+                await Message("Decide before you save the draft", string.Join("\n\n", questions) + (suggestion.NotesOfDraft.Count > questions.Count ? "\n\nWhat else there is to know about the draft is shown with the suggestion." : ""));
         }
         catch (McpToolException e)
         {

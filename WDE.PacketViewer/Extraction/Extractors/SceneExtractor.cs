@@ -184,7 +184,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors),
             Confidence = hasServerScript || random.Count > 0 ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-            Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(firstLine)}\"{(random.Count > 0 ? ", in random order" : "")}{(hasServerScript ? ", there is a script of the server" : "")}",
+            Title = $"{names}: {(hasServerScript ? "has a script of the server, " : "")}{scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}{(random.Count > 0 ? " in random order" : "")}, \"{Shorten(firstLine)}\"",
             Summary = random.Count > 0 ? [.. random.SelectMany(DescribeOrder)] : [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],
             Details = new
             {
