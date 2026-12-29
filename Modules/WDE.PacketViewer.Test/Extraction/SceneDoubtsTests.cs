@@ -47,7 +47,7 @@ public class SceneDoubtsTests
         Assert.That(SceneDoubts.AreAnswers(new SeenScene { Sniff = 0, Lines = lines, FromPacket = 1, ToPacket = 2, StartMs = 0 }, new HitLineFinder([sniff])), Is.EqualTo(areAnswers));
     }
 
-    private static SniffEventCollector NewSniff() => new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
+    internal static SniffEventCollector NewSniff() => new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
         Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
         Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
 

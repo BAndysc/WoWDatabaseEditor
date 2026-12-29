@@ -37,6 +37,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
     private readonly ShortStops stops = new(context.Sniffs, context.Creatures);
+    private readonly SpellObjects spellObjects = new(context.Sniffs, context.Spells);
     private readonly NewCamps camps = new(context.Creatures.Concat(context.GameObjects).Where(o => !o.IsSummon && !o.IsPassenger && o.Position.HasValue && !context.SpawnsOf(o).Any())
         .Select(o => new NewcomerPlace(o.IsGameObject, o.Entry, o.Map, o.Position!.Value)));
 
@@ -61,6 +62,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.IsKnown("It came from somewhere else, as those do which that script summons: nothing is written for it");
         if (!place.Units[0].IsGameObject)
             await JudgeCreature(place, pool is { IsOfSpot: true }, verdict);
+        else if (spellObjects.At(place.Units[0].Entry, place.Units[0].Map, place.Position) is { } summon)
+            verdict.IsKnown($"{context.Spells.Named(summon.Spell)} summons it there (packet {summon.Packet}): nothing is written, whoever casts that spell brings it");
         else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones vanished in sight, and nobody can take them: rather a script or an event brings them, a spawn would stay");
         if (!context.SpawnsOf(place.Units[0]).Any() && camps.OthersAround(new NewcomerPlace(place.Units[0].IsGameObject, place.Units[0].Entry, place.Units[0].Map, place.Position)) is { } others)
