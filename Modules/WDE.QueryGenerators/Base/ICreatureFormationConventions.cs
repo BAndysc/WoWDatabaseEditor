@@ -35,6 +35,10 @@ public interface ICreatureFormationConventions
 
     /// <summary>A point_1 or point_2 of a formation which never changes its sides.</summary>
     int NoPoint => 0;
+
+    /// <summary>The point_1 or point_2 of members which change to the other side of the leader as soon as it leaves a point of its path.</summary>
+    /// <param name="pointId">of the path</param>
+    int InversionPoint(uint pointId) => (int)pointId;
 }
 
 internal static class FormationAngles

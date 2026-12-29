@@ -56,4 +56,6 @@ public class AzerothFormationConventions : ICreatureFormationConventions
     ];
     public uint Follows => FormationFlags.Follow.Value;
     public uint WalksAndFightsTogether => FormationFlags.WalksAndFightsTogether;
+    /// <summary>The core compares it with the next point.</summary>
+    public int InversionPoint(uint pointId) => (int)pointId + 1;
 }

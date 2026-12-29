@@ -83,6 +83,10 @@ public class PatrolPathWriter
     public List<TrackPoint> PointsOf(PatrolPath path, Vector3 near) =>
         MovementOf(path) == MovementType.LinearPath ? PatrolPathFinder.OneWay(path, near) : PatrolPathFinder.StartAt(path, near);
 
+    /// <summary>What the table of the paths of spawns calls a point.</summary>
+    /// <param name="index">in the points of the path</param>
+    public uint PointId(int index) => (attachment == null ? 1 : schema?.FirstPointId(attachment.PathTable) ?? 1) + (uint)index;
+
     /// <summary>The path belongs to the entry when it has a single spawn, and that spawn has no path or addon of its own
     /// (it would be used instead).</summary>
     public async Task<bool> IsOfEntry(ICreature spawn, IReadOnlyCollection<ICreature> spawnsOfEntry)

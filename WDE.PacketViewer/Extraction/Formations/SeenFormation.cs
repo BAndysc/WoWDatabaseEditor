@@ -32,11 +32,23 @@ public sealed record SeenFormation(WalkingGroup Group, IReadOnlyDictionary<uint,
         // the ones which wander in the database go together only in a script
         var walkers = context.Creatures.Where(c => c is { IsSummon: false, IsPassenger: false, Moves: > 0, DatabaseCreature.MovementType: not MovementType.Random }).ToList();
         var pairs = new List<WalkingPair>();
+        var walks = new List<IReadOnlyList<FormationFinder.Unit>>();
         foreach (var sniff in context.Sniffs)
             foreach (var map in walkers.Where(c => sniff.Waypoints.State.ContainsKey(c.Guid)).GroupBy(c => c.Map))
-                FormationFinder.FindPairs([.. map.Select(c => new FormationFinder.Unit(c.DatabaseCreature!.Guid, new WalkTimeline(sniff.Waypoints.State[c.Guid])))], pairs);
+                walks.Add([.. map.Select(c => new FormationFinder.Unit(c.DatabaseCreature!.Guid, new WalkTimeline(sniff.Waypoints.State[c.Guid]))).Where(u => !u.Walk.IsEmpty)]);
+        foreach (var together in walks)
+            FormationFinder.FindPairs(together, pairs);
         var units = walkers.GroupBy(c => c.DatabaseCreature!.Guid).ToDictionary(c => c.Key, c => c.ToList());
-        return [.. FormationFinder.Group(pairs, OwnsPath).Where(IsFormation).Select(group => new SeenFormation(group, units)).Where(f => f.HasWay)];
+        return [.. FormationFinder.Group(pairs, OwnsPath).Where(IsFormation).Select(group => new SeenFormation(WithSides(group), units)).Where(f => f.HasWay)];
+
+        WalkingGroup WithSides(WalkingGroup group) => group with
+        {
+            Followers = [.. group.Followers.Select(f => f with
+            {
+                Side = FormationFinder.SideOf(from together in walks from leader in together where leader.Id == @group.Leader
+                    from follower in together where follower.Id == f.Unit select (leader.Walk, follower.Walk))
+            })]
+        };
 
         bool OwnsPath(uint guid) => HasPath(units[guid][0].DatabaseCreature!);
 

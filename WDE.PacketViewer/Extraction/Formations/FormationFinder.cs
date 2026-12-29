@@ -38,7 +38,8 @@ public readonly record struct WalkingPair(uint Unit, uint Other, FormationOffset
 
 /// <param name="Unit">which follows</param>
 /// <param name="Offset">where it walks around the leader</param>
-public readonly record struct Follower(uint Unit, FormationOffset Offset);
+/// <param name="Side">null = it does not change its side</param>
+public readonly record struct Follower(uint Unit, FormationOffset Offset, SeenSide? Side = null);
 
 /// <param name="Leader">walks in front</param>
 /// <param name="Followers">the closest first</param>
@@ -143,6 +144,31 @@ public static class FormationFinder
             .OrderBy(p => MathF.Round(MathF.Abs(p.Value.Left - middle))).ThenBy(p => p.Value.Left).First().Key;
     }
 
+    /// <summary>Looks how a follower goes when its leader turns back.</summary>
+    /// <param name="walks">of the two, seen at the same time</param>
+    /// <returns>null = it stays on the same side of the leader</returns>
+    public static SeenSide? SideOf(IEnumerable<(WalkTimeline Leader, WalkTimeline Follower)> walks)
+    {
+        var seen = new List<SeenSide?>();
+        var samples = new List<WalkTimeline.Sample>();
+        foreach (var (leader, follower) in walks)
+        {
+            leader.SampleWalks(samples, TurnSeconds);
+            foreach (var sample in samples)
+                seen.Add(follower.PositionAt(sample.Seconds) is { } position && Vector3.Distance(position, sample.Position) <= MaxDistance
+                    ? new SeenSide(sample.Position, sample.Heading, OffsetOf(sample, position).Left) : null);
+            seen.Add(null);
+        }
+        return SideChanges.Find(seen);
+    }
+
+    private static FormationOffset OffsetOf(WalkTimeline.Sample leader, Vector3 position)
+    {
+        var offset = position - leader.Position;
+        var (sin, cos) = MathF.SinCos(leader.Heading);
+        return new FormationOffset(offset.X * cos + offset.Y * sin, offset.Y * cos - offset.X * sin);
+    }
+
     /// <returns>null = they do not walk together</returns>
     private static WalkingPair? PairOf(uint id, List<WalkTimeline.Sample> samples, uint otherId, WalkTimeline other)
     {
@@ -156,10 +182,9 @@ public static class FormationFinder
                 last = null;
                 continue;
             }
-            var offset = position - sample.Position;
-            var (sin, cos) = MathF.SinCos(sample.Heading);
-            (ahead ??= []).Add(offset.X * cos + offset.Y * sin);
-            (left ??= []).Add(offset.Y * cos - offset.X * sin);
+            var offset = OffsetOf(sample, position);
+            (ahead ??= []).Add(offset.Ahead);
+            (left ??= []).Add(offset.Left);
             if (last is { } before && Vector3.Distance(before, sample.Position) is var step and < MaxStepYards)
                 yards += step;
             last = sample.Position;
