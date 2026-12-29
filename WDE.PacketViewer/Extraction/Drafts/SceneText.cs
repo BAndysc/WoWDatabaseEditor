@@ -49,14 +49,51 @@ public static class SceneText
         return !IsNegation(all[same]) && SameWords(string.Join(' ', all[(same + 1)..]), string.Join(' ', less[same..]));
     }
 
+    /// <summary>The same words of a long text, but another mark, or one with another letter: "man" and "mon".</summary>
+    private static bool HasOneWordLike(string one, string other)
+    {
+        var (first, second) = (one.Split(' '), other.Split(' '));
+        if (first.Length != second.Length || first.Length < LongTextWords || one.EndsWith('?') != other.EndsWith('?'))
+            return false;
+        var different = -1;
+        for (int i = 0; i < first.Length; ++i)
+        {
+            if (WordOf(first[i]).Equals(WordOf(second[i]), StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (different >= 0)
+                return false;
+            different = i;
+        }
+        return different < 0 || IsLike(WordOf(first[different]), WordOf(second[different]));
+    }
+
+    private static ReadOnlySpan<char> WordOf(string word) => word.AsSpan().Trim("!?.,'\"-\u2019\u2026");
+
+    /// <summary>One letter is another one. (a number is another number then, and "now" is not "not")</summary>
+    private static bool IsLike(ReadOnlySpan<char> one, ReadOnlySpan<char> other)
+    {
+        const int shortest = 3;
+        if (one.Length != other.Length || one.Length < shortest || IsNegation(one.ToString()) || IsNegation(other.ToString()))
+            return false;
+        var different = 0;
+        for (int i = 0; i < one.Length; ++i)
+        {
+            if (!char.IsLetter(one[i]) && one[i] != other[i])
+                return false;
+            if (char.ToUpperInvariant(one[i]) != char.ToUpperInvariant(other[i]))
+                ++different;
+        }
+        return different <= 1;
+    }
+
     private static bool IsNegation(string word) => word.ToLowerInvariant() is "not" or "no" or "never" or "don't" or "can't" or "won't";
 
     /// <summary>The line has something of the player to whom it is said: the name, the race, the class or the gender.</summary>
     public static bool HasPlayerVariable(string text) => PlayerVariable.IsMatch(text);
 
-    /// <summary>The creature says the same, though a client of another time can have one word more or less.</summary>
+    /// <summary>The creature says the same, though a client of another time can have one word more or less, or one spelled in another way.</summary>
     public static bool IsSameLine(string? database, string? sniffed) => Same(database, sniffed) || database != null && sniffed != null &&
-        Normalize(database) is var known && Normalize(sniffed) is var said && (HasOneWordMore(known, said) || HasOneWordMore(said, known));
+        Normalize(database) is var known && Normalize(sniffed) is var said && (HasOneWordMore(known, said) || HasOneWordMore(said, known) || HasOneWordLike(known, said));
 
     /// <summary>The database text can have variables ($n, $c...) where the sniff has the name of the player.</summary>
     public static bool Same(string? database, string? sniffed)

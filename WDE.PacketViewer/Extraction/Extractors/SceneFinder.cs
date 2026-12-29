@@ -42,12 +42,13 @@ public static class SceneFinder
         var creatures = all.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid);
         related ??= new RelatedSceneFinder(events, all, null);
         var result = new List<SeenScene>();
-        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(talk => SplitAnswers(talk, creatures)).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).ToList();
+        var atPlaces = LinesAtPlaces(events);
+        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(talk => SplitAnswers(talk, creatures)).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).SelectMany(talk => SplitAtPlaces(talk, events)).ToList();
         // (a companion of the player goes with it all the time)
         var escorts = SceneEscort.Of(events).Where(e => creatures.TryGetValue(e.Guid, out var walker) && !walker.SummonedByPlayer).ToList();
         foreach (var (lines, escort) in WithEscorts(talks, escorts))
             // the same line again and again is not a talk, one line is only a scene when it is clear what starts it
-            if (escort != null || lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events))
+            if (escort != null || lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events) || lines is [var one] && atPlaces.Contains(one.Packet))
                 result.Add(SceneOf(lines, events, creatures, related, sniff, escort));
         return result;
     }
@@ -316,6 +317,34 @@ public static class SceneFinder
             }
         yield return lines[first..];
     }
+
+    /// <summary>So fast the server answers to a player who comes to a place.</summary>
+    private const int AnswerMs = 1000;
+
+    /// <summary>On its way the player comes from place to place, and at each of them somebody says one line: nothing plays them one after the other.</summary>
+    private static IEnumerable<List<SniffEvent>> SplitAtPlaces(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events)
+    {
+        var places = lines.Select(l => PlaceBefore(l, events)).ToList();
+        return lines.Count > 1 && !places.Contains(null) && places.Distinct().Count() == lines.Count ? lines.Select(l => new List<SniffEvent> { l }) : [lines];
+    }
+
+    /// <returns>the areatrigger into which the player came right before the line</returns>
+    private static uint? PlaceBefore(SniffEvent line, IReadOnlyList<SniffEvent> events)
+    {
+        uint? place = null;
+        for (int i = events.FirstAt(line.TimeMs - AnswerMs); i < events.Count && events[i].Packet < line.Packet; ++i)
+            if (events[i].Type == SniffEventType.PlayerEnterAreatrigger)
+                place = events[i].Id;
+        return place;
+    }
+
+    /// <summary>The packets of the lines of creatures which speak at several places, at each of them another line, and that one nowhere else: once is chance.</summary>
+    private static HashSet<int> LinesAtPlaces(IReadOnlyList<SniffEvent> events) =>
+        [.. events.Where(e => e is { Type: SniffEventType.Chat, Text.Length: > 0, Entry: not null, IsOfCreature: true })
+            .GroupBy(e => (e.Entry, e.Text), e => (e.Packet, Place: PlaceBefore(e, events)))
+            .Where(line => line.First().Place != null && line.Select(l => l.Place).Distinct().Count() == 1)
+            .GroupBy(line => line.Key.Entry).Where(speaker => speaker.Select(line => line.First().Place).Distinct().Count() > 1)
+            .SelectMany(speaker => speaker.SelectMany(line => line)).Select(l => l.Packet)];
 
     /// <summary>The player takes the next quest while the creature still casts what it began before, or still plays what it began: the line
     /// goes on with that scene.</summary>

@@ -33,6 +33,10 @@ public class SceneTextTests
     [TestCase("We will leave you alone here when you do it.", "We will not leave you alone here when you do it.", false)]
     [TestCase("I have seen two of them go to the river.", "I have seen three of them go to the river.", false)]
     [TestCase("Come here!", "Come over here!", false)]
+    [TestCase("Don't ya worry, man. Just leave it to Rokhan. She be comin'.", "Don't ya worry, mon. Just leave it to Rokhan. She be comin'.", true)]
+    [TestCase("Whoa! You're me! Hey, my equipment got an upgrade! Cool!", "Whoa! You're me! Hey, my equipment got an upgrade. Cool!", true)]
+    [TestCase("There are 10 of them and they come to us.", "There are 20 of them and they come to us.", false)]
+    [TestCase("We are not here to help all of them.", "We are now here to help all of them.", false)]
     public void ALongLineCanHaveOneWordMore(string database, string sniffed, bool expected)
     {
         Assert.That(SceneText.IsSameLine(database, sniffed), Is.EqualTo(expected));

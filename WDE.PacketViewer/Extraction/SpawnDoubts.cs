@@ -80,7 +80,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
                     ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
                     : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
             if (area == null && !hasPath && IsOnTheWay(place))
-                verdict.AtMost(ExtractionConfidence.Low, "It went away and no path was found: where it belongs is not known, or a script moves it");
+                verdict.HasNoHome("It went away and no path was found: where it belongs is not known, or a script moves it");
             if (nearest is { Yards: <= WanderingDistance } free)
                 verdict.IsKnown($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))

@@ -13,12 +13,18 @@ internal sealed class SpawnVerdict
     /// <summary>One more reason would change nothing.</summary>
     public bool IsDoubtful => Confidence == ExtractionConfidence.Low;
 
-    /// <summary>It is probably a spawn of the database, or of another suggestion: a new one would double it.</summary>
-    public bool WouldDouble { get; private set; }
+    /// <summary>A new spawn at the place would be wrong: it is only told.</summary>
+    public bool IsOnlyTold { get; private set; }
 
-    public void IsKnown(string reason)
+    /// <summary>It is probably a spawn of the database, or of another suggestion: a new one would double it.</summary>
+    public void IsKnown(string reason) => OnlyTell(reason);
+
+    /// <summary>Its home is somewhere else, and nothing tells where.</summary>
+    public void HasNoHome(string reason) => OnlyTell($"{reason}. Nothing is written for it, a spawn would stand on a random point of its way");
+
+    private void OnlyTell(string reason)
     {
-        WouldDouble = true;
+        IsOnlyTold = true;
         AtMost(ExtractionConfidence.Low, reason);
     }
 

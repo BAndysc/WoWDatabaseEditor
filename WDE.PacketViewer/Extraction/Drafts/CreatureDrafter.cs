@@ -151,7 +151,9 @@ public class CreatureDrafter
             HasServerScript = serverScript != null,
             SniffGuids = [.. candidates.SelectMany(c => c.SniffGuids).Distinct().Take(SniffCandidate.MaxGuids)],
             Packets = [.. candidates.SelectMany(c => c.Packets).Distinct().Order().Take(SniffCandidate.MaxPackets)],
-            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, Confidence = candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
+            Entry = entry, Name = database.GetCachedCreatureTemplate(entry)?.Name, 
+            // (the server hardly runs what is drafted)
+            Confidence = serverScript != null ? ExtractionConfidence.Low : candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
             Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
             Changes = changes, ShortChanges = shortChanges, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyDoubts(),
             OpenQuestions = questions.Count > 0 ? questions : null, Notes = [.. notes.Where(n => !DraftQuestion.Is(n))]

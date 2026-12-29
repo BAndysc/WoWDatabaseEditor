@@ -146,6 +146,32 @@ public class SceneFinderTests
         Assert.That((scene.FromPacket, scene.ToPacket), Is.EqualTo(spell == null ? (1, 4) : (2, 3)));
     }
 
+    [TestCase(1, true)]
+    [TestCase(8, false, Description = "they come all the time")]
+    public void WhoComesAlsoWithoutTheLinesIsNoActor(int others, bool isActor)
+    {
+        SniffObjectInfo[] objects = [At("a", 0), At("helper", 10)];
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry, o.Spawned) = (UniversalHighGuid.Creature, o.Guid[0], o.Guid == "helper");
+        List<SniffEvent> events = [Event(1, 2800, SniffEventType.Spawn, "helper"), Event(2, 3000, SniffEventType.Chat, "a", "I need a papaya!"),
+            Event(3, 9000, SniffEventType.Chat, "a", "Good job!"), Event(4, 9200, SniffEventType.Despawn, "helper")];
+        for (int i = 0; i < others; ++i)
+            events.Add(Event(5 + i, 100_000 + i * 20_000, SniffEventType.Spawn, $"h{i}"));
+        Assert.That(SceneFinder.Find(events, objects, 0).Single().Actors, Is.EqualTo(isActor ? new[] { "a", "helper" } : ["a"]));
+    }
+
+    [TestCase(7u, 8u, 2)]
+    [TestCase(7u, 7u, 1, Description = "the player only runs around there")]
+    [TestCase(7u, null, 1)]
+    public void ALineAtEachPlaceIsASceneOfItsOwn(uint first, uint? second, int scenes)
+    {
+        List<SniffEvent> events = [new SniffEvent { Packet = 1, TimeMs = 1000, Type = SniffEventType.PlayerEnterAreatrigger, Id = first }, Event(2, 1400, SniffEventType.Chat, "a", "Geist... disgusting."),
+            new SniffEvent { Packet = 3, TimeMs = 13000, Type = SniffEventType.PlayerEnterAreatrigger, Id = second }, Event(4, 13600, SniffEventType.Chat, "a", "They use those runes.")];
+        if (second == null)
+            events.RemoveAt(2);
+        Assert.That(SceneFinder.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
+    }
+
     [TestCase("a", new[] { 4, 5 })]
     [TestCase("b", new[] { 1, 4, 5 }, Description = "somebody else has the quest: the talk just goes on")]
     public void TheAnswerToAQuestBeginsAnotherScene(string giver, int[] lines)

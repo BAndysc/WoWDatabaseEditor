@@ -11,6 +11,8 @@ public static class SceneSummons
 {
     /// <summary>Who is summoned for the first line can be there a moment before it.</summary>
     private const int BeforeLineMs = 1500;
+    /// <summary>So many other ones of the entry come without the speaker: they come anyway, e.g. for a battle nearby.</summary>
+    private const int ManyWithoutIt = 5;
 
     /// <param name="related">of the sniff</param>
     /// <param name="events">of the sniff</param>
@@ -31,6 +33,16 @@ public static class SceneSummons
         for (int i = events.FirstAt(first.TimeMs - BeforeLineMs); members.Count > 0 && i < events.Count && events[i].TimeMs <= endMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } && members.Remove(guid))
                 spawns.Add(events[i]);
+        spawns.RemoveAll(spawn => events.Count(e => e.Type == SniffEventType.Spawn && e.Entry == spawn.Entry && !SaysIt(e.TimeMs)) >= ManyWithoutIt);
         return spawns;
+
+        // the same scene can be played for others as well
+        bool SaysIt(long aroundMs)
+        {
+            for (int i = events.FirstAt(aroundMs - (endMs - first.TimeMs)); i < events.Count && events[i].TimeMs <= aroundMs + BeforeLineMs; ++i)
+                if (events[i] is { Type: SniffEventType.Chat } line && line.Entry == first.Entry)
+                    return true;
+            return false;
+        }
     }
 }

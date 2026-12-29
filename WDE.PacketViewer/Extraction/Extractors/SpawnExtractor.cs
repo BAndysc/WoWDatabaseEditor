@@ -164,14 +164,15 @@ public class SpawnExtractor : ISniffCandidateExtractor
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
 
-        var row = await FindRow(context, place, area, siblings, notes);
+        // (what a spawn would get tells nothing when none is written)
+        var row = await FindRow(context, place, area, siblings, verdict.IsOnlyTold ? [] : notes);
         if (pool is { } found)
             notes.Add(found.Note);
         var ofEvents = events.UsualOf(item.IsGameObject, context.SpawnsOf(item).Select(s => s.Guid));
         if (ofEvents.Count > 0)
             notes.Add(events.Describe(ofEvents));
         var look = item.IsGameObject ? null : await looks.Of(place.Units);
-        if (look != null)
+        if (look != null && !verdict.IsOnlyTold)
             notes.Add(looks.NoteOf(look));
         var added = new NewSpawn(item, position, phases, row, pool, ofEvents, look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"),
             path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon));
@@ -181,7 +182,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = verdict.Confidence,
             Title = spot != null ? sharedSpots.TitleOf(spot, [item]) : $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
-            CreateQuery = verdict.WouldDouble ? null : execute => writer.Write(added, execute ? null : previewIndex),
+            CreateQuery = verdict.IsOnlyTold ? null : execute => writer.Write(added, execute ? null : previewIndex),
             Preview = SniffPreview.Spawn.Of(item, position, phases)
         };
     }
