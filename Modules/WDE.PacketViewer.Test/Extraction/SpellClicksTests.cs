@@ -12,7 +12,7 @@ public class VehicleRidersTests
     [Test]
     public void MostOftenSeenRiderOfEachSeat()
     {
-        var places = VehicleRiders.Find(new[] { ("A", 1, 5u), ("A", 1, 5u), ("A", 0, 6u), ("B", 1, 7u), ("C", 1, 7u) });
+        var places = VehicleRiders.Find([new("A", 1, 5), new("A", 1, 5), new("A", 0, 6), new("B", 1, 7), new("C", 1, 7)]);
         Assert.That(places.Select(p => (p.Seat, p.Rider, p.Seen)), Is.EqualTo(new[] { (0, 6u, 1), (1, 7u, 2) }));
         Assert.That(places[1].Others, Is.EqualTo(new[] { 5u }));
     }

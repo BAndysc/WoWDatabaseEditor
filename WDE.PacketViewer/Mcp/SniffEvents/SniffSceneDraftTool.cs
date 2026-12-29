@@ -9,6 +9,7 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
@@ -46,7 +47,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 new SceneScriptWriter(writer, composers.FirstOrDefault(), sceneReader, creatureReader, spells.Value)));
     }
 
-    public override string Name => "sniff_scene_draft";
+    public override string Name => ScriptTools.SniffSceneDraft;
     public override string Description => "Turns a scene of the sniff (a packet range and its actors) into a script draft with the original pauses: " +
         "an inline action list per actor for smart_script_update, or a relay for dbscript_update on CMaNGOS. " +
         "Texts, emotes, sounds, casts, moves, jumps and despawns are taken over; what happened right before the scene (a quest, a gossip, a click, " +
