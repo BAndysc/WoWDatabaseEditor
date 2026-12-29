@@ -78,7 +78,7 @@ public class PatrolPathWriter
 
     /// <summary>The way as the 3D view draws it, with the way back.</summary>
     public static List<UniversalWaypoint> Preview(PatrolPath path, ICreature spawn) =>
-        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path.IsRun).ToUniversal())];
+        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path).ToUniversal())];
 
     /// <returns>null = the core has no paths of creatures</returns>
     public async Task<IQuery?> Write(ICreature spawn, PatrolPath path, string? name, bool ofEntry)
@@ -93,7 +93,7 @@ public class PatrolPathWriter
         {
             var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
             var entryPathId = template is { PathId: > 0 } ? template.PathId : await attachment.FindEntryPathId(database, spawn.Entry);
-            AddPoints(query, attachment.EntryPathTable, entryPathId, points, path.IsRun, CommentOf(name, spawn, true));
+            AddPoints(query, attachment.EntryPathTable, entryPathId, points, path, CommentOf(name, spawn, true));
             if (attachment.EntryPathNeedsAddon)
                 query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Entry, IsTemplate = true, RowExists = template != null, PathId = entryPathId }));
             query.Add(attachment.EnableMovement(spawn.Guid, movement));
@@ -103,7 +103,7 @@ public class PatrolPathWriter
         var addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
         // the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced
         var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
-        AddPoints(query, attachment.PathTable, pathId, points, path.IsRun, CommentOf(name, spawn, false));
+        AddPoints(query, attachment.PathTable, pathId, points, path, CommentOf(name, spawn, false));
         // a row of the spawn replaces the whole template addon: keep its values
         if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
             query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Guid, Current = shared }));
@@ -113,7 +113,7 @@ public class PatrolPathWriter
 
     /// <summary>A path which belongs to no creature (waypoint_path of CMaNGOS).</summary>
     public void WriteShared(IMultiQuery query, uint pathId, PatrolPath path, Vector3 near, string name) =>
-        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path.IsRun))], name);
+        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path))], name);
 
     /// <summary>Takes the path away from a spawn and makes a shared one of it. Scripts of its points stay.</summary>
     /// <returns>false = the spawn has no path</returns>
@@ -133,10 +133,10 @@ public class PatrolPathWriter
         query.Add(mangosNames.TryUpdate(new PathName(pathId, name)));
     }
 
-    private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, bool run, string comment)
+    private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, PatrolPath path, string comment)
     {
         var firstId = schema?.FirstPointId(table) ?? 1;
-        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, run)).ToList();
+        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, path)).ToList();
         switch (table)
         {
             case WaypointTables.MangosCreatureMovement:
@@ -150,10 +150,18 @@ public class PatrolPathWriter
             default:
                 query.Add(waypointData.Delete(rows[0]));
                 query.Add(waypointData.BulkInsert(rows));
-                query.Add(pathHeader.TryUpdate(new WaypointPathHeader { PathId = pathId, MoveType = run ? 1 : 0, Comment = comment }));
+                query.Add(pathHeader.TryUpdate(new WaypointPathHeader
+                {
+                    PathId = pathId, MoveType = MoveTypeOf(path), Flags = path.IsCyclic ? ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
+                }));
                 break;
         }
     }
+
+    /// <summary>waypoint_path: the points go into one packet as they are, the server looks for no way between them.</summary>
+    private const int ExactSplinePath = 2;
+
+    private static int MoveTypeOf(PatrolPath path) => path.IsRun ? 1 : 0;
 
     private sealed record PathName(uint PathId, string Name) : IMangosWaypointsPathName;
 
@@ -176,12 +184,13 @@ public class PatrolPathWriter
     {
         private readonly TrackPoint point;
 
-        public Point(uint pathId, uint pointId, TrackPoint point, bool run)
+        public Point(uint pathId, uint pointId, TrackPoint point, PatrolPath path)
         {
             this.point = point;
             PathId = pathId;
             PointId = pointId;
-            MoveType = run ? 1 : 0;
+            MoveType = MoveTypeOf(path);
+            Velocity = path.OwnSpeed;
         }
 
         public uint PathId { get; }
@@ -197,7 +206,7 @@ public class PatrolPathWriter
         public float? Orientation => point.WaitMs is > 0 ? point.Orientation : null;
         float IMangosCreatureMovement.Orientation => Orientation ?? MangosNoOrientation;
         float IMangosWaypoint.Orientation => Orientation ?? MangosNoOrientation;
-        public float? Velocity => null;
+        public float? Velocity { get; }
         public uint Delay => point.WaitMs ?? 0;
         public uint WaitTime => Delay;
         public bool? SmoothTransition => null;
@@ -210,7 +219,7 @@ public class PatrolPathWriter
         public UniversalWaypoint ToUniversal() => new()
         {
             PathId = PathId, PointId = PointId, X = X, Y = Y, Z = Z, Orientation = Orientation, Delay = Delay,
-            MoveType = MoveType, Action = Action, ActionChance = ActionChance
+            MoveType = MoveType, Velocity = Velocity, Action = Action, ActionChance = ActionChance
         };
     }
 }

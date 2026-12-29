@@ -99,9 +99,13 @@ public static partial class PatrolPathFinder
             var cyclic = new MovementTrack { IsCyclic = true, FirstPacket = path.FirstPacketNumber, MoveSeconds = path.TotalMoveTime / (float)Amounts.MsPerSecond };
             foreach (var waypoint in whole.Waypoints)
                 AddPoint(cyclic, ToVector(waypoint));
-            // it ends where it begins
-            if (cyclic.Points.Count > FewestCorners && IsSamePlace(cyclic.Points[^1].Position, cyclic.Points[0].Position))
+            // it ends where it begins, and what comes before that is the way to it
+            var begin = cyclic.Points.FindIndex(p => IsSamePlace(p.Position, cyclic.Points[^1].Position));
+            if (cyclic.Points.Count - 1 - begin >= FewestCorners)
+            {
                 cyclic.Points.RemoveAt(cyclic.Points.Count - 1);
+                cyclic.Points.RemoveRange(0, begin);
+            }
             return cyclic;
         }
     }

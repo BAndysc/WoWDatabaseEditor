@@ -54,6 +54,10 @@ public sealed class PatrolPath
     public float Length { get; init; }
     /// <summary>Yards per second while moving, 0 = unknown.</summary>
     public float Speed { get; init; }
+    /// <summary>The server sent all of it at once: it goes through the points without a stop, and in the air when they are there.</summary>
+    public bool IsCyclic { get; init; }
+    /// <summary>What the server sent as one spline has a speed of its own, null = it goes as fast as the creature usually does.</summary>
+    public float? OwnSpeed => IsCyclic && Speed > 0 ? MathF.Round(Speed, 2) : null;
     /// <summary>Creatures walk with 2.5 yd/s and run with 7 by default.</summary>
     private const float RunSpeed = 4.5f;
     public bool IsRun => Speed > RunSpeed;

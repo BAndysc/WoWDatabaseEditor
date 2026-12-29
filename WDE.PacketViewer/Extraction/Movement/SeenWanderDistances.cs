@@ -14,6 +14,9 @@ public sealed class SeenWanderDistances
     /// <summary>Who went only a bit further has the same distance: the measure is not that exact.</summary>
     private const float SameDistance = 1.15f;
 
+    /// <summary>Not the middle one: nobody gets further than allowed, but many did not get that far yet.</summary>
+    private const float UsualPart = 0.75f;
+
     private readonly Dictionary<(uint entry, int map), float> usual;
 
     public SeenWanderDistances(IEnumerable<SniffedObject> creatures)
@@ -21,11 +24,15 @@ public sealed class SeenWanderDistances
         usual = creatures.Where(c => c.Moves >= EnoughMoves).GroupBy(c => (c.Entry, c.Map))
             .Select(same => (same.Key, Distances: same.Select(c => WanderArea.Of([c])?.Distance).OfType<float>().Order().ToList()))
             .Where(same => same.Distances.Count >= MinUnits)
-            .ToDictionary(same => same.Key, same => same.Distances[same.Distances.Count / 2]);
+            .ToDictionary(same => same.Key, same => same.Distances[(int)((same.Distances.Count - 1) * UsualPart)]);
     }
 
     /// <summary>null = too few of them were seen wandering.</summary>
     public float? Of(SniffedObject creature) => usual.TryGetValue((creature.Entry, creature.Map), out var distance) ? distance : null;
+
+    /// <summary>How far from its home the creature can have been all the time, 0 = it does not wander.</summary>
+    public float CanBeAway(SniffedObject creature) =>
+        creature.Moves < WanderArea.MinMoves || creature.RandomRatio > Extractors.PatrolExtractor.RandomMovementRatio ? Of(creature) ?? 0 : 0;
 
     /// <summary>The creature never was further away than one which wanders like the others of its entry gets.</summary>
     /// <param name="units">the same creature, once for each time it was in sight</param>
@@ -49,7 +56,7 @@ public sealed class SeenWanderDistances
     {
         if (Of(creature) is not { } others || seen > others * SameDistance)
             return seen;
-        if (seen < others)
+        if (seen * SameDistance < others)
             notes.Add($"It was seen going only {seen:0} yd far, but most others of the entry wander up to {others:0} yd");
         return others;
     }

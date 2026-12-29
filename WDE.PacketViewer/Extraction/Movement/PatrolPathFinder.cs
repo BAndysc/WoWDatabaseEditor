@@ -113,7 +113,7 @@ public static partial class PatrolPathFinder
         var speed = speeds.Count > 0 ? speeds[speeds.Count / 2] : 0;
 
         var observed = tracks.ConvertAll(t => new Observation(t));
-        PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason)
+        PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason, MovementTrack? cyclic = null)
         {
             lap = Finalize(lap, shape, observed);
             var length = LengthOf(lap) + (shape == PatrolShape.Partial ? 0 : Vector3.Distance(lap[0].Position, lap[^1].Position));
@@ -121,13 +121,14 @@ public static partial class PatrolPathFinder
             var limit = LimitOf(shape, evidence, Extent(lap.Select(p => p.Position).ToArray()));
             return new PatrolPath
             {
-                Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Speed = speed, Length = length,
+                Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Length = length,
+                IsCyclic = cyclic != null, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
                 Reason = $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked"
             };
         }
 
         if (tracks.Where(t => t.IsCyclic).MaxBy(t => t.Length) is { } cyclic)
-            return Result(PatrolShape.Loop, ExtractionConfidence.High, cyclic.Points, "sent as a cyclic spline");
+            return Result(PatrolShape.Loop, ExtractionConfidence.High, cyclic.Points, "sent as a cyclic spline", cyclic);
 
         PatrolPath? best = null;
         foreach (var points in Join(tracks))

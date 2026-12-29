@@ -3,6 +3,8 @@ using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Processing.Processors;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -112,6 +114,18 @@ public class PatrolPathFinderTests
         var path = PatrolPathFinder.Find(new[] { track });
         Assert.That(path!.Shape, Is.EqualTo(PatrolShape.Loop));
         Assert.That(path.Points.Count, Is.EqualTo(4));
+    }
+
+    [Test]
+    public void TheWayToACyclicSplineIsNoPartOfTheLap()
+    {
+        var whole = new IWaypointProcessor.Segment(20000, 0, new Vec3(), null) { Flags = UniversalSplineFlag.Cyclic };
+        whole.Waypoints.AddRange(Square.Prepend(new Vector3(500, 0, 0)).Append(Square[0]).Select(p => new Vec3 { X = p.X, Y = p.Y, Z = p.Z }));
+        var state = new IWaypointProcessor.UnitMovementState();
+        state.Paths.Add(new IWaypointProcessor.Path { Segments = { whole } });
+        var path = PatrolPathFinder.Find(PatrolPathFinder.Split(state))!;
+        Assert.That(path.Points.Count, Is.EqualTo(4));
+        Assert.That(path.OwnSpeed, Is.EqualTo(path.Length / 20).Within(0.01f));
     }
 
     [Test]

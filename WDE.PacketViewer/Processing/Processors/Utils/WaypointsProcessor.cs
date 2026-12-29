@@ -34,6 +34,10 @@ namespace WDE.PacketViewer.Processing.Processors
 
             public List<Path> Paths { get; } = new();
             public Segment? LastSegment { get; set; }
+            /// <summary>The last fight, when it began on the way of the unit and the unit did not go on yet.</summary>
+            public PathInterruption? Interruption { get; set; }
+            /// <summary>Of the movement before the last one.</summary>
+            public (DateTime Start, uint MoveTime, int Packet) BeforeLastMovement { get; set; }
         }
 
         public class Path
@@ -65,6 +69,8 @@ namespace WDE.PacketViewer.Processing.Processors
             public uint MoveTime { get; set; }
             public Vec3 InitialNpcPosition { get; }
             public List<Vec3> Waypoints { get; } = new();
+            /// <summary>Where the unit was sent, also when something else stopped it on the way. The waypoints end where it got.</summary>
+            public Vec3? Destination { get; set; }
             public float OriginalDistance { get; }
             public float? JumpGravity { get; set; }
             public UniversalSplineFlag Flags { get; set; }
@@ -136,6 +142,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 PathStartTime = startTime
             });
             state.HadCombat = false;
+            state.Interruption = null;
             state.Paths[^1].IsFirstPathAfterSpawn = state.Paths.Count == 1 && state.JustSpawned;
             state.LastSegment = null;
 
@@ -152,6 +159,7 @@ namespace WDE.PacketViewer.Processing.Processors
 
             foreach (ref readonly var point in points)
                 state.LastSegment.Waypoints.Add(point);
+            state.LastSegment.Destination = points[^1];
 
             if ((movement.SplineData->MoveData->Flags & UniversalSplineFlag.Parabolic) != 0 && movement.SplineData->MoveData->Jump != null)
             {
@@ -167,7 +175,10 @@ namespace WDE.PacketViewer.Processing.Processors
         {
             var state = Get(packet.Mover);
             if (state.InCombat)
+            {
+                state.Interruption?.LeavesWayAt(packet.Position);
                 return true;
+            }
 
             CheckIfNotRandom(state, packet.Mover, packet.Flags, packet.Jump);
             
@@ -188,7 +199,13 @@ namespace WDE.PacketViewer.Processing.Processors
             //    return true;
             //}
 
-            var timeSinceLastMovement = basePacket.Time.ToDateTime() - state.LastMovement;
+            var time = basePacket.Time.ToDateTime();
+            if (state.Interruption?.IsReturn(packet.Position, packet.Points[^1], time) == true)
+                return true;
+            var goesOnAfterFight = state.Interruption?.IsResumedAt(packet.Position, time) == true;
+            // the time of the fight is none of the way
+            var timeSinceLastMovement = (goesOnAfterFight ? state.Interruption!.Since : time) - state.LastMovement;
+            state.Interruption = null;
             // if > 0, then it has finished, if < 0 it hasn't finished yet
             var timeAfterLastMovementShallFinish = timeSinceLastMovement.TotalMilliseconds - state.LastMoveTime;
 
@@ -197,6 +214,8 @@ namespace WDE.PacketViewer.Processing.Processors
             
             TimeSpan? waitAfterTheLast = timeAfterLastMovementShallFinish > 0 && timeAfterLastMovementShallFinish < PAUSE_MIN_TIME ? TimeSpan.FromMilliseconds(timeAfterLastMovementShallFinish) : null;
             bool resumeAfterPause = timeAfterLastMovementShallFinish >= PAUSE_MIN_TIME;
+            if (goesOnAfterFight && !resumeAfterPause)
+                state.HadCombat = false;
             bool firstMovementAfterSpawn = state.LastDestroyed > 0;
             state.LastDestroyed = 0;
             
@@ -247,13 +266,15 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 state.Paths[^1].Segments[^1].Waypoints.AddRange(packet.Points);
             }
+            state.LastSegment.Destination = state.LastSegment.Waypoints[^1];
 
             if ((packet.Flags & UniversalSplineFlag.Parabolic) != 0 && packet.Jump != null)
             {
                 state.Paths[^1].Segments[^1].JumpGravity = packet.Jump->Gravity;
             }
 
-            state.LastMovement = basePacket.Time.ToDateTime();
+            state.BeforeLastMovement = (state.LastMovement, state.LastMoveTime, state.LastMovementNumber);
+            state.LastMovement = time;
             state.LastMoveTime = packet.MoveTime;
             state.LastMovementNumber = basePacket.Number;
             
@@ -271,11 +292,45 @@ namespace WDE.PacketViewer.Processing.Processors
         /// <summary>The client is told that a unit fights a bit after it stopped.</summary>
         private static readonly TimeSpan StopsForFight = TimeSpan.FromSeconds(1);
 
-        private static void SetInCombat(IWaypointProcessor.UnitMovementState state, uint unitFlags, DateTime time)
+        private void SetInCombat(IWaypointProcessor.UnitMovementState state, uint unitFlags, DateTime time)
         {
+            var wasInCombat = state.InCombat;
             state.InCombat = (unitFlags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
-            if (state.InCombat && state.LastSegment is { Stop: { } stop } last && time - stop.Time <= StopsForFight)
+            if (!state.InCombat)
+            {
+                state.Interruption?.End(time);
+                return;
+            }
+            Vec3? leavesAt = null;
+            if (state.LastSegment is { Stop: { } stop } last && time - stop.Time <= StopsForFight)
+            {
                 last.Stop = null;
+                leavesAt = stop.Position;
+                time = stop.Time;
+            }
+            if (wasInCombat || state.Interruption?.Reopen(time) == true)
+                return;
+            if (TakeBackWayToEnemy(state, time) is { } way)
+                (leavesAt, time) = (way.InitialNpcPosition, state.LastMovement + TimeSpan.FromMilliseconds(state.LastMoveTime));
+            state.Interruption = new PathInterruption(time, leavesAt);
+        }
+
+        /// <summary>The client can be told that a unit goes to its enemy before it is told that it fights.</summary>
+        /// <returns>null = the last movement is no such one</returns>
+        private IWaypointProcessor.Segment? TakeBackWayToEnemy(IWaypointProcessor.UnitMovementState state, DateTime time)
+        {
+            if (state.LastSegment is not { FinalTarget: not null } way || time - state.LastMovement > PathInterruption.OpeningTime || state.Paths is not [.., { } path])
+                return null;
+            path.Segments.Remove(way);
+            PacketToOriginalSplinePacket.Remove(state.LastMovementNumber);
+            if (path.Segments.Count == 0)
+                state.Paths.Remove(path);
+            state.LastSegment = state.Paths is [.., { Segments: [.., var before] }] ? before : null;
+            var (start, moveTime, packet) = state.BeforeLastMovement;
+            // the movement before it was cut where this one began
+            var untilThen = (uint)Math.Clamp(Math.Ceiling((state.LastMovement - start).TotalMilliseconds), 0, moveTime);
+            (state.LastMovement, state.LastMoveTime, state.LastMovementNumber) = (start, untilThen, packet);
+            return way;
         }
 
         private static void CutLastSegment(IWaypointProcessor.UnitMovementState state, Vec3 position, TimeSpan since)
@@ -329,6 +384,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 var state = Get(destroyed.Guid);
                 if (state.Paths.Count > 0)
                     state.Paths[^1].DestroysAfterPath = true;
+                state.Interruption = null;
                 state.LastDestroyed = basePacket.Number;
             }
 
@@ -336,7 +392,9 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 ref var outOfRange = ref packet.OutOfRange[i];
 
-                Get(outOfRange.Guid).LastDestroyed = basePacket.Number;
+                var state = Get(outOfRange.Guid);
+                state.Interruption = null;
+                state.LastDestroyed = basePacket.Number;
             }
 
             return true;
@@ -436,7 +494,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 if (anglesCount == 0)
                     return 0.5f;
                 var turning = 1 - ((anglesSum / anglesCount) / 2 + 0.5f);
-                return turning >= MinTurning && WanderShape.StaysAround(state.Paths) ? Math.Max(turning, StaysAroundRatio) : turning;
+                return turning >= MinTurning && WanderShape.StaysAround(state.Paths) || WanderShape.NeverReturns(state.Paths) ? Math.Max(turning, StaysAroundRatio) : turning;
             }
 
             if (!cachedRatios.TryGetValue(guid, out var ratio))
