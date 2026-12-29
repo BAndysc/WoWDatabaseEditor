@@ -39,6 +39,10 @@ public class SpellClicksTests
     }
 
     [Test]
+    public void TheCreatureAnswersTheSpellOfTheClick() =>
+        Assert.That(FindOne(Click(0), Cast(20, "P", 2), Cast(20, "C", 3, "P")), Is.EqualTo(((uint?)2, NpcSpellClickFlags.CasterClicker, false)));
+
+    [Test]
     public void SpellWithoutTarget()
     {
         Assert.That(FindOne(Click(0), Cast(20, "P", 2)), Is.EqualTo(((uint?)2, NpcSpellClickFlags.CasterClicker, false)));

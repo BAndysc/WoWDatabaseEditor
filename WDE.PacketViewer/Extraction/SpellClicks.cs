@@ -51,7 +51,11 @@ public static class SpellClicks
                     continue;
                 var other = e.Guid == player ? clicked : player;
                 if (e.Target == other || e.Targets is { Count: 1 } && e.Targets[0] == other)
-                    between ??= e;
+                {
+                    // the click made the player cast, and a script of the creature answers that
+                    if (e.Guid != clicked || alone?.Guid != player)
+                        between ??= e;
+                }
                 else if (e.Target == null || e.Target == e.Guid)
                     alone ??= e;
             }

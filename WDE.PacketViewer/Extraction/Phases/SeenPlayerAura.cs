@@ -90,7 +90,7 @@ public sealed class SeenPlayerAura(uint spell)
             MissedAtPacket = place.Packet;
     }
 
-    /// <summary>Adds what one sniff tells.</summary>
+    /// <summary>Adds what one sniff tells. What an item of the player casts is not of a place.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="places">where the player was</param>
     /// <param name="player">the guid</param>
@@ -101,6 +101,7 @@ public sealed class SeenPlayerAura(uint spell)
         foreach (var aura in auras.Values)
             aura.hasAura = aura.cameWithoutQuest = false;
         var questSteps = events.Where(e => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward && e.Quest.HasValue).ToList();
+        var ofItems = events.Where(e => e is { Type: SniffEventType.PlayerUseItem, Spell: not null }).Select(e => e.Spell!.Value).ToHashSet();
         int next = 0, firstAuras = 0;
         AreaChange here = default;
         foreach (var e in events)
@@ -109,7 +110,7 @@ public sealed class SeenPlayerAura(uint spell)
                 continue;
             if (firstAuras == 0)
                 firstAuras = e.Packet;
-            if (e.DurationMs.HasValue || !isMeant(spell))
+            if (e.DurationMs.HasValue || ofItems.Contains(spell) || !isMeant(spell))
                 continue;
             VisitUntil(e.TimeMs - SameMomentMs);
             // the next place is told right after the auras which it gives and takes

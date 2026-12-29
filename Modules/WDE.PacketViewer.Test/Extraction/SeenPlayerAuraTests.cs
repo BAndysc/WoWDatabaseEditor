@@ -36,6 +36,14 @@ public class SeenPlayerAuraTests
     }
 
     [Test]
+    public void TheSpellOfAnItemIsOfNoPlace()
+    {
+        var auras = new Dictionary<uint, SeenPlayerAura>();
+        SeenPlayerAura.Read([Other, Of(8900, SniffEventType.PlayerUseItem), Gets(9000), Loses(20000)], [At(9100, Zone, Area)], "p", spell => spell == Spell, auras);
+        Assert.That(auras, Is.Empty);
+    }
+
+    [Test]
     public void AnAreaWhereItStaysHasItToo()
     {
         var aura = Read([Other, Gets(9000), Loses(30000)], At(9100, Zone, Area), At(20000, Zone, 2620), At(30100, Zone, 0));
