@@ -158,9 +158,10 @@ internal sealed class AmbientPlanner
 
     private void AddAnswer(HitLines lines)
     {
-        plan.Notes.Add($"It speaks at once when {spells.Named(lines.To)} hits it ({lines.Count} of {lines.Hits} hits, first in packet {lines.Packets[0]}): the draft has an event of that hit" +
+        var answer = new SpellAnswer(lines.To, new TimeRange(TimeRounding.Down(lines.After.Min), TimeRounding.Up(lines.After.Max)));
+        plan.Notes.Add($"It speaks {(answer.IsAtOnce ? "at once" : lines.After)} {(answer.IsAtOnce ? "when" : "after")} {spells.Named(lines.To)} hits it ({lines.Count} of {lines.Hits} hits, first in packet {lines.Packets[0]}): the draft has an event of that hit" +
                        (lines.IsMostlyAnswered ? "" : ". The other hits had no line: give the event a chance, or look if only the first hit of a creature makes it speak"));
-        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Lines, Line = lines.Line, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(lines.To, default) });
+        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Lines, Line = lines.Line, RepeatMin = 0, RepeatMax = 0, Answers = answer });
     }
 
     private void AddChannel(EndlessChannel channel)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -43,6 +44,12 @@ internal static class SceneDoubts
         return scene.Lines.TrueForAll(l => l.Guid == first.Guid) && starts >= EnoughAlone && starts > plays.Count * OftenAlone
             ? $"The first line is said {starts} times, and only {plays.Count} times something follows: rather what follows has a reason of its own" : null;
     }
+
+    /// <summary>Several creatures of one entry, and each one speaks because a spell hit it: nobody talks to the others.</summary>
+    /// <param name="scene">with its lines</param>
+    /// <param name="answers">of the sniffs</param>
+    internal static bool AreAnswers(SeenScene scene, HitLineFinder answers) => scene.Lines.Count > 1 && scene.Lines.DistinctBy(l => l.Guid).Count() == scene.Lines.Count && IsOfOneEntry(scene) &&
+        scene.Lines[0].Entry is { } entry && answers.Find(entry) is { } found && scene.Lines.TrueForAll(l => found.Line.Texts.Contains(l.Text));
 
     /// <summary>All speakers are of the same entry.</summary>
     public static bool IsOfOneEntry(SeenScene scene) => scene.Lines.TrueForAll(l => l.Entry == scene.Lines[0].Entry);

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction;
@@ -117,13 +118,15 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     public uint? SpellBeforeAll(IReadOnlyList<Deeds> all) => SpellsBeforeAll(all) is { Count: > 0 } common ? common[0] : null;
 
     /// <summary>All such spells, in the order of their ids.</summary>
-    public IReadOnlyList<uint> SpellsBeforeAll(IReadOnlyList<Deeds> all)
+    /// <param name="all">at least two</param>
+    /// <param name="withinMs">the longest time from the hit to the deed</param>
+    public IReadOnlyList<uint> SpellsBeforeAll(IReadOnlyList<Deeds> all, int withinMs = AtOnceMs)
     {
         HashSet<uint>? common = null;
         foreach (var deeds in all)
             foreach (var time in deeds.TimesMs)
             {
-                var before = HitsOf(deeds).Where(h => time - h.TimeMs is >= 0 and <= AtOnceMs).Select(h => h.Spell);
+                var before = HitsOf(deeds).Where(h => time - h.TimeMs >= 0 && time - h.TimeMs <= withinMs).Select(h => h.Spell);
                 if (common == null)
                     common = [.. before];
                 else
@@ -149,6 +152,12 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
         var hits = HitsOf(deeds).Where(h => spells.ThrowsTarget(h.Spell)).ToList();
         return hits.Count == 0 ? 0 : deeds.TimesMs.Count(time => hits.Exists(h => time - h.TimeMs is >= 0 and <= AtOnceMs));
     }
+
+    /// <summary>The time from the last hit of the spell to each deed.</summary>
+    /// <param name="all">a hit comes before each of them</param>
+    /// <param name="spell">of the hits</param>
+    public TimeRange? TimeSince(IReadOnlyList<Deeds> all, uint spell) =>
+        TimeRange.Of([.. all.SelectMany(deeds => deeds.TimesMs.Select(time => (int)(time - HitsOf(deeds).Last(h => h.Spell == spell && h.TimeMs <= time).TimeMs)))]);
 
     /// <summary>How many times the spell hit the creature.</summary>
     public int CountOf(Deeds deeds, uint spell) => HitsOf(deeds).Count(h => h.Spell == spell);

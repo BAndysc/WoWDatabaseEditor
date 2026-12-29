@@ -157,6 +157,9 @@ public sealed class SniffExtractionContext
     /// <summary>The spawn at the spot can't be the one of the object: another entry stood exactly there at the same time.</summary>
     public bool IsSpotTakenFrom(SniffedObject item, Vector3 spot) => (item.IsGameObject ? ObjectsOnSpots : CreaturesOnSpots).IsTakenFrom(item, spot);
 
+    /// <summary>What creatures say after the hits of a spell.</summary>
+    internal HitLineFinder HitLines => field ??= new HitLineFinder(Sniffs);
+
     public SeenHits Hits => field ??= new SeenHits(Sniffs.Select(s => s.Events));
 
     /// <summary>The auras of the players which change what they see, by the spell.</summary>

@@ -49,6 +49,25 @@ internal static class MangosDrafts
         return ids.Length > 0 ? new EventAiAction(EventAiActionType.Text, [.. ids.Take(MaxTextsOfEvent)]) : null;
     }
 
+    /// <summary>The same for a dbscript.</summary>
+    /// <returns>null = broadcast_text does not have the first line</returns>
+    public static IReadOnlyList<DbScriptParameter>? TextParameters(SceneStep line, SceneBroadcastTexts texts, List<string> notes)
+    {
+        if (texts.Of(line.Text ?? "") is not { } text)
+        {
+            notes.Add($"broadcast_text has no '{line.Text}': add it and then a Talk step to the script");
+            return null;
+        }
+        var parameters = new List<DbScriptParameter> { new(DbScriptParameters.Text, text.Id) };
+        foreach (var other in line.OtherTexts)
+            if (parameters.Count < DbScriptParameters.MaxTexts && texts.Of(other) is { } otherText)
+                parameters.Add(new DbScriptParameter(DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));
+            else
+                notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");
+        NoteOtherChatType(line.Text, line.ChatType, text, notes);
+        return parameters;
+    }
+
     public static SniffScriptDraft EventStartsRelay(uint entry, long relay, EventAiEventType id, EventAiEventFlags flags, ScriptParameters parameters,
         EventAiTarget target = EventAiTarget.Self) =>
         EventAi(entry, [new EventAiEvent { Id = id, Flags = flags, Params = parameters, Actions = [StartRelayAction(relay, target)] }]);

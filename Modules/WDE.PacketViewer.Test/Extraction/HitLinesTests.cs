@@ -4,6 +4,7 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.DBC;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
@@ -42,6 +43,20 @@ public class HitLinesTests
         if (found != null)
             Assert.That((found.Count, found.Hits, found.Line.Lines.Count()), Is.EqualTo((3, 3, 2)));
     }
+
+    [TestCase(5, 3000, 5, true)]
+    [TestCase(4, 3000, 4, false, Description = "too few lines")]
+    [TestCase(5, 3000, 9, false, Description = "often it says nothing")]
+    [TestCase(5, 9000, 5, false, Description = "much later")]
+    public void ItCanSpeakLater(int lines, int delay, int hits, bool isFound)
+    {
+        var found = Find(Enumerable.Range(0, hits).Select(i => Hit(i * Minute)), Enumerable.Range(0, lines).Select(i => Line(i * Minute + delay + i * 200, $"{i % 3}")));
+        Assert.That(found?.After, Is.EqualTo(isFound ? new TimeRange(delay, delay + (lines - 1) * 200) : null));
+    }
+
+    [Test]
+    public void LinesAfterDifferentTimesAreNoAnswers() =>
+        Assert.That(Find(Enumerable.Range(0, 5).Select(i => Hit(i * Minute)), Enumerable.Range(0, 5).Select(i => Line(i * Minute + 1000 + i * 1000))), Is.Null);
 
     [TestCase(SniffEventType.CombatEnter)]
     [TestCase(SniffEventType.Death)]

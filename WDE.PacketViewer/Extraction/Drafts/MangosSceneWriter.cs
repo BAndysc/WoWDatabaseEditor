@@ -246,14 +246,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         var hasVoice = false;
         if (texts.Of(step.Text ?? "") is { } text)
         {
-            var parameters = new List<DbScriptParameter> { new(DbScriptParameters.Text, text.Id) };
-            foreach (var other in step.OtherTexts)
-                if (parameters.Count < DbScriptParameters.MaxTexts && texts.Of(other) is { } otherText)
-                    parameters.Add(new DbScriptParameter(DbScriptParameters.RandomText(parameters.Count + 1), otherText.Id));
-                else
-                    notes.Add($"The random text '{other}' is left out: not in broadcast_text, or more than {DbScriptParameters.MaxTexts} texts");
-            Add(roles, DbScriptCommand.Talk, parameters);
-            NoteOtherChatType(step.Text, step.ChatType, text, notes);
+            Add(roles, DbScriptCommand.Talk, TextParameters(step, texts, notes)!);
             hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
             if (step.Id != 0 && text.EmoteId1 == 0)
                 Add(roles, DbScriptCommand.Emote, [new(DbScriptParameters.Emote, step.Id)]);

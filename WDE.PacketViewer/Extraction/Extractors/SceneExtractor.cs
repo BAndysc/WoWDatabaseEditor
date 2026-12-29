@@ -78,6 +78,9 @@ public class SceneExtractor : ISniffCandidateExtractor
                 notes.Add($"An escort: it goes {escort.Yards:0} yd in {(escort.EndMs - escort.StartMs).Seconds()}, and the scene ends with the last thing it does then");
             var ofServer = entries.Select(e => ServerScript.NoteOf(database.GetCachedCreatureTemplate(e))).OfType<string>().ToList();
             notes.InsertRange(0, ofServer);
+            // (the draft of the creature has them)
+            if (SceneDoubts.AreAnswers(scene, context.HitLines))
+                continue;
             var random = entries.Select(e => new RandomSpeaker(e, OrderOf(scene, e)!)).Where(s => s.Order != null).ToList();
             // the order is the one of all plays, another one of them tells nothing new
             if (random.Count > 0 && random.Count(s => suggested.Add(s.Order)) == 0)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Combat;
@@ -19,6 +20,9 @@ public sealed record HitLines(uint To, IReadOnlyList<uint> AllBefore, int Count,
     /// <summary>In percent of the hits.</summary>
     private const int MostlyAnswered = 50;
 
+    /// <summary>The time from the hit to the line, zero = at once.</summary>
+    public TimeRange After { get; init; }
+
     public bool IsSure => Count >= ManyLines && IsMostlyAnswered;
     /// <summary>Otherwise it is said only sometimes.</summary>
     public bool IsMostlyAnswered => Amounts.IsAtLeast(Count, Hits, MostlyAnswered);
@@ -32,6 +36,9 @@ internal sealed class HitLineFinder
     private const int LeastAnswered = 20;
     /// <summary>Between the line and the begin of a fight or a death: these have lines of their own.</summary>
     private const int BeforeMs = 500, AfterMs = 1000;
+
+    /// <summary>A line can come later, e.g. when the creature has stood up. Then it has to come always, and after nearly the same time.</summary>
+    private const int LaterMs = 6000, LaterSpreadMs = 1500, LaterLines = 5, LaterAnswered = 80;
 
     private readonly record struct Unit(int Sniff, string Guid);
 
@@ -48,7 +55,7 @@ internal sealed class HitLineFinder
     }
 
     /// <param name="entry">of the creatures</param>
-    /// <returns>null = not all of their lines come right after the same spell</returns>
+    /// <returns>null = not all of their lines come after the same spell</returns>
     public HitLines? Find(uint entry)
     {
         var (lines, deeds) = (new SeenLines(), new List<SeenHits.Deeds>());
@@ -63,13 +70,26 @@ internal sealed class HitLineFinder
             }
             deeds.Add(new SeenHits.Deeds(sniff, guid, [.. said.Select(l => l.TimeMs)]));
         }
-        if (lines.Times < MinLines || hits.SpellsBeforeAll(deeds) is not { Count: > 0 } before)
+        if (lines.Times < MinLines)
             return null;
+        if (hits.SpellsBeforeAll(deeds) is not { Count: > 0 } before)
+            return lines.Times >= LaterLines ? FindLater(entry, lines, deeds, packets) : null;
         // the one which hits them without a line, too, does something else
         var (spell, count) = before.Select(s => (Spell: s, Hits: deeds.Sum(d => hits.CountOf(d, s)))).MinBy(s => (s.Hits, s.Spell));
         return Amounts.IsAtLeast(lines.Times, count, LeastAnswered)
-            ? new HitLines(spell, before, lines.Times, count, SceneStep.Saying(entry, lines.Values.OrderByDescending(l => l.Count).Select(l => l.First)), packets) : null;
+            ? new HitLines(spell, before, lines.Times, count, StepOf(entry, lines), packets) : null;
     }
+
+    private HitLines? FindLater(uint entry, SeenLines lines, List<SeenHits.Deeds> deeds, List<int> packets)
+    {
+        var before = hits.SpellsBeforeAll(deeds, LaterMs);
+        foreach (var spell in before)
+            if (hits.TimeSince(deeds, spell) is { Length: <= LaterSpreadMs } after && deeds.Sum(d => hits.CountOf(d, spell)) is var count && Amounts.IsAtLeast(lines.Times, count, LaterAnswered))
+                return new HitLines(spell, before, lines.Times, count, StepOf(entry, lines), packets) { After = after };
+        return null;
+    }
+
+    private static SceneStep StepOf(uint entry, SeenLines lines) => SceneStep.Saying(entry, lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
 
     private static List<SniffEvent> LinesOf(IReadOnlyList<SniffEvent> events)
     {

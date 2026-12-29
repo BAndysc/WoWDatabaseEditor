@@ -61,6 +61,8 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
         }
         return action switch
         {
+            { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After: var after } } => TextParameters(action.Line!, texts, notes) is { } said
+                ? [await StartRelay([DbScriptRow.Wait(after.Middle), new DbScriptRow { Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Talk, Source = DbScriptObject.OriginalSource, Params = said }])] : [],
             { Kind: AmbientKind.Lines } => Say(action.Line!, texts, notes) is { } line ? [line] : [],
             { Kind: AmbientKind.Emotes, Emotes: [var only] } => [new EventAiAction(EventAiActionType.Emote, [only])],
             { Kind: AmbientKind.Emotes } => [RandomEmote(EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes))],
