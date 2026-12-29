@@ -55,4 +55,12 @@ public class SpawnsElsewhereTests
         var spawns = Enumerable.Range(0, here).Select(i => Spawn((uint)i, SeenMap, 0)).Concat(Enumerable.Range(here, away).Select(i => Spawn((uint)i, OtherMap, 0))).ToList();
         Assert.That(SpawnsElsewhere.Find(spawns, [Seen("A", 0)], new HashSet<string>())!.Value.AreMost, Is.EqualTo(areMost));
     }
+
+    [TestCase(false, true, Description = "its spawn is on a ship")]
+    [TestCase(true, false)]
+    public void TheOnlySpawnIsTheOneWhichCameAlong(bool hasSpawnHere, bool isSame)
+    {
+        List<ICreature> spawns = hasSpawnHere ? [Spawn(5, OtherMap, 0), Spawn(6, SeenMap, 0)] : [Spawn(5, OtherMap, 0)];
+        Assert.That(SpawnsElsewhere.Find(spawns, [Seen("A", 0)], new HashSet<string> { "A" }) == null, Is.EqualTo(isSame));
+    }
 }

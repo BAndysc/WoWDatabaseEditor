@@ -229,6 +229,12 @@ internal sealed class AmbientPlanner
 
     private void AddBuff(AmbientKey key, AmbientObservation seen, int duration)
     {
+        if (record.IsOnlyOfSpawn(seen, duration))
+        {
+            plan.Notes.Add($"Not in the draft: {namer.NameOf(key, seen)}. All {seen.Count} casts came in the moment of a spawn, and nobody saw one of the creatures for the {((long)duration).Seconds()} which it lasts: " +
+                           "it belongs to the auras of creature_template_addon, no timer casts it again");
+            return;
+        }
         plan.Actions.Add(new AmbientAction { Kind = key.Kind, Spell = key.Spell, First = AfterBegin, RepeatMin = duration, RepeatMax = duration });
         plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Units.Count} creatures cast it on themselves, {(seen.Intervals.Count == 0 ? "once each" : $"and again after {TimeRange.Of(seen.Intervals)}")}. " +
                        $"It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");

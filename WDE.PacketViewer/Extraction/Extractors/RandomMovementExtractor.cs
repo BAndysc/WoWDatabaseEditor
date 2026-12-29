@@ -88,10 +88,16 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
     private SniffCandidate OfFewMoves(List<SniffedObject> units, int moves, float distance)
     {
         var spawn = PositionOf(units[0].DatabaseCreature!);
-        var away = units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => Vector3.Distance(p.Position, spawn)).DefaultIfEmpty().Min();
+        var yards = units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => Vector3.Distance(p.Position, spawn)).DefaultIfEmpty().ToList();
+        var (away, farthest) = (yards.Min(), yards.Max());
         List<string> notes = [$"Only {moves} {(moves == 1 ? "move" : "moves")}, but others of the entry wander"];
         if (away <= distance)
-            return CandidateOf(units, distance, notes);
+        {
+            if (farthest <= distance * NearHome)
+                return CandidateOf(units, distance, notes);
+            notes.Add($"It was seen up to {farthest:0} yd away from the spawn, which the area does not cover: maybe the spawn has a wrong position, or it has a path");
+            return CandidateOf(units, distance, notes, isSure: false);
+        }
         // (a few steps away from it are no other home: the area can be wider)
         if (away <= distance * NearHome)
         {

@@ -45,12 +45,15 @@ internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IR
 
     public bool IsGameObject => Places[0].Units[0].IsGameObject;
 
+    /// <summary>Then a random choice of the server would be wrong.</summary>
+    public bool IsNoChoice => Confidence == ExtractionConfidence.Low && !IsReplaced && !IsOnWay;
+
     public string Note => IsReplaced ? $"The same ones share {Alike} {(Alike == 1 ? "spot" : "spots")}, but what the database has there was never seen on any of its spawns: rather it is wrong, or of another phase or time, and the seen one belongs there alone"
         : IsOnWay ? $"The same ones share {Alike} spots. This one was not seen exactly on the spawn, but it moves around it, and what the database has there was never seen: probably it is one more of these spots" : Confidence switch
     {
         ExtractionConfidence.High => $"The same ones share {Alike} spots, and never two of them were there at once: each time the server chooses one",
         ExtractionConfidence.Medium => "Never two of them were there at once: each time the server chooses one",
-        _ => "Never two of them were there at once, but each of them is there only once in the world: rather one takes the place of the other for a phase, an event or the time of the day"
+        _ => "Never two of them were there at once, but each of them is there only once in the world: rather one takes the place of the other for a phase, an event or the time of the day, or the wrong one is in the database. Nothing is written for it: with a random choice each would be missing half of the time"
     };
 }
 

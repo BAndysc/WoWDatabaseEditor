@@ -49,7 +49,7 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
     internal string TitleOf(SharedSpot spot, IEnumerable<SniffedObject> added)
     {
         var (guid, map, position) = spot.Spawn.Place;
-        return $"{string.Join(", ", added.Select(NameOf))} can appear at the spawn {guid} of {string.Join(", ", spot.Known.Select(e => NameOf(spot, e)))} ({position.X:0} {position.Y:0} {position.Z:0}, map {map})";
+        return $"{string.Join(", ", added.Select(NameOf))} {(spot.IsNoChoice ? "was seen instead of what is" : "can appear")} at the spawn {guid} of {string.Join(", ", spot.Known.Select(e => NameOf(spot, e)))} ({position.X:0} {position.Y:0} {position.Z:0}, map {map})";
     }
 
     /// <summary>The spawn is there, only what appears on it is not complete. (when the core has a table for it)</summary>
@@ -71,7 +71,7 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
             Confidence = spot.Confidence, Notes = notes,
             Title = TitleOf(spot, units),
             Details = new { map = spawn.Place.Map, x = spawn.Position.X, y = spawn.Position.Y, z = spawn.Position.Z, entries = spot.Entries },
-            CreateQuery = _ => Task.FromResult<IQuery?>(provider!.Share(spot.IsGameObject, spawn.Guid, spot.Entries, NamesOf(spot))),
+            CreateQuery = spot.IsNoChoice ? null : _ => Task.FromResult<IQuery?>(provider!.Share(spot.IsGameObject, spawn.Guid, spot.Entries, NamesOf(spot))),
             Preview = SniffPreview.Spawn.Of(item, spot.Places[0].Position, [])
         };
     }

@@ -123,7 +123,9 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var walkedBefore = newPaths.SameWalker(place);
         var path = newPaths.Of(place, area);
         var verdict = await doubts.Judge(place, area, pool, path?.Path);
-        if (spot != null)
+        if (spot is { IsNoChoice: true })
+            verdict.IsKnown(spot.Note);
+        else if (spot != null)
             verdict.AtMost(spot.Confidence, spot.Note);
         else if (shared != null)
             verdict.AtMost(ExtractionConfidence.Low, sharedSpots.WhatIsFirst(shared, item, pools.Of(shared.Spawn.Guid)));

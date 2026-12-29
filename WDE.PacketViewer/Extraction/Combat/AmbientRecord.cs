@@ -308,6 +308,13 @@ public sealed class AmbientRecord
     private bool IsOwnBuff(AmbientObservation seen, int durationMs) =>
         seen.IsOwnBuff(durationMs) && seen.SeenFor.Count(ms => ms > durationMs) is var with && SeenFor.Count(ms => ms > durationMs) <= with * 2;
 
+    /// <summary>In milliseconds.</summary>
+    private const int MomentOfSpawn = 500;
+
+    /// <summary>A buff which they have from the spawn on, and nothing tells that it is cast again when it is over.</summary>
+    internal bool IsOnlyOfSpawn(AmbientObservation buff, int durationMs) =>
+        buff.Intervals.Count == 0 && buff.AfterSpawn.Count == buff.Count && buff.AfterSpawn.TrueForAll(ms => ms <= MomentOfSpawn) && SeenFor.TrueForAll(ms => ms <= durationMs);
+
     /// <returns>null = it is no buff which the creatures cast on themselves</returns>
     public int? BuffDurationOf(AmbientKey key, AmbientObservation seen, IDbcSpellService spells) =>
         key.Kind == AmbientKind.Spell && !seen.IsFarewell && spells.BuffDurationOf(key.Spell) is { } duration && IsOwnBuff(seen, duration) ? duration : null;

@@ -24,6 +24,9 @@ public readonly record struct SpawnsElsewhere(int Count, int All, IReadOnlyList<
     /// <returns>null = all spawns are where the creatures were seen</returns>
     public static SpawnsElsewhere? Find(IReadOnlyList<ICreature> spawns, IReadOnlyList<SniffedObject> creatures, IReadOnlySet<string> units)
     {
+        // (the only one came along: its spawn is on a ship, or a script brought it)
+        if (spawns.Count == 1 && creatures.Any(c => c.DatabaseGuid == null))
+            return null;
         var elsewhere = spawns.Count(s => !creatures.Any(c => IsNear(s, c)));
         return elsewhere == 0 || elsewhere * LeastShare < spawns.Count ? null
             : new SpawnsElsewhere(elsewhere, spawns.Count, [.. creatures.Where(c => units.Contains(c.GuidString)).Select(c => c.DatabaseGuid).OfType<uint>().Distinct().Order()]);
