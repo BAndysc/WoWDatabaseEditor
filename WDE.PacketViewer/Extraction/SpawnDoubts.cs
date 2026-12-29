@@ -14,6 +14,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
 {
     /// <summary>A moving creature this close to a spawn of its entry nobody was matched to is probably that spawn.</summary>
     private const float WanderingDistance = 60;
+    /// <summary>So far nothing wanders by chance.</summary>
+    private const float FarAway = 30;
     /// <summary>Further away is another zone.</summary>
     private const float ZoneYards = 1000;
     /// <summary>Two on the same spot are this close, only the numbers are rounded.</summary>
@@ -53,6 +55,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Medium, area is { } wandered
                 ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
                 : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
+            if (area == null && IsOnTheWay(place))
+                verdict.AtMost(ExtractionConfidence.Low, "It went away and no path was found: where it belongs is not known, or a script moves it");
             if (nearest is { Yards: <= WanderingDistance } free)
                 verdict.AtMost(ExtractionConfidence.Low, $"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
@@ -64,6 +68,14 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes appear at some of their places in turn: without a pool this one is always there");
         else if (nearest is { Yards: <= WanderingDistance } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
+    }
+
+    /// <summary>It was seen going far from one place to another, and not on a path.</summary>
+    private static bool IsOnTheWay(SeenPlace place)
+    {
+        var tracks = place.Units.SelectMany(u => u.Tracks).ToList();
+        return tracks.Exists(t => t.Points.Count > 0 && Vector3.Distance(t.Points[0].Position, t.Points[^1].Position) >= FarAway)
+               && PatrolPathFinder.Find(tracks) is not { Confidence: > ExtractionConfidence.Low };
     }
 
     private void JudgeRespawn(SeenPlace place, SpawnVerdict verdict)

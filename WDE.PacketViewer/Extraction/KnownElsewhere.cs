@@ -47,14 +47,15 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     private async Task<uint?> FindPath(SeenPlace place)
     {
         var item = place.Units[0];
-        var seen = place.Units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => p.Position).ToList();
-        if (seen.Count < EnoughPlaces)
+        // each on its own: another one which wanders can be seen at the same place
+        var seen = place.Units.Select(u => u.Tracks.SelectMany(t => t.Points).Select(p => p.Position).ToList()).Where(p => p.Count >= EnoughPlaces).ToList();
+        if (seen.Count == 0)
             return null;
         if (!pathsOfEntry.TryGetValue(item.Entry, out var ofEntry))
             pathsOfEntry[item.Entry] = ofEntry = await LoadPaths(item.Entry);
         foreach (var (spawn, points) in ofEntry)
             if (spawn.Map == item.Map && !WasThere(spawn.Guid, place)
-                && Amounts.IsAtLeast(seen.Count(p => PatrolPathFinder.DistanceTo(points, p) <= OnPath), seen.Count, MostPlaces))
+                && seen.Exists(way => Amounts.IsAtLeast(way.Count(p => PatrolPathFinder.DistanceTo(points, p) <= OnPath), way.Count, MostPlaces)))
                 return spawn.Guid;
         return null;
     }

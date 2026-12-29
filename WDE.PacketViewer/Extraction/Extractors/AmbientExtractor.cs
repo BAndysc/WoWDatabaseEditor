@@ -75,6 +75,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
+        var partners = new TalkPartners(context.Sniffs, context.Creatures);
         var atStops = new PathStopReader(context.Sniffs, spells).PacketsOf(context.Creatures);
         foreach (var record in observer.Observe(context.Sniffs, context.OnlyEntry, atStops))
         {
@@ -100,7 +101,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
                 [.. context.Creatures.Where(c => c.Entry == entry)]).Plan();
-            if (things.ContainsKey(AmbientKey.Emotes))
+            var talk = things.ContainsKey(AmbientKey.Emotes) ? partners.Of(entry) : null;
+            if (talk is { } partner)
+                notes.Insert(0, DraftQuestion.Of(partner.Describe()));
+            else if (things.ContainsKey(AmbientKey.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
             if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().ToList() is { Count: > 0 } drafted &&
                 SpawnsElsewhere.Find(context.CreatureSpawns.GetValueOrDefault(entry) ?? [], [.. context.Creatures.Where(c => c.Entry == entry)],
@@ -118,7 +122,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = summon is not { IsOfClass: true } && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
+                Confidence = talk == null && summon is not { IsOfClass: true } && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),

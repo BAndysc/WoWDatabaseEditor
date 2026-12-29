@@ -228,10 +228,16 @@ public unsafe partial class SniffEventCollector
     {
         var guid = updated.Guid;
         if (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) && health == 0 && (updateObjectFollower.GetInt(guid, UpdateFields.UnitHealth) ?? 1) != 0)
+        {
             Add(basePacket, SniffEventType.Death, guid);
+            GetObject(guid, basePacket).DeathPacket = basePacket.Number;
+        }
         if (health > 0)
+        {
+            GetObject(guid, basePacket).DeathPacket = null;
             CorrectHealth(basePacket, guid, health, updated.Values.TryGetInt(UpdateFields.UnitMaxHealth, out var newMax) ? newMax
                 : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitMaxHealth, 0));
+        }
 
         if (updated.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
         {

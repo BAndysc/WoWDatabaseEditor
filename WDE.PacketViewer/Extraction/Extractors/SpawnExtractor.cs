@@ -307,17 +307,13 @@ public class SpawnExtractor : ISniffCandidateExtractor
             if (wanders)
                 foreach (var track in place.Units.SelectMany(u => u.Tracks))
                     distance = Math.Min(distance, PatrolPathFinder.DistanceTo(track.Points, position));
-            if (distance > bestDistance || place.Units.Any(u => SniffExtractionContext.Overlap(u, item) && !(distance <= SpawnDoubts.SameSpot && IsRespawnOf(u, item))))
+            if (distance > bestDistance || place.Units.Any(u => SniffExtractionContext.Overlap(u, item)))
                 continue;
             best = place;
             bestDistance = distance;
         }
         return best;
     }
-
-    /// <summary>The corpse of the one before is still there.</summary>
-    private static bool IsRespawnOf(SniffedObject before, SniffedObject item) =>
-        item.First.Spawned && before.First.FirstPacket < item.First.FirstPacket && before.Sightings.Exists(s => s.Info.EventCounts.ContainsKey(SniffEventType.Death));
 
     private static float Orientation(SniffedObject item) =>
         item.First.FirstOrientation ?? (item.IsGameObject && item.First.Rotation is { } r ? 2 * MathF.Atan2(r[2], r[3]) : 0);

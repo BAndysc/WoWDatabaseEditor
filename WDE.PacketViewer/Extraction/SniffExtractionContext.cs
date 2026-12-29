@@ -313,8 +313,7 @@ public sealed class SniffExtractionContext
     {
         foreach (var (sniffA, infoA) in a.Sightings)
         foreach (var (sniffB, infoB) in b.Sightings)
-            if (sniffA == sniffB && infoA.FirstPacket <= (infoB.DespawnPacket ?? infoB.LastPacket) &&
-                infoB.FirstPacket <= (infoA.DespawnPacket ?? infoA.LastPacket))
+            if (sniffA == sniffB && infoA.FirstPacket <= infoB.LastAlivePacket && infoB.FirstPacket <= infoA.LastAlivePacket)
                 return true;
         return false;
     }

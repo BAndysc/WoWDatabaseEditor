@@ -51,6 +51,15 @@ public class MisplacedSpawnsTests
     public void OneOfManyHasToBeCloser(float x, bool isFound) => Assert.That(Find(At(0), [Spawn(1, x), Spawn(2, 500)]), Is.EqualTo(isFound ? (1u, false) : ((uint, bool)?)null));
 
     [Test]
+    public void ACorpseIsNotThereAnyMore()
+    {
+        var (dead, respawned) = (At(0).Units[0], At(0, first: 5).Units[0]);
+        Assert.That(SniffExtractionContext.Overlap(dead, respawned), Is.True);
+        dead.First.DeathPacket = 4;
+        Assert.That(SniffExtractionContext.Overlap(dead, respawned), Is.False);
+    }
+
+    [Test]
     public void WhoMovesCanBeAnywhere()
     {
         Assert.That(Find(At(0, moves: 1), [Spawn(1, 10)]), Is.Null);

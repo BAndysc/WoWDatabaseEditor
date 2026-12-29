@@ -160,6 +160,12 @@ public sealed class SniffObjectInfo
     public int FirstPacket { get; set; }
     public int LastPacket { get; set; }
     public int? DespawnPacket { get; set; }
+    /// <summary>Null = it lives, as far as it was seen.</summary>
+    public int? DeathPacket { get; set; }
+    /// <summary>From then on another one of its spawn can be there: a corpse does not count.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public int LastAlivePacket => DeathPacket ?? DespawnPacket ?? LastPacket;
     /// <summary>true = created by a spawn (summon, respawn) while in sight, false = was already there (came in range)</summary>
     public bool Spawned { get; set; }
     /// <summary>It fought already when it came into sight the first time: it can be far from its home.</summary>

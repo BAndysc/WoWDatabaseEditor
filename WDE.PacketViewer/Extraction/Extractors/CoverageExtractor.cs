@@ -59,6 +59,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             (deeds ??= new SeenDeeds()).Add(e);
         }
 
+        var partners = new TalkPartners(context.Sniffs, context.Creatures);
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
             if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null || context.HasNothingToScript(group.Key))
@@ -84,6 +85,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var cause = DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting);
             if (cause is { } before)
                 notes.Add(await before.Describe(database, spells));
+            if (counts.ContainsKey(SniffEventType.Emote) && partners.Of(group.Key) is { } talk)
+                notes.Add(talk.Describe());
             var isTooLittle = cause == null && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
             if (isTooLittle)
                 notes.Add("Seen too rarely to tell when it does that");
