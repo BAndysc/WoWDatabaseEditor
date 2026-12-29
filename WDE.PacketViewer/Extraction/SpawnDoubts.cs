@@ -36,6 +36,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly Visitors visitors = new(context.Creatures);
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
+    private readonly ShortStops stops = new(context.Sniffs, context.Creatures);
 
     /// <param name="place">what was seen</param>
     /// <param name="area">where it wandered, null = it did not</param>
@@ -124,6 +125,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
                 $"The entry has a single spawn, {home.Yards:0} yd away, and never two were seen at once: probably it is the same one, which a script or an event brought here");
         else if (item.Moves == 0 && !context.SpawnsOf(item).Any())
             verdict.Lower("The entry has no spawn at all: check that no script or event of the server summons it");
+        if (!sharesSpot && verdict.Confidence > ExtractionConfidence.Low && stops.Find(place) is { } seconds)
+            verdict.AtMost(ExtractionConfidence.Medium, $"It stood, but it was seen for {seconds} s only and most others of the entry walk around: maybe its home is some yards away, and it wanders like them");
     }
 
     /// <returns>null = there are several of the entry</returns>
