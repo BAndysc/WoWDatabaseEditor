@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using TheMaths;
+using WDE.Common.Database;
 using WDE.MapSpawns.ViewModels;
 using WDE.Module.Attributes;
 using WDE.SqlQueryGenerator;
@@ -130,7 +131,7 @@ public interface IWaypointEditorService
 
     /// <summary>Opens the path of the creature (or of its entry), a new one when it has none. Nothing changes in the
     /// database or in the spawn before the path is saved, see <see cref="EditablePath.AttachQuery"/>.</summary>
-    Task<EditablePath?> OpenProposedPath(CreatureSpawnInstance creature, bool ofEntry);
+    Task<EditablePath?> OpenProposedPath(CreatureSpawnInstance creature, bool ofEntry, MovementType movement = MovementType.Waypoint);
 
     /// <summary>Deletes all waypoints of the creature's attached path (through the normal save
     /// pipeline, so it lands in the session) and detaches it (MovementType=0, Trinity also

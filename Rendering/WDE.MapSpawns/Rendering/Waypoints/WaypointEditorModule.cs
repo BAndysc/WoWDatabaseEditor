@@ -670,13 +670,15 @@ public class WaypointEditorModule : IGameModule
         }
 
         spawnSelectionService.SelectedSpawn.Value = creature;
-        if (await service.OpenProposedPath(creature, request.OfEntry) is not { } path)
+        if (await service.OpenProposedPath(creature, request.OfEntry, request.Movement) is not { } path)
             return;
         path.ReplaceAllPoints(request.Points);
         if (path.Header is { } header)
             path.UpdateHeader(header with
             {
                 MoveType = request.Points[0].MoveType ?? header.MoveType,
+                Flags = request.IsOneSpline ? header.Flags | IWaypointPathHeader.ExactSplinePath : header.Flags & ~IWaypointPathHeader.ExactSplinePath,
+                Velocity = request.IsOneSpline ? request.Points[0].Velocity : header.Velocity,
                 Comment = string.IsNullOrEmpty(header.Comment) ? request.Comment : header.Comment
             });
 

@@ -24,7 +24,7 @@ public sealed record SeenFormation(WalkingGroup Group, IReadOnlyDictionary<uint,
     /// <summary>False = it is not known well enough where they go.</summary>
     private bool HasWay => HasPath(SpawnOf(Group.Leader)) || Path != null && (Path.Confidence != ExtractionConfidence.Low || Group.Yards >= LongWay);
 
-    private static bool HasPath(ICreature spawn) => spawn.MovementType is MovementType.Waypoint or MovementType.LinearPath;
+    private static bool HasPath(ICreature spawn) => spawn.MovementType.HasPath();
 
     /// <summary>Looks for them in all sniffs: a pair counts by the longest way which was seen of it.</summary>
     public static IReadOnlyList<SeenFormation> Find(SniffExtractionContext context)

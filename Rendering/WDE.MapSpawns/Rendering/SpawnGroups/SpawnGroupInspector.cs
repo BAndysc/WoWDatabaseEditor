@@ -640,7 +640,7 @@ public sealed class SpawnGroupInspector : IInspectorSection
                 ImGui.EndCombo();
             }
 
-            if (f.MovementType is MovementType.Waypoint or MovementType.SplinePath or MovementType.LinearPath)
+            if (f.MovementType.HasPath())
             {
                 int pathId = f.PathId;
                 ImGui.SetNextItemWidth(120);

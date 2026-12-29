@@ -55,7 +55,7 @@ public partial class PathPreviewViewModel : ObservableBase, IWizard, IMapContext
                 if (!visibleRect.Contains(new Point(editorCoords.editorX, editorCoords.editorY)))
                     continue;
 
-                if (creature.MovementType != MovementType.Waypoint)
+                if (!creature.MovementType.HasPath())
                     continue;
 
                 if (token.IsCancellationRequested)
@@ -68,10 +68,11 @@ public partial class PathPreviewViewModel : ObservableBase, IWizard, IMapContext
                     if (addon == null)
                         addon = await databaseProvider.GetCreatureTemplateAddon(creature.Entry);
 
-                    if (addon == null || addon.PathId == 0)
+                    var pathId = addon is { SplinePathId: > 0 } && creature.MovementType == MovementType.SplinePath ? addon.SplinePathId : addon?.PathId ?? 0;
+                    if (pathId == 0)
                         continue;
                 
-                    var path = await databaseProvider.GetWaypointData(addon.PathId);
+                    var path = await databaseProvider.GetWaypointData(pathId);
                     if (path != null)
                         paths.Add(new PathViewModel(creature, path));   
                 }

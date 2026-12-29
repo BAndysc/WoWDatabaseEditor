@@ -37,13 +37,21 @@ namespace WDE.Common.Database
         Idle = 0,
         Random = 1,
         Waypoint = 2,
-        SplinePath = 3, // cmangos
+        /// <summary>The whole path is one closed spline (CMaNGOS, TrinityCore Cataclysm).</summary>
+        SplinePath = 3,
         LinearPath = 4 // cmangos
+    }
+
+    public static class MovementTypeExtensions
+    {
+        public static bool HasPath(this MovementType movement) => movement is MovementType.Waypoint or MovementType.SplinePath or MovementType.LinearPath;
     }
 
     public interface IBaseCreatureAddon
     {
         uint PathId { get; }
+        /// <summary>The path of <see cref="MovementType.SplinePath"/>, for cores which have it here.</summary>
+        uint SplinePathId => 0;
         uint Mount { get; }
         uint MountCreatureId { get; }
         byte StandState { get; }

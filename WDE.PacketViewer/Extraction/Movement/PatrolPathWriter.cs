@@ -54,7 +54,8 @@ public class PatrolPathWriter
 
     /// <summary>How a creature walks the path on the current core.</summary>
     public MovementType MovementOf(PatrolPath path) =>
-        path.Shape == PatrolShape.BackAndForth && attachment != null ? attachment.BackAndForth : MovementType.Waypoint;
+        attachment == null ? MovementType.Waypoint : path.IsCyclic ? attachment.ClosedSpline(path.Flies)
+            : path.Shape == PatrolShape.BackAndForth ? attachment.BackAndForth : MovementType.Waypoint;
 
     /// <summary>The points as the tables need them: the way back is not there when the core goes it by itself.</summary>
     /// <param name="path">all of it</param>
@@ -92,10 +93,10 @@ public class PatrolPathWriter
         if (ofEntry)
         {
             var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
-            var entryPathId = template is { PathId: > 0 } ? template.PathId : await attachment.FindEntryPathId(database, spawn.Entry);
+            var entryPathId = attachment.ResolveAttachedPathId(spawn.Guid, template, spawn.MovementType) ?? await attachment.FindEntryPathId(database, spawn.Entry);
             AddPoints(query, attachment.EntryPathTable, entryPathId, points, path, CommentOf(name, spawn, true));
             if (attachment.EntryPathNeedsAddon)
-                query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Entry, IsTemplate = true, RowExists = template != null, PathId = entryPathId }));
+                query.Add(addons.TryUpdate(attachment.EntryAddon(spawn.Entry, template, entryPathId, movement)));
             query.Add(attachment.EnableMovement(spawn.Guid, movement));
             return query.Close();
         }
@@ -152,14 +153,11 @@ public class PatrolPathWriter
                 query.Add(waypointData.BulkInsert(rows));
                 query.Add(pathHeader.TryUpdate(new WaypointPathHeader
                 {
-                    PathId = pathId, MoveType = MoveTypeOf(path), Flags = path.IsCyclic ? ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
+                    PathId = pathId, MoveType = MoveTypeOf(path), Flags = path.IsCyclic ? IWaypointPathHeader.ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
                 }));
                 break;
         }
     }
-
-    /// <summary>waypoint_path: the points go into one packet as they are, the server looks for no way between them.</summary>
-    private const int ExactSplinePath = 2;
 
     private static int MoveTypeOf(PatrolPath path) => path.IsRun ? 1 : 0;
 

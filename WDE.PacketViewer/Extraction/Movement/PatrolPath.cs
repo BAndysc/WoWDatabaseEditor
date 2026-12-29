@@ -22,6 +22,8 @@ public sealed class MovementTrack
     public List<TrackStop> Stops { get; } = [];
     /// <summary>The server sent the whole path as one cyclic spline: the points are exactly one lap.</summary>
     public bool IsCyclic { get; init; }
+    /// <summary>Of a cyclic one: it goes through the air or the water.</summary>
+    public bool Flies { get; init; }
     public int FirstPacket { get; init; }
     /// <summary>The index of the sniff.</summary>
     public int Sniff { get; set; }
@@ -56,8 +58,30 @@ public sealed class PatrolPath
     public float Speed { get; init; }
     /// <summary>The server sent all of it at once: it goes through the points without a stop, and in the air when they are there.</summary>
     public bool IsCyclic { get; init; }
+    /// <summary>Of a cyclic one: it goes through the air or the water.</summary>
+    public bool Flies { get; init; }
     /// <summary>What the server sent as one spline has a speed of its own, null = it goes as fast as the creature usually does.</summary>
     public float? OwnSpeed => IsCyclic && Speed > 0 ? MathF.Round(Speed, 2) : null;
+    /// <summary>The points of a circle are that close to it, in yards.</summary>
+    private const float CircleTolerance = 0.5f;
+    /// <summary>Fewer points can be any shape.</summary>
+    private const int LeastCirclePoints = 6;
+
+    /// <summary>In yards, null = the way is no circle. The server makes circles by itself, nobody placed their points.</summary>
+    public float? CircleRadius()
+    {
+        if (!IsCyclic || Points.Count < LeastCirclePoints)
+            return null;
+        var center = Vector3.Zero;
+        foreach (var point in Points)
+            center += point.Position / Points.Count;
+        var radius = Vector3.Distance(Points[0].Position, center);
+        foreach (var point in Points)
+            if (MathF.Abs(Vector3.Distance(point.Position, center) - radius) > CircleTolerance)
+                return null;
+        return radius;
+    }
+
     /// <summary>Creatures walk with 2.5 yd/s and run with 7 by default.</summary>
     private const float RunSpeed = 4.5f;
     public bool IsRun => Speed > RunSpeed;

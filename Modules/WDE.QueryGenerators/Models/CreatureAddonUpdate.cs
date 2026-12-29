@@ -20,6 +20,8 @@ public class CreatureAddonUpdate
 
     /// <summary>The waypoint path, for cores which have it here.</summary>
     public uint? PathId { get; init; }
+    /// <summary>The path of <see cref="MovementType.SplinePath"/>, for cores which have it here.</summary>
+    public uint? SplinePathId { get; init; }
     public uint? Mount { get; init; }
     public byte? StandState { get; init; }
     public byte? AnimTier { get; init; }

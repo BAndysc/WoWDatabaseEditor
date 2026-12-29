@@ -548,17 +548,19 @@ public class WaypointEditorService : IWaypointEditorService
         // full editor: apply the attachment as document field updates (creature_addon columns are
         // flattened into the creature editor), so it is undoable, saved with the unified Save and
         // lands in the SESSION query. Headless: execute the SQL directly. Idempotent either way.
+        // a creature which has a path already goes on walking it in the same way
+        var movement = creature.MovementType.HasPath() ? creature.MovementType : MovementType.Waypoint;
         if (worldEditService.IsAvailable)
-            worldEditService.SetSpawnFields(true, creature.Guid, attachmentProvider.AttachFields(pathId), "Attach waypoint path");
+            worldEditService.SetSpawnFields(true, creature.Guid, attachmentProvider.AttachFields(pathId, movement), "Attach waypoint path");
         else
-            await Execute(attachmentProvider.Attach(creature.Guid, pathId));
+            await Execute(attachmentProvider.Attach(creature.Guid, pathId, movement));
         sessionAttachedPaths[creature.Guid] = pathId;
 
         return await LoadPath(source, pathId, creature.Guid)
                ?? NewPath(source, pathId, creature.Guid);
     }
 
-    public async Task<EditablePath?> OpenProposedPath(CreatureSpawnInstance creature, bool ofEntry)
+    public async Task<EditablePath?> OpenProposedPath(CreatureSpawnInstance creature, bool ofEntry, MovementType movement)
     {
         if (attachmentProvider == null || creaturePathSource is not { } source)
             return null;
@@ -570,12 +572,12 @@ public class WaypointEditorService : IWaypointEditorService
         {
             source = WaypointSources.All.First(s => s.ToFlag() == attachmentProvider.EntryPathTable);
             var template = attachmentProvider.EntryPathNeedsAddon ? await databaseProvider.GetCreatureTemplateAddon(creature.Entry) : null;
-            key = template is { PathId: > 0 } ? template.PathId : await attachmentProvider.FindEntryPathId(databaseProvider, creature.Entry);
+            key = attachmentProvider.ResolveAttachedPathId(creature.Guid, template, creature.MovementType) ?? await attachmentProvider.FindEntryPathId(databaseProvider, creature.Entry);
             if (attachmentProvider.EntryPathNeedsAddon)
-                attach.Add(addonGen.TryUpdate(new CreatureAddonUpdate { Key = creature.Entry, IsTemplate = true, RowExists = template != null, PathId = key }));
+                attach.Add(addonGen.TryUpdate(attachmentProvider.EntryAddon(creature.Entry, template, key, movement)));
             else
                 creatureGuid = 0;
-            attach.Add(attachmentProvider.EnableMovement(creature.Guid));
+            attach.Add(attachmentProvider.EnableMovement(creature.Guid, movement));
         }
         else
         {
@@ -584,7 +586,7 @@ public class WaypointEditorService : IWaypointEditorService
             key = attachmentProvider.ResolveAttachedPathId(creature.Guid, own, creature.MovementType) ?? await attachmentProvider.FindPathId(databaseProvider, creature.Guid);
             if (own == null && source == WaypointSource.TrinityWaypointData && await databaseProvider.GetCreatureTemplateAddon(creature.Entry) is { } shared)
                 attach.Add(addonGen.TryUpdate(new CreatureAddonUpdate { Key = creature.Guid, Current = shared }));
-            attach.Add(attachmentProvider.Attach(creature.Guid, key));
+            attach.Add(attachmentProvider.Attach(creature.Guid, key, movement));
         }
 
         var path = await LoadPath(source, key, creatureGuid, key2) ?? NewPath(source, key, creatureGuid, key2);

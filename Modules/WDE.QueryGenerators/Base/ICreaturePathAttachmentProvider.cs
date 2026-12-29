@@ -1,6 +1,7 @@
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
 
 namespace WDE.QueryGenerators.Base;
@@ -28,6 +29,11 @@ public interface ICreaturePathAttachmentProvider
     /// <see cref="MovementType.Waypoint"/>, the core knows only loops: the points of the way back have to be in the path.</summary>
     MovementType BackAndForth => MovementType.Waypoint;
 
+    /// <summary>The movement of a creature which goes round without a stop, all in one spline. <see cref="MovementType.Waypoint"/>
+    /// when the core has no other one for it.</summary>
+    /// <param name="flies">or swims</param>
+    MovementType ClosedSpline(bool flies) => MovementType.Waypoint;
+
     /// <summary>The keys for new paths of this creature, see <see cref="CreaturePathIds.FindPathId"/>.</summary>
     PathIdRange PathIdsOf(uint creatureGuid);
 
@@ -44,7 +50,7 @@ public interface ICreaturePathAttachmentProvider
     /// the table editor sees them ("column", or "foreign_table.column" for columns flattened from a
     /// foreign table like creature_addon). The full editor applies these to its hosted creature
     /// document, so the attachment is save/undo/SESSION first-class instead of raw live SQL.</summary>
-    IReadOnlyList<(string column, long value)> AttachFields(uint pathId);
+    IReadOnlyList<(string column, long value)> AttachFields(uint pathId, MovementType movement = MovementType.Waypoint);
 
     /// <summary>Field updates detaching the path (see <see cref="AttachFields"/>).</summary>
     IReadOnlyList<(string column, long value)> DetachFields();
@@ -64,4 +70,12 @@ public interface ICreaturePathAttachmentProvider
 
     /// <summary>The same as document fields, see <see cref="AttachFields"/>.</summary>
     IReadOnlyList<(string column, long value)> EnableMovementFields();
+
+    /// <summary>What <c>creature_template_addon</c> needs for a path of the entry, see <see cref="EntryPathNeedsAddon"/>.</summary>
+    /// <param name="entry">of the creature</param>
+    /// <param name="current">null = there is no row</param>
+    /// <param name="pathId">of the path</param>
+    /// <param name="movement">of the creatures</param>
+    CreatureAddonUpdate EntryAddon(uint entry, ICreatureTemplateAddon? current, uint pathId, MovementType movement) =>
+        new() { Key = entry, IsTemplate = true, RowExists = current != null, PathId = pathId };
 }

@@ -450,15 +450,17 @@ public class QueryGeneratorTester
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
             yield return () => attachment.Detach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
+            yield return () => attachment.Attach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First, attachment.ClosedSpline(true));
             yield return () => attachment.EnableMovement(0xFFFFFF - 1, attachment.BackAndForth);
             if (attachment.EntryPathNeedsAddon)
-                yield return () => creatureAddon.Update(new CreatureAddonUpdate { Key = 0xFFFFFF - 1, IsTemplate = true, PathId = attachment.EntryPathIdsOf(0xFFFFFF - 1).First });
+                yield return () => creatureAddon.Update(attachment.EntryAddon(0xFFFFFF - 1, null, attachment.EntryPathIdsOf(0xFFFFFF - 1).First, attachment.ClosedSpline(true)));
         }
     }
 
     private class TestAddon : IBaseCreatureAddon
     {
         public uint PathId => 1;
+        public uint SplinePathId => 1;
         public uint Mount => 1;
         public uint MountCreatureId => 1;
         public byte StandState => 1;

@@ -58,6 +58,8 @@ internal abstract class BaseCreatureAddonQueryProvider : IUpdateQueryProvider<Cr
 internal abstract class BaseTrinityCreatureAddonQueryProvider : BaseCreatureAddonQueryProvider
 {
     protected abstract string PathColumn { get; }
+    /// <summary>Null = the core has no own column for it.</summary>
+    protected virtual string? SplinePathColumn => null;
     protected virtual bool HasMountCreature => true;
 
     public override CreatureAddonColumns Columns => CreatureAddonColumns.AnimTier | CreatureAddonColumns.VisFlags | CreatureAddonColumns.PvP | CreatureAddonColumns.VisibilityDistance;
@@ -66,6 +68,8 @@ internal abstract class BaseTrinityCreatureAddonQueryProvider : BaseCreatureAddo
     {
         var current = diff.Current;
         update = SetNumber(update, PathColumn, diff.PathId, current?.PathId, all);
+        if (SplinePathColumn != null)
+            update = SetNumber(update, SplinePathColumn, diff.SplinePathId, current?.SplinePathId, all);
         update = SetNumber(update, "mount", diff.Mount, current?.Mount, all);
         if (HasMountCreature)
             update = SetNumber(update, "MountCreatureID", null, current?.MountCreatureId, all);
@@ -94,6 +98,7 @@ internal class TrinityWrathCreatureAddonQueryProvider : BaseTrinityCreatureAddon
 internal class TrinityCataCreatureAddonQueryProvider : BaseTrinityCreatureAddonQueryProvider
 {
     protected override string PathColumn => "waypointPathId";
+    protected override string SplinePathColumn => "cyclicSplinePathId";
     protected override bool HasMountCreature => false;
 }
 

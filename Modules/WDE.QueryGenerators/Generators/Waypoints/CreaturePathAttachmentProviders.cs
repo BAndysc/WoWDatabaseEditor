@@ -1,7 +1,10 @@
+using System.Collections.Generic;
+using System.Linq;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
 using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
 
 namespace WDE.QueryGenerators.Generators.Waypoints;
@@ -18,11 +21,46 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
     private const uint PathsOfSpawn = 10, PathsOfEntry = 100;
 
     protected abstract string AddonPathColumn { get; }
+    /// <summary>For <see cref="MovementType.SplinePath"/>. Null = the core doesn't know it.</summary>
+    protected virtual string? AddonSplinePathColumn => null;
 
     public WaypointTables PathTable => WaypointTables.WaypointData;
 
-    public uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType) =>
-        addon is { PathId: > 0 } ? addon.PathId : null;
+    public MovementType ClosedSpline(bool flies) => AddonSplinePathColumn != null ? MovementType.SplinePath : MovementType.Waypoint;
+
+    private bool IsSpline(MovementType movement) => AddonSplinePathColumn != null && movement == MovementType.SplinePath;
+
+    /// <summary>The movements which the core doesn't know become a usual path.</summary>
+    private MovementType Known(MovementType movement) => IsSpline(movement) ? movement : MovementType.Waypoint;
+
+    /// <summary>The core wants only one of the two paths.</summary>
+    private IEnumerable<(string Column, uint PathId)> PathColumns(uint pathId, MovementType movement)
+    {
+        yield return (AddonPathColumn, IsSpline(movement) ? 0 : pathId);
+        if (AddonSplinePathColumn != null)
+            yield return (AddonSplinePathColumn, IsSpline(movement) ? pathId : 0);
+    }
+
+    private IUpdateQuery SetPath(IMultiQuery multi, uint creatureGuid, uint pathId, MovementType movement)
+    {
+        var update = multi.Table(DatabaseTable.WorldTable("creature_addon")).Where(row => row.Column<uint>("guid") == creatureGuid).ToUpdateQuery();
+        foreach (var (column, value) in PathColumns(pathId, movement))
+            update = update.Set(column, value);
+        return update;
+    }
+
+    public CreatureAddonUpdate EntryAddon(uint entry, ICreatureTemplateAddon? current, uint pathId, MovementType movement) => new()
+    {
+        Key = entry, IsTemplate = true, RowExists = current != null, PathId = IsSpline(movement) ? 0 : pathId,
+        SplinePathId = IsSpline(movement) ? pathId : current is { SplinePathId: > 0 } ? 0 : null
+    };
+
+    public uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType) => addon switch
+    {
+        { SplinePathId: > 0 } when IsSpline(movementType) => addon.SplinePathId,
+        { PathId: > 0 } => addon.PathId,
+        _ => null
+    };
 
     public PathIdRange PathIdsOf(uint creatureGuid) => new(creatureGuid * PathsOfSpawn, PathsOfSpawn);
 
@@ -30,9 +68,8 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
     {
         var multi = Queries.BeginTransaction(DataDatabaseType.World);
         multi.Table(DatabaseTable.WorldTable("creature_addon")).InsertIgnore(new { guid = creatureGuid });
-        multi.Table(DatabaseTable.WorldTable("creature_addon"))
-            .Where(row => row.Column<uint>("guid") == creatureGuid).Set(AddonPathColumn, pathId).Update();
-        multi.Add(MovementTypeSql.Set(creatureGuid, (int)movement));
+        SetPath(multi, creatureGuid, pathId, movement).Update();
+        multi.Add(MovementTypeSql.Set(creatureGuid, (int)Known(movement)));
         return multi.Close();
     }
 
@@ -40,25 +77,18 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
     {
         var multi = Queries.BeginTransaction(DataDatabaseType.World);
         multi.Table(DatabaseTable.WorldTable("creature_addon")).InsertIgnore(new { guid = creatureGuid });
-        multi.Table(DatabaseTable.WorldTable("creature_addon"))
-            .Where(row => row.Column<uint>("guid") == creatureGuid).Set(AddonPathColumn, 0).Update();
+        SetPath(multi, creatureGuid, 0, MovementType.Idle).Update();
         multi.Add(MovementTypeSql.Set(creatureGuid, 0));
         return multi.Close();
     }
 
     // the creature editor definitions flatten creature_addon as a foreign table, so the attachment
     // is expressible as plain document field updates
-    public IReadOnlyList<(string column, long value)> AttachFields(uint pathId) => new (string, long)[]
-    {
-        ($"creature_addon.{AddonPathColumn}", pathId),
-        ("MovementType", 2),
-    };
+    public IReadOnlyList<(string column, long value)> AttachFields(uint pathId, MovementType movement) =>
+        [.. PathColumns(pathId, movement).Select(c => ($"creature_addon.{c.Column}", (long)c.PathId)), ("MovementType", (long)Known(movement))];
 
-    public IReadOnlyList<(string column, long value)> DetachFields() => new (string, long)[]
-    {
-        ($"creature_addon.{AddonPathColumn}", 0),
-        ("MovementType", 0),
-    };
+    public IReadOnlyList<(string column, long value)> DetachFields() =>
+        [.. PathColumns(0, MovementType.Idle).Select(c => ($"creature_addon.{c.Column}", 0L)), ("MovementType", 0)];
 
     public WaypointTables EntryPathTable => WaypointTables.WaypointData;
 
@@ -66,7 +96,7 @@ internal abstract class BaseTrinityCreaturePathAttachmentProvider : ICreaturePat
 
     public bool EntryPathNeedsAddon => true;
 
-    public IQuery EnableMovement(uint creatureGuid, MovementType movement) => MovementTypeSql.Set(creatureGuid, (int)movement);
+    public IQuery EnableMovement(uint creatureGuid, MovementType movement) => MovementTypeSql.Set(creatureGuid, (int)Known(movement));
 
     public IReadOnlyList<(string column, long value)> EnableMovementFields() => new (string, long)[] { ("MovementType", 2) };
 }
@@ -85,6 +115,7 @@ internal class TrinityCreaturePathAttachmentProvider : BaseTrinityCreaturePathAt
 internal class TrinityCataCreaturePathAttachmentProvider : BaseTrinityCreaturePathAttachmentProvider
 {
     protected override string AddonPathColumn => "waypointPathId";
+    protected override string AddonSplinePathColumn => "cyclicSplinePathId";
 }
 
 [AutoRegister]
@@ -105,7 +136,7 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
     // creature_movement is keyed by the creature guid itself, so the actual "has a path" signal is
     // the movement type - an idle creature with no rows must read as unattached, not as an empty path
     public uint? ResolveAttachedPathId(uint creatureGuid, IBaseCreatureAddon? addon, MovementType movementType) =>
-        movementType is MovementType.Waypoint or MovementType.LinearPath ? creatureGuid : null;
+        movementType.HasPath() ? creatureGuid : null;
 
     public PathIdRange PathIdsOf(uint creatureGuid) => new(creatureGuid, 1);
 
@@ -113,12 +144,12 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
 
     public MovementType BackAndForth => MovementType.LinearPath;
 
+    // (the core always makes a flight of it)
+    public MovementType ClosedSpline(bool flies) => flies ? MovementType.SplinePath : MovementType.Waypoint;
+
     public IQuery Detach(uint creatureGuid, uint pathId) => MovementTypeSql.Set(creatureGuid, 0);
 
-    public IReadOnlyList<(string column, long value)> AttachFields(uint pathId) => new (string, long)[]
-    {
-        ("MovementType", 2),
-    };
+    public IReadOnlyList<(string column, long value)> AttachFields(uint pathId, MovementType movement) => [("MovementType", (long)movement)];
 
     public IReadOnlyList<(string column, long value)> DetachFields() => new (string, long)[]
     {

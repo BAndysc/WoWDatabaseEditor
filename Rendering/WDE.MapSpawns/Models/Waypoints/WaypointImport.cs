@@ -31,6 +31,12 @@ public sealed class WaypointImportRequest
     /// <summary>With <see cref="AttachGuid"/>: the path belongs to the entry of the creature, not to the spawn.</summary>
     public bool OfEntry { get; init; }
 
+    /// <summary>With <see cref="AttachGuid"/>: how the creature walks the path.</summary>
+    public MovementType Movement { get; init; } = MovementType.Waypoint;
+
+    /// <summary>The creature goes through all points without a stop, for cores which have a flag of the path for it.</summary>
+    public bool IsOneSpline { get; init; }
+
     /// <summary>For a path which has a place for it and no comment yet.</summary>
     public string? Comment { get; init; }
 

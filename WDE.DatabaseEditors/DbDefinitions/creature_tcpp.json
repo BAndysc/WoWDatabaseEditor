@@ -103,7 +103,7 @@
         {
           "name": "Movement Type",
           "db_column_name": "MovementType",
-          "value_type": "DatabaseMovementTypeParameter"
+          "value_type": "DatabaseMovementTypeCataParameter"
         },
         {
           "name": "Script Name",

@@ -55,7 +55,8 @@ public sealed class SniffCandidate
 public abstract record SniffPreview(int Map)
 {
     /// <summary>OfEntry: the path is for the entry, not for the spawn.</summary>
-    public sealed record Path(int Map, uint Entry, uint Guid, bool OfEntry, string Comment, IReadOnlyList<UniversalWaypoint> Points) : SniffPreview(Map);
+    public sealed record Path(int Map, uint Entry, uint Guid, bool OfEntry, string Comment, IReadOnlyList<UniversalWaypoint> Points,
+        MovementType Movement = MovementType.Waypoint, bool IsOneSpline = false) : SniffPreview(Map);
     public sealed record Spawn(int Map, uint Entry, bool IsCreature, Vector3 Position, float Orientation, Quaternion? Rotation, uint? Phase = null) : SniffPreview(Map);
 }
 

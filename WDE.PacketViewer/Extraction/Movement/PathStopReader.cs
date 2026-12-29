@@ -103,7 +103,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
 
     /// <summary>One which only goes here and there has no path whose stops could do something.</summary>
     private static bool Patrols(List<SniffedObject> units) =>
-        units.Exists(u => u.DatabaseCreature is { MovementType: MovementType.Waypoint or MovementType.LinearPath })
+        units.Exists(u => u.DatabaseCreature is { } spawn && spawn.MovementType.HasPath())
         || units[0].RandomRatio <= PatrolExtractor.RandomMovementRatio && PatrolPathFinder.Find([.. units.SelectMany(u => u.Tracks)]) != null;
 
     /// <returns>null = somebody talked to it then, so it did not do only what it always does</returns>

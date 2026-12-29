@@ -102,6 +102,9 @@ public interface IMangosWaypointsPathName
 /// apply to the whole path there instead of per point.</summary>
 public interface IWaypointPathHeader
 {
+    /// <summary>One of the <see cref="Flags"/>: the points go into one packet as they are, the server looks for no way between them.</summary>
+    public const int ExactSplinePath = 2;
+
     public uint PathId { get; }
     public int MoveType { get; }
     public int Flags { get; }

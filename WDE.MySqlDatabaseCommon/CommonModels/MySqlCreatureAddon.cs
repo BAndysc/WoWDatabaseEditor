@@ -92,6 +92,9 @@ public class MySqlCreatureAddonCata : MySqlBaseCreatureAddonTrinity, ICreatureAd
     [Column(Name = "waypointPathId")]
     public override uint PathId { get; set; }
 
+    [Column(Name = "cyclicSplinePathId")]
+    public uint SplinePathId { get; set; }
+
     public override uint MountCreatureId { get; set; }
 }
 
@@ -105,6 +108,9 @@ public class MySqlCreatureTemplateAddonCata : MySqlBaseCreatureAddonTrinity, ICr
     
     [Column(Name = "waypointPathId")]
     public override uint PathId { get; set; }
+
+    [Column(Name = "cyclicSplinePathId")]
+    public uint SplinePathId { get; set; }
 
     public override uint MountCreatureId { get; set; }
 }

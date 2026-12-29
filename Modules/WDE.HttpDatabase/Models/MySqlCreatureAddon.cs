@@ -92,6 +92,8 @@ public class JsonCreatureAddonCata : JsonBaseCreatureAddonTrinity, ICreatureAddo
     
     public override uint PathId { get; set; }
 
+    public uint SplinePathId { get; set; }
+
     public override uint MountCreatureId { get; set; }
 }
 
@@ -105,6 +107,8 @@ public class JsonCreatureTemplateAddonCata : JsonBaseCreatureAddonTrinity, ICrea
     
     
     public override uint PathId { get; set; }
+
+    public uint SplinePathId { get; set; }
 
     public override uint MountCreatureId { get; set; }
 }

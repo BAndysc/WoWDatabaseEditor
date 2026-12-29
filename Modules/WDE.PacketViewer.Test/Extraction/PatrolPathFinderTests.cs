@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -114,6 +115,20 @@ public class PatrolPathFinderTests
         var path = PatrolPathFinder.Find(new[] { track });
         Assert.That(path!.Shape, Is.EqualTo(PatrolShape.Loop));
         Assert.That(path.Points.Count, Is.EqualTo(4));
+    }
+
+    [TestCase(20, 20, true)]
+    [TestCase(20, 25, false, Description = "an ellipse")]
+    public void ACircleOfTheServerIsKnown(float width, float height, bool isCircle)
+    {
+        const int points = 16;
+        var track = new MovementTrack { IsCyclic = true };
+        for (int i = 0; i < points; ++i)
+        {
+            var (y, x) = MathF.SinCos(MathF.Tau * i / points);
+            track.Points.Add(new TrackPoint(new Vector3(100 + x * width, y * height, 5)));
+        }
+        Assert.That(PatrolPathFinder.Find([track])!.CircleRadius(), isCircle ? Is.EqualTo(width).Within(0.01f) : Is.Null);
     }
 
     [Test]

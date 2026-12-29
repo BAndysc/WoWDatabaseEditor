@@ -95,9 +95,10 @@ public class PatrolExtractor : ISniffCandidateExtractor
         {
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
             Notes = notes, Confidence = path.Confidence, Details = Details(path, points),
-            Title = $"{walker.Name}: {ShapeName(path.Shape)} path, {points.Count} points, {path.Length:0} yd",
+            Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
             CreateQuery = _ => writer.Write(spawn, path, unit.Name, ofEntry),
-            Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn))
+            Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
+                path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
     }
 

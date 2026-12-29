@@ -62,6 +62,7 @@ public class SniffPreviewService : ISniffPreviewService
             eventAggregator.GetEvent<WaypointImportRequestedEvent>().Publish(new WaypointImportRequest
             {
                 Map = paths[0].Map, AttachEntry = paths[0].Entry, AttachGuid = paths[0].Guid, OfEntry = paths[0].OfEntry, Comment = paths[0].Comment, Points = paths[0].Points.ToList(),
+                Movement = paths[0].Movement, IsOneSpline = paths[0].IsOneSpline,
                 Others = paths.Skip(1).Where(p => p.Map == paths[0].Map).Select(p => (IReadOnlyList<Vector3>)p.Points.Select(w => new Vector3(w.X, w.Y, w.Z)).ToList()).ToList()
             });
         // (sniffs have ids of phases, not masks)

@@ -122,7 +122,7 @@ public static partial class PatrolPathFinder
             return new PatrolPath
             {
                 Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Length = length,
-                IsCyclic = cyclic != null, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
+                IsCyclic = cyclic != null, Flies = cyclic is { Flies: true }, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
                 Reason = $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked"
             };
         }

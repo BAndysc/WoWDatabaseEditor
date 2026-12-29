@@ -96,7 +96,11 @@ public static partial class PatrolPathFinder
 
         private static MovementTrack CyclicTrack(IWaypointProcessor.Path path, IWaypointProcessor.Segment whole)
         {
-            var cyclic = new MovementTrack { IsCyclic = true, FirstPacket = path.FirstPacketNumber, MoveSeconds = path.TotalMoveTime / (float)Amounts.MsPerSecond };
+            var cyclic = new MovementTrack
+            {
+                IsCyclic = true, Flies = (whole.Flags & UniversalSplineFlag.Flying) != 0,
+                FirstPacket = path.FirstPacketNumber, MoveSeconds = path.TotalMoveTime / (float)Amounts.MsPerSecond
+            };
             foreach (var waypoint in whole.Waypoints)
                 AddPoint(cyclic, ToVector(waypoint));
             // it ends where it begins, and what comes before that is the way to it
