@@ -160,7 +160,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
     private IEnumerable<CastProblem> RepeatProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
     {
         // the victim can be too close for the next one, nothing tells where it was
-        var isAlwaysDue = cast.Chance == Always && how is not { Cast: CombatCast.Range, RangeMin: > 0 };
+        // (nor if there was a friend which needed it again)
+        var isAlwaysDue = cast.Chance == Always && how is not ({ Cast: CombatCast.Range, RangeMin: > 0 } or { Cast: CombatCast.HurtFriend or CombatCast.FriendWithoutBuff });
         // (a shooter whose enemy came to it stops)
         if ((how.IsMainSpell || how.RepeatMin <= CombatPlanner.MainSpellMs && seen.Range is { Max: > CombatPlanner.MeleeRange }) && seen.FightsWith < FightsOfShooter && seen.Repeat.Count < FightsOfShooter)
             isAlwaysDue = false;

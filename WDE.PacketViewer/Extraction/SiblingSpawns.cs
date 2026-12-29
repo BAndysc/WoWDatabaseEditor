@@ -54,6 +54,15 @@ public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMas
         return phases.Count == Nearest && phases[0] is { } phase && phases.TrueForAll(p => p == phase) ? phase : null;
     }
 
+    /// <summary>So many tell what is usual around the place.</summary>
+    private const int Neighbours = 9;
+
+    /// <summary>With the respawn time of the closest ones: elsewhere they can come back at another pace, e.g. in the pools of another zone.</summary>
+    /// <param name="spawns">of the entry on the map of the place</param>
+    /// <param name="position">of the place</param>
+    public SiblingSpawns WithRespawnAround(IEnumerable<(RespawnTime Respawn, Vector3 Position)> spawns, Vector3 position) =>
+        UsualRespawn(spawns.Where(s => s.Respawn.IsKnown).OrderBy(s => Vector3.DistanceSquared(s.Position, position)).Take(Neighbours).Select(s => s.Respawn)) is { } around ? this with { Respawn = around } : this;
+
     /// <returns>0 = none, null = several</returns>
     private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: > 0 } some ? some.Count == 1 ? (uint)some[0] : null : 0;
 

@@ -145,7 +145,9 @@ public class SpawnExtractor : ISniffCandidateExtractor
 
         var siblings = item.IsGameObject
             ? SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map)
-            : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map);
+                .WithRespawnAround(context.GameObjectSpawns.Of(item.Entry).Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position)
+            : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map)
+                .WithRespawnAround(context.CreatureSpawns[item.Entry].Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position);
         if (siblings.Respawn == null && !item.IsGameObject && await usualRespawns.Of(item.Entry, item.Map) is { } usualRespawn)
         {
             siblings = siblings with { Respawn = usualRespawn };

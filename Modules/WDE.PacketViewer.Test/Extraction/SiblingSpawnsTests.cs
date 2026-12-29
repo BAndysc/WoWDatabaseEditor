@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Numerics;
 using NSubstitute;
@@ -85,4 +86,17 @@ public class SiblingSpawnsTests
 
         static PlacedSpawn At(uint guid, float x, int phase) => new(guid, Northrend, new Vector3(x, 0, 0)) { Phases = new SmallReadOnlyList<int>(phase) };
     }
+
+    [TestCase(0, 300)]
+    [TestCase(5000, 30, Description = "in the zone of the many")]
+    public void TheRespawnIsTheOneOfThePlace(float x, int seconds)
+    {
+        var here = Enumerable.Range(0, 10).Select(i => (new RespawnTime(300), new Vector3(i * 50, 0, 0)));
+        var far = Enumerable.Range(0, 50).Select(i => (new RespawnTime(30), new Vector3(5000 + i * 50, 0, 0)));
+        Assert.That(new SiblingSpawns { Respawn = new RespawnTime(30) }.WithRespawnAround(here.Concat(far), new Vector3(x, 0, 0)).Respawn, Is.EqualTo(new RespawnTime(seconds)));
+    }
+
+    [Test]
+    public void WithoutSpawnsOnTheMapTheRespawnStays() =>
+        Assert.That(new SiblingSpawns { Respawn = new RespawnTime(30) }.WithRespawnAround([], Vector3.Zero).Respawn, Is.EqualTo(new RespawnTime(30)));
 }

@@ -1164,6 +1164,16 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell));
     }
 
+    [TestCase(CombatCast.HurtFriend)]
+    [TestCase(CombatCast.FriendWithoutBuff)]
+    public void NobodyKnowsIfAFriendNeededItAgain(CombatCast cast)
+    {
+        Fought(Bolt, [1000]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = cast, Target = CombatTarget.Friend, HealthPct = 40, RepeatMin = 15000, RepeatMax = 20000 });
+        fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = 66000;
+        Assert.That(Verify().Checks.Single().Result, Is.Not.EqualTo(VerificationResult.Differs), Verify().Checks.Single().Why);
+    }
+
     [Test]
     public void ARepeatWhichNeverCameDiffers()
     {
