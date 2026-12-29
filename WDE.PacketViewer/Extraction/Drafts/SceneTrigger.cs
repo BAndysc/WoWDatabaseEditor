@@ -151,7 +151,7 @@ public sealed record SceneTrigger
             return spawn with { Description = $"{spawn.Description} ({before.Description})", Before = before };
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
-        return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start) ?? FindEarlySpawn(events, mainActor, start);
+        return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start) ?? FindDeathOfSomebody(events, mainActor, start) ?? FindEarlySpawn(events, mainActor, start);
     }
 
     /// <summary>The last thing the player did before a spawn. The scene can begin long after both.</summary>
@@ -184,6 +184,22 @@ public sealed record SceneTrigger
             if (events[i].Guid == mainActor)
                 death = events[i].Type switch { SniffEventType.Death => events[i], SniffEventType.Spawn => null, _ => death };
         return death == null ? null : OfDeath(death);
+    }
+
+    /// <summary>Somebody dies, the main actor turns to the body and speaks about it after a while.</summary>
+    private static SceneTrigger? FindDeathOfSomebody(IReadOnlyList<SniffEvent> events, string mainActor, long start)
+    {
+        SniffEvent? watched = null;
+        var died = new List<SniffEvent>();
+        for (int i = events.FirstAt(start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
+        {
+            var e = events[i];
+            if (e is { Type: SniffEventType.Death, IsOfCreature: true } && e.Guid != mainActor)
+                died.Add(e);
+            else if (e.Type == SniffEventType.Turn && e.Guid == mainActor)
+                watched = died.Find(death => death.Guid is { } dead && e.IsOn(dead)) ?? watched;
+        }
+        return watched == null ? null : OfDeath(watched);
     }
 
     private static SceneTrigger OfDeath(SniffEvent death) =>

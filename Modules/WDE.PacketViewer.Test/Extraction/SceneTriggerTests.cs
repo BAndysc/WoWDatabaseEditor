@@ -216,4 +216,20 @@ public class SceneTriggerTests
         events.Add(new SniffEvent { TimeMs = 1000 + silence, Type = SniffEventType.Chat, Guid = speaker, Entry = 8, Text = "At last!" });
         Assert.That(SceneTrigger.Find(events, speaker, new HashSet<string> { speaker }, 1000 + silence)?.Kind, Is.EqualTo(isSpawn ? SceneTriggerKind.Spawn : (SceneTriggerKind?)null));
     }
+
+    [TestCase(true, SceneTriggerKind.Death)]
+    [TestCase(false, SceneTriggerKind.Spawn, Description = "enemies die all the time")]
+    public void WhoTurnsToADeadOneSpeaksAboutIt(bool turns, SceneTriggerKind kind)
+    {
+        const string observer = "observer", king = "king";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.Spawn, Guid = observer, Entry = 8 },
+            new SniffEvent { TimeMs = 25000, Type = SniffEventType.Death, Guid = king, Entry = 9, ObjectType = UniversalHighGuid.Creature }
+        ];
+        if (turns)
+            events.Add(new SniffEvent { TimeMs = 25300, Type = SniffEventType.Turn, Guid = observer, Entry = 8, Target = king });
+        events.Add(new SniffEvent { TimeMs = 27600, Type = SniffEventType.Chat, Guid = observer, Entry = 8, Text = "How unfortunate." });
+        Assert.That(SceneTrigger.Find(events, observer, new HashSet<string> { observer }, 27600)!.Kind, Is.EqualTo(kind));
+    }
 }
