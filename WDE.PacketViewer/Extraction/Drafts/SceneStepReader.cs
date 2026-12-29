@@ -291,6 +291,7 @@ internal sealed class SceneStepReader
         var targetGuid = e.Target ?? HitAtPlace(e, kind);
         var target = targetGuid != null ? objects.GetValueOrDefault(targetGuid) : null;
         var isMove = kind == SceneStepKind.Move;
+        var route = isMove ? SceneRoute.Of(e) : null;
         return new SceneStep
         {
             Kind = kind, Entry = e.Entry!.Value, Actor = e.Guid, AppearedAt = actor.AppearedAt, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = IdOf(e, kind, info),
@@ -298,7 +299,7 @@ internal sealed class SceneStepReader
             Position = e.Position, Equipment = e.Equipment, IsUsualEquipment = e.Equipment != null && e.Equipment == info?.Look?.Equipment,
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
             Previous = kind is SceneStepKind.StandState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
-            Route = isMove ? SceneRoute.Of(e) : null,
+            Route = route, StraightWay = isMove && route == null ? SceneRoute.WayOf(e) : null,
             MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,

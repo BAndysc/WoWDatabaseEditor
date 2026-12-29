@@ -218,9 +218,13 @@ public sealed class SceneStep
     public JumpSpeed? Jump { get; init; }
     /// <summary>Of a move which does not go straight to the position, null = it does.</summary>
     public SceneRoute? Route { get; init; }
+    /// <summary>Of a move which goes straight, or nearly so.</summary>
+    public SceneRoute? StraightWay { get; init; }
 
     /// <summary>What the points of a drafted path do not tell. Every core turns the creature at the end of a path in another way.</summary>
-    public string FacingAfterPath => Route != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
+    public string FacingAfterPath => (Route ?? StraightWay) != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
+    /// <summary>The actor waits for this death, null = it only waits some time. The writer of the draft has to tell what it does with it.</summary>
+    public SceneDeath? After { get; set; }
     /// <summary>How long a move takes.</summary>
     public int MovesMs { get; init; }
     /// <summary>Of a summon: see <see cref="SceneStepKind.Active"/>.</summary>

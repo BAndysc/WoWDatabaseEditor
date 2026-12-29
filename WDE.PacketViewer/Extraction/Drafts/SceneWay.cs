@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Verification;
 
@@ -19,10 +20,12 @@ internal static class SceneWay
     /// <summary>The actor goes a long way in one piece, and something is done on it or at the end.</summary>
     /// <param name="steps">of the scene, or only the ones of the actor</param>
     /// <param name="index">of the move</param>
-    public static bool IsLong(IReadOnlyList<SceneStep> steps, int index)
+    /// <param name="route">where it goes</param>
+    public static bool IsLong(IReadOnlyList<SceneStep> steps, int index, [NotNullWhen(true)] out SceneRoute? route)
     {
         var step = steps[index];
-        if (step is not { Kind: SceneStepKind.Move, Route: not null, MovesMs: >= MinMs })
+        route = step.Route ?? step.StraightWay;
+        if (route == null || step is not { Kind: SceneStepKind.Move, MovesMs: >= MinMs })
             return false;
         for (int i = index + 1; i < steps.Count; ++i)
             if (steps[i].Entry == step.Entry && steps[i].Number == step.Number && steps[i].Kind is SceneStepKind.Move or SceneStepKind.Jump && steps[i].Time < step.Time + step.MovesMs - SamePlaceMs)

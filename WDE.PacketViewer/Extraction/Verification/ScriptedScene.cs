@@ -143,6 +143,8 @@ public sealed class ScriptedScene
     public List<ScriptedSearch> Searches { get; } = new();
     public List<ScriptedSummon> Summons { get; } = new();
     public List<ScriptedFailure> Failures { get; } = new();
+    /// <summary>All ways between the points of paths.</summary>
+    public List<EstimatedTravel> Travels { get; } = new();
     /// <summary>What could not be followed or compared.</summary>
     public HashSet<string> Notes { get; } = new();
     /// <summary>It starts something which does not exist, so it can be without any step.</summary>

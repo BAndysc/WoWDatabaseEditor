@@ -170,7 +170,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                       : trigger != null ? "The trigger starts the relay, check that it is the real one" : "The timer of the creature starts the relay"));
         var texts = await SceneBroadcastTexts.Find(database, steps);
         var scene = await new MangosSceneWriter(mainEntry, trigger, texts, freeIds, notes).Write(SceneActivity.Keep(steps, canSummonActive: true), relay);
-        return [.. scene, .. start];
+        return MangosDrafts.OneEventAiOfEach([.. scene, .. start]);
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes)

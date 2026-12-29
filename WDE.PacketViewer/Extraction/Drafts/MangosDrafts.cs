@@ -13,6 +13,18 @@ internal static class MangosDrafts
     public static SniffScriptDraft EventAi(uint entry, IReadOnlyList<EventAiEvent> events) =>
         new() { Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(entry, new EventAiScript(events)) };
 
+    /// <summary>A draft has the whole script of a creature, so all events of one have to be in the same.</summary>
+    public static IReadOnlyList<SniffScriptDraft> OneEventAiOfEach(IReadOnlyList<SniffScriptDraft> drafts)
+    {
+        var result = new List<SniffScriptDraft>();
+        foreach (var draft in drafts)
+            if (draft.Arguments is EventAiDraft more && result.FindIndex(d => d.Arguments is EventAiDraft known && known.EntryOrGuid == more.EntryOrGuid) is var at and not -1)
+                result[at] = EventAi((uint)more.EntryOrGuid, [.. ((EventAiDraft)result[at].Arguments).Script.Events, .. more.Script.Events]);
+            else
+                result.Add(draft);
+        return result;
+    }
+
     public static SniffScriptDraft DbScript(DbScriptTable table, long id, IReadOnlyList<DbScriptRow> rows) =>
         new() { Tool = ScriptTools.DbScriptUpdate, Arguments = new DbScriptDraft(table, id, rows) };
 

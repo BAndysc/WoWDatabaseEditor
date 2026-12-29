@@ -95,6 +95,30 @@ public class SceneRouteTests
         new() { Kind = SceneStepKind.CompleteQuest, Entry = Entry, Actor = "a", Time = 17000, Id = 12, TargetsPlayer = true }
     ];
 
+    /// <summary>It walks a long straight way, says something at its end and runs on.</summary>
+    private static SceneStep[] StraightWays() =>
+    [
+        StraightWay(0, 40, runs: false),
+        new() { Kind = SceneStepKind.CompleteQuest, Entry = Entry, Actor = "a", Time = 18000, Id = 12, TargetsPlayer = true },
+        StraightWay(20000, 140, runs: true)
+    ];
+
+    private static SceneStep StraightWay(long time, float to, bool runs) => new()
+    {
+        Kind = SceneStepKind.Move, Entry = Entry, Actor = "a", Time = time, MovesMs = 16000, Position = [to, 0, 0], Runs = runs,
+        StraightWay = new SceneRoute(new ScenePosition(time == 0 ? 0 : 40, 0, 0), [new ScenePosition(to, 0, 0)], time == 0 ? 40 : 100, time == 0 ? 2.5f : 7, false)
+    };
+
+    [Test]
+    public async Task ALongStraightWayIsAPathWithItsOwnSpeed()
+    {
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var drafts = await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new MasterSmartScriptDialect()).Scene(Entry, StraightWays(), null, QuestIsAccepted, []);
+        var script = drafts.Select(d => d.Arguments).OfType<SmartScriptDraft>().Single().Script;
+        Assert.That(script.Events.Count(e => e.Id == SmartEventType.WaypointEnded), Is.EqualTo(1));
+        await Confirm(new SmartScriptSceneReader(database, new NoMcpToolCaller(), new MasterSmartScriptDialect()), drafts, StraightWays());
+    }
+
     [Test]
     public async Task ADraftedPathOfADbScriptIsConfirmed()
     {
@@ -112,6 +136,7 @@ public class SceneRouteTests
         var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(Entry, [Entry], []) { Places = places })).First(s => s.Steps.Count > 0);
         var result = SceneVerifier.Verify(scene, [], seen, [Entry], Substitute.For<IDbcSpellService>());
         Assert.That((result.Score, result.Missing.Count), Is.EqualTo((100, 0)), string.Join("; ", result.Steps.Select(s => s.Why)));
+        Assert.That(result.Notes.Where(n => n.Contains("random time")), Is.Empty, "the time of a way is an estimate");
     }
 
     [Test]

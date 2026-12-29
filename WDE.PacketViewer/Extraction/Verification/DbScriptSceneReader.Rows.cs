@@ -17,9 +17,9 @@ public partial class DbScriptSceneReader
         public async Task Add(DbScriptReference script, Actors actors, TimeRange start, bool isOptional, int depth)
         {
             var name = NameOf(script);
-            if (depth > MaxDepth)
+            if (depth > MaxDepth || scene.Steps.Count > MaxSteps)
             {
-                scene.Notes.Add($"{name} is started too deep, it is left out");
+                scene.Notes.Add($"{name} is started after too many others, it is left out");
                 return;
             }
             var rows = drafts.GetValueOrDefault(script) ?? (await reader.tools.TryReadExisting<DbScriptContent>(allDrafts, ScriptTools.DbScriptGet, script))?.Rows;

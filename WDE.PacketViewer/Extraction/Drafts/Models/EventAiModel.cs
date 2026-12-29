@@ -19,8 +19,11 @@ public enum EventAiEventType
     Spawned = 11,
     FriendlyHealth = 14,
     FriendlyMissingBuff = 16,
+    SummonedDies = 25,
     /// <summary>A timer in and out of combat.</summary>
-    Timer = 29
+    Timer = 29,
+    /// <summary>Of <see cref="EventAiActionType.SendAiEvent"/>, with the same invoker.</summary>
+    ReceiveAiEvent = 30
 }
 
 [JsonConverter(typeof(JsonNumberEnumConverter<EventAiActionType>))]

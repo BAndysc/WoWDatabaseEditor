@@ -68,6 +68,25 @@ public partial class DbScriptSceneReader
                             Place = new ScriptRow(ScriptedScene.NameOfCreature(entry), i, a), Entry = entry, Runner = entry, Time = time,
                             IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0), Kind = default
                         }, new Actor(entry), summoner, depth + 1);
+            // the script does not tell how long the fight takes
+            if (seen?.LifeOf(entry) is { } life)
+                await Die(new Actor(entry), summoner, ai.Events, time.Later(life), isOptional, depth);
+        }
+
+        /// <summary>Its summoner goes on: with its own event, or when the dead one tells it.</summary>
+        private async Task Die(Actor dead, Actor summoner, IReadOnlyList<EventAiEvent> events, TimeRange time, bool isOptional, int depth)
+        {
+            var signals = events.Where(e => e.Id == EventAiEventType.Death).SelectMany(e => e.Actions ?? []).Where(a => a.Id == EventAiActionType.SendAiEvent).Select(a => a.Params[0]).ToHashSet();
+            var ai = await reader.ReadEvents(summoner.Entry, allDrafts);
+            foreach (var (i, e) in ai.Events.Index())
+                if (e.Id == EventAiEventType.SummonedDies && (e.Params[0] == 0 || e.Params[0] == dead.Entry)
+                    || e.Id == EventAiEventType.ReceiveAiEvent && signals.Contains(e.Params[0]) && (e.Params[1] == 0 || e.Params[1] == dead.Entry))
+                    foreach (var (a, action) in (e.Actions ?? []).Index())
+                        await AddAction(action, new ScriptedStep
+                        {
+                            Place = new ScriptRow(ScriptedScene.NameOfCreature(summoner.Entry), i, a), Entry = summoner.Entry, Runner = summoner.Entry, Time = time,
+                            IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0), Kind = default
+                        }, summoner, e.Id == EventAiEventType.SummonedDies ? dead : default, depth + 1);
         }
 
         /// <summary>The ones which it hit in the sniff, or else the target of the script.</summary>
@@ -247,7 +266,9 @@ public partial class DbScriptSceneReader
                         route.Add(from);
                     }
                     route.Add(point.Position);
-                    time = time.Later(PathTravel.TimeOf(distance, speed > 0 ? speed : PathTravel.SpeedOf(isRunning, template)));
+                    var travel = PathTravel.TimeOf(distance, speed > 0 ? speed : PathTravel.SpeedOf(isRunning, template));
+                    time = time.Later(travel);
+                    scene.Travels.Add(new EstimatedTravel(time, travel.Length));
                     // it goes without a stop to where it stops, a spline goes on while the scripts of its points run
                     if (point.WaitMs != 0 || point.Script != 0 && splineSpeed == null || i == points.Count - 1)
                     {

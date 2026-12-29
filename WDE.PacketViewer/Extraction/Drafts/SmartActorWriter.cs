@@ -40,10 +40,10 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private SmartTarget player = starter;
     /// <summary>The last long way: what comes then starts at its points. Null = there was none.</summary>
     private SceneWay<SmartPathScript>? way;
-    private bool isAtEndOfWay;
+    private bool isAtEndOfWay, runsOnWay, isInParts;
 
-    /// <summary>What it does on its long ways, after <see cref="Write(IReadOnlyList{SceneStep})"/>.</summary>
-    public List<SmartEvent> OnWays { get; } = [];
+    /// <summary>What it does on its long ways and after deaths, after <see cref="Write(IReadOnlyList{SceneStep})"/>.</summary>
+    public List<SmartEvent> LaterEvents { get; } = [];
 
     /// <returns>the actions of the start</returns>
     public async Task<List<SmartAction>> Write(IReadOnlyList<SceneStep> steps)
@@ -53,18 +53,25 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         for (int i = 0; i < steps.Count; ++i)
         {
             var step = steps[i];
+            if (step.After is { } death)
+            {
+                var canWait = scene.Dialect.TellsDeathsOfSummons && (way == null || isAtEndOfWay || way.IsAtEnd(death.Time));
+                notes.Add(SceneDeaths.Describe(death, canWait));
+                if (canWait)
+                    GoOnAfter(death);
+            }
             if (way != null && !isAtEndOfWay && step.Time > time + SceneWay.SamePlaceMs)
                 GoOnAtPoint(way, step.Time);
             StartOthers(step.Time);
             WaitUntil(step.Time);
-            if ((way == null || isAtEndOfWay) && !scene.HasSeveral(step.Entry) && SceneWay.IsLong(steps, i))
-                await GoLongWay(step, step.Route!);
+            if ((way == null || isAtEndOfWay) && !scene.HasSeveral(step.Entry) && SceneWay.IsLong(steps, i, out var route))
+                await GoLongWay(step, route);
             else
                 await Write(step);
         }
         StartOthers(long.MaxValue);
         FinishWay();
-        if (OnWays.SelectMany(e => e.Actions ?? []).Any(a => a.Source?.Id == SmartTargetType.Stored || a.Target?.Id == SmartTargetType.Stored))
+        if (LaterEvents.SelectMany(e => e.Actions ?? []).Any(a => a.Source?.Id == SmartTargetType.Stored || a.Target?.Id == SmartTargetType.Stored))
             first.Insert(1, Action(SmartActionType.StoreTarget, starter, [StoredPlayer]));
         return first;
     }
@@ -72,28 +79,42 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private async Task GoLongWay(SceneStep step, SceneRoute route)
     {
         FinishWay();
-        (way, runs, isAtEndOfWay) = (await scene.Paths.LongWayOf(step, route), step.Runs, false);
+        (way, runsOnWay, runs, isAtEndOfWay) = (await scene.Paths.LongWayOf(step, route), step.Runs, step.Runs, false);
         actions.Add(scene.Dialect.StartPath((uint)way.Path, step.Runs) with { Source = Self });
     }
 
-    /// <summary>The next point has an event of its own. Nobody made it happen, so the first event has to remember its player.</summary>
+    /// <summary>The next point has an event of its own.</summary>
     private void GoOnAtPoint(SceneWay<SmartPathScript> on, long moment)
     {
-        actions = [BeginList()];
+        StartPart();
+        (time, isAtEndOfWay) = (on.StartAt(moment, new SmartPathScript(actions)), on.IsAtEnd(moment));
+    }
+
+    /// <summary>The fight takes another time in each play.</summary>
+    private void GoOnAfter(SceneDeath death)
+    {
+        StartPart();
+        LaterEvents.Add(new SmartEvent { Id = SmartEventType.SummonedUnitDies, Params = [death.Entry], Actions = actions });
+        (time, isAtEndOfWay) = (death.Time, true);
+    }
+
+    /// <summary>What comes now is of another event. Nobody made that one happen, so the first event has to remember its player.</summary>
+    private void StartPart()
+    {
+        (actions, isInParts) = ([BeginList()], true);
         if (starter.Id != SmartTargetType.ClosestPlayer)
             player = new SmartTarget(SmartTargetType.Stored, [StoredPlayer]);
-        (time, isAtEndOfWay) = (on.StartAt(moment, new SmartPathScript(actions)), on.IsAtEnd(moment));
     }
 
     private void FinishWay()
     {
         if (way != null)
-            OnWays.AddRange(scene.Paths.Finish(way, runs == true));
+            LaterEvents.AddRange(scene.Paths.Finish(way, runsOnWay));
     }
 
     private void WaitUntil(long moment)
     {
-        if ((way == null ? moment - time : TimeRounding.Pause(moment - time)) is > 0 and var pause)
+        if ((!isInParts ? moment - time : TimeRounding.Pause(moment - time)) is > 0 and var pause)
             actions.Add(Pause(pause));
         time = Math.Max(time, moment);
     }

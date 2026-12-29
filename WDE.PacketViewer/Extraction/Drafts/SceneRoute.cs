@@ -27,13 +27,17 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
     private const int MaxSamples = 500;
 
     /// <returns>null = it goes straight, or nearly so</returns>
-    public static SceneRoute? Of(SniffEvent move)
+    public static SceneRoute? Of(SniffEvent move) =>
+        WayOf(move) is { } way && way.Deviation >= (way.IsSmooth ? MinSmoothDeviation : MinDeviation) ? way : null;
+
+    /// <summary>Also of a move which goes straight.</summary>
+    /// <returns>null = the sniff doesn't tell it</returns>
+    public static SceneRoute? WayOf(SniffEvent move)
     {
-        if (move.Points is not { Count: > 1 } points || ScenePosition.Of(move.From) is not { } from)
+        if (move.Points is not { Count: > 0 } points || ScenePosition.Of(move.From) is not { } from)
             return null;
         var way = points.Select(p => new ScenePosition(p[0], p[1], p[2])).ToList();
-        var deviation = way.Max(p => p.DistanceTo(from, way[^1]));
-        return deviation < (move.Smooth == true ? MinSmoothDeviation : MinDeviation) ? null : new SceneRoute(from, Simplify(from, way), deviation, SpeedOf(move), move.Smooth == true);
+        return new SceneRoute(from, Simplify(from, way), way.Max(p => p.DistanceTo(from, way[^1])), SpeedOf(move), move.Smooth == true);
     }
 
     /// <summary>In yards per second, 0 = the sniff doesn't tell.</summary>

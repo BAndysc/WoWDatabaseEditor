@@ -160,7 +160,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             step.FromMain = FarthestUntil(step.Time);
             step.FromMainAtEnd = FarthestUntil(end);
         }
-        return new SniffScene(actors, objects, steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList(),
+        var drafted = steps.Where(s => !s.IsSummonerUnknown || s.NeedsSummon).ToList();
+        SceneDeaths.Mark(drafted, sniff.Events, start);
+        return new SniffScene(actors, objects, drafted,
             [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events,
             start);
     }

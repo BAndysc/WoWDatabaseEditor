@@ -10,6 +10,11 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <summary>The script starts when the creature is at the point, and the pause too.</summary>
 public readonly record struct PathPoint(ScenePosition Position, int WaitMs, long Script);
 
+/// <summary>A way of which only the distance and the speed are known.</summary>
+/// <param name="Arrival">when the creature is there</param>
+/// <param name="UnsureMs">so much the estimate adds to the range of the time</param>
+public readonly record struct EstimatedTravel(TimeRange Arrival, long UnsureMs);
+
 /// <summary>How long creatures need from one place to another.</summary>
 public static class PathTravel
 {

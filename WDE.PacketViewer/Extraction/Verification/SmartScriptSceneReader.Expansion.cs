@@ -85,7 +85,9 @@ public partial class SmartScriptSceneReader
             {
                 var point = points[i];
                 var isRunning = point.Runs ?? walk.Runs;
-                time = time.Later(PathTravel.TimeOf(from.DistanceTo(point.Position), isRunning, template));
+                var travel = PathTravel.TimeOf(from.DistanceTo(point.Position), isRunning, template);
+                time = time.Later(travel);
+                scene.Travels.Add(new EstimatedTravel(time, travel.Length));
                 from = places[walk.Actor] = endsOfWalks[walk.Actor] = point.Position;
                 route.Add(from);
                 walk.GoesAt = time;
@@ -305,12 +307,12 @@ public partial class SmartScriptSceneReader
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
                 places[new SmartActor(step.Ids[0])] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)
-                await Summon(step.Ids[0], (SmartSummonType)action.Params[1] is >= SmartSummonType.TimedOrDeadDespawn and <= SmartSummonType.TimedDespawn
+                await Summon(actor, step.Ids[0], (SmartSummonType)action.Params[1] is >= SmartSummonType.TimedOrDeadDespawn and <= SmartSummonType.TimedDespawn
                     && action.Params[2] > 0 ? (int)action.Params[2] : null, time, isOptional, depth);
             else if (step.Kind == SceneStepKind.Cast)
             {
                 foreach (var creature in library.SummonedBy(step.Ids[0]))
-                    await Summon(creature, null, time, isOptional, depth);
+                    await Summon(actor, creature, null, time, isOptional, depth);
                 SmartActor[] hit = step.TargetEntry != null ? [action.Target.ActorOf(actor)] : [.. library.HitBy(actor.Entry, step.Ids[0])];
                 if (hit.Length == 0 && step.OnSelf == true)
                     hit = [actor];
@@ -346,11 +348,14 @@ public partial class SmartScriptSceneReader
                 scene.Notes.Add($"{place.Script}, row {place.Row} sends the data {action.Params[0]} {action.Params[1]} to {who}, and no event of its SmartScript waits for it");
         }
 
-        private async Task Summon(uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)
+        private async Task Summon(SmartActor summoner, uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)
         {
             scene.Summons.Add(new ScriptedSummon(entry, time, staysMs));
             foreach (var id in EventsOfSummons)
                 await Start(new SmartActor(entry), id, _ => true, time, isOptional, depth);
+            // the script does not tell how long the fight takes
+            if (library.LifeOf(entry) is { } life)
+                await Start(summoner, SmartEventType.SummonedUnitDies, e => e.Params[0] == 0 || e.Params[0] == entry, time.Later(life), isOptional, depth);
         }
 
         /// <summary>What runs when a summon appears.</summary>

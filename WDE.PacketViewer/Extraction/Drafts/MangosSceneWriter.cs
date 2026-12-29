@@ -26,6 +26,9 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
 
     /// <summary>A script which the player did not start has no player.</summary>
     private readonly bool hasPlayer = trigger is { Kind: not SceneTriggerKind.Spawn } or { SummonedByPlayer: true } || SummonOf(trigger) != null;
+    /// <summary>The custom AI event D, as far as the authors of the database send it.</summary>
+    private const int DeathSignal = 9, DeathSignalYards = 200;
+
     private readonly Dictionary<Actor, bool> runs = new();
     /// <summary>Creatures can go the same way together.</summary>
     private readonly List<(SceneRoute Route, long Path)> routes = new();
@@ -42,7 +45,12 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private Actor leader = new(mainEntry, 1);
     private long time = -(trigger?.DelayMs ?? 0);
     private DbScriptReference current = new(DbScriptTable.Relay, 0);
-    private bool isFirst = true;
+    /// <summary>The player is the source of the script, and the leader its target.</summary>
+    private bool isReversed = trigger?.IsPlayerTheSource(mainEntry) == true;
+    /// <summary>What starts the scripts after the first one.</summary>
+    private readonly List<(uint Entry, EventAiEvent Event)> events = [];
+    /// <summary>These start a script.</summary>
+    private readonly HashSet<SceneDeath> awaited = [];
     private long newestRelay, newestOfWay, lastPath;
 
     /// <summary>Where the first script is. The ones which it starts are relays.</summary>
@@ -58,30 +66,33 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         for (int i = 0; i < steps.Count; ++i)
         {
             var step = steps[i];
+            if (DeathBefore(steps, i) is { } death)
+                await GoOnAfter(death, needsPlayer: hasPlayer && steps.Skip(i).Any(s => s.TargetsPlayer));
+            if (step.After is { } ofStep)
+                notes.Add(SceneDeaths.Describe(ofStep, awaited.Contains(ofStep)));
             if (IsAtNextPoint(step))
                 await GoOnAtPoint(way!, step.Time);
-            var pause = way == null ? step.Time - time : TimeRounding.Pause(step.Time - time);
+            var pause = way == null && events.Count == 0 ? step.Time - time : TimeRounding.Pause(step.Time - time);
             if (pause > 0)
                 rows.Add(DbScriptRow.Wait(pause));
             time = step.Time;
             if (step.Kind == SceneStepKind.Despawn && Actor.Of(step) == leader && FindSuccessor(steps, i) is { } next)
                 await GoOnWith(next, step.Time);
-            else if (IsLongWay(steps, i))
-                await GoLongWay(step, step.Route!);
+            else if (CanGoLongWay(step) && SceneWay.IsLong(steps, i, out var route))
+                await GoLongWay(step, route);
             else
                 await Write(step, RolesOf(step));
         }
         FinishScript();
         NoteMissingObjects(steps);
-        return [.. paths, .. ways.Select(w => DraftPath(w.Path, w.Route.Points, w.Scripts)), .. scripts];
+        return [.. paths, .. ways.Select(w => DraftPath(w.Path, w.Route.Points, w.Scripts)), .. scripts, .. events.GroupBy(e => e.Entry, e => e.Event).Select(e => EventAi(e.Key, [.. e]))];
     }
 
     /// <summary>The relay of an event has who made it happen as its source, and the creature as its target.</summary>
     private void FinishScript()
     {
-        var isReversed = isFirst && trigger?.IsPlayerTheSource(mainEntry) == true;
         scripts.Add(DbScript(current.Type, current.Id, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
-        isFirst = false;
+        isReversed = false;
     }
 
     // ---- one step ----------------------------------------------------------------------------------
@@ -303,8 +314,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             new(DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0)]);
     }
 
-    private bool IsLongWay(IReadOnlyList<SceneStep> steps, int index) =>
-        Table == DbScriptTable.Relay && Actor.Of(steps[index]) == leader && (way == null || isAtEndOfWay) && SceneWay.IsLong(steps, index);
+    private bool CanGoLongWay(SceneStep step) => Table == DbScriptTable.Relay && Actor.Of(step) == leader && (way == null || isAtEndOfWay);
 
     /// <summary>The next step begins at another point of the way. The others are the buddies of the leader there.</summary>
     private bool IsAtNextPoint(SceneStep step) => way != null && !isAtEndOfWay &&
@@ -327,6 +337,37 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         FinishScript();
         newestOfWay = await freeIds.FindMovementScript(mainEntry, newestOfWay + 1);
         (rows, current, time, isAtEndOfWay) = ([], new DbScriptReference(DbScriptTable.CreatureMovement, newestOfWay), on.StartAt(moment, newestOfWay), on.IsAtEnd(moment));
+    }
+
+    // ---- an enemy has to die first ------------------------------------------------------------------
+
+    private SceneDeath? DeathBefore(IReadOnlyList<SceneStep> steps, int index)
+    {
+        if (Table != DbScriptTable.Relay || leader.Entry != mainEntry)
+            return null;
+        // (somebody else can do something before the one who waits for it)
+        for (int i = index; i < steps.Count; ++i)
+            if (steps[i].After is { } death && Actor.Of(steps[i]) == leader)
+                return death.Time > time && death.Time <= steps[index].Time && (way == null || isAtEndOfWay || way.IsAtEnd(death.Time)) ? death : null;
+        return null;
+    }
+
+    /// <summary>The fight takes another time in each play.</summary>
+    private async Task GoOnAfter(SceneDeath death, bool needsPlayer)
+    {
+        FinishScript();
+        awaited.Add(death);
+        newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
+        (rows, current, time, isAtEndOfWay, isReversed) = ([], new DbScriptReference(DbScriptTable.Relay, newestRelay), death.Time, true, needsPlayer);
+        if (needsPlayer)
+        {
+            // only the dead one knows who killed it
+            events.Add((death.Entry, new EventAiEvent { Id = EventAiEventType.Death, Actions = [new EventAiAction(EventAiActionType.SendAiEvent, [DeathSignal, DeathSignalYards, (long)EventAiTarget.Invoker])] }));
+            events.Add((mainEntry, new EventAiEvent { Id = EventAiEventType.ReceiveAiEvent, Flags = EventAiEventFlags.Repeatable, Params = [DeathSignal, death.Entry],
+                Actions = [StartRelayAction(newestRelay, EventAiTarget.Invoker)] }));
+        }
+        else
+            events.Add((mainEntry, new EventAiEvent { Id = EventAiEventType.SummonedDies, Flags = EventAiEventFlags.Repeatable, Params = [death.Entry], Actions = [StartRelayAction(newestRelay)] }));
     }
 
     private void Move(SceneStep step, float[] position, Roles roles)

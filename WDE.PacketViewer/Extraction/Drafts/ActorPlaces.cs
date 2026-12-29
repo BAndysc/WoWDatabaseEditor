@@ -167,6 +167,10 @@ public sealed class ActorPlaces
         return PlaceOf(actor, 0) ?? (actor.Ways is [var first, ..] ? first.PlaceAt(first.TimeMs) : null);
     }
 
+    /// <summary>How long the only one of the entry lives, when it spawns and dies in the scene.</summary>
+    /// <returns>null = it doesn't</returns>
+    public int? LifeOf(uint entry) => guidsOf[entry].Take(2).Count() == 1 && SpawnOf(entry) is { } spawn && DeathOf(entry) is { } death ? (int)(death - spawn) : null;
+
     /// <summary>Between the closest creatures of the two entries.</summary>
     /// <param name="a">an entry</param>
     /// <param name="b">another one, or the same: then between two of its creatures</param>

@@ -16,8 +16,9 @@ namespace WDE.PacketViewer.Extraction.Verification;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public partial class DbScriptSceneReader : ISniffSceneReader
 {
-    /// <summary>A relay can start itself again.</summary>
-    private const int MaxDepth = 5;
+    /// <summary>A relay can start itself again. The points of an escort start one script after the other.</summary>
+    private const int MaxDepth = 20;
+    private const int MaxSteps = 500;
     private const int MaxScripts = 20;
 
     /// <summary>Where a scene starts: a script, or a path of a creature with scripts at its points.</summary>

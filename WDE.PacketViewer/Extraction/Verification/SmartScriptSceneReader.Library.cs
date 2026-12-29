@@ -67,6 +67,7 @@ public partial class SmartScriptSceneReader
         /// <summary>Where it stands before it goes: at its spawn, or where the sniff shows it.</summary>
         public async Task<ScenePosition?> StartOf(uint entry, ScenePosition firstPoint) => await PathTravel.SpawnOf(reader.database, entry, firstPoint) ?? seen?.StartOf(entry);
 
+        public int? LifeOf(uint entry) => seen?.LifeOf(entry);
         public Task<ICreatureTemplate?> TemplateOf(uint entry) => reader.database.GetCreatureTemplate(entry);
 
         public async Task<IReadOnlyList<string>> TextsOf(uint entry, long group)

@@ -50,6 +50,8 @@ public interface ISmartScriptDialect
     SmartEventType PathPointReached { get; }
     /// <summary>The event at the end of a path which a script started.</summary>
     SmartEvent PathEnded(uint path, int lastPoint);
+    /// <summary>The event of the summoner has not all cores.</summary>
+    bool TellsDeathsOfSummons { get; }
     /// <summary>What <see cref="SmartActionType.WaypointStart"/> says about it, null = it moves as before.</summary>
     bool? RunsOnPath(ScriptParameters action);
 }
@@ -110,6 +112,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual bool HasAnimKits => false;
 
+    public virtual bool TellsDeathsOfSummons => true;
     public virtual SmartEventType PathPointReached => SmartEventType.WaypointReached;
 
     public virtual bool ListsDifficulties => false;
@@ -226,6 +229,7 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
 [RequiresCore("TrinityCata")]
 public class CataSmartScriptDialect : WrathSmartScriptDialect
 {
+    public override bool TellsDeathsOfSummons => false;
     public override bool HasAnimKits => true;
     public override IReadOnlyList<SmartAction> ChangeUnitFlags(GameDefines.UnitFlags flags, bool adds) => ChangeUnitFlagsAtOnce(flags, adds);
     public override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, FriendDistance, spell.RepeatMin, spell.RepeatMax];

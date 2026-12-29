@@ -45,6 +45,8 @@ public enum SmartEventType
     WaypointEnded = 58,
     GossipSelect = 62,
     GossipHello = 64,
+    /// <summary>Not in Cataclysm.</summary>
+    SummonedUnitDies = 82,
     SpellClick = 73,
     FriendlyHealth = 74,
     /// <summary>Only AzerothCore: of a path which <see cref="SmartActionType.MovementPathStart"/> started.</summary>

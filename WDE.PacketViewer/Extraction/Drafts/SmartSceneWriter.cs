@@ -149,7 +149,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             events.Add(new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [repeat.Min, repeat.Max, repeat.Min, repeat.Max], Actions = actions });
         else
             events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.LastSignal + actor.Key], Actions = actions });
-        events.AddRange(writer.OnWays);
+        events.AddRange(writer.LaterEvents);
     }
 
     /// <summary>The player who started the scene, not another one who stands closer.</summary>

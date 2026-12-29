@@ -378,7 +378,7 @@ public static class SceneNotes
     {
         var inScene = events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null).ToList();
         var lastStep = inScene.Where(SceneBuilder.IsStep).Select(e => e.Packet).DefaultIfEmpty().Max();
-        foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep).Take(MaxShown))
+        foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep && !steps.Any(s => s.After?.Actor == e.Guid)).Take(MaxShown))
             yield return DraftQuestion.Of($"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death");
         // (what comes after a fight of the start is told by the trigger)
         foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter).DistinctBy(e => e.Guid)

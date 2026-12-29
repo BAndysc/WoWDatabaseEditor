@@ -99,7 +99,7 @@ public sealed partial class SceneVerifier
             Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start,
             Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start,
             StartSlackMs = SlackOf(script.Steps), Steps = checks, Missing = missing,
-            Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes(), .. verifier.WideWaits()]
+            Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes(), .. verifier.WideWaits(script.Travels)]
         };
     }
 
@@ -118,7 +118,7 @@ public sealed partial class SceneVerifier
     private const int WideWaitMs = 5000;
 
     /// <summary>The steps are in time with every random wait which is long enough.</summary>
-    private IEnumerable<string> WideWaits()
+    private IEnumerable<string> WideWaits(IReadOnlyList<EstimatedTravel> travels)
     {
         var widths = new Dictionary<string, int>();
         for (int i = 0; i < scripted.Count; ++i)
@@ -126,7 +126,8 @@ public sealed partial class SceneVerifier
             if (matches[i] == -1)
                 continue;
             var step = scripted[i];
-            var width = step.Time.Max - step.Time.Min;
+            // (the time on a path is only an estimate, that is no random wait of the script)
+            var width = step.Time.Max - step.Time.Min - (int)travels.Where(t => t.Arrival.Min <= step.Time.Min).Sum(t => t.UnsureMs);
             var before = widths.GetValueOrDefault(step.Place.Script);
             widths[step.Place.Script] = Math.Max(before, width);
             if (width - before >= WideWaitMs)
