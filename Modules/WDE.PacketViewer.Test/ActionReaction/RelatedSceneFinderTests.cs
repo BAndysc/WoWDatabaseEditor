@@ -292,4 +292,100 @@ public class RelatedSceneFinderTests
         foreach (var packet in new[] { accept, spawn, line })
             Assert.That(Describe(Find(packet)), Is.EqualTo($"{accept}-{line}: ghost,giver"), $"from packet {packet}");
     }
+
+    // "Tipsy" McManus asks for something, and an invisible creature is there until he gets it
+    [Test]
+    public void WhoComesAndGoesWithTheLinesIsAHelper()
+    {
+        Object("Tipsy");
+        int first = 0, last = 0;
+        for (int i = 0; i < 3; ++i)
+        {
+            Object("helper" + i, 10).Spawned = true;
+            first = Add(i * 10000 + 800, SniffEventType.Spawn, "helper" + i, at: [10, 0, 0]);
+            Add(i * 10000 + 1000, SniffEventType.Chat, "Tipsy", "I need fruit " + i);
+            Add(i * 10000 + 5000, SniffEventType.Chat, "Tipsy", "Good job " + i);
+            last = Add(i * 10000 + 5200, SniffEventType.Despawn, "helper" + i);
+        }
+        // a boar comes back to life and is out of sight at some other time
+        Object("boar", 10).Spawned = true;
+        Add(27000, SniffEventType.Spawn, "boar", at: [10, 0, 0]);
+        Add(28500, SniffEventType.Despawn, "boar");
+        foreach (var packet in new[] { first, last, 2 })
+            Assert.That(Find(packet).Actors, Is.EquivalentTo(new[] { "Tipsy", "helper0", "helper1", "helper2" }), $"from packet {packet}");
+    }
+
+    [Test]
+    public void WhatThePlayerUsesInTheSceneIsShownButDoesNotWidenIt()
+    {
+        Object("Barrel", 10);
+        Object("other barrel", 200);
+        Add(0, SniffEventType.PlayerUseGameobject, "Barrel");
+        int first = Add(100000, SniffEventType.Chat, "a", "I need a papaya");
+        Add(102000, SniffEventType.PlayerUseGameobject, "Barrel");
+        int toss = Add(102100, SniffEventType.SpellCast, Player, spell: 7);
+        Add(103000, SniffEventType.PlayerUseGameobject, "other barrel");
+        int last = Add(104000, SniffEventType.Chat, "a", "Good job");
+        var scene = Find(first);
+        Assert.That(Describe(scene), Is.EqualTo($"{first}-{last}: a,Barrel"));
+        Assert.That(scene.Packets, Does.Contain(toss));
+    }
+
+    // the grunts of Overlord Krom'gar salute, as they do all the day
+    [Test]
+    public void WhoObeysAnOrderAtOnceIsShown()
+    {
+        for (int time = 0; time < 200000; time += 50000)
+            foreach (var grunt in new[] { "grunt 1", "grunt 2", "grunt 3" })
+                Add(time, SniffEventType.Emote, grunt, emote: 66);
+        int first = Add(300000, SniffEventType.Chat, "overlord", "Grunts, ATTENTION!");
+        Add(300500, SniffEventType.Emote, "one alone", emote: 1);
+        foreach (var grunt in new[] { "grunt 1", "grunt 2", "grunt 3" })
+            Add(302000, SniffEventType.Emote, grunt, emote: 66);
+        int last = events.Count;
+        Assert.That(Describe(Find(first)), Is.EqualTo($"{first}-{last}: grunt 1,grunt 2,grunt 3,overlord"));
+    }
+
+    // Vex'tul's quest makes the player cast what summons the enemies
+    [Test]
+    public void EnemiesSummonedByASpellOfTheQuest()
+    {
+        int accept = Add(1000, SniffEventType.QuestAccept, "Vex'tul");
+        Add(1100, SniffEventType.SpellCast, Player, spell: 85094);
+        var enemy = Object("rogue", 10);
+        enemy.Spawned = true;
+        enemy.CreatedBySpell = 85094;
+        Add(1100, SniffEventType.Spawn, "rogue", at: [10, 0, 0]);
+        Add(1100, SniffEventType.CombatEnter, "rogue");
+        Add(1300, SniffEventType.Chat, "Vex'tul", "Now, brothers!");
+        Assert.That(Find(accept).Actors, Is.EquivalentTo(new[] { "Vex'tul", "rogue" }));
+    }
+
+    // the fights in an arena follow each other
+    [Test]
+    public void AQuestWhichIsAnsweredBeginsAnotherScene()
+    {
+        int first = Add(1000, SniffEventType.QuestAccept, "announcer");
+        Add(2000, SniffEventType.Chat, "announcer", "Welcome the first one!");
+        int end = Add(10000, SniffEventType.Chat, "announcer", "What a fight!");
+        int second = Add(15000, SniffEventType.QuestAccept, "announcer");
+        Add(16000, SniffEventType.Chat, "announcer", "Welcome the second one!");
+        int last = Add(20000, SniffEventType.Chat, "announcer", "Incredible!");
+        Assert.That(Describe(Find(end)), Is.EqualTo($"{first}-{end}: announcer"));
+        Assert.That(Describe(Find(last)), Is.EqualTo($"{second}-{last}: announcer"));
+    }
+
+    [Test]
+    public void ACrowdNextToTheSceneIsNoneOfItButWhoWasSummonedForItIs()
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Object("guest" + i, 20);
+            Add(i * 300000 + 500, SniffEventType.Chat, "guest" + i, "Great party!");
+            Object("Boss" + i, 20).Spawned = true;
+            Add(i * 300000 + 1000, SniffEventType.Chat, "a", "Line " + i);
+            Add(i * 300000 + 2000, SniffEventType.Chat, "Boss" + i, "You are in my way!");
+        }
+        Assert.That(Find(2).Actors, Is.EquivalentTo(new[] { "a", "Boss0" }));
+    }
 }

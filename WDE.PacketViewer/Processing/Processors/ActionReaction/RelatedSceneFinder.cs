@@ -51,7 +51,7 @@ public sealed class RelatedSceneFinder
     public const int MaxLength = 600000;
     /// <summary>A summon which lives longer follows the player around, its life is not the scene.</summary>
     private const int MaxLife = 300000;
-    private const int MaxActors = 40;
+    private const int MaxActors = 80;
     /// <summary>A spell which hits more is an area spell, and who it hits are bystanders.</summary>
     private const int MaxHits = 5;
     /// <summary>The same thing done that many times outside of fights is what the creature always does.</summary>
@@ -62,6 +62,19 @@ public sealed class RelatedSceneFinder
     private const float SpawnDistance = 40;
     private const float SamePlace = 4;
     private const int InitialAurasMs = 500;
+    /// <summary>A helper comes and goes that close to what it is there for.</summary>
+    private const int SameMomentMs = 1000;
+    private const float HelperDistance = 40;
+    private const float UsedObjectDistance = 30;
+    /// <summary>What an object which the player uses makes the player cast.</summary>
+    private const int UseDelay = 1000;
+    /// <summary>So many creatures of one entry which stand there say the same: a crowd, whoever is near.</summary>
+    private const int CrowdCount = 3;
+    /// <summary>So many of one entry do the same at once: they got an order.</summary>
+    private const int UnisonCount = 3;
+    private const int UnisonMs = 300;
+    /// <summary>An order is obeyed that soon.</summary>
+    private const int OrderDelay = 3000;
     /// <summary>A line this close to a fight or a death is the one of the fight.</summary>
     private const int CombatLineTime = 3000;
 
@@ -71,6 +84,14 @@ public sealed class RelatedSceneFinder
     private readonly Dictionary<string, List<int>> eventsOf = new();
     private readonly Dictionary<(string guid, SniffEventType type, uint id), bool> habits = new();
     private readonly Dictionary<(uint entry, SniffEventType type, uint id), int> timesOfEntry = new();
+    private readonly Dictionary<(uint entry, bool speaks, uint line), HashSet<string>> crowds = new();
+    private readonly Dictionary<string, Life> helpers = new();
+    private readonly Dictionary<uint, List<Life>> helpersOfEntry = new();
+    private readonly Dictionary<(uint helper, uint other), bool> companions = new();
+    /// <summary>The events which several of one entry do at the same moment.</summary>
+    private readonly HashSet<int> unisons = new();
+    /// <summary>When the player took or finished a quest and who gave it answered with a line: what was before is another scene.</summary>
+    private readonly Dictionary<string, List<long>> beginnings = new();
     private readonly string? player;
     private readonly IReadOnlyList<(long time, Vector3 at)> playerPath;
 
@@ -92,16 +113,154 @@ public sealed class RelatedSceneFinder
             if (!eventsOf.TryGetValue(guid, out var own))
                 own = eventsOf[guid] = new List<int>();
             own.Add(i);
+            // (each play of a scene can summon its own actors)
+            if (IsHeardOrSeen(e.Type) && e.Entry is { } kind && this.objects.TryGetValue(guid, out var stands) && !stands.Spawned)
+            {
+                if (!crowds.TryGetValue(CrowdOf(kind, e), out var who))
+                    crowds[CrowdOf(kind, e)] = who = new HashSet<string>();
+                who.Add(guid);
+            }
             if (e.Entry is { } entry && CanBeHabit(e.Type) && e.Type != SniffEventType.Move)
             {
                 var key = (entry, e.Type, IdOf(e));
                 timesOfEntry[key] = timesOfEntry.GetValueOrDefault(key) + 1;
             }
         }
+        FindHelpers();
+        FindUnisons();
+        FindBeginnings();
     }
+
+    /// <summary>Who does it next to a scene can belong to it.</summary>
+    private static bool IsHeardOrSeen(SniffEventType type) => type is SniffEventType.Chat or SniffEventType.GameobjectState or SniffEventType.GameobjectCustomAnim or SniffEventType.GameobjectAnimKit;
+
+    private static (uint entry, bool speaks, uint line) CrowdOf(uint entry, SniffEvent e) => e.Type == SniffEventType.Chat ? (entry, true, IdOf(e)) : (entry, false, 0);
+
+    private bool IsOfCrowd(SniffEvent e) => e.Entry is { } entry && crowds.TryGetValue(CrowdOf(entry, e), out var who) && who.Count >= CrowdCount;
+
+    private void FindBeginnings()
+    {
+        foreach (var (guid, own) in eventsOf)
+            for (int k = 0; k < own.Count; ++k)
+            {
+                var e = events[own[k]];
+                if (e.Type is not (SniffEventType.QuestAccept or SniffEventType.QuestReward))
+                    continue;
+                for (int next = k + 1; next < own.Count && events[own[next]].TimeMs <= e.TimeMs + TriggerDelay; ++next)
+                    if (events[own[next]].Type == SniffEventType.Chat)
+                    {
+                        if (!beginnings.TryGetValue(guid, out var times))
+                            times = beginnings[guid] = new List<long>();
+                        times.Add(e.TimeMs);
+                        break;
+                    }
+            }
+    }
+
+    private void FindUnisons()
+    {
+        var groups = new Dictionary<(uint entry, SniffEventType type, uint id), List<int>>();
+        for (int i = 0; i < events.Count; ++i)
+        {
+            var e = events[i];
+            if (e.Entry is not { } entry || e.Type is not (SniffEventType.Emote or SniffEventType.EmoteState or SniffEventType.StandState or SniffEventType.AnimKitOneshot or SniffEventType.Chat) || e.Guid == null || !CanAct(e.Guid))
+                continue;
+            var key = (entry, e.Type, IdOf(e));
+            if (!groups.TryGetValue(key, out var group))
+                group = groups[key] = new List<int>();
+            if (group.Count > 0 && e.TimeMs - events[group[0]].TimeMs > UnisonMs)
+                group.Clear();
+            group.Add(i);
+            if (group.Count == UnisonCount)
+                unisons.UnionWith(group);
+            else if (group.Count > UnisonCount)
+                unisons.Add(i);
+        }
+    }
+
+    /// <summary>When an object came and when it went.</summary>
+    private readonly record struct Life(string Guid, long From, long To)
+    {
+        public bool ComesOrGoesAt(long time) => Math.Abs(time - From) <= SameMomentMs || Math.Abs(time - To) <= SameMomentMs;
+    }
+
+    /// <summary>Creatures and objects which came and went again while the player watched, and the sniff doesn't tell who
+    /// summoned them. What comes back to life stays, and what is killed disappears for another reason.</summary>
+    private void FindHelpers()
+    {
+        foreach (var (guid, own) in eventsOf)
+        {
+            if (!CanAct(guid) || objects[guid] is not { Spawned: true, SummonedBy: null, SummonedByPlayer: false } info || events[own[0]].Type != SniffEventType.Spawn)
+                continue;
+            long from = events[own[0]].TimeMs;
+            foreach (var index in own)
+            {
+                var e = events[index];
+                if (e.TimeMs - from > MaxLife || e.Type is SniffEventType.Death or SniffEventType.CombatEnter)
+                    break;
+                if (e.Type != SniffEventType.Despawn)
+                    continue;
+                var life = new Life(guid, from, e.TimeMs);
+                helpers[guid] = life;
+                if (!helpersOfEntry.TryGetValue(info.Entry, out var all))
+                    all = helpersOfEntry[info.Entry] = new List<Life>();
+                all.Add(life);
+                break;
+            }
+        }
+    }
+
+    /// <summary>The helper comes or goes just when the other one does something, and most of its kind do so.</summary>
+    private bool IsHelperOf(Life helper, string other)
+    {
+        if (!objects.TryGetValue(other, out var info) || !objects.TryGetValue(helper.Guid, out var own) || !ActsWith(helper, other))
+            return false;
+        var key = (own.Entry, info.Entry);
+        if (companions.TryGetValue(key, out var known))
+            return known;
+        int together = 0;
+        var all = helpersOfEntry[own.Entry];
+        foreach (var life in all)
+            for (int i = events.FirstAt(life.From - SameMomentMs); i < events.Count && events[i].TimeMs <= life.To + SameMomentMs; ++i)
+                if (events[i] is { Guid: { } guid } e && e.Entry == info.Entry && guid != life.Guid && life.ComesOrGoesAt(e.TimeMs) && IsActAt(guid, i))
+                {
+                    ++together;
+                    break;
+                }
+        return companions[key] = together * 2 >= all.Count;
+    }
+
+    private bool ActsWith(Life helper, string other)
+    {
+        if (!eventsOf.TryGetValue(other, out var own))
+            return false;
+        for (int k = FirstOf(own, helper.From - SameMomentMs); k < own.Count && events[own[k]].TimeMs <= helper.To + SameMomentMs; ++k)
+            if (helper.ComesOrGoesAt(events[own[k]].TimeMs) && IsAct(own, k) && !InFight(own, k))
+                return true;
+        return false;
+    }
+
+    private bool ActsAt(string guid, long time)
+    {
+        if (!eventsOf.TryGetValue(guid, out var own))
+            return false;
+        for (int k = FirstOf(own, time - SameMomentMs); k < own.Count && events[own[k]].TimeMs <= time + SameMomentMs; ++k)
+            if (events[own[k]].Type != SniffEventType.Move && IsAct(own, k) && !InFight(own, k))
+                return true;
+        return false;
+    }
+
+    private bool IsActAt(string guid, int index) => eventsOf.TryGetValue(guid, out var own) && IndexIn(own, index) is >= 0 and var k && IsAct(own, k) && !InFight(own, k);
 
     /// <summary>The time of the packet as the events count it; packetActor = who the packet is about when no event tells.</summary>
     public RelatedScene? Find(int packet, long time, string? packetActor, out RelatedSceneFailure failure)
+    {
+        // a cancelled search can still run when the next one begins, and what is known of habits is kept
+        lock (habits)
+            return FindScene(packet, time, packetActor, out failure);
+    }
+
+    private RelatedScene? FindScene(int packet, long time, string? packetActor, out RelatedSceneFailure failure)
     {
         var search = new Search(this, time);
         bool any = false;
@@ -146,6 +305,8 @@ public sealed class RelatedSceneFinder
         public readonly HashSet<string> Actors = new();
         /// <summary>Who the actors fight: they are shown, but who else they fight and what they do later is not the scene.</summary>
         public readonly HashSet<string> Opponents = new();
+        /// <summary>The actors who were only near: who is near them is not near the scene.</summary>
+        private readonly HashSet<string> neighbours = new();
         public long From, To;
         /// <summary>The packet is an action of the player: what begins right after it is its scene.</summary>
         public bool IsAction;
@@ -154,6 +315,8 @@ public sealed class RelatedSceneFinder
         public int? Trigger;
         // of the lines of the actors
         private long firstLine = long.MaxValue / 2, lastLine = long.MinValue / 2;
+        // it reaches no further
+        private long earliest, latest;
         private uint? usedSpell;
 
         public Search(RelatedSceneFinder finder, long start)
@@ -161,6 +324,8 @@ public sealed class RelatedSceneFinder
             this.finder = finder;
             events = finder.events;
             this.start = From = To = start;
+            earliest = start - MaxLength;
+            latest = start + MaxLength;
         }
 
         public void Start(string actor) => Add(actor);
@@ -180,6 +345,21 @@ public sealed class RelatedSceneFinder
                 usedSpell ??= e.Spell;
         }
 
+        /// <summary>The scene lies between two of them.</summary>
+        private void Limit()
+        {
+            foreach (var actor in Actors)
+                if (finder.beginnings.TryGetValue(actor, out var times))
+                    foreach (var time in times)
+                        if (time <= start)
+                            earliest = Math.Max(earliest, time);
+                        else
+                        {
+                            latest = Math.Min(latest, time - 1);
+                            break;
+                        }
+        }
+
         public void Grow()
         {
             // each round adds an actor or widens the range, both have a limit
@@ -187,14 +367,53 @@ public sealed class RelatedSceneFinder
             while (changed)
             {
                 changed = false;
+                Limit();
                 foreach (var actor in Actors)
                     changed |= Extend(actor);
                 changed |= Link();
+                changed |= FindHelpers();
                 if (!changed)
                     changed = FindTrigger();
             }
+            FindObedient();
             FindOpponents();
+            FindUsedObjects();
         }
+
+        /// <summary>Who comes or goes at the very moment when an actor does something, and whose helper an actor is.</summary>
+        private bool FindHelpers()
+        {
+            for (int i = events.FirstAt(From - SameMomentMs); i < events.Count && events[i].TimeMs <= To + SameMomentMs; ++i)
+            {
+                var e = events[i];
+                if (e.Guid == null || Actors.Contains(e.Guid) || !finder.CanAct(e.Guid))
+                    continue;
+                if (e.Type is SniffEventType.Spawn or SniffEventType.Despawn && finder.helpers.TryGetValue(e.Guid, out var life) && IsHelper(life, e.TimeMs) ||
+                    e.Type != SniffEventType.Move && IsScripted(e.Type) && HasHelper(e, i))
+                    return Add(e.Guid);
+            }
+            return false;
+        }
+
+        private bool IsHelper(Life life, long time)
+        {
+            foreach (var actor in Actors)
+                if (IsClose(life.Guid, actor, time) && finder.IsHelperOf(life, actor))
+                    return true;
+            return false;
+        }
+
+        private bool HasHelper(SniffEvent e, int index)
+        {
+            foreach (var actor in Actors)
+                if (finder.helpers.TryGetValue(actor, out var life) && life.ComesOrGoesAt(e.TimeMs) && finder.IsActAt(e.Guid!, index) && IsClose(actor, e.Guid!, e.TimeMs) &&
+                    finder.IsHelperOf(life, e.Guid!))
+                    return true;
+            return false;
+        }
+
+        private bool IsClose(string one, string other, long time) =>
+            finder.PlaceAt(one, time) is { } a && finder.PlaceAt(other, time) is { } b && Vector3.Distance(a, b) <= HelperDistance;
 
         /// <summary>After the actors and the range are known: they change neither, so what is found does not depend on
         /// the packet the search began with.</summary>
@@ -216,6 +435,30 @@ public sealed class RelatedSceneFinder
             }
         }
 
+        /// <summary>Who does the same as others right after a line: shown, but what the crowd does later is not the scene.</summary>
+        private void FindObedient()
+        {
+            long line = long.MinValue / 2;
+            for (int i = events.FirstAt(From); i < events.Count && events[i].TimeMs <= Math.Max(To, line + OrderDelay); ++i)
+            {
+                var e = events[i];
+                if (e.Guid == null)
+                    continue;
+                if (e.Type == SniffEventType.Chat && Actors.Contains(e.Guid))
+                    line = e.TimeMs;
+                else if (finder.unisons.Contains(i) && e.TimeMs - line <= OrderDelay && !Actors.Contains(e.Guid) && Near(finder.PlaceAt(e.Guid, e.TimeMs), e.TimeMs, TalkDistance) && Add(e.Guid, true))
+                    To = Math.Max(To, e.TimeMs);
+            }
+        }
+
+        /// <summary>The player can use them before and after it too, so they don't widen it either.</summary>
+        private void FindUsedObjects()
+        {
+            for (int i = events.FirstAt(From); i < events.Count && events[i].TimeMs <= To; ++i)
+                if (events[i] is { Type: SniffEventType.PlayerUseGameobject, Guid: { } guid } e && !Actors.Contains(guid) && Near(finder.PlaceAt(guid, e.TimeMs), e.TimeMs, UsedObjectDistance))
+                    Add(guid, true);
+        }
+
         private bool AddParticipants(SniffEvent e, bool fight = false)
         {
             bool added = Add(e.Guid) | Add(e.Target, fight);
@@ -227,9 +470,21 @@ public sealed class RelatedSceneFinder
 
         private bool Add(string? guid, bool fight = false)
         {
-            if (guid == null || Actors.Contains(guid) || !finder.CanAct(guid))
+            if (guid == null || !finder.CanAct(guid))
                 return false;
+            if (Actors.Contains(guid))
+                return !fight && neighbours.Remove(guid);
             return Actors.Count + Opponents.Count < MaxActors && (fight ? Opponents : Actors).Add(guid);
+        }
+
+        private bool AddNeighbour(string guid) => Add(guid) && neighbours.Add(guid);
+
+        private bool AnyActsAt(long time)
+        {
+            foreach (var actor in Actors)
+                if (finder.ActsAt(actor, time))
+                    return true;
+            return false;
         }
 
         private bool Involves(SniffEvent e)
@@ -255,17 +510,21 @@ public sealed class RelatedSceneFinder
                 var e = events[own[k]];
                 if (e.TimeMs > Math.Max(To + MaxPause, lastLine + MaxPauseOfTalk))
                     break;
+                if (e.TimeMs > latest)
+                    break;
                 if (!finder.IsAct(own, k))
                     continue;
                 long end = finder.EndOf(own, k);
+                if (end < earliest)
+                    continue;
                 // (not what is said again and again: such lines would join an hour of a town)
                 bool line = e.Type == SniffEventType.Chat && !finder.IsHabit(e, true);
                 if (end < From - MaxPause && !(line && e.TimeMs >= firstLine - MaxPauseOfTalk) ||
                     e.TimeMs > To + MaxPause && !(line && e.TimeMs <= lastLine + MaxPauseOfTalk))
                     continue;
                 // (only ever wider, or the search would not end)
-                From = Math.Min(From, Math.Max(e.TimeMs, start - MaxLength));
-                To = Math.Max(To, Math.Min(end, start + MaxLength));
+                From = Math.Min(From, Math.Max(e.TimeMs, earliest));
+                To = Math.Max(To, Math.Min(end, latest));
                 if (line)
                 {
                     firstLine = Math.Min(firstLine, e.TimeMs);
@@ -280,7 +539,7 @@ public sealed class RelatedSceneFinder
         {
             bool changed = false;
             // who joins in after a pause is still of the scene, as what the actors do then is
-            for (int i = events.FirstAt(From - MaxPause); i < events.Count && events[i].TimeMs <= To + MaxPause; ++i)
+            for (int i = events.FirstAt(Math.Max(earliest, From - MaxPause)); i < events.Count && events[i].TimeMs <= Math.Min(latest, To + MaxPause); ++i)
             {
                 var e = events[i];
                 if (e.Guid == null || !IsScripted(e.Type))
@@ -307,9 +566,10 @@ public sealed class RelatedSceneFinder
                 else if (e.Type == SniffEventType.Spawn)
                     changed |= Summoned(e, own, k) && Add(e.Guid);
                 // (what the player summoned follows it and speaks next to any scene)
-                else if (e.Type is SniffEventType.Chat or SniffEventType.GameobjectState or SniffEventType.GameobjectCustomAnim or SniffEventType.GameobjectAnimKit)
+                else if (IsHeardOrSeen(e.Type))
                     changed |= finder.objects[e.Guid] is not { SummonedByPlayer: true } && !finder.InFight(own, k) && !finder.IsHabit(e, true) &&
-                               Near(finder.PlaceAt(e.Guid, e.TimeMs), e.TimeMs, TalkDistance) && Add(e.Guid);
+                               (!finder.IsOfCrowd(e) || e.Type != SniffEventType.Chat && AnyActsAt(e.TimeMs)) &&
+                               Near(finder.PlaceAt(e.Guid, e.TimeMs), e.TimeMs, TalkDistance) && AddNeighbour(e.Guid);
             }
             // who summoned an actor
             foreach (var actor in Actors)
@@ -327,12 +587,21 @@ public sealed class RelatedSceneFinder
             if (!(IsAction && spawn.TimeMs >= start && spawn.TimeMs <= start + TriggerDelay || Triggered(own[k])))
                 return false;
             if (info != null && IsSummon(info))
-                return info.SummonedByPlayer;
+                return info.SummonedByPlayer || info is { SummonedBy: null, CreatedBySpell: { } spell } && CastBefore(spell, own[k]);
             // and it does something then
             if (spawn.Position is not { } p || !Near(new Vector3(p[0], p[1], p[2]), spawn.TimeMs, SpawnDistance))
                 return false;
             for (int next = k + 1; next < own.Count && events[own[next]].TimeMs <= spawn.TimeMs + MaxPause; ++next)
                 if (finder.IsAct(own, next))
+                    return true;
+            return false;
+        }
+
+        /// <summary>The player or an actor cast it right before the event.</summary>
+        private bool CastBefore(uint spell, int index)
+        {
+            for (int i = index - 1; i >= 0 && events[i].TimeMs >= events[index].TimeMs - TriggerDelay; --i)
+                if (events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, Guid: { } caster } && events[i].Spell == spell && (caster == finder.player || Actors.Contains(caster)))
                     return true;
             return false;
         }
@@ -351,7 +620,7 @@ public sealed class RelatedSceneFinder
             if (place is not { } at)
                 return false;
             foreach (var actor in Actors)
-                if (finder.PlaceAt(actor, time) is { } other && Vector3.Distance(at, other) <= distance)
+                if (!neighbours.Contains(actor) && finder.PlaceAt(actor, time) is { } other && Vector3.Distance(at, other) <= distance)
                     return true;
             return (IsAction || IsMoment) && finder.PlayerAt(start) is { } playerAt && Vector3.Distance(at, playerAt) <= distance;
         }
@@ -363,7 +632,7 @@ public sealed class RelatedSceneFinder
             for (int i = first - 1; i >= 0 && events[i].TimeMs >= From - TriggerDelay; --i)
             {
                 var e = events[i];
-                if (!IsTrigger(e.Type) || e.TimeMs < start - MaxLength)
+                if (!IsTrigger(e.Type) || e.TimeMs < earliest)
                     continue;
                 // (one with an actor is a part of the scene already) somebody else far away, e.g. a vendor: only when it
                 // made the player summon an actor
@@ -407,12 +676,15 @@ public sealed class RelatedSceneFinder
             var packets = new List<int> { packet };
             // the spells of the scene, their auras on the player belong to it too; and those of the items the player used
             HashSet<uint> spells = new(), used = new();
+            long lastUse = long.MinValue / 2;
             for (int i = first; i <= last; ++i)
             {
                 var e = events[i];
+                if (e.Type == SniffEventType.PlayerUseGameobject && e.Guid != null && Actors.Contains(e.Guid))
+                    lastUse = e.TimeMs;
                 if (e.Spell is not { } spell)
                     continue;
-                if (e.Type == SniffEventType.PlayerUseItem)
+                if (e.Type == SniffEventType.PlayerUseItem || e.Type == SniffEventType.SpellCast && e.Guid == finder.player && e.TimeMs - lastUse <= UseDelay)
                     used.Add(spell);
                 else if (e.Guid != null && e.Type == SniffEventType.SpellCast && (Actors.Contains(e.Guid) || e.Guid == finder.player && Involves(e)))
                     spells.Add(spell);
