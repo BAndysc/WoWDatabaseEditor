@@ -37,6 +37,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
     private readonly ShortStops stops = new(context.Sniffs, context.Creatures);
+    private readonly NewCamps camps = new(context.Creatures.Concat(context.GameObjects).Where(o => !o.IsSummon && !o.IsPassenger && o.Position.HasValue && !context.SpawnsOf(o).Any())
+        .Select(o => new NewcomerPlace(o.IsGameObject, o.Entry, o.Map, o.Position!.Value)));
 
     /// <param name="place">what was seen</param>
     /// <param name="area">where it wandered, null = it did not</param>
@@ -61,6 +63,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             await JudgeCreature(place, pool is { IsOfSpot: true }, verdict);
         else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones vanished in sight, and nobody can take them: rather a script or an event brings them, a spawn would stay");
+        if (!context.SpawnsOf(place.Units[0]).Any() && camps.OthersAround(new NewcomerPlace(place.Units[0].IsGameObject, place.Units[0].Entry, place.Units[0].Map, place.Position)) is { } others)
+            verdict.AtMost(ExtractionConfidence.Medium, $"{others} other entries which the database has nowhere stand around it: they came together, with a game event, a scene or a patch. Look what brings them before they become permanent spawns");
         return verdict;
     }
 

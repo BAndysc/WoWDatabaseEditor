@@ -206,13 +206,15 @@ public unsafe partial class SniffEventCollector
 
     private static void TakeRide(ref readonly CreateObject created, SniffObjectInfo info)
     {
-        if (created.Movement == null || created.Movement->Transport == null || created.Movement->Transport->TransportGuid.IsEmpty())
+        // (what does not move, e.g. a game object, has it outside of the movement)
+        var transport = created.Movement != null ? created.Movement->Transport : created.Transport;
+        if (transport == null || transport->TransportGuid.IsEmpty())
             return;
         info.IsPassenger = true;
-        if (!IsCreature(created.Movement->Transport->TransportGuid) || info.RidesOn != null)
+        if (!IsCreature(transport->TransportGuid) || info.RidesOn != null)
             return;
-        info.RidesOn = created.Movement->Transport->TransportGuid;
-        info.RideSeat = (int)created.Movement->Transport->Seat;
+        info.RidesOn = transport->TransportGuid;
+        info.RideSeat = (int)transport->Seat;
     }
 
     private void TakeLook(ref readonly CreateObject created, SniffObjectInfo info)
