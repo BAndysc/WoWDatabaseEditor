@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -63,7 +64,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
             if (walked.Count == 0)
                 continue;
             var notes = new List<string>();
-            List<SniffScriptDraft> drafts = [.. await writer.AtStops(ofEntry.Key, walked, notes), .. Facings(writer, walked)];
+            List<SniffScriptDraft> drafts = [.. await writer.AtStops(ofEntry.Key, walked, notes), .. PointChanges(writer, walked)];
             if (drafts.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && drafts.Any(d => d.Tool == ScriptTools.SmartScriptUpdate) && context.ScriptsOf(template) is { } existing)
@@ -83,22 +84,27 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         }
     }
 
-    private static IEnumerable<SniffScriptDraft> Facings(ISniffScriptDraftWriter writer, IEnumerable<PathWithStops> walked) =>
+    private static IEnumerable<SniffScriptDraft> PointChanges(ISniffScriptDraftWriter writer, IEnumerable<PathWithStops> walked) =>
         from path in walked
         from stop in path.Stops
-        where stop.Stop.Facing != null
-        from point in stop.Points
-        where path.Path.Points.Any(p => p.Id == point && p.LacksFacing)
-        select writer.FaceAt(path.Path, point, stop.Stop.Facing!.Value);
+        from point in path.Path.Points
+        where stop.Points.Contains(point.Id)
+        let change = new PathPointChange(point.LacksFacing ? stop.Stop.Facing : null, IsTooShort(point, stop.Stop) ? (uint)NeededStay(stop.Stop) : null)
+        where change != default
+        select writer.ChangePoint(path.Path, point.Id, change);
 
     /// <summary>The creature would walk on before it did everything.</summary>
+    private static bool IsTooShort(SpawnPathPoint point, PathStop stop) => stop.LastStepMs > point.WaitMs;
+
+    private static long NeededStay(PathStop stop) => Math.Max(TimeRounding.Nearest(stop.StayMs), stop.LastStepMs);
+
     private static IEnumerable<string> TooShortStays(IEnumerable<PathWithStops> walked) =>
         from path in walked
         from stop in path.Stops
-        let waitMs = path.Path.Points.Where(p => stop.Points.Contains(p.Id)).Min(p => p.WaitMs)
-        where stop.Stop.LastStepMs > waitMs
-        select $"Point {string.Join(", ", stop.Points)} of the path {path.Path.Id}: it waits {((long)waitMs).Seconds()} there in the database, but what it does takes {stop.Stop.LastStepMs.Seconds()}. " +
-               $"Give the point a longer delay, in the sniff it stays {stop.Stop.StayMs.Seconds()}";
+        from point in path.Path.Points
+        where stop.Points.Contains(point.Id) && IsTooShort(point, stop.Stop)
+        select $"Point {point.Id} of the path {path.Path.Id}: it waits {((long)point.WaitMs).Seconds()} there in the database, but what it does takes {stop.Stop.LastStepMs.Seconds()}. " +
+               $"The draft gives the point {NeededStay(stop.Stop).Seconds()} like in the sniff";
 
     /// <returns>only the stops at points without a script, where the path lacks something</returns>
     private static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops)

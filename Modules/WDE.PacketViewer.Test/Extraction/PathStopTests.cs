@@ -12,6 +12,7 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
@@ -194,12 +195,20 @@ public class PathStopTests
     [Test]
     public void EachCoreHasTheFacingInItsTable()
     {
-        string Face(ISniffScriptDraftWriter writer, WaypointTables table) => Json([writer.FaceAt(new SpawnPath(table, 1000, []), 3, 1.234567f)]);
+        string Face(ISniffScriptDraftWriter writer, WaypointTables table) => Json([writer.ChangePoint(new SpawnPath(table, 1000, []), 3, new PathPointChange(1.234567f, null))]);
         var (database, caller) = (DispatchProxy.Create<IDatabaseProvider, NoScripts>(), new NoMcpToolCaller());
         var mangos = new MangosScriptDraftWriter(database, DispatchProxy.Create<IMySqlExecutor, MangosScriptDraftWriterTests.NoRows>(), caller);
         Assert.That(Face(mangos, WaypointTables.MangosCreatureMovementTemplate), Does.Contain("\"creature_movement_template\"").And.Contain("[1000,0,3]").And.Contain("\"Orientation\":1.2346"));
         Assert.That(Face(new SmartScriptDraftWriter(database, caller, new AzerothSmartScriptDialect()), WaypointTables.WaypointData), Does.Contain("\"waypoint_data\"").And.Contain("\"orientation\":1.2346"));
         Assert.That(Face(new SmartScriptDraftWriter(database, caller, new MasterSmartScriptDialect()), WaypointTables.WaypointData), Does.Contain("\"waypoint_path_node\"").And.Contain("\"Orientation\":1.2346"));
+    }
+
+    [Test]
+    public void AStayIsChangedWithoutTheFacing()
+    {
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, NoScripts>(), new NoMcpToolCaller(), new MasterSmartScriptDialect());
+        var json = Json([writer.ChangePoint(new SpawnPath(WaypointTables.WaypointData, 1000, []), 3, new PathPointChange(null, 8500))]);
+        Assert.That(json, Does.Contain("\"Delay\":8500").And.Not.Contain("Orientation"));
     }
 
     public class NoScripts : SmartScriptDraftWriterTests.EmptyDatabase

@@ -2,10 +2,19 @@ using System.Text.Json.Serialization;
 
 namespace WDE.PacketViewer.Extraction.Drafts.Models;
 
+/// <summary>What a creature does without a script while it stands at a point of its path.</summary>
+/// <param name="Facing">where it looks, null = as before</param>
+/// <param name="WaitMs">how long it stays, null = as before</param>
+public readonly record struct PathPointChange(float? Facing, uint? WaitMs);
+
+/// <summary>Where a table of points has that.</summary>
+public readonly record struct PathPointColumns(string Table, string Facing, string Wait);
+
 /// <summary>A point of waypoint_data.</summary>
 public sealed record WaypointDataRow
 {
-    public const string Table = "waypoint_data", Orientation = "orientation";
+    public const string Table = "waypoint_data";
+    public static readonly PathPointColumns Columns = new(Table, "orientation", "delay");
 
     [JsonPropertyName("id")]
     public required uint Path { get; init; }
@@ -74,7 +83,8 @@ public sealed record WaypointPathRow
 
 public sealed record WaypointPathNodeRow
 {
-    public const string Table = "waypoint_path_node", Orientation = "Orientation";
+    public const string Table = "waypoint_path_node";
+    public static readonly PathPointColumns Columns = new(Table, "Orientation", "Delay");
 
     [JsonPropertyName(nameof(PathId))]
     public required uint PathId { get; init; }
@@ -111,7 +121,9 @@ public sealed record MangosWaypointRow
 /// <summary>The paths which creatures walk on their own (CMaNGOS).</summary>
 public static class MangosMovementTables
 {
-    public const string OfSpawn = "creature_movement", OfEntry = "creature_movement_template", OfFormation = "waypoint_path", ScriptId = "ScriptId", Orientation = "Orientation";
+    public const string OfSpawn = "creature_movement", OfEntry = "creature_movement_template", OfFormation = "waypoint_path", ScriptId = "ScriptId";
+    /// <summary>All of the tables have the same ones.</summary>
+    public static PathPointColumns ColumnsOf(string table) => new(table, "Orientation", "WaitTime");
     /// <summary>The path of an entry which its spawns walk without a script.</summary>
     public const int DefaultPath = 0;
 }

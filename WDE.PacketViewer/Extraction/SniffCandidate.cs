@@ -86,8 +86,16 @@ public sealed class SniffScriptDraft
     /// <summary>The decimals of an orientation: more of them are only noise.</summary>
     private const int FacingDecimals = 4;
 
-    /// <summary>The orientation in a row.</summary>
-    public static SniffScriptDraft Face(string table, IReadOnlyList<long> key, string column, float orientation) => Update(table, key, column, System.Math.Round((double)orientation, FacingDecimals));
+    /// <summary>The facing and the stay in the row of a point.</summary>
+    public static SniffScriptDraft ChangePoint(PathPointColumns columns, IReadOnlyList<long> key, PathPointChange change)
+    {
+        var values = new Dictionary<string, double>();
+        if (change.Facing is { } facing)
+            values[columns.Facing] = System.Math.Round((double)facing, FacingDecimals);
+        if (change.WaitMs is { } wait)
+            values[columns.Wait] = wait;
+        return Update(columns.Table, key, values);
+    }
 
     /// <summary>One number in a row.</summary>
     public static SniffScriptDraft Update<TValue>(string table, IReadOnlyList<long> key, string column, TValue value) where TValue : struct =>

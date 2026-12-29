@@ -64,6 +64,18 @@ public class SceneRouteTests
         await Confirm(new SmartScriptSceneReader(database, new NoMcpToolCaller(), dialect), drafts, Flight());
     }
 
+    [TestCaseSource(nameof(Dialects))]
+    public void ADraftedFlightKeepsItsSpeed(ISmartScriptDialect dialect)
+    {
+        const uint path = 700;
+        var route = SceneRoute.Of(Move(true, 10000, [60, 60, 0], [120, 0, 0], [200, 0, 0]))!;
+        var drafts = ScriptDrafts.Of(dialect.DraftPath(path, route, true));
+        var points = dialect.PathOf(drafts, path) is { Count: > 0 } ofScripts ? ofScripts : dialect.MovementPathOf(drafts, path);
+        Assert.That(points, Is.Not.Empty);
+        // (the table of the older core has no speeds)
+        Assert.That(points.Select(p => p.Velocity), dialect.GetType() == typeof(WrathSmartScriptDialect) ? Has.All.Null : Has.All.EqualTo(route.Speed).Within(0.01));
+    }
+
     /// <summary>The player of the quest is still the one at the end of the way.</summary>
     [TestCaseSource(nameof(Dialects))]
     public async Task TheEndOfAnEscortIsConfirmed(ISmartScriptDialect dialect)

@@ -195,10 +195,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         return drafts;
     }
 
-    public SniffScriptDraft FaceAt(SpawnPath path, uint point, float orientation)
+    public SniffScriptDraft ChangePoint(SpawnPath path, uint point, PathPointChange change)
     {
         var (table, key) = RowOf(path, point);
-        return SniffScriptDraft.Face(table, key, MangosMovementTables.Orientation, orientation);
+        return SniffScriptDraft.ChangePoint(MangosMovementTables.ColumnsOf(table), key, change);
     }
 
     private static SniffScriptDraft StartAt(SpawnPath path, uint point, long script)

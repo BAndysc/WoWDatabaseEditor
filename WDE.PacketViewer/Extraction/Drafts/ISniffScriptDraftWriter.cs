@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Extraction.Movement;
@@ -283,6 +284,6 @@ public interface ISniffScriptDraftWriter
     /// <returns>empty = they have scripts for it already</returns>
     Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes);
 
-    /// <summary>Where the creature looks while it waits at a point: the path does it without a script.</summary>
-    SniffScriptDraft FaceAt(SpawnPath path, uint point, float orientation);
+    /// <summary>Where the creature looks while it waits at a point, and how long it waits: the path does it without a script.</summary>
+    SniffScriptDraft ChangePoint(SpawnPath path, uint point, PathPointChange change);
 }

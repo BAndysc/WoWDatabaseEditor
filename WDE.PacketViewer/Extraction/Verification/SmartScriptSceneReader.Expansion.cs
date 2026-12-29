@@ -85,7 +85,7 @@ public partial class SmartScriptSceneReader
             {
                 var point = points[i];
                 var isRunning = point.Runs ?? walk.Runs;
-                var travel = PathTravel.TimeOf(from.DistanceTo(point.Position), isRunning, template);
+                var travel = PathTravel.TimeOf(from.DistanceTo(point.Position), point.Velocity is > 0 and var velocity ? velocity : PathTravel.SpeedOf(isRunning, template));
                 time = time.Later(travel);
                 scene.Travels.Add(new EstimatedTravel(time, travel.Length));
                 from = places[walk.Actor] = endsOfWalks[walk.Actor] = point.Position;

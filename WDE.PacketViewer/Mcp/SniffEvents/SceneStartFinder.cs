@@ -41,6 +41,8 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         if (trigger.Kind == SceneTriggerKind.Spawn && trigger.Entry == scene.MainEntry && CountSilentSpawns(events, scene.MainEntry, steps) is > 0 and var silent)
             notes.Add($"{silent} other creatures {scene.MainEntry} were spawned without the scene, but with the draft every one starts it: " +
                 "use the script of a spawn, a condition, or let the event which spawns it start the relay");
+        if (delay > 0)
+            MeasureAt(scene, -delay);
         var summon = trigger is { Kind: SceneTriggerKind.Spawn, Before: { } cause } && trigger.Entry == scene.MainEntry
             ? await SummonFinder.Find(scene, trigger, await WithGiver(cause, scene.MainEntry), database, spells) : null;
         return trigger with
@@ -49,6 +51,17 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             IsOfSummon = trigger.Entry == scene.MainEntry && scene.Content.Objects[scene.MainActor].IsSummon,
             SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };
+    }
+
+    /// <summary>The script sends its signals when it starts: the others can be farther away then than at their first steps.</summary>
+    private static void MeasureAt(DraftedScene scene, long time)
+    {
+        foreach (var step in scene.Steps.Where(s => s.Entry != scene.MainEntry))
+            if (scene.Content.Places.DistanceOf(scene.MainEntry, step.Entry, time) is { } distance)
+            {
+                step.FromMain = Math.Max(step.FromMain ?? 0, distance);
+                step.FromMainAtEnd = Math.Max(step.FromMainAtEnd ?? 0, distance);
+            }
     }
 
     /// <summary>A script can't belong to a creature which is not there when the scene starts.</summary>

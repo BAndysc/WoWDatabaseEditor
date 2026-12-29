@@ -44,8 +44,8 @@ public interface ISmartScriptDialect
     /// <summary>New rows for the path. Its first point is 1: an event takes 0 for any point.</summary>
     IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs);
     SmartAction StartPath(uint path, bool runs);
-    /// <summary>The facing of a point of a path which creatures walk without a script.</summary>
-    SniffScriptDraft FaceAt(uint path, uint point, float orientation);
+    /// <summary>The points of the paths which creatures walk without a script.</summary>
+    PathPointColumns PointColumns { get; }
     /// <summary>The event of a creature which comes to a point of its own path, not of one which a script starts.</summary>
     SmartEventType PathPointReached { get; }
     /// <summary>The event at the end of a path which a script started.</summary>
@@ -70,10 +70,11 @@ public static class SmartScriptDialectExtensions
 /// <param name="Position">where it is</param>
 /// <param name="WaitMs">how long the creature stays there</param>
 /// <param name="Runs">null = as the script says</param>
-public readonly record struct SmartPathPoint(long Id, ScenePosition Position, int WaitMs, bool? Runs = null)
+/// <param name="Velocity">on the way to it, in yards per second. null or 0 = the one of the creature</param>
+public readonly record struct SmartPathPoint(long Id, ScenePosition Position, int WaitMs, bool? Runs = null, float? Velocity = null)
 {
     public static async Task<IReadOnlyList<SmartPathPoint>> OfSmartAi(IDatabaseProvider database, uint path) =>
-        [.. (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay))];
+        [.. (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay, Velocity: p.Velocity))];
 }
 
 /// <summary>The paths in the table waypoints.</summary>
@@ -83,7 +84,7 @@ public static class SmartWaypoints
     private const int Aggressive = 2;
 
     public static IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) =>
-        [.. drafts.RowsOf<SmartWaypointRow>(SmartWaypointRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point).Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0))];
+        [.. drafts.RowsOf<SmartWaypointRow>(SmartWaypointRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point).Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0, Velocity: r.Velocity))];
 
     /// <param name="path">the id</param>
     /// <param name="route">of the sniff</param>
@@ -158,11 +159,11 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     public virtual IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => AsScriptSays(MovementPathOf(drafts, path));
 
     public async Task<IReadOnlyList<SmartPathPoint>> MovementPathOf(IDatabaseProvider database, uint path) =>
-        [.. (await database.GetWaypointData(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay, Runs((WaypointMoveType)p.MoveType)))];
+        [.. (await database.GetWaypointData(path) ?? []).Select(p => new SmartPathPoint(p.PointId, new ScenePosition(p.X, p.Y, p.Z), (int)p.Delay, Runs((WaypointMoveType)p.MoveType), p.Velocity))];
 
     public IReadOnlyList<SmartPathPoint> MovementPathOf(ScriptDrafts drafts, uint path) =>
         [.. drafts.RowsOf<WaypointDataRow>(WaypointDataRow.Table).Where(r => r.Path == path).OrderBy(r => r.Point)
-            .Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0, Runs(r.MoveType)))];
+            .Select(r => new SmartPathPoint(r.Point, new ScenePosition(r.X, r.Y, r.Z), 0, Runs(r.MoveType), r.Velocity))];
 
     private static bool Runs(WaypointMoveType type) => type == WaypointMoveType.Run;
 
@@ -188,7 +189,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual SmartEvent PathEnded(uint path, int lastPoint) => new() { Id = SmartEventType.WaypointEnded, Params = [lastPoint, path] };
 
-    public virtual SniffScriptDraft FaceAt(uint path, uint point, float orientation) => SniffScriptDraft.Face(WaypointDataRow.Table, [path, point], WaypointDataRow.Orientation, orientation);
+    public virtual PathPointColumns PointColumns => WaypointDataRow.Columns;
 
     public virtual bool? RunsOnPath(ScriptParameters action) => action[0] != 0;
 
@@ -203,7 +204,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 public class MasterSmartScriptDialect : WrathSmartScriptDialect
 {
     public override bool HasAnimKits => true;
-    public override SniffScriptDraft FaceAt(uint path, uint point, float orientation) => SniffScriptDraft.Face(WaypointPathNodeRow.Table, [path, point], WaypointPathNodeRow.Orientation, orientation);
+    public override PathPointColumns PointColumns => WaypointPathNodeRow.Columns;
     public override bool ListsDifficulties => true;
     public override SmartAction JumpTo(float[] to, JumpSpeed speed) => new(SmartActionType.Jump, [Yards(speed.Horizontal), Yards(speed.Height), Yards(speed.Height)])
     {
@@ -214,7 +215,7 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
 
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) =>
         [.. drafts.RowsOf<WaypointPathNodeRow>(WaypointPathNodeRow.Table).Where(r => r.PathId == path).OrderBy(r => r.NodeId)
-            .Select(r => new SmartPathPoint(r.NodeId, new ScenePosition(r.X, r.Y, r.Z), 0))];
+            .Select(r => new SmartPathPoint(r.NodeId, new ScenePosition(r.X, r.Y, r.Z), 0, Velocity: drafts.RowsOf<WaypointPathRow>(WaypointPathRow.Table).FirstOrDefault(p => p.PathId == path)?.Velocity))];
 
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) =>
     [

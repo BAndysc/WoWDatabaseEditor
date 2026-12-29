@@ -174,7 +174,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         return events.Count == 0 ? [] : newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
 
-    public SniffScriptDraft FaceAt(SpawnPath path, uint point, float orientation) => dialect.FaceAt(path.Id, point, orientation);
+    public SniffScriptDraft ChangePoint(SpawnPath path, uint point, PathPointChange change) => SniffScriptDraft.ChangePoint(dialect.PointColumns, [path.Id, point], change);
 
     /// <summary>The parameters of an event for a point of a path, 0 = any.</summary>
     private readonly record struct PathPointEvent(long Point, long Path)
