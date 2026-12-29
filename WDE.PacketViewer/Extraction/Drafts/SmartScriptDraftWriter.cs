@@ -50,7 +50,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             foreach (var line in spoken)
                 events.Add(new SmartEvent
                 {
-                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => SmartEventType.Respawn,
+                    Id = line.When switch { CombatCast.Death => SmartEventType.Death, CombatCast.Spawn => IsForPlayer(line.Line) ? SmartEventType.JustSummoned : SmartEventType.Respawn,
                         CombatCast.Timed => SmartEventType.UpdateInCombat, _ => SmartEventType.Aggro },
                     Chance = line.Chance, Params = ParametersOf(line.Timer), Actions = [.. WaitFor(line.After), Action(SmartActionType.Talk, null, [texts.GroupOf(line.Line, out _)])]
                 });
@@ -93,6 +93,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             });
         return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
+
+    /// <summary>The core sends a whisper only to the one who caused the event, and takes the name in a text from there. Nobody caused a respawn, a summon has its summoner.</summary>
+    private static bool IsForPlayer(SceneStep line) => line.Lines.Any(l => (CreatureTextType?)l.ChatType is CreatureTextType.Whisper or CreatureTextType.BossWhisper || SceneText.HasPlayerVariable(l.Text));
 
     private static IEnumerable<SmartAction> WaitFor(TimeRange? pause) => pause is { } after
         ? [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), Meta(SmartActionType.After, [after.Min, after.Max])] : [];

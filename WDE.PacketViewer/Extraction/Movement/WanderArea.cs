@@ -6,8 +6,14 @@ using WDE.QueryGenerators.Models;
 namespace WDE.PacketViewer.Extraction.Movement;
 
 /// <summary>Where a creature with random movement went.</summary>
-public readonly record struct WanderArea(Vector3 Home, float Distance)
+/// <param name="Home">the middle</param>
+/// <param name="Distance">how far it goes from there, not more than spawns usually have</param>
+/// <param name="Seen">how far it went</param>
+public readonly record struct WanderArea(Vector3 Home, float Distance, float Seen)
 {
+    /// <summary>It roams further than random movement usually goes.</summary>
+    public bool IsTooWide => Seen > Distance;
+
     /// <summary>With fewer moves it is not known whether they are random.</summary>
     public const int MinMoves = 4;
     /// <summary>The points further away than that part of them can be a chase.</summary>
@@ -16,7 +22,8 @@ public readonly record struct WanderArea(Vector3 Home, float Distance)
     /// more. Beyond that something called the creature away.</summary>
     private const float OutsideFactor = 4;
     private const float MinDistance = 1;
-    private const float MaxDistance = 30;
+    /// <summary>Hardly any spawn of the databases goes further.</summary>
+    private const float MaxDistance = 60;
 
     /// <summary>null = the units did not wander. Nobody knows the home of a creature without a spawn: it is the point
     /// closest to the middle, because the middle itself can be in the ground.</summary>
@@ -29,13 +36,14 @@ public readonly record struct WanderArea(Vector3 Home, float Distance)
             return null;
         var middle = new Vector3(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
         var home = points.MinBy(p => Vector3.Distance(p, middle));
-        return new WanderArea(home, DistanceFrom(home, points));
+        var seen = DistanceFrom(home, points);
+        return new WanderArea(home, Math.Min(seen, MaxDistance), seen);
     }
 
     private static float DistanceFrom(Vector3 home, List<Vector3> points)
     {
         var distances = points.Select(p => Vector3.Distance(p, home)).Order().ToList();
-        return Math.Clamp(MathF.Ceiling(distances[(int)((distances.Count - 1) * UsualPart)]), MinDistance, MaxDistance);
+        return Math.Max(MathF.Ceiling(distances[(int)((distances.Count - 1) * UsualPart)]), MinDistance);
     }
 
     private static List<Vector3> WithoutOutside(List<Vector3> points)

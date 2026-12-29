@@ -72,9 +72,9 @@ public static partial class PatrolPathFinder
 
             foreach (var segment in path.Segments)
             {
-                if (segment.JumpGravity.HasValue)
+                if (segment.JumpGravity.HasValue || (segment.Flags & UniversalSplineFlag.Falling) != 0)
                 {
-                    // a jump is a script, not a patrol
+                    // a jump is a script, not a patrol, and what flew falls when it dies
                     lastEnd = null;
                     Finish();
                     break;

@@ -26,7 +26,7 @@ public class WanderAreaTests
     public void WhereItWasCalledToIsNotInItsArea()
     {
         var area = WanderArea.Of([Creature(1, (-10, 0), (0, 10), (0, 0), (10, 0), (0, -10), (50, 50))]);
-        Assert.That(area, Is.EqualTo(new WanderArea(Vector3.Zero, 10)));
+        Assert.That(area, Is.EqualTo(new WanderArea(Vector3.Zero, 10, 10)));
     }
 
     [Test]
@@ -34,4 +34,12 @@ public class WanderAreaTests
 
     [Test]
     public void FewMovesAreNoArea() => Assert.That(WanderArea.Of([Creature(1, (0, 0), (3, 3))]), Is.Null);
+
+    [Test]
+    public void WhoRoamsVeryFarIsTold()
+    {
+        var area = WanderArea.Of([Creature(1, (-90, 0), (0, 90), (0, 0), (90, 0), (0, -90))])!.Value;
+        Assert.That((area.IsTooWide, area.Seen), Is.EqualTo((true, 90f)));
+        Assert.That(area.Distance, Is.LessThan(90));
+    }
 }

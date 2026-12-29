@@ -59,6 +59,16 @@ public class SmartScriptDraftWriterTests
         Assert.That(Json(drafts.Single()).SelectToken("script.events")!.Count(), Is.EqualTo(events));
     }
 
+    [TestCase("Hello!", CreatureTextType.Say, 11)]
+    [TestCase("Hello!", CreatureTextType.Whisper, 54, Description = "a respawn has nobody who could hear it")]
+    [TestCase("Hello $n!", CreatureTextType.Say, 54)]
+    public async Task ALineForThePlayerAtTheSpawnNeedsTheSummoner(string text, CreatureTextType type, int @event)
+    {
+        var line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 7, Time = 0, Text = text, ChatType = (int)type };
+        var drafts = await Writer.Combat(7, [], [new CombatLine(CombatCast.Spawn, 100, 0, line)], new List<string>());
+        Assert.That((int)Json(drafts[^1]).SelectToken("script.events[0].id")!, Is.EqualTo(@event));
+    }
+
     [Test]
     public async Task SpellsOfTheSpawnAndOfSomeDeaths()
     {
