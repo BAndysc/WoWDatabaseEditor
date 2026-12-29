@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using WDE.Common;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
@@ -66,8 +68,9 @@ public class ScriptSuggestions(CreatureDrafter drafter, ScriptToolClient client)
         {
             return await client.SqlOf(candidate.Drafts);
         }
-        catch (McpToolException)
+        catch (McpToolException e)
         {
+            LOG.LogWarning(e, "No SQL for the drafts of {candidate}", candidate.Id);
             return null;
         }
     }

@@ -766,6 +766,9 @@ public sealed class DbScriptUpdateInput
 
     [Description("When true AND the document is not open, the generated SQL is executed against the world database. Default false = only return SQL for review")]
     public bool Execute { get; init; }
+
+    [Description("True = only the SQL, also when the script is open in the editor: the document stays as it is. Has no effect with execute")]
+    public bool OnlySql { get; init; }
 }
 
 public sealed class DbScriptUpdateOutput
@@ -810,7 +813,7 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
 
     protected override async Task<DbScriptUpdateOutput> Execute(DbScriptUpdateInput input, CancellationToken token)
     {
-        if (TryGetOpenDocument(input.Type, input.Id) is { } open)
+        if (input is not { OnlySql: true, Execute: false } && TryGetOpenDocument(input.Type, input.Id) is { } open)
         {
             if (input.Execute)
                 throw new McpToolException("This script's document is open in the editor - changes were NOT applied. Call again with execute=false to edit the open document, then save it with document_save.");

@@ -10,6 +10,7 @@ using WDE.Common.Services.IdGenerator;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -219,7 +220,12 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
             }
             if (candidate.CreateQuery == null)
             {
-                skipped.Add(new SkippedCandidate(id, candidate.Drafts.Count > 0 ? $"a draft: use {candidate.Drafts[0].Tool}" : "only a finding, there is nothing to write"));
+                skipped.Add(new SkippedCandidate(id, candidate switch
+                {
+                    { Drafts: [var draft, ..] } => $"a draft: use {draft.Tool}",
+                    { Scene: { } scene } => $"a scene: {ScriptTools.SniffSceneDraft} of the packets {scene.FromPacket} - {scene.ToPacket} makes its scripts",
+                    _ => "only a finding, there is nothing to write"
+                }));
                 continue;
             }
             IReadOnlyList<string>? warnings = null;
