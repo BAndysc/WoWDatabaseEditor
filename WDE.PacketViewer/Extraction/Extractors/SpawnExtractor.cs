@@ -79,6 +79,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var looks = new NewSpawnLooks(lookReader, database, context);
         var respawns = new RespawnedSpawns(context.Creatures, context.CreatureSpawns);
         var visitors = new VisitingCreatures(context.Creatures);
+        var usualRespawns = new UsualRespawns(database);
+        await itemNames.LoadItemsOf(database);
         uint previewIndex = 0;
         foreach (var place in FindPlaces(context, token))
         {
@@ -87,7 +89,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, visitors, previewIndex++));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, usualRespawns, visitors, previewIndex++));
         }
     }
 
@@ -116,7 +118,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return places;
     }
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, VisitingCreatures visitors, uint previewIndex)
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, UsualRespawns usualRespawns, VisitingCreatures visitors, uint previewIndex)
     {
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
@@ -178,6 +180,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var siblings = item.IsGameObject
             ? SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map)
             : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map);
+        if (siblings.Respawn == null && !item.IsGameObject && await usualRespawns.Of(item.Entry, item.Map) is { } usualRespawn)
+        {
+            siblings = siblings with { Respawn = usualRespawn };
+            notes.Add($"The entry has no other spawn: it gets the respawn time which creatures of its rank usually have on the map ({usualRespawn}), check it");
+        }
         phases = ChoosePhases(context, item, phases, siblings, notes);
         if (phases.Count > 1 && confidence == ExtractionConfidence.High)
             confidence = ExtractionConfidence.Medium;

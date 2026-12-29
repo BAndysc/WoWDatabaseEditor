@@ -20,11 +20,13 @@ public class EquipmentExtractor : ISniffCandidateExtractor
     /// <summary>One creature can be in the middle of a script, so many are not.</summary>
     private const int EnoughToReplace = 3;
 
+    private readonly ICachedDatabaseProvider database;
     private readonly HeldItemNames names;
     private readonly ICreatureEquipmentProvider? equipment;
 
-    public EquipmentExtractor(IParameterFactory parameters, IEnumerable<ICreatureEquipmentProvider> equipment)
+    public EquipmentExtractor(ICachedDatabaseProvider database, IParameterFactory parameters, IEnumerable<ICreatureEquipmentProvider> equipment)
     {
+        this.database = database;
         names = new HeldItemNames(parameters);
         this.equipment = equipment.FirstOrDefault();
     }
@@ -36,6 +38,7 @@ public class EquipmentExtractor : ISniffCandidateExtractor
     {
         if (equipment == null)
             return;
+        await names.LoadItemsOf(database);
         foreach (var group in context.Creatures.Where(c => c.First.Look != null && !c.First.SummonedByPlayer).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
