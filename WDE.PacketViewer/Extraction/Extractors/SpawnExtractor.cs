@@ -134,6 +134,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 confidence = ExtractionConfidence.Low;
                 notes.Add($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             }
+            if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
+            {
+                confidence = ExtractionConfidence.Low;
+                notes.Add("The player escorted a creature of the entry: probably another player escorts this one");
+            }
         }
         else if (pool == null && InTurnWith(context, item, place.Position) is { } turn)
         {

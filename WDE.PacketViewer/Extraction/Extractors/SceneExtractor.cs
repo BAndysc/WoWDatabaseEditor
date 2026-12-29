@@ -64,6 +64,8 @@ public class SceneExtractor : ISniffCandidateExtractor
         public IReadOnlyList<string> Carriers { get; init; } = [];
         /// <summary>Who comes during the scene and says nothing: a script has to summon it.</summary>
         public IReadOnlyList<string> Summons { get; init; } = [];
+        /// <summary>The first speaker goes a long way with the player, null = it does not.</summary>
+        public SceneEscort? Escort { get; init; }
         public List<string> Actors => [.. Lines.Select(l => l.Guid!).Distinct(), .. Listeners, .. Carriers, .. Summons];
     }
 
@@ -106,6 +108,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (scripted > 0)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already");
             await AddNotes(context, plays, notes);
+            if (scene.Escort is { } escort)
+                notes.Add($"An escort: it goes {escort.Yards:0} yd in {(escort.EndMs - escort.StartMs).Seconds()}, and the scene ends with the last thing it does then");
             var ofServer = entries.Select(e => ServerScript.NoteOf(database.GetCachedCreatureTemplate(e))).OfType<string>().ToList();
             notes.InsertRange(0, ofServer);
             var random = entries.Select(e => new RandomSpeaker(e, OrderOf(scene, e)!)).Where(s => s.Order != null).ToList();
@@ -184,7 +188,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors),
             Confidence = hasServerScript || random.Count > 0 ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-            Title = $"{names}: {(hasServerScript ? "has a script of the server, " : "")}{scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}{(random.Count > 0 ? " in random order" : "")}, \"{Shorten(firstLine)}\"",
+            Title = $"{names}: {(hasServerScript ? "has a script of the server, " : "")}{(scene.Escort is { } way ? $"escort of {way.Yards:0} yd, " : "")}{scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}{(random.Count > 0 ? " in random order" : "")}, \"{Shorten(firstLine)}\"",
             Summary = random.Count > 0 ? [.. random.SelectMany(DescribeOrder)] : [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],
             Details = new
             {
@@ -207,11 +211,31 @@ public class SceneExtractor : ISniffCandidateExtractor
         var creatures = all.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid);
         related ??= new RelatedSceneFinder(events, all, null);
         var result = new List<Scene>();
-        foreach (var lines in TalksOf(events, all).SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)))
+        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).ToList();
+        // (a companion of the player goes with it all the time)
+        var escorts = SceneEscort.Of(events).Where(e => creatures.TryGetValue(e.Guid, out var walker) && !walker.SummonedByPlayer).ToList();
+        foreach (var (lines, escort) in WithEscorts(talks, escorts))
             // the same line again and again is not a talk, one line is only a scene when it is clear what starts it
-            if (lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events))
-                result.Add(SceneOf(lines, events, creatures, related, sniff));
+            if (escort != null || lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events))
+                result.Add(SceneOf(lines, events, creatures, related, sniff, escort));
         return result;
+    }
+
+    /// <summary>What is said on the way belongs to the escort, however long the creature was silent before.</summary>
+    private static IEnumerable<(List<SniffEvent> Lines, SceneEscort? Escort)> WithEscorts(List<List<SniffEvent>> talks, IReadOnlyList<SceneEscort> escorts)
+    {
+        var ofEscort = new Dictionary<SceneEscort, List<SniffEvent>>();
+        foreach (var talk in talks)
+        {
+            if (escorts.FirstOrDefault(e => talk.Any(l => l.Guid == e.Guid && l.Packet >= e.StartPacket && l.Packet <= e.EndPacket)) is not { } escort)
+                yield return (talk, null);
+            else if (ofEscort.TryGetValue(escort, out var lines))
+                lines.AddRange(talk);
+            else
+                ofEscort[escort] = [.. talk];
+        }
+        foreach (var (escort, lines) in ofEscort)
+            yield return ([.. lines.OrderBy(l => l.Packet)], escort);
     }
 
     private static Dictionary<string, List<FightTime>> FightsOf(IReadOnlyList<SniffEvent> events)
@@ -295,7 +319,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>What the speakers and their listeners do around the lines, and what starts it.</summary>
-    private static Scene SceneOf(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> creatures, RelatedSceneFinder related, int sniff)
+    private static Scene SceneOf(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> creatures, RelatedSceneFinder related, int sniff, SceneEscort? escort)
     {
         var actors = lines.Select(l => l.Guid!).ToHashSet();
         long start = lines[0].TimeMs, end = lines[^1].TimeMs;
@@ -323,8 +347,11 @@ public class SceneExtractor : ISniffCandidateExtractor
             from = Math.Min(from, e.Packet);
             to = Math.Max(to, e.Packet);
         }
-        to = Math.Max(to, EndOf(events, actors, start, end));
-        var trigger = SceneTrigger.Find(events, lines[0].Guid!, actors, start);
+        to = Math.Max(to, Math.Max(EndOf(events, actors, start, end), escort?.EndPacket ?? 0));
+        // it can set off without a word
+        if (escort != null && FirstStepOf(escort, events) is { } setsOff && setsOff.Packet < from)
+            (start, from) = (setsOff.TimeMs, setsOff.Packet);
+        var trigger = SceneTrigger.Find(events, escort?.Guid ?? lines[0].Guid!, actors, start);
         // all what they do since then, e.g. the gossip flag is removed at once
         if (trigger != null)
             for (int i = events.FirstAt(trigger.TimeMs); i < events.Count && events[i].Packet < from; ++i)
@@ -332,9 +359,17 @@ public class SceneExtractor : ISniffCandidateExtractor
                     from = e.Packet;
         return new Scene
         {
-            Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Listeners = listeners, Summons = [.. summons.Select(s => s.Guid!)],
+            Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Escort = escort, Listeners = listeners, Summons = [.. summons.Select(s => s.Guid!)],
             Carriers = [.. SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!)]
         };
+    }
+
+    private static SniffEvent? FirstStepOf(SceneEscort escort, IReadOnlyList<SniffEvent> events)
+    {
+        for (int i = events.FirstAt(escort.StartMs); i < events.Count && events[i].Packet <= escort.EndPacket; ++i)
+            if (events[i] is var e && e.Packet > escort.StartPacket && e.Guid == escort.Guid && SceneBuilder.IsStep(e))
+                return e;
+        return null;
     }
 
     /// <summary>The creatures which somebody speaks to, when they do more during the talk than walk. A corpse or an enemy is none.</summary>

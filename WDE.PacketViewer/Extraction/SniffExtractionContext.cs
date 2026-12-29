@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
@@ -101,6 +102,9 @@ public sealed class SniffExtractionContext
 
     /// <summary>The spawns which walk together in the sniffs.</summary>
     public IReadOnlyList<SeenFormation> SeenFormations => field ??= SeenFormation.Find(this);
+
+    /// <summary>Creatures which went a long way because the player took their quest or selected their gossip: they do that with other players, too.</summary>
+    public IReadOnlySet<uint> EscortedEntries => field ??= Sniffs.SelectMany(s => SceneEscort.Of(s.Events)).Select(e => e.Entry).ToHashSet();
 
     public required SeenWanderDistances WanderDistances { get; init; }
 
