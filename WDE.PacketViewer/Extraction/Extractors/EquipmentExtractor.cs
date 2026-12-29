@@ -79,13 +79,16 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         if (ofScript)
             notes.Insert(0, Amounts.IsAtLeast(plan.Missing.Where(m => given!.Contains(m.Items)).Sum(m => m.Count), plan.Missing.Sum(m => m.Count), MostHands) ? "Its script gives it these sets when it spawns"
                 : $"When it spawns, its script lets it hold {given!.First(ShownItems.InNote, names.Describe, " or ")}: change the script instead, it replaces what the database gives");
+        var wasTaken = changes && context.HasNewerClient && plan.OnlyTakesItems(known);
+        if (wasTaken)
+            notes.Insert(0, "They only lack items of the set in the database, and the sniff is of a newer client than the core: probably it took them away");
         var held = units.Where(u => !u.First.Look!.Equipment.IsEmpty).ToList();
         return new SniffCandidate
         {
             Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = notes,
             SniffGuids = held.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
             Packets = held.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = ofScript ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
+            Confidence = ofScript || wasTaken ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
             Title = !changes ? $"{name} ({entry}) holds the same as in the database"
                 : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold another set than in the database"
                 : $"{name} ({entry}) holds {plan.Missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",

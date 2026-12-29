@@ -60,8 +60,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (path.Confidence != ExtractionConfidence.High && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
                 continue;
 
-            // it walks because of a player, a scene does that
-            if (path.Shape == PatrolShape.Partial && context.EscortedEntries.Contains(units[0].Entry))
+            // it walks because of a player, a scene does that; or its script lets it run away and removes it
+            if (path.Shape == PatrolShape.Partial && (context.EscortedEntries.Contains(units[0].Entry) || path.IsRun && units.TrueForAll(VisitingCreatures.Left)))
                 continue;
 
             var walker = new Walker(units, path);

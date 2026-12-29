@@ -97,6 +97,9 @@ public sealed class SniffExtractionContext
         ? GameObjectSpawns.Of(item.Entry).Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)))
         : CreatureSpawns[item.Entry].Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)));
 
+    /// <summary>One of the sniffs is of a newer client than the core.</summary>
+    public bool HasNewerClient => Sniffs.Any(s => new SniffAge(s.ClientMajorVersion, CoreMajorVersion).IsNewer);
+
     /// <summary>The age of the sniff with the object.</summary>
     public SniffAge AgeOf(SniffedObject item) => new(Sniffs[item.Sightings[0].Sniff].ClientMajorVersion, CoreMajorVersion);
 

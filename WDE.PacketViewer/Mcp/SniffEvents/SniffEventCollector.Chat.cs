@@ -14,7 +14,8 @@ public unsafe partial class SniffEventCollector
             return false;
         var e = Add(basePacket, SniffEventType.Chat, packet.Sender);
         var text = chatProcessor.GetTextForChar(basePacket);
-        if (e.IsOfCreature && !SpokenLanguages.IsUnderstood((SpokenLanguage)packet.Language, RaceOfPlayer()))
+        var language = (SpokenLanguage)packet.Language;
+        if (e.IsOfCreature && (!SpokenLanguages.IsUnderstood(language, RaceOfPlayer()) || text != null && SpokenLanguages.IsOfRandomWords(language, text)))
             e.UnclearText = text;
         else
             e.Text = text;

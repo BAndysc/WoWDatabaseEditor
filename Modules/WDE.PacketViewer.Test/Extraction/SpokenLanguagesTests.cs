@@ -25,4 +25,11 @@ public class SpokenLanguagesTests
     [TestCase(SpokenLanguage.Orcish, CharacterRaces.None, true, Description = "not known")]
     public void OnlyTheLanguageOfOthersIsNotUnderstood(SpokenLanguage language, CharacterRaces race, bool isUnderstood) =>
         Assert.That(SpokenLanguages.IsUnderstood(language, race), Is.EqualTo(isUnderstood));
+
+    [TestCase(SpokenLanguage.Orcish, "LOK'MOGUL URUK URUK ", true)]
+    [TestCase(SpokenLanguage.Orcish, "For the Horde!", false)]
+    [TestCase(SpokenLanguage.Orcish, "Get back to work! ", false)]
+    [TestCase(SpokenLanguage.Universal, "Hello ", false)]
+    public void RandomWordsHaveASpaceAfterEach(SpokenLanguage language, string text, bool isRandom) =>
+        Assert.That(SpokenLanguages.IsOfRandomWords(language, text), Is.EqualTo(isRandom));
 }

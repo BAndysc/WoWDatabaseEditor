@@ -75,6 +75,15 @@ public class EquipmentPlanTests
         Assert.That(plan.Spawns, Is.EqualTo(new[] { Spawn(3, Bow) }));
     }
 
+    [TestCase(5u, 0u, true)]
+    [TestCase(5u, 7u, false, Description = "another item")]
+    [TestCase(5u, 6u, false, Description = "the same")]
+    public void ANewerClientTakesItemsAway(uint mainHand, uint offHand, bool isTaken)
+    {
+        EquipmentSet[] known = [new(1, new EquipmentItems(5, 6, 0))];
+        Assert.That(EquipmentPlan.Find([new(1, new EquipmentItems(mainHand, offHand, 0))], known, [], Mangos).OnlyTakesItems(known), Is.EqualTo(isTaken));
+    }
+
     [Test]
     public void ARowOfTheSpawnWithMoreThanItsEquipmentStays()
     {

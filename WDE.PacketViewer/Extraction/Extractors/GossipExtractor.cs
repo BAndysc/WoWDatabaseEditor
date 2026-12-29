@@ -55,6 +55,10 @@ public class GossipExtractor : ISniffCandidateExtractor
     public string Kind => "gossip";
     public string Description => "Gossip menus, texts and options which are not in the database, creatures which open with another menu than in the database or miss the npc flag of it";
 
+    /// <summary>Since Mists of Pandaria stable masters heal them.</summary>
+    private const string BattlePets = "battle pet";
+    private const uint BattlePetsSince = 5;
+
     public sealed class Menu
     {
         public uint Id { get; init; }
@@ -156,6 +160,8 @@ public class GossipExtractor : ISniffCandidateExtractor
         var texts = menu.Texts.Where(t => !knownTexts.Contains(t)).ToList();
         var (options, conflicts) = Compare(menu.Options.Values, knownOptions);
         var notes = new List<string>();
+        if (context.CoreMajorVersion is > 0 and < BattlePetsSince && options.RemoveAll(o => o.Text.Contains(BattlePets, StringComparison.OrdinalIgnoreCase)) > 0)
+            notes.Add("Left out: the option for battle pets, the core has none");
         var links = new List<(uint Option, uint Menu)>();
         foreach (var (index, opened) in menu.Links)
             if (menu.Options.TryGetValue(index, out var option) && knownOptions.FirstOrDefault(k => SceneText.Same(k.Text, option.Text)) is { } known && known.ActionMenuId != opened)
@@ -188,6 +194,10 @@ public class GossipExtractor : ISniffCandidateExtractor
         foreach (var index in menu.Changing)
             notes.Add($"Option {index} had different texts in the sniff, the first one is taken");
 
+        var renumbered = context.HasNewerClient && knownTexts.Count == 0 && knownOptions.Count == 0 ? await FindSameMenu(menu) : null;
+        if (renumbered != null)
+            notes.Insert(0, $"In the database the creature has the same text in the menu {renumbered}: probably only the number is another one in the newer client");
+
         var names = menu.Entries.First(ShownItems.InTitle, NameOf);
         static string Many(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
         var missing = string.Join(" and ", new[] { texts.Count > 0 ? Many(texts.Count, "text") : null, options.Count > 0 ? Many(options.Count, "option") : null,
@@ -195,7 +205,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         result.Add(new SniffCandidate
         {
             Id = $"gossip:menu:{menu.Id}", Kind = Kind, Entry = menu.Entries.Min, Notes = notes, Packets = menu.Packets.Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = conflicts.Count > 0 || links.Count > 0 || menu.Changing.Count > 0 || knownTexts.Count > 0 && texts.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+            Confidence = renumbered != null ? ExtractionConfidence.Low : conflicts.Count > 0 || links.Count > 0 || menu.Changing.Count > 0 || knownTexts.Count > 0 && texts.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
             Title = missing.Length == 0 ? $"Gossip menu {menu.Id} of {names} is in the database" : $"Gossip menu {menu.Id} of {names}: {missing} not in the database",
             Details = new
             {
@@ -205,6 +215,17 @@ public class GossipExtractor : ISniffCandidateExtractor
             },
             CreateQuery = missing.Length == 0 ? null : _ => CreateQuery(context, menu, texts, newNpcTexts, options, links, npcTexts, names)
         });
+    }
+
+    /// <summary>A menu of one of its creatures which shows the same text. null = there is none.</summary>
+    private async Task<uint?> FindSameMenu(Menu menu)
+    {
+        foreach (var entry in menu.Entries)
+            if (database.GetCachedCreatureTemplate(entry) is { } template)
+                foreach (var other in await GetMenus(template))
+                    if (other != menu.Id && (await database.GetGossipMenuAsync(other))?.Text.Any(t => menu.Texts.Contains(t.Id)) == true)
+                        return other;
+        return null;
     }
 
     private async Task<IQuery?> CreateQuery(SniffExtractionContext context, Menu menu, List<uint> texts, List<uint> newNpcTexts, List<GossipWindowOption> options, List<(uint Option, uint Menu)> links,

@@ -61,7 +61,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
-                Notes = [.. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
+                Notes = [.. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn), .. NotesOfCasters(context, seen.Casters)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
                 Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
                     hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
@@ -72,6 +72,14 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
 
     private string NoteOfSpawn(NewSpellTarget target) => $"It always hit the {check.Describe(target.Target)} with the guid {target.Spawn}, and another one is closer to the caster: " +
         (targets!.SupportsSpawns ? "the row is for this spawn only" : "this core can only choose by the entry, so the spell needs another way");
+
+    /// <summary>Rows for a spell which nobody casts change nothing yet.</summary>
+    private IEnumerable<string> NotesOfCasters(SniffExtractionContext context, IReadOnlyCollection<uint> casters)
+    {
+        var templates = casters.Select(database.GetCachedCreatureTemplate).ToList();
+        if (templates.Count > 0 && templates.TrueForAll(t => t != null && context.ScriptsOf(t) == null))
+            yield return $"{string.Join(", ", templates.Take(SpellTargetCheck.MaxShown).Select(t => $"{t!.Name} ({t.Entry})"))} cast it in the sniff and {(templates.Count == 1 ? "has" : "have")} no script in the database: the rows help only when something casts the spell";
+    }
 
     private static ExtractionConfidence ConfidenceOf(CheckedSpellTargets compared, bool hasServerScript)
     {

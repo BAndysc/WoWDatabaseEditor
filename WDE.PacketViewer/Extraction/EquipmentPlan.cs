@@ -39,6 +39,15 @@ public sealed record EquipmentPlan(IReadOnlyList<HeldItems> Missing, HeldSet? Fo
         return new EquipmentPlan(missing, forEntry, changed, forEntry != null && known.Count > 0);
     }
 
+    /// <summary>All new sets are ones of the database without some of the items: a newer client can have taken them away.</summary>
+    /// <param name="known">the sets of the entry</param>
+    public bool OnlyTakesItems(IReadOnlyList<EquipmentSet> known) => Missing.Count > 0 && Missing.All(m => known.Any(k => IsPartOf(m.Items, k.Items)));
+
+    private static bool IsPartOf(EquipmentItems part, EquipmentItems all) =>
+        IsPartOf(part.MainHand, all.MainHand) && IsPartOf(part.OffHand, all.OffHand) && IsPartOf(part.Ranged, all.Ranged);
+
+    private static bool IsPartOf(uint part, uint all) => part == 0 || part == all;
+
     /// <summary>The sets which are not known, the one most of them held first.</summary>
     public static List<HeldItems> FindMissing(IEnumerable<EquipmentItems> seen, IEnumerable<EquipmentItems> known)
     {

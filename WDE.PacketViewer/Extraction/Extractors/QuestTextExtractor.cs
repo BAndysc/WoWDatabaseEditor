@@ -43,7 +43,7 @@ public class QuestTextExtractor : ISniffCandidateExtractor
     {
         if (texts == null || context.OnlyEntry != null)
             return;
-        var isNewer = context.Sniffs.Any(s => new SniffAge(s.ClientMajorVersion, context.CoreMajorVersion).IsNewer);
+        var isNewer = context.HasNewerClient;
         foreach (var windows in context.Sniffs.SelectMany(s => s.QuestWindows).GroupBy(w => (w.Kind, w.Quest)))
         {
             token.ThrowIfCancellationRequested();

@@ -30,6 +30,12 @@ public static class SpokenLanguages
     public static bool IsUnderstood(SpokenLanguage language, CharacterRaces race) =>
         race == CharacterRaces.None ? !IsOfSingleRace(language) : (race & SpeakersOf(language)) != 0;
 
+    /// <summary>The server puts random words in the place of the text, each with a space after it, and leaves out everything else.</summary>
+    public static bool IsOfRandomWords(SpokenLanguage language, string text) =>
+        language != SpokenLanguage.Universal && text.EndsWith(' ') && text.AsSpan().IndexOfAny(Punctuation) < 0;
+
+    private const string Punctuation = ".,!?";
+
     private static bool IsOfSingleRace(SpokenLanguage language) => language is not (SpokenLanguage.Common or SpokenLanguage.Orcish) && Enum.IsDefined(language) && language != SpokenLanguage.Universal;
 
     private static CharacterRaces SpeakersOf(SpokenLanguage language) => language switch
