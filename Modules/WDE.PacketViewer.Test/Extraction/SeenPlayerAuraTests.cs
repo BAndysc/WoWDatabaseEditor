@@ -1,0 +1,64 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Phases;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SeenPlayerAuraTests
+{
+    private const uint Spell = 84891;
+    private const int OldZone = 28, Zone = 139, Area = 2619;
+
+    private static SniffEvent Of(long time, SniffEventType type, uint? quest = null) =>
+        new() { Packet = (int)time, TimeMs = time, Type = type, Guid = "p", Spell = quest == null ? Spell : null, Quest = quest };
+    private static SniffEvent Gets(long time) => Of(time, SniffEventType.AuraApplied);
+    private static SniffEvent Loses(long time) => Of(time, SniffEventType.AuraRemoved);
+    /// <summary>The first auras of a sniff are the ones which the player had already.</summary>
+    private static SniffEvent Other => new() { Packet = 1, TimeMs = 1, Type = SniffEventType.AuraApplied, Guid = "p", Spell = 1 };
+
+    private static AreaChange At(long time, int zone, int area) => new((int)time, time, 0, zone, area);
+
+    private static SeenPlayerAura Read(IReadOnlyList<SniffEvent> events, params AreaChange[] places)
+    {
+        var auras = new Dictionary<uint, SeenPlayerAura>();
+        SeenPlayerAura.Read(events, places, "p", spell => spell == Spell, auras);
+        return auras.Values.Single();
+    }
+
+    [Test]
+    public void ThePlaceIsTheOneWhichIsToldRightAfterTheAura()
+    {
+        var aura = Read([Other, Gets(9000), Loses(20000)], At(100, OldZone, 5), At(9100, Zone, Area), At(20100, Zone, 0));
+        Assert.That(aura.Zone, Is.EqualTo(Zone));
+        Assert.That(aura.Areas, Is.EqualTo(new[] { Area }));
+    }
+
+    [Test]
+    public void AnAreaWhereItStaysHasItToo()
+    {
+        var aura = Read([Other, Gets(9000), Loses(30000)], At(9100, Zone, Area), At(20000, Zone, 2620), At(30100, Zone, 0));
+        Assert.That(aura.Areas, Is.EqualTo(new[] { Area, 2620 }));
+    }
+
+    [Test]
+    public void LeavingTheZoneSaysNothingOfTheArea() => Assert.That(Read([Other, Gets(9000), Loses(20000)], At(9100, Zone, Area), At(20100, OldZone, 5)).Areas, Is.Empty);
+
+    [Test]
+    public void AQuestWhichEndsItSaysNothingOfTheArea()
+    {
+        var aura = Read([Other, Gets(9000), Of(20000, SniffEventType.QuestReward, 77), Loses(20010)], At(9100, Zone, Area), At(20100, Zone, 0));
+        Assert.That(aura.Areas, Is.Empty);
+        Assert.That(aura.End, Is.EqualTo(77));
+    }
+
+    [TestCase(Zone, 60000)]
+    [TestCase(OldZone, 0)]
+    public void ComingBackWithoutGettingItIsNoticed(int zone, int missedAt)
+    {
+        var aura = Read([Gets(500), Loses(9000)], At(600, Zone, Area), At(9100, 1, 2), At(60000, zone, 7));
+        Assert.That(aura.Applied, Is.Zero);
+        Assert.That(aura.MissedAtPacket, Is.EqualTo(missedAt));
+    }
+}

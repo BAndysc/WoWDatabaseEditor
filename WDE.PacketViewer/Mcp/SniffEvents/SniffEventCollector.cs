@@ -191,7 +191,7 @@ IDespawnDetector, ISpellCastProcessor>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketInitWorldStates packet)
     {
         currentMap = packet.MapId;
-        Areas.Add(new AreaChange(basePacket.Number, packet.MapId, packet.ZoneId, packet.AreaId));
+        Areas.Add(new AreaChange(basePacket.Number, TimeOf(basePacket.Time.ToDateTime()), packet.MapId, packet.ZoneId, packet.AreaId));
         foreach (ref readonly var state in packet.WorldStates.AsSpan())
             worldStates[state.Id] = state.Value;
         return base.Process(in basePacket, in packet);
