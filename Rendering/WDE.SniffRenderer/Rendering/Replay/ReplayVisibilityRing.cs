@@ -32,7 +32,7 @@ public sealed class ReplayVisibilityRing
     private float textureRange;
 
     /// <summary>Off = no circle is drawn</summary>
-    public bool Enabled;
+    public bool Enabled = true;
 
     /// <summary>How far the player sees on the map it is on now, 0 when the sniff doesn't tell</summary>
     public float Range { get; private set; }

@@ -11,7 +11,7 @@ public sealed class ReplayDayTime : IDisposable
     private readonly TimeManager timeManager;
 
     /// <summary>false = the view keeps its own time</summary>
-    public bool Enabled = true;
+    public bool Enabled;
 
     public ReplayDayTime(ReplayScene scene, TimeManager timeManager)
     {
