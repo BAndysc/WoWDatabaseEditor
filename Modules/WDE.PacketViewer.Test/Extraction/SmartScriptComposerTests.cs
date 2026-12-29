@@ -166,6 +166,17 @@ public class SmartScriptComposerTests
         Assert.That(e.Params, Is.EqualTo(new long[] { 0, 0, 1000, 2000 }));
     }
 
+    /// <summary>It was seen once, at the beginning of a fight: only the target of the timer is wrong.</summary>
+    [Test]
+    public async Task ATimerWithAWrongTargetStays()
+    {
+        var aggro = new EventAiEvent { Id = EventAiEventType.Aggro, Flags = EventAiEventFlags.CombatAction, Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])] };
+        var e = await Corrected(ScriptFaults.Target, new SeenTimes { Count = 1, First = new SeenRange(0, 0, null), FirstCount = 1 }, aggro);
+        Assert.That(e.Id, Is.EqualTo(EventAiEventType.Range));
+        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, 1000, 2000 }));
+        Assert.That(e.Actions![0].Params![1], Is.EqualTo(1));
+    }
+
     /// <summary>At 30 % in the script, and once seen at 46 %: the event stays, and nothing waits for a timer.</summary>
     [Test]
     public async Task ALimitOfTheHealthIsOnlyRaised()

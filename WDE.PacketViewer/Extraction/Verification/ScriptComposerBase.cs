@@ -260,7 +260,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>The draft has a plain timer when the sniff doesn't tell more. That is no reason to lose the range or the health of the user.</summary>
     private bool CanStay(JsonObject old, JsonObject draft, ScriptFaults faults) =>
         (faults & ScriptFaults.Health) != 0 && (faults & ~(ScriptFaults.Health | OfActions)) == 0 ||
-        (faults & ~InAllTimers) == 0 && HasRepeat(old) && HasRepeat(draft);
+        (faults & ~InAllTimers) == 0 && HasRepeat(old) && HasRepeat(draft) ||
+        // (one cast at the beginning tells nothing against a timer whose target is wrong)
+        faults != ScriptFaults.None && (faults & ~(ScriptFaults.Target | ScriptFaults.CastFlags)) == 0 && HasRepeat(old) && (int)draft[Id]! == AggroEvent;
 
     /// <summary>It comes again and again, with the times in the usual slots.</summary>
     private bool HasRepeat(JsonObject e) => HasUsualSlots((int)e[Id]!) && RangeAt(ParametersOf(e), RepeatMin).Max > 0;

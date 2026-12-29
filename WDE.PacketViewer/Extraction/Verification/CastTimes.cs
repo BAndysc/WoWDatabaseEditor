@@ -72,6 +72,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
             CombatCast.Aggro => AggroProblems(seen),
             CombatCast.LowHealth => HealthProblems(cast, how, seen),
             CombatCast.HurtFriend => FriendHealthProblems(how, seen),
+            CombatCast.Range => RangeProblems(cast, how, seen),
             _ => []
         });
         problems = problems.Concat(how.RepeatMax > 0 ? RepeatProblems(cast, how, seen) : OnceProblems(cast, how, seen));
@@ -85,6 +86,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
 
     private IEnumerable<CastProblem> FirstTimeProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
     {
+        if (IsBeginningUnclear(seen))
+            yield break;
         if (Compare(seen.First, new TimeRange(how.FirstMin, how.FirstMax)) is { } first)
         {
             yield return new CastProblem(ScriptFaults.FirstTime, $"The first cast: {first}");
@@ -103,6 +106,16 @@ internal sealed class CastTimes(CreatureComparison comparison)
         if (tooLate + never >= EnoughOccasions && tooLate + never > ClearlyMore * (seen.First.Count - tooLate))
             yield return new CastProblem(ScriptFaults.FirstTime, $"{tooLate} of {seen.First.Count} first casts came later, after up to {seen.First.Max().Seconds()}, " +
                                                                  $"and {never} fights went on long enough without one");
+    }
+
+    /// <summary>A single cast in the moment in which the client is told of the fight: that one can have begun before, e.g. together with others.</summary>
+    private static bool IsBeginningUnclear(CombatObservation seen) => seen.First is [<= OpeningMs];
+
+    /// <summary>Without a first time the event comes as soon as the enemy is in the range.</summary>
+    private static IEnumerable<CastProblem> RangeProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
+    {
+        if (cast.Chance == Always && how.RangeMin == 0 && seen.First.Count >= EnoughOccasions && seen.First.Min() > TimerComparison.LateMs)
+            yield return new CastProblem(ScriptFaults.Moment, $"No fight began with it, the first casts came after {TimeRange.Of(seen.First)} ({seen.First.Count} seen), and an event of the range casts it as soon as the enemy is close: rather a timer");
     }
 
     private static IEnumerable<CastProblem> AggroProblems(CombatObservation seen)
@@ -252,6 +265,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
                    $"and a fight went on for {seen.LongestWithout.Seconds()} without it: rather the repeat time is longer";
         if (isOnlyOne && WhyLate(cast, seen) is { } late)
             return late;
+        if (isOnlyOne && cast.How is { Cast: CombatCast.Timed } timed && IsBeginningUnclear(seen) && TimerComparison.IsEarly(seen.First[0], timed.FirstMin))
+            return "It was cast in the moment in which the client was told of the only fight: that can have begun earlier, so the first time is not compared";
         return cast is { Chance: Always, InPhase: null, How.Cast: CombatCast.Timed } && seen.First.Count == 0 && seen.Repeat.Count == 0
             ? "It was cast in fights, but no fight showed how long after its beginning, or two casts: the times are not compared" : null;
     }

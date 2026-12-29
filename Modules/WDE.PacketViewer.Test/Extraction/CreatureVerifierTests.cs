@@ -15,6 +15,7 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class CreatureVerifierTests
 {
     private const uint Entry = 7, Bolt = 100, Shield = 200;
@@ -60,6 +61,23 @@ public class CreatureVerifierTests
 
     private CreatureVerification Verify() => CreatureVerifier.Verify(script, fights, null, spells, emotes);
 
+    [TestCase(5000, VerificationResult.Differs, Description = "an event of the range does not wait")]
+    [TestCase(0, VerificationResult.Confirmed)]
+    public void WhatComesLaterInEachFightIsNoEventOfTheRange(int first, VerificationResult result)
+    {
+        Fought(Bolt, [first, first + 12000], [first + 2000, first + 14000], [first + 1000, first + 13000]);
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, Target = CombatTarget.Victim, RangeMax = 5, RepeatMin = 11000, RepeatMax = 13000 });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
+    }
+
+    [Test]
+    public void ACastWhenTheClientIsToldOfTheOnlyFightTellsNoFirstTime()
+    {
+        Fought(Bolt, [0]);
+        Casts(Timed(2000, 9000, 14000, 25000));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.CantTell), Verify().Checks.Single().Why);
+    }
+
     [TestCase(CombatTarget.Friend, VerificationResult.Confirmed)]
     [TestCase(CombatTarget.Self, VerificationResult.Differs)]
     [TestCase(CombatTarget.Victim, VerificationResult.Differs)]
@@ -67,7 +85,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000], [4000]);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.HurtFriend, Target = target, HealthPct = 50 });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(40, VerificationResult.Differs)]
@@ -77,7 +95,7 @@ public class CreatureVerifierTests
         Fought(Bolt, [3000], [4000]);
         fights.Spells[Bolt].HealthOnSelf.AddRange([49, 94]);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.HurtFriend, Target = CombatTarget.Friend, HealthPct = healthPct });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [Test]
@@ -100,7 +118,7 @@ public class CreatureVerifierTests
         fights.Spells[Bolt].Sides = new HealSides(own, new CombatObservation { Spell = Bolt, IsHeal = true, OnOthers = 3 });
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Self, HealthPct = 50, RepeatMin = 15000, RepeatMax = 20000 });
         var check = Verify();
-        Assert.That(check.Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
+        Assert.That(check.Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible), Verify().Checks.Single().Why);
         Assert.That(check.Missing.Single().Spell, Is.EqualTo(Bolt));
     }
 
@@ -128,7 +146,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [2000, 8100, 14200, 20300, 26400, 32500, 38600, 44700, 50800, 56900, 63000, 69100]);
         Casts(Timed(1500, 2500, repeatMin, repeatMax), chance);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(23000, 100, VerificationResult.Differs)]
@@ -138,7 +156,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [first]);
         Casts(Timed(0, 1000, 60000, 60000), chance);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [Test]
@@ -161,7 +179,7 @@ public class CreatureVerifierTests
         fights.Lines = [new CombatLine(CombatCast.Spawn, 20, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = text }) { Occasions = 5, Times = 1 }];
         if (isOnlyForSummons)
             script.SummonEvents.Add(0);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(false, VerificationResult.NotSeen)]
@@ -173,7 +191,7 @@ public class CreatureVerifierTests
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Self });
         if (isConditional)
             script.ConditionalEvents.Add(0);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(2000, VerificationResult.NotSeen)]
@@ -183,7 +201,7 @@ public class CreatureVerifierTests
         for (int i = 0; i < 4; ++i)
             fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = length });
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Self });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(CombatTarget.Victim, 1, 3, VerificationResult.Differs)]
@@ -198,7 +216,7 @@ public class CreatureVerifierTests
         var seen = fights.Spells[Bolt];
         (seen.OnVictim, seen.OnVictimOfSeveral, seen.OnOtherEnemy) = (onVictim, onVictim, onOther);
         Casts(Timed(3000, 4000, 0, 0) with { Target = target });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(600000, true)]
@@ -218,7 +236,7 @@ public class CreatureVerifierTests
         Fought(Bolt, [3000]);
         fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = FightLength - 3000;
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, Target = CombatTarget.Victim, RangeMin = rangeMin, RangeMax = 30, RepeatMin = 2300, RepeatMax = 5000 });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     /// <summary>The event tells no moment, but the sniff does.</summary>
@@ -229,7 +247,7 @@ public class CreatureVerifierTests
         fights.Lines = [new CombatLine(CombatCast.Aggro, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Die!" })];
         fights.Said["Die!"] = times;
         script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]));
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(0, VerificationResult.Confirmed)]
@@ -239,7 +257,7 @@ public class CreatureVerifierTests
         Fought(Bolt, [3000], [3000]);
         fights.Spells[Bolt].Health.AddRange([1, 0]);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = 80, HealthMinPct = healthMin });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(24, 60, VerificationResult.Differs)]
@@ -249,7 +267,7 @@ public class CreatureVerifierTests
         Fought(Bolt, [3000], [4000], [5000], [6000], [7000]);
         fights.Spells[Bolt].Health.AddRange([18, 19, 21, 22, highest]);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.LowHealth, Target = CombatTarget.Victim, HealthPct = healthPct });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(true, VerificationResult.Confirmed)]
@@ -260,7 +278,7 @@ public class CreatureVerifierTests
         if (hasAura)
             fights.SpawnAuras.Add(Bolt, 1);
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Spawn, Target = CombatTarget.Self });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(4, 1, VerificationResult.Differs)]
@@ -271,7 +289,7 @@ public class CreatureVerifierTests
         // more than one timer after the first cast, and then the fight goes on
         Fought(Bolt, [.. Enumerable.Repeat(new[] { 3000, 16000 }, count)]);
         Casts(Timed(3000, 3000, 3000, 12000), chance);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(null, 0, 1, Description = "an aura of the addon")]
@@ -338,7 +356,7 @@ public class CreatureVerifierTests
             fights.Fights.Add(new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength, Mode = seen });
         Casts(Timed(2000, 3000, 5000, 6000));
         script.EventModes[0] = scripted;
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(15000, 20000, VerificationResult.Confirmed)]
@@ -347,7 +365,7 @@ public class CreatureVerifierTests
     {
         fights.Lines = [new CombatLine(CombatCast.Timed, 100, 0, new SceneStep { Kind = SceneStepKind.Talk, Entry = Entry, Time = 0, Text = "Die!" }) { Timer = new LineTimer([8000], [16000, 17000, 18000]) }];
         script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]) { RepeatInFights = new TimeRange(repeatMin, repeatMax) });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [TestCase(30, VerificationResult.Confirmed)]
@@ -359,7 +377,7 @@ public class CreatureVerifierTests
         fights.Fights.Add(fight);
         fights.Said["Die!"] = 1;
         script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]) { Health = new HealthRange(0, healthMax) });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [Test]
@@ -381,7 +399,7 @@ public class CreatureVerifierTests
         fights.Spells[Bolt].OnCreatures = fights.Spells[Bolt].OnOthers;
         fights.TargetEntries[Bolt] = [Hit];
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null, false) { OnCreature = (uint)named });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [Test]
@@ -407,7 +425,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000, 13000, 24000], [4000, 15000, 25000]);
         script.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.Event, 0), 100, Bolt, null) { InPhase = Timed(1000, 2000, repeatMin, repeatMin + 1000) });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
     [Test]
@@ -749,7 +767,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000, 13000, 24000]);
         Casts(Timed(3000, 4000, 10000, 11000) with { Target = CombatTarget.RandomEnemy, NeedsNoAura = true, OnlyPlayers = true });
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible), Verify().Checks.Single().Why);
         var seen = fights.Spells[Bolt];
         (seen.OverOwnAura, seen.OnCreatures) = (2, 1);
         var check = Verify().Checks.Single();
@@ -928,7 +946,7 @@ public class CreatureVerifierTests
     {
         Fought(Bolt, [3000, 13000], [6500, 17500]);
         Casts(Timed(3000, 4000, 10000, 11000));
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible), Verify().Checks.Single().Why);
     }
 
     [TestCase(7u, false, Bolt)]
@@ -1068,7 +1086,7 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Why, Does.Contain("No fight had a second cast"));
         fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = 8000;
         var check = Verify().Checks.Single();
-        Assert.That(check.Result, Is.EqualTo(VerificationResult.Plausible));
+        Assert.That(check.Result, Is.EqualTo(VerificationResult.Plausible), Verify().Checks.Single().Why);
         Assert.That(check.Why, Does.Contain("Only one cast was seen"));
     }
 
@@ -1091,7 +1109,7 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Why, Does.Contain("6 of 6 fights"));
         script.Casts.Clear();
         Casts(Timed(3000, 4000, 40000, 40000), 80);
-        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible));
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(VerificationResult.Plausible), Verify().Checks.Single().Why);
     }
 
     [Test]
