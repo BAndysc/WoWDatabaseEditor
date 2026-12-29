@@ -54,6 +54,15 @@ public class PatrolPathFinderTests
     }
 
     [Test]
+    public void TheStopWhereTheLoopBeginsIsNotWrittenTwice()
+    {
+        var walk = Walk(Square, 14).Select((p, i) => i % 4 == 0 ? p with { WaitMs = 6000 } : p);
+        var path = PatrolPathFinder.Find([Track(walk)])!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.Loop));
+        Assert.That(path.Points.Count(p => p.WaitMs is > 0), Is.EqualTo(1), string.Join("; ", path.Points));
+    }
+
+    [Test]
     public void FindsBackAndForthWithStops()
     {
         var path = PatrolPathFinder.Find(new[] { Track(Bounce(5)) });

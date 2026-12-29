@@ -42,6 +42,9 @@ public static partial class PatrolPathFinder
             TrimEnd(lap, ^1, ^2);
         }
         lap = Simplify(lap, SimplifyTolerance);
+        // the lap began in the middle of a stop: it is at the end once more
+        if (shape == PatrolShape.Loop && lap.Count > 2 && Vector3.Distance(lap[0].Position, lap[^1].Position) <= SimplifyTolerance)
+            lap.RemoveAt(lap[^1].WaitMs is > 0 && lap[0].WaitMs is not > 0 ? 0 : lap.Count - 1);
 
         return hasWayBack ? WithWayBack(lap, observations) : lap;
     }

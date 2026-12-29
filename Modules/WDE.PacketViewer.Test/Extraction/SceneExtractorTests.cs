@@ -30,6 +30,15 @@ public class SceneExtractorTests
         Assert.That(scene.Trigger?.Description, Is.EqualTo("quest 77 is accepted"));
     }
 
+    [Test]
+    public void WhoSetsOffAndSpeaksIsStillNear()
+    {
+        var leaves = Event(2, 5000, SniffEventType.Move, "b");
+        (leaves.From, leaves.Position, leaves.DurationMs) = ([10, 0, 0], [500, 0, 0], 60_000);
+        List<SniffEvent> events = [Event(1, 3000, SniffEventType.Chat, "a", "Go to the farm."), leaves, Event(3, 5100, SniffEventType.Chat, "b", "On it!")];
+        Assert.That(SceneExtractor.Find(events, [At("a", 0), At("b", 10)], 0).Single().Lines, Has.Count.EqualTo(2));
+    }
+
     [TestCase("player 1", "player 2", 0, Description = "two shopkeepers")]
     [TestCase("player 1", "player 1", 1)]
     [TestCase("b", "player 1", 1, Description = "one speaks to the other")]

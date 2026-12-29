@@ -108,6 +108,8 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
                 "with one list for all of them they can hit the same one. Give each effect its own entry";
         if (seen.Search.HasOtherTargets)
             yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
+        if (!seen.Search.IsNearby && hits.Sum(h => h.Times) < EnoughCasts)
+            yield return "The spell hits all of the entry around, and it was seen too rarely to tell whether it hits others as well";
         if (compared.HitsAll)
             yield return $"It hit {(compared.HitsCritters ? "even critters" : "players and creatures alike")}: rather it hits everybody and needs no rows";
         if (scripts.Count > 0)

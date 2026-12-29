@@ -122,6 +122,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             var doubt = random.Count > 0 ? null : SceneDoubts.Find(plays, context.Sniffs);
             if (doubt != null)
                 notes.Insert(0, DraftQuestion.Of(doubt));
+            else if (SceneTriggerMisses.Find(context.Sniffs[scene.Sniff].Events, [.. plays.Where(p => p.Sniff == scene.Sniff)]) is { } misses && await misses.Describe(database) is { } condition)
+                notes.Insert(0, DraftQuestion.Of(condition));
             var suggestion = await Suggest(plays, entries, notes, ofServer.Count > 0, random);
             if (doubt != null)
                 suggestion.Confidence = ExtractionConfidence.Low;
@@ -168,6 +170,8 @@ public class SceneExtractor : ISniffCandidateExtractor
         var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
         foreach (var trigger in triggers.Take(ShownTriggers))
             notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
+        if (triggers.Count == 0)
+            notes.Add("What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
         if (triggers.Count > 0 && triggers[0].Count() * 2 <= plays.Count)
             notes.Add("It is played without that as well: probably that was only chance, and a timer or something else starts it");
         var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
@@ -283,11 +287,19 @@ public class SceneExtractor : ISniffCandidateExtractor
         public bool IsRecent(long timeMs) => timeMs - Lines[^1].TimeMs <= MaxPause;
     }
 
+    /// <summary>Where a creature is, or on which way: who sets off and speaks is still near the others.</summary>
+    private readonly record struct Whereabouts(Vector3 From, Vector3 To, long StartMs, uint DurationMs)
+    {
+        public static Whereabouts At(Vector3 place) => new(place, place, 0, 0);
+
+        public Vector3 When(long timeMs) => timeMs - StartMs >= DurationMs ? To : Vector3.Lerp(From, To, (timeMs - StartMs) / (float)DurationMs);
+    }
+
     /// <summary>The lines outside of fights, put together by place and time.</summary>
     private static List<List<SniffEvent>> TalksOf(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects)
     {
         var fights = FightsOf(events);
-        var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => ToVector(g.First().FirstPosition!));
+        var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => Whereabouts.At(ToVector(g.First().FirstPosition!)));
         var open = new List<Talk>();
         var done = new List<List<SniffEvent>>();
         var gone = new HashSet<string>();
@@ -298,7 +310,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (e is not { Type: SniffEventType.Chat, Text.Length: > 0, Entry: > 0, IsOfCreature: true } || IsOfFight(e))
             {
                 if (e.Type is SniffEventType.Move or SniffEventType.Jump && e.Position is { } position)
-                    positions[e.Guid] = ToVector(position);
+                    positions[e.Guid] = new Whereabouts(e.From is { } start ? ToVector(start) : ToVector(position), ToVector(position), e.TimeMs, e.DurationMs ?? 0);
                 else if (e.Type == SniffEventType.Despawn)
                     gone.Add(e.Guid);
                 else if (e.Type == SniffEventType.Spawn)
@@ -312,7 +324,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                     done.Add(open[i].Lines);
                     open.RemoveAt(i);
                 }
-            var at = positions.GetValueOrDefault(e.Guid);
+            var at = positions.GetValueOrDefault(e.Guid).When(e.TimeMs);
             if (open.Find(t => t.IsNear(e, at)) is not { } talk)
                 open.Add(talk = new Talk(e.Map));
             talk.Add(e, at);

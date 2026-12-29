@@ -134,6 +134,9 @@ public sealed record SceneTrigger
         // (the actor which the player talked to is there already, it brings the main one)
         if (!isOfOtherActor)
             spawn ??= FindLateSpawn(events, mainActor, start);
+        // the object casts it, and the actor waits for that hit
+        if (action is { Kind: SceneTriggerKind.UseGameObject } clicked && hit != null && hit.TimeMs - clicked.TimeMs is >= 0 and <= MaxAnswerMs && start - hit.TimeMs <= MaxAnswerMs)
+            action = OfHit(hit) with { Entry = clicked.Entry, IsGameObject = true, Description = $"{clicked.Description}, which makes the player cast {hit.Spell} on the main actor" };
         if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } used)
             // (the player used the item on somebody else once more)
             action = FindLateHit(events, used, mainActor, start) ?? (hit?.Spell == used.Id ? used with { HitsMainActor = true, TimeMs = hit.TimeMs } : used);
@@ -288,11 +291,13 @@ public sealed record SceneTrigger
             {
                 Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = EntryOf(events, spell, mainActor), TimeMs = spell.TimeMs, HealthPct = LimitOf(health), Description = $"the player beats it in a fight, its health was {health:0.#}%"
             };
-        return new SceneTrigger
-        {
-            Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, Description = $"the player casts {spell.Spell} on the main actor"
-        };
+        return OfHit(spell);
     }
+
+    private static SceneTrigger OfHit(SniffEvent spell) => new()
+    {
+        Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, Description = $"the player casts {spell.Spell} on the main actor"
+    };
 
     /// <summary>The health is told with the next thing which the creature does.</summary>
     private const int HealthKnownMs = 2000;

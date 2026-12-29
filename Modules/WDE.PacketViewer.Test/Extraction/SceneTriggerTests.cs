@@ -89,6 +89,21 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "guard", new HashSet<string>(), 1300)!.Kind, Is.EqualTo(kind));
     }
 
+    /// <summary>A gong casts a spell on the sleeping one.</summary>
+    [TestCase("sleeper", SceneTriggerKind.UseItem)]
+    [TestCase("somebody", SceneTriggerKind.UseGameObject)]
+    public void TheSpellOfTheObjectHitsTheActor(string hit, SceneTriggerKind kind)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { Packet = 1, TimeMs = 1000, Type = SniffEventType.PlayerUseGameobject, Guid = "gong", Entry = 9, ObjectType = UniversalHighGuid.GameObject },
+            new SniffEvent { Packet = 2, TimeMs = 1100, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = 104012, Targets = [hit, "gong"] },
+            new SniffEvent { Packet = 3, TimeMs = 1300, Type = SniffEventType.Chat, Guid = "sleeper", Text = "Snort" }
+        ];
+        var trigger = SceneTrigger.Find(events, "sleeper", new HashSet<string>(), 1300)!;
+        Assert.That((trigger.Kind, trigger.HitsMainActor), Is.EqualTo((kind, hit == "sleeper")));
+    }
+
     /// <summary>The client is told about the creature after its first line.</summary>
     [TestCase(250, SceneTriggerKind.Spawn)]
     [TestCase(900, SceneTriggerKind.AreaTrigger)]
