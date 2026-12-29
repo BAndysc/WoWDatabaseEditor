@@ -127,8 +127,12 @@ public class PatrolPathWriter
         AddPoints(query, attachment.PathTable, pathId, points, path, CommentOf(name, spawn, false));
         // a row of the spawn replaces the whole template addon: keep its values
         if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
-            query.Add(addons.TryUpdate(new CreatureAddonUpdate { Key = spawn.Guid, Current = shared }));
-        query.Add(attachment.Attach(spawn.Guid, pathId, movement));
+        {
+            query.Add(addons.TryUpdate(attachment.EntryAddon(spawn.Entry, shared, pathId, movement) with { Key = spawn.Guid, IsTemplate = false, RowExists = false, Current = shared }));
+            query.Add(attachment.EnableMovement(spawn.Guid, movement));
+        }
+        else
+            query.Add(attachment.Attach(spawn.Guid, pathId, movement));
         return query.Close();
     }
 

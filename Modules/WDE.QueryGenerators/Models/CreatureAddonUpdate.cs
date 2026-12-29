@@ -5,7 +5,7 @@ namespace WDE.QueryGenerators.Models;
 
 /// <summary>Changes of a creature_addon (or creature_template_addon) row. Null = unchanged. Fields the core has no
 /// column for are skipped, see <see cref="Base.ICreatureAddonSchemaInfoProvider"/>.</summary>
-public class CreatureAddonUpdate
+public sealed record CreatureAddonUpdate
 {
     /// <summary>The spawn guid, or the creature entry when <see cref="IsTemplate"/>.</summary>
     public uint Key { get; init; }
