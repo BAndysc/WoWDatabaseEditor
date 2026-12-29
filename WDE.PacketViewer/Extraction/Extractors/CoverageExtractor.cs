@@ -56,6 +56,21 @@ public class CoverageExtractor : ISniffCandidateExtractor
     internal static RepeatedRound? RoundOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures) =>
         creatures.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().Select(s => RepeatedRound.Find(context.Sniffs[s].EventsByGuid[c.GuidString]))).MaxBy(r => r?.Rounds * r?.Steps ?? 0);
 
+    /// <summary>All auras which the creatures had when they came into sight, or got later.</summary>
+    private static HashSet<uint> AurasOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures)
+    {
+        var auras = new HashSet<uint>();
+        foreach (var creature in creatures)
+            foreach (var (sniff, info) in creature.Sightings)
+            {
+                auras.UnionWith(info.State?.Auras ?? []);
+                foreach (var e in context.Sniffs[sniff].EventsByGuid[creature.GuidString])
+                    if (e is { Type: SniffEventType.AuraApplied, Spell: { } aura })
+                        auras.Add(aura);
+            }
+        return auras;
+    }
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var deedsOf = new Dictionary<uint, SeenDeeds>();
@@ -95,6 +110,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var cause = DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting);
             if (cause is { } before)
                 notes.Add(await before.Describe(database, spells));
+            if (counts.ContainsKey(SniffEventType.SpellCast))
+                notes.AddRange(deeds.DescribeAuras(spells, AurasOf(context, group)));
             if (counts.ContainsKey(SniffEventType.Emote) && partners.Of(group.Key) is { } talk)
                 notes.Add(talk.Describe());
             if (RoundOf(context, group) is { } round)

@@ -41,6 +41,16 @@ internal sealed class SeenDeeds
             lines.Add(text);
     }
 
+    /// <summary>The auras which cast some of the spells on their own: with them no script is needed for that.</summary>
+    /// <param name="spellService">the client data</param>
+    /// <param name="auras">which the creatures had</param>
+    public IEnumerable<string> DescribeAuras(IDbcSpellService spellService, IReadOnlyCollection<uint> auras)
+    {
+        foreach (var aura in auras)
+            if (spellService.TriggeredSpells(aura).Where(s => spells.ContainsKey(s) && spellService.CastsAgainAndAgain(aura, s)).ToList() is [var cast, ..])
+                yield return $"{spellService.Named(cast)} comes from the aura {spellService.Named(aura)}: the creature only needs that aura, and no timer";
+    }
+
     /// <returns>how many there were</returns>
     public int RemoveCasts(IReadOnlySet<uint> ofSpells)
     {

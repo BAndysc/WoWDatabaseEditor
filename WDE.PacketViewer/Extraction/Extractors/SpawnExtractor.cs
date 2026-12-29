@@ -153,7 +153,15 @@ public class SpawnExtractor : ISniffCandidateExtractor
             siblings = siblings with { Respawn = usualRespawn };
             notes.Add($"The entry has no other spawn: it gets the respawn time which creatures of its rank usually have on the map ({usualRespawn}), check it");
         }
-        var phases = ChoosePhases(context, place, seenPhases, siblings, notes);
+        List<uint> phases;
+        if (siblings.PhaseMask == null && context.HasPhaseMasks && seenPhases.UsualMaskAround(item, place.Position) is { } maskAround and not NormalPhaseMask)
+        {
+            phases = [];
+            siblings = siblings with { PhaseMask = maskAround };
+            notes.Add($"The spawns of the entry don't tell its phase: it gets the mask {maskAround} like most seen spawns around it");
+        }
+        else
+            phases = ChoosePhases(context, place, seenPhases, siblings, notes);
         if (phases.Count > 1)
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);

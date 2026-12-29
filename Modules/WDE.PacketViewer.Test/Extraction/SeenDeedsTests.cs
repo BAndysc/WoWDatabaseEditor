@@ -1,3 +1,4 @@
+using System.Linq;
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Parameters;
@@ -36,5 +37,20 @@ public class SeenDeedsTests
         Assert.That(deeds.SpellsOfPlayer, Is.EqualTo(new[] { ofDriver }));
         Assert.That(deeds.RemoveCasts(deeds.SpellsOfPlayer), Is.EqualTo(1));
         Assert.That(deeds.Describe(Substitute.For<IDbcSpellService>(), Substitute.For<IParameterFactory>()), Is.EqualTo(new[] { "Casts spell 2 1x" }));
+    }
+
+    [TestCase(SpellAuraType.PeriodicTriggerSpell, true)]
+    [TestCase(SpellAuraType.ProcTriggerSpell, false, Description = "it needs something to happen")]
+    public void AnAuraWhichCastsTheSpellIsNamed(SpellAuraType type, bool isNamed)
+    {
+        const uint aura = 7, cast = 8;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(aura).Returns(true);
+        spells.GetSpellEffectsCount(aura).Returns(1);
+        spells.GetSpellAuraType(aura, 0).Returns(type);
+        spells.GetSpellEffectTriggerSpell(aura, 0).Returns(cast);
+        var deeds = new SeenDeeds();
+        deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = cast });
+        Assert.That(deeds.DescribeAuras(spells, [aura]).Count(), Is.EqualTo(isNamed ? 1 : 0));
     }
 }

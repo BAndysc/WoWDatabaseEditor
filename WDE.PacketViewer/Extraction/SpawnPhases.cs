@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.DBC;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -30,10 +32,16 @@ internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore st
 
     /// <summary>The phase of most spawns of the database which were seen around the place.</summary>
     /// <returns>0 = they have none, null = there are too few</returns>
-    public uint? UsualAround(SniffedObject item, Vector3 position)
+    public uint? UsualAround(SniffedObject item, Vector3 position) => UsualAround(item, position, spawn => spawn.PhaseId is { Count: > 0 } phases ? (uint)phases[0] : 0);
+
+    /// <summary>The same for the cores with masks.</summary>
+    /// <returns>null = there are too few</returns>
+    public uint? UsualMaskAround(SniffedObject item, Vector3 position) => UsualAround(item, position, spawn => spawn.PhaseMask ?? 0) is > 0 and var mask ? mask : null;
+
+    private uint? UsualAround(SniffedObject item, Vector3 position, Func<ICreature, uint> phaseOf)
     {
         var around = context.Creatures.Where(c => c.DatabaseCreature is { } spawn && c.Map == item.Map && Vector3.Distance(new Vector3(spawn.X, spawn.Y, spawn.Z), position) <= Around)
-            .DistinctBy(c => c.DatabaseGuid).GroupBy(c => c.DatabaseCreature!.PhaseId is { Count: > 0 } phases ? (uint)phases[0] : 0).Select(g => (Phase: g.Key, Count: g.Count())).ToList();
+            .DistinctBy(c => c.DatabaseGuid).GroupBy(c => phaseOf(c.DatabaseCreature!)).Select(g => (Phase: g.Key, Count: g.Count())).ToList();
         var all = around.Sum(p => p.Count);
         return all >= EnoughAround && around.MaxBy(p => p.Count) is var most && most.Count * 2 > all ? most.Phase : null;
     }
