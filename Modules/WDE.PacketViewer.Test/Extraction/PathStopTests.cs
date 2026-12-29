@@ -90,6 +90,15 @@ public class PathStopTests
         Assert.That(Read(), Is.EqualTo(expected));
     }
 
+    [TestCase(4600, 1)]
+    [TestCase(9500, 0, Description = "at another time")]
+    public void WhatAllOfTheEntryDoAtTheirStopsNeedsOneVisit(int after, int stops)
+    {
+        Visit((after, Talk));
+        var reader = new PathStopReader([sniff], Substitute.For<IDbcSpellService>(), _ => [new StopHabit(new StepKind(SceneStepKind.Emote, Talk), 5000, false, 20)]);
+        Assert.That(reader.Read([unit]), Has.Count.EqualTo(stops));
+    }
+
     [TestCase(false, "1: Emote1@5000; 1: Emote1@5000; 1: Emote1@5000")]
     [TestCase(true, "", Description = "it does it on its way as well")]
     public void AStopWhoseEndNobodySawIsNoOtherPlace(bool walks, string expected)

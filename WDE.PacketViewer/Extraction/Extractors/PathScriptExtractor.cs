@@ -52,7 +52,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
     {
         if (writer == null)
             return;
-        var reader = new PathStopReader(context.Sniffs, spells);
+        var reader = new PathStopReader(context.Sniffs, spells, context.StopHabitsOf);
         var walkTogether = await context.FormationsOf(formations);
         foreach (var ofEntry in context.Creatures.Where(c => c is { IsSummon: false, DatabaseCreature: not null, Tracks.Count: > 0 }).GroupBy(c => c.Entry))
         {

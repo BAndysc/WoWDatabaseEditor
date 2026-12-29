@@ -97,7 +97,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             (deeds ??= new SeenDeeds()).Add(e);
         }
 
-        var stops = new PathStopReader(context.Sniffs, spells);
+        var stops = new PathStopReader(context.Sniffs, spells, context.StopHabitsOf);
         var partners = new TalkPartners(context.Sniffs, context.Creatures);
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {

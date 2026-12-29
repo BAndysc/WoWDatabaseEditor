@@ -12,7 +12,8 @@ namespace WDE.PacketViewer.Extraction.Movement;
 /// <summary>Finds what patrolling creatures do at the stops of their paths.</summary>
 /// <param name="sniffs">where they were seen</param>
 /// <param name="spells">of the client</param>
-internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, IDbcSpellService spells)
+/// <param name="habitsOf">what all creatures of an entry do at their stops, null = not known</param>
+internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, IDbcSpellService spells, Func<uint, IReadOnlyList<StopHabit>>? habitsOf = null)
 {
     /// <summary>Two stops this close are one.</summary>
     private const float SameStopYards = 1.5f;
@@ -72,6 +73,10 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     {
         var places = PlacesOf(units);
         var everywhere = StepsOfAllStops(places);
+        // (what ends before it goes is a part of what began when it came)
+        foreach (var habit in units.Count > 0 && habitsOf != null ? habitsOf(units[0].Entry) : [])
+            if (!habit.IsBeforeLeaving)
+                everywhere.TryAdd(new StepKey(habit.Step.Kind, habit.Step.Id, 1), habit.Ms);
         var stops = places.Select(visits => ToStop(visits, everywhere)).OfType<PathStop>().ToList();
         var unfinished = everywhere.Count == 0 ? [] : AtUnfinishedStops(units, everywhere.Keys.Select(k => new StepKind(k.Kind, k.Id)).ToHashSet());
         foreach (var packet in stops.SelectMany(stop => stop.Packets))

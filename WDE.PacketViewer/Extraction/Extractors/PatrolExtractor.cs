@@ -3,8 +3,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -23,6 +25,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     private readonly PatrolPathWriter writer;
     private readonly SpawnPaths paths;
+    private readonly IParameterFactory parameters;
     private readonly IDbcSpellService spells;
     private readonly SpawnFormationsLoader formations;
     private readonly ScriptedPaths scripts;
@@ -30,9 +33,10 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly IScriptedSummonsProvider? summons;
 
     public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
-        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<IScriptedSummonsProvider> summons)
+        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<IScriptedSummonsProvider> summons, IParameterFactory parameters)
     {
         this.writer = writer;
+        this.parameters = parameters;
         this.spells = spells;
         this.formations = formations;
         this.scriptUsage = scriptUsage.FirstOrDefault();
@@ -47,7 +51,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var walkers = context.Creatures.Where(c => !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
-        var stops = new PathStopReader(context.Sniffs, spells);
+        var stops = new PathStopReader(context.Sniffs, spells, context.StopHabitsOf);
         var walkTogether = await context.FormationsOf(formations);
         // they get one path for all of them
         var inFormation = context.SeenFormations.SelectMany(f => f.Spawns).ToHashSet();
@@ -103,6 +107,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var ofEntry = !context.Creatures.Exists(c => c.Entry == spawn.Entry && c is { DatabaseGuid: null, IsSummon: false, IsPassenger: false, WasAlreadyThere: true })
                       && await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var notes = NotesOf(walker, points, existing, stops);
+        if (existing is not { Count: > 1 } && context.StopHabitsOf(spawn.Entry) is { Count: > 0 } habits)
+            notes.Add($"The creatures of the entry do the same at all their stops: {string.Join(", ", habits.Select(Describe))}. The points of the path need scripts for that");
         // it says how fast it goes, too
         var runsByScript = scriptUsage == null ? null : await scriptUsage.RunsFromSpawn(spawn.Entry, spawn.Guid);
         var speedNote = writer.SpeedNote(path, spawn.Entry, runsByScript);
@@ -154,6 +160,17 @@ public class PatrolExtractor : ISniffCandidateExtractor
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
+    }
+
+    private string Describe(StopHabit habit)
+    {
+        var what = habit.Step switch
+        {
+            { Kind: SceneStepKind.StandState, Id: var state } => $"stand state {parameters.Named("StandStateParameter", state)}",
+            { Kind: SceneStepKind.EmoteState, Id: var state } => $"emote state {new EmoteNames(parameters).Of(state)}",
+            _ => $"emote {new EmoteNames(parameters).Of(habit.Step.Id)}"
+        };
+        return $"{what} {((long)habit.Ms).Seconds()} {(habit.IsBeforeLeaving ? "before they go" : "after they come")} (seen {habit.Times} times)";
     }
 
     /// <summary>Another spawn which the creature can be as well, and which walks. null = there is none.</summary>

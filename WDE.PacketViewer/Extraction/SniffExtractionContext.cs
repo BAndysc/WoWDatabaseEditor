@@ -145,6 +145,16 @@ public sealed class SniffExtractionContext
     /// <summary>Creatures which went a long way because the player took their quest or selected their gossip: they do that with other players, too.</summary>
     public IReadOnlySet<uint> EscortedEntries => field ??= Sniffs.SelectMany(s => SceneEscort.Of(s.Events)).Select(e => e.Entry).ToHashSet();
 
+    private readonly Dictionary<uint, IReadOnlyList<StopHabit>> stopHabits = new();
+
+    /// <summary>What the creatures of the entry do at the stops of all their paths.</summary>
+    internal IReadOnlyList<StopHabit> StopHabitsOf(uint entry)
+    {
+        lock (stopHabits)
+            return stopHabits.TryGetValue(entry, out var known) ? known : stopHabits[entry] = StopHabits.Find(Creatures.Where(c => c.Entry == entry && c.Tracks.Count > 0)
+                .SelectMany(c => c.Sightings, (c, sighting) => Sniffs[sighting.Sniff].EventsByGuid[c.GuidString]));
+    }
+
     private IReadOnlySet<uint> SentAwayEntries => field ??= SentAway.FindEntries(Sniffs, Creatures);
 
     /// <summary>The player makes creatures of the entry go somewhere: their way is a part of a quest.</summary>
