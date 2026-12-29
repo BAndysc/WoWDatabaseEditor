@@ -23,12 +23,14 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly AmbientNamer namer;
+    private readonly EmoteNames emotes;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly AmbientObserver observer;
 
     public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IEnumerable<ISniffScriptDraftWriter> writers)
     {
         namer = new AmbientNamer(spells, emotes);
+        this.emotes = emotes;
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
@@ -129,6 +131,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var talk = things.ContainsKey(AmbientKey.Emotes) ? partners.Of(entry) : null;
             if (talk is { } partner)
                 notes.Insert(0, DraftQuestion.Of(partner.Describe()));
+            else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.Sniffs.Select(s => s.Events), entry) is { } crowd)
+                notes.Insert(0, DraftQuestion.Of(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", emotes.Of(crowd.Emote))));
             else if (things.ContainsKey(AmbientKey.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
             if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().ToList() is { Count: > 0 } drafted &&

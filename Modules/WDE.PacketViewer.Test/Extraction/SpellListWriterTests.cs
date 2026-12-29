@@ -124,12 +124,23 @@ public class SpellListWriterTests
     [Test]
     public void TheMainSpellOfACasterComesLastAndByChance()
     {
-        var native = Move([Cast(EventAiEventType.Range, Bolt, EventAiTarget.Victim, [0, 30, 3000, 3500], EventAiCastFlags.MainSpell), Timer(Shield)]);
+        var native = Move([Cast(EventAiEventType.Range, Bolt, EventAiTarget.Victim, [0, 30, 3000, 3500], EventAiCastFlags.MainSpell), Timer(Shield), RangedMode]);
         Assert.That(Rows(native).Select(r => r.SpellId), Is.EqualTo(new[] { Shield, Bolt }));
         var bolt = Rows(native)[1];
         Assert.That((bolt.Flags, bolt.RepeatMin, bolt.RepeatMax), Is.EqualTo((SpellListFlags.RangedAction, 0, 0)));
         Assert.That(ScriptDrafts.Of(native.Drafts).RowsOf<CreatureSpellListEntryRow>(CreatureSpellListEntryRow.Table).Single().ChanceRangedAttack, Is.GreaterThan(0), "without it the server skips the spell");
         Assert.That((native.PlaceOf(0).Index, native.PlaceOf(1).Index), Is.EqualTo((2, 1)));
+    }
+
+    private static readonly EventAiEvent RangedMode = new() { Id = EventAiEventType.Spawned, Actions = [new EventAiAction(EventAiActionType.SetRangedMode, [2, 30])] };
+
+    [TestCase(9000, true, SpellListFlags.RangedAction, Description = "sometimes much later: the chance alone would cast it all the time")]
+    [TestCase(3500, false, SpellListFlags.None, Description = "without the ranged mode the server halves the chance")]
+    public void AMainSpellWithItsOwnPauses(int repeatMax, bool hasRangedMode, SpellListFlags flags)
+    {
+        var shoot = Cast(EventAiEventType.Range, Bolt, EventAiTarget.Victim, [0, 30, 3000, repeatMax], EventAiCastFlags.MainSpell);
+        var bolt = Rows(Move(hasRangedMode ? [shoot, RangedMode] : [shoot])).Single();
+        Assert.That((bolt.Flags, bolt.RepeatMin, bolt.RepeatMax), Is.EqualTo((flags, 3000, repeatMax)));
     }
 
     [Test]
@@ -182,7 +193,7 @@ public class SpellListWriterTests
     [TestCase(0, true)]
     [TestCase(75, false)]
     public void AMainSpellNeedsTheChanceOfTheList(int chance, bool isSet) =>
-        Assert.That(ScriptDrafts.Of(MoveToExisting(ExistingList(rangedChance: chance), [Timer(Shield, flags: EventAiCastFlags.MainSpell)], 0).Drafts).UpdatesOf(CreatureSpellListEntryRow.Table).Any(), Is.EqualTo(isSet));
+        Assert.That(ScriptDrafts.Of(MoveToExisting(ExistingList(rangedChance: chance), [Timer(Shield, flags: EventAiCastFlags.MainSpell), RangedMode], 0).Drafts).UpdatesOf(CreatureSpellListEntryRow.Table).Any(), Is.EqualTo(isSet));
 
     [Test]
     public void TheUserIsToldWhoElseCastsFromTheList() => Assert.That(MoveToExisting(ExistingList(users: 3), [Timer(Shield)], 0).Notes.Single(), Does.Contain("3 creatures"));

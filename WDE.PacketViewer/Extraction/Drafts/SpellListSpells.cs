@@ -23,13 +23,18 @@ internal static class SpellListSpells
     private const EventAiEventFlags OrdinaryFlags = EventAiEventFlags.Repeatable | EventAiEventFlags.CombatAction | EventAiEventFlags.RandomAction;
     /// <summary>The server looks into the list so often, in milliseconds.</summary>
     private const int UpdateMs = 1200;
+    /// <summary>The pauses of what is cast all the time differ by at most this: more is a timer.</summary>
+    private const int ChainSpreadMs = 2 * UpdateMs;
     /// <summary>Whoever is farther away is not in melee.</summary>
     private const int MeleeRange = 5;
     /// <summary>The targets of the lists know only a few amounts of lost health. So much more or less is the same.</summary>
     private const int SameHealthPct = 5;
 
+    /// <param name="e">of the script</param>
+    /// <param name="spells">the client data</param>
+    /// <param name="hasRangedMode">of the script. Without it the server takes 50 % off the chance of the main spell: it is an ordinary one then</param>
     /// <returns>null = only a script can do it</returns>
-    public static ListedSpell? Of(EventAiEvent e, IDbcSpellService spells)
+    public static ListedSpell? Of(EventAiEvent e, IDbcSpellService spells, bool hasRangedMode)
     {
         if (e.Actions is not [{ Id: EventAiActionType.Cast } action] || e.Chance is not (null or EventAiEvent.Always) || e.PhaseMask is not (null or 0) || ((e.Flags ?? 0) & ~OrdinaryFlags) != 0)
             return null;
@@ -38,8 +43,9 @@ internal static class SpellListSpells
         if (TargetOf(cast, spells) is not { } target)
             return null;
         // the chance of the list makes the pauses of what is cast again and again
-        var isCastAllTheTime = cast.IsMainSpell && spells.CastTimeOf(cast.Spell) is >= UpdateMs and var castTime && cast.RepeatMin <= castTime + UpdateMs;
-        return new ListedSpell(cast.Spell, target, cast.IsMainSpell ? SpellListFlags.RangedAction : SpellListFlags.None, new TimeRange(cast.FirstMin, cast.FirstMax),
+        var isMain = cast.IsMainSpell && hasRangedMode;
+        var isCastAllTheTime = isMain && spells.CastTimeOf(cast.Spell) is >= UpdateMs and var castTime && cast.RepeatMin <= castTime + UpdateMs && cast.RepeatMax - cast.RepeatMin <= ChainSpreadMs;
+        return new ListedSpell(cast.Spell, target, isMain ? SpellListFlags.RangedAction : SpellListFlags.None, new TimeRange(cast.FirstMin, cast.FirstMax),
             isCastAllTheTime ? default : new TimeRange(cast.RepeatMin, cast.RepeatMax));
     }
 

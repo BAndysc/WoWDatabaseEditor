@@ -64,8 +64,10 @@ internal sealed class SpellListWriter(MangosSpellLists lists, IDbcSpellService s
     private List<MovedEvent> Choose(IReadOnlyList<EventAiEvent> events, MangosSpellList? list, NativeRequest request)
     {
         var found = new List<MovedEvent>();
+        // (a script in the code of the server can turn it on, too: then the list has such a spell already)
+        var hasRangedMode = events.Any(e => e.Actions?.Any(a => a.Id == EventAiActionType.SetRangedMode) == true) || list?.Rows.Any(r => r.Flags.HasFlag(SpellListFlags.RangedAction)) == true;
         foreach (var (index, e) in events.Index())
-            if (SpellListSpells.Of(e, spells) is { } spell && !(spell.Target.IsRandomPlayer() && request.SpellsOnCreatures is { Count: > 0 }))
+            if (SpellListSpells.Of(e, spells, hasRangedMode) is { } spell && !(spell.Target.IsRandomPlayer() && request.SpellsOnCreatures is { Count: > 0 }))
                 found.Add(new MovedEvent(index, spell));
         return
         [

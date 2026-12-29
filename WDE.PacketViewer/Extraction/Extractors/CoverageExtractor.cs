@@ -134,6 +134,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 notes.AddRange(deeds.DescribeAuras(spells, AurasOf(context, group)));
             if (counts.ContainsKey(SniffEventType.Emote) && partners.Of(group.Key) is { } talk)
                 notes.Add(talk.Describe());
+            if (counts.ContainsKey(SniffEventType.Emote) && CrowdGesture.Find(context.Sniffs.Select(s => s.Events), group.Key) is { } crowd)
+                notes.Add(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", parameters.Named("EmoteParameter", crowd.Emote)));
             if (RoundOf(context, group) is { } round)
                 notes.Add(round.Describe());
             var active = group.Count(c => c.Sightings.Exists(s => s.Info.EventCounts.Keys.Any(Interesting.Contains)));
