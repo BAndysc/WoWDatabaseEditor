@@ -15,7 +15,7 @@ public class PatrolPathWriterTests
     private const uint Drake = 7;
     private const float Walk = 6, Run = 3;
 
-    internal static PatrolPathWriter Writer(WaypointColumns columns)
+    internal static PatrolPathWriter Writer(WaypointColumns columns, bool canRunFromSpawn = false)
     {
         var database = Substitute.For<ICachedDatabaseProvider>();
         var template = Substitute.For<ICreatureTemplate>();
@@ -26,6 +26,7 @@ public class PatrolPathWriterTests
         attachment.BackAndForth.Returns(MovementType.LinearPath);
         attachment.ClosedSpline(true).Returns(MovementType.SplinePath);
         attachment.ClosedSpline(false).Returns(MovementType.Waypoint);
+        attachment.RunFromSpawn(default).ReturnsForAnyArgs(canRunFromSpawn ? Substitute.For<IQuery>() : null);
         var schema = Substitute.For<IWaypointSchemaInfoProvider>();
         schema.Columns(Arg.Any<WaypointTables>()).Returns(columns);
         return new PatrolPathWriter(database, [attachment], [schema], Substitute.For<IQueryGenerator<IWaypointData>>(), Substitute.For<IQueryGenerator<IMangosCreatureMovement>>(),
@@ -51,6 +52,15 @@ public class PatrolPathWriterTests
     public void WhoRunsNeedsAScript(float speed, bool? runsByScript, string? expected)
     {
         var note = Writer(WaypointColumns.None).SpeedNote(Path(speed, isCyclic: false), Drake, runsByScript);
+        Assert.That(note, expected == null ? Is.Null : Does.Contain(expected));
+    }
+
+    [TestCase(21, false, "the spawn gets the setting")]
+    [TestCase(21, true, null)]
+    [TestCase(15, null, null, Description = "it walks")]
+    public void ACoreWithASettingForItNeedsNoScript(float speed, bool? runsByScript, string? expected)
+    {
+        var note = Writer(WaypointColumns.None, canRunFromSpawn: true).SpeedNote(Path(speed, isCyclic: false), Drake, runsByScript);
         Assert.That(note, expected == null ? Is.Null : Does.Contain(expected));
     }
 

@@ -165,6 +165,12 @@ internal class MangosCreaturePathAttachmentProvider : ICreaturePathAttachmentPro
     public IQuery EnableMovement(uint creatureGuid, MovementType movement) => MovementTypeSql.Set(creatureGuid, (int)movement);
 
     public IReadOnlyList<(string column, long value)> EnableMovementFields() => new (string, long)[] { ("MovementType", 2) };
+
+    /// <summary>creature_spawn_data_template "GENERIC - SPAWN FLAG RUN", the same one in the databases of all three expansions.</summary>
+    private const uint RunTemplate = 1;
+
+    public IQuery RunFromSpawn(uint creatureGuid) =>
+        Queries.Table(DatabaseTable.WorldTable("creature_spawn_data")).InsertIgnore(new { Guid = creatureGuid, Id = RunTemplate, __comment = "runs" });
 }
 
 internal static class MovementTypeSql

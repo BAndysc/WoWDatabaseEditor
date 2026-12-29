@@ -74,6 +74,8 @@ public class PatrolPathWriter
         var columns = schema?.Columns(attachment.PathTable) ?? WaypointColumns.None;
         if ((columns & (WaypointColumns.Velocity | WaypointColumns.PathHeader)) != 0)
             return null;
+        if (NeedsRun(path, entry, runsByScript) && attachment.RunFromSpawn(0) != null)
+            return $"It runs ({path.Speed:0.#} yd/s): the spawn gets the setting for that, when it has none yet";
         var pointsTellGait = columns.HasFlag(WaypointColumns.MoveType);
         var runs = pointsTellGait ? path.IsRun : runsByScript ?? false;
         float walkSpeed = template.SpeedWalk * PathTravel.WalkSpeed, runSpeed = template.SpeedRun * PathTravel.RunSpeed;
@@ -85,8 +87,15 @@ public class PatrolPathWriter
         return path.OwnSpeed is not { } seen ? null
             : $"It went {seen:0.#} yd/s. The paths of this core have no speed, so it goes with the {(runs ? "run" : "walk")} speed of its template: {(runs ? runSpeed : walkSpeed):0.#} yd/s";
 
-        bool IsSeen(float speed) => MathF.Abs(speed - path.Speed) <= path.Speed * SpeedTolerance;
+        bool IsSeen(float speed) => IsSpeedOf(path, speed);
     }
+
+    private static bool IsSpeedOf(PatrolPath path, float speed) => MathF.Abs(speed - path.Speed) <= path.Speed * SpeedTolerance;
+
+    /// <summary>The creature would walk, because the paths of the core don't tell that it runs.</summary>
+    private bool NeedsRun(PatrolPath path, uint entry, bool? runsByScript) =>
+        attachment != null && runsByScript != true && ((schema?.Columns(attachment.PathTable) ?? WaypointColumns.None) & (WaypointColumns.Velocity | WaypointColumns.PathHeader | WaypointColumns.MoveType)) == 0
+        && database.GetCachedCreatureTemplate(entry) is { } template && !IsSpeedOf(path, template.SpeedWalk * PathTravel.WalkSpeed) && IsSpeedOf(path, template.SpeedRun * PathTravel.RunSpeed);
 
     /// <summary>The points as the tables need them: the way back is not there when the core goes it by itself.</summary>
     /// <param name="path">all of it</param>
@@ -121,8 +130,9 @@ public class PatrolPathWriter
     /// <param name="name">of the creature</param>
     /// <param name="ofEntry">all spawns of the entry get it</param>
     /// <param name="hasNewAddon">the same query has written an addon row of the spawn before</param>
+    /// <param name="runsByScript">what its script sets when it spawns, null = nothing</param>
     /// <returns>null = the core has no paths of creatures</returns>
-    public async Task<IQuery?> Write(ICreature spawn, PatrolPath path, string? name, bool ofEntry, bool hasNewAddon = false)
+    public async Task<IQuery?> Write(ICreature spawn, PatrolPath path, string? name, bool ofEntry, bool hasNewAddon = false, bool? runsByScript = null)
     {
         if (attachment == null)
             return null;
@@ -130,6 +140,8 @@ public class PatrolPathWriter
         var points = PointsOf(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
         var query = Queries.BeginTransaction(DataDatabaseType.World);
         query.Comment($"{name} ({spawn.Entry}){(ofEntry ? "" : $", guid {spawn.Guid}")}: path from the sniff");
+        if (NeedsRun(path, spawn.Entry, runsByScript) && attachment.RunFromSpawn(spawn.Guid) is { } run)
+            query.Add(run);
         if (ofEntry)
         {
             var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;

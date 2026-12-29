@@ -462,6 +462,8 @@ public class QueryGeneratorTester
             yield return () => attachment.Detach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First, attachment.ClosedSpline(true));
             yield return () => attachment.EnableMovement(0xFFFFFF - 1, attachment.BackAndForth);
+            if (attachment.RunFromSpawn(0xFFFFFF - 1) is { } run)
+                yield return () => run;
             if (attachment.EntryPathNeedsAddon)
                 yield return () => creatureAddon.Update(attachment.EntryAddon(0xFFFFFF - 1, null, attachment.EntryPathIdsOf(0xFFFFFF - 1).First, attachment.ClosedSpline(true)));
         }

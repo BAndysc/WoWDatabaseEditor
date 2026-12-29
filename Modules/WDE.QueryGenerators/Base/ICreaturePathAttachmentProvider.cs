@@ -68,6 +68,11 @@ public interface ICreaturePathAttachmentProvider
     /// <summary>SQL only for the waypoint movement of the spawn: it has no value for the entry in any core.</summary>
     IQuery EnableMovement(uint creatureGuid, MovementType movement = MovementType.Waypoint);
 
+    /// <summary>SQL which lets one spawn run from the moment it spawns, for cores whose paths don't tell it. A spawn which has settings
+    /// of that kind keeps them.</summary>
+    /// <returns>null = the core has no such setting, or doesn't need it</returns>
+    IQuery? RunFromSpawn(uint creatureGuid) => null;
+
     /// <summary>The same as document fields, see <see cref="AttachFields"/>.</summary>
     IReadOnlyList<(string column, long value)> EnableMovementFields();
 

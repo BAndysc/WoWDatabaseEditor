@@ -103,7 +103,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                       && await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var notes = NotesOf(walker, points, existing, stops);
         // it says how fast it goes, too
-        var speedNote = writer.SpeedNote(path, spawn.Entry, scriptUsage == null ? null : await scriptUsage.RunsFromSpawn(spawn.Entry, spawn.Guid));
+        var runsByScript = scriptUsage == null ? null : await scriptUsage.RunsFromSpawn(spawn.Entry, spawn.Guid);
+        var speedNote = writer.SpeedNote(path, spawn.Entry, runsByScript);
         if (speedNote != null)
             notes.Add(speedNote);
         else if (path.IsRun)
@@ -136,7 +137,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
             Notes = notes, Confidence = confidence, Details = Details(path, points),
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
-            CreateQuery = _ => writer.Write(spawn, path, unit.Name, ofEntry),
+            CreateQuery = _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
