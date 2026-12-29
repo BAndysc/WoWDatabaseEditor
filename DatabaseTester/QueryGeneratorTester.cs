@@ -423,6 +423,8 @@ public class QueryGeneratorTester
                 Spawns = [new SpawnEquipment(0xFFFFFF - 1, new HeldSet(new EquipmentItems(0, 5, 0))), new SpawnEquipment(0xFFFFFF - 2, new HeldSet(new EquipmentItems(4, 5, 6)))]
             }).GetAwaiter().GetResult();
             // the second set of a creature which has one, a set which another creature has
+            if (held.Rules.HasManySets)
+                yield return () => held.Change(new EquipmentChange(68, "it's") { CorrectFirst = new EquipmentItems(1899, 0, 0) }).GetAwaiter().GetResult();
             yield return () => held.Change(new EquipmentChange(68, "it's") { NewSets = [new EquipmentItems(1899, 143, 0)], ForEntry = new HeldSet(new EquipmentItems(1899, 143, 0)) }).GetAwaiter().GetResult();
         }
         foreach (var spellClick in spellClicks)

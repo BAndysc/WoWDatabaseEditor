@@ -40,6 +40,8 @@ public sealed record EquipmentChange(uint Entry, string? Comment)
 {
     /// <summary>Added after those the creature has, also when nobody gets them. Only with <see cref="EquipmentRules.HasManySets"/>.</summary>
     public IReadOnlyList<EquipmentItems> NewSets { get; init; } = [];
+    /// <summary>The first set of the creature is wrong and gets these items, null = it is right. Only with <see cref="EquipmentRules.HasManySets"/>.</summary>
+    public EquipmentItems? CorrectFirst { get; init; }
     /// <summary>For all creatures of the entry, null = stays as it is.</summary>
     public HeldSet? ForEntry { get; init; }
     public IReadOnlyList<SpawnEquipment> Spawns { get; init; } = [];

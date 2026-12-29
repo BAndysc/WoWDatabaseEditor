@@ -102,7 +102,7 @@ public class EquipmentExtractor : ISniffCandidateExtractor
             },
             CreateQuery = !changes ? null : async _ => await provider.Change(new EquipmentChange(entry, name)
             {
-                NewSets = plan.Missing.Select(m => m.Items).ToList(), ForEntry = plan.ForEntry, Spawns = plan.Spawns
+                CorrectFirst = plan.Correction, NewSets = plan.Correction != null ? [] : plan.Missing.Select(m => m.Items).ToList(), ForEntry = plan.ForEntry, Spawns = plan.Spawns
             })
         };
     }
@@ -126,13 +126,15 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         if (!changes)
             return notes;
 
-        if (plan.Replaces)
+        if (plan.Correction != null)
+            notes.Add($"All {seen} seen ones hold another set than the only one of the entry: that one is corrected");
+        else if (plan.Replaces)
             notes.Add($"Nobody held the set of the entry: it is replaced by the one {plan.Missing[0].Count} of {seen} held");
         else if (plan.ForEntry is { } forEntry)
             notes.Add(forEntry.IsRandom ? "All spawns get a random one of the sets" : "All creatures of the entry get the set");
         if (plan.Spawns.Count > 0)
             notes.Add($"{plan.Spawns.Count} spawn(s) get {(plan.Spawns.All(s => s.Held.IsRandom) ? "a random one of the sets, they held different ones" : "what they held")}");
-        else if (rules.HasManySets && plan.ForEntry == null)
+        else if (rules.HasManySets && plan is { ForEntry: null, Correction: null })
             notes.Add("The set is only added: no spawn of the database was seen with it");
         return notes;
     }

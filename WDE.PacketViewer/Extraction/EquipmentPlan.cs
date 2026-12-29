@@ -20,6 +20,12 @@ public readonly record struct HeldItems(EquipmentItems Items, int Count);
 /// <param name="Replaces">nobody held what the entry has: it gets another set in its place</param>
 public sealed record EquipmentPlan(IReadOnlyList<HeldItems> Missing, HeldSet? ForEntry, IReadOnlyList<SpawnEquipment> Spawns, bool Replaces)
 {
+    /// <summary>With fewer creatures the set of the entry can be the one of others.</summary>
+    private const int EnoughToCorrect = 3;
+
+    /// <summary>The only set of the entry is wrong: it gets these items, and no second one is needed. Null = it stays.</summary>
+    public EquipmentItems? Correction { get; private init; }
+
     /// <param name="seen">without the sets the core can not have</param>
     /// <param name="known">the sets of the entry</param>
     /// <param name="spawns">of the entry, as they are now</param>
@@ -32,6 +38,13 @@ public sealed record EquipmentPlan(IReadOnlyList<HeldItems> Missing, HeldSet? Fo
         var forEntry = rules.HasManySets
             ? ForEntryWithManySets(missing, known, allHeld, rules)
             : missing.Count > 0 && !known.Any(k => seen.Any(s => s.Items == k.Items)) ? new HeldSet(missing[0].Items) : (HeldSet?)null;
+
+        if (rules.HasManySets && known.Count == 1 && missing.Count == 1 && missing[0].Count == seen.Count && seen.Count >= EnoughToCorrect)
+        {
+            var (old, right) = (known[0].Items, missing[0].Items);
+            var corrected = spawns.Select(s => s.Held.Items == old ? s with { Held = new HeldSet(right) } : s).ToList();
+            return new EquipmentPlan(missing, null, FindSpawns(seen, corrected, null, rules), true) { Correction = right };
+        }
 
         var changed = FindSpawns(seen, spawns, forEntry, rules);
         if (rules.HasManySets && forEntry == null && changed.Count > 1 && changed.Count == spawns.Count && changed.All(s => s.Held == changed[0].Held))

@@ -51,6 +51,13 @@ internal abstract class BaseTrinityCreatureEquipmentProvider : ICreatureEquipmen
     {
         var sets = (await GetSets(change.Entry)).ToList();
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        if (change.CorrectFirst is { } right && sets.Count > 0)
+        {
+            var first = sets[0].Id;
+            transaction.Table(Table).Where(row => row.Column<uint>("CreatureID") == change.Entry && row.Column<uint>("ID") == first)
+                .Set("ItemID1", right.MainHand).Set("ItemID2", right.OffHand).Set("ItemID3", right.Ranged).Update(change.Comment);
+            sets[0] = new EquipmentSet(first, right);
+        }
         var added = change.NewSets.Except(sets.Select(s => s.Items)).ToList();
         if (added.Count > 0)
         {

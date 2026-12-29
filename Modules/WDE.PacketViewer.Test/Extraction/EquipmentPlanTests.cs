@@ -93,4 +93,14 @@ public class EquipmentPlanTests
         var own = new SpawnEquipment(1, new HeldSet(Axe), IsOwn: true);
         Assert.That(EquipmentPlan.Find([new(1, Sword)], [], [own], Mangos).Spawns.Single().Held, Is.EqualTo(new HeldSet(Sword)));
     }
+
+    [TestCase(3, true)]
+    [TestCase(2, false, Description = "too few to say that the set of the entry is wrong")]
+    public void TheOnlySetIsCorrectedWhenNobodyHasIt(int seen, bool isCorrected)
+    {
+        var plan = EquipmentPlan.Find([.. System.Linq.Enumerable.Range(1, seen).Select(i => new SeenHands((uint)i, Sword))], [new(1, Axe)], [Spawn(1, Axe), Spawn(2, Nothing)], Trinity);
+        Assert.That(plan.Correction, Is.EqualTo(isCorrected ? Sword : (EquipmentItems?)null));
+        if (isCorrected)
+            Assert.That(plan.Spawns, Is.EqualTo(new[] { Spawn(2, Sword) }), "the spawn with the old set has the right one then");
+    }
 }
