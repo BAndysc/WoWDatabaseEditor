@@ -71,9 +71,9 @@ public class VendorExtractor : ISniffCandidateExtractor
                 notes.Add("The vendor sells nothing in the database");
             var notSeen = Missing(known, sniffed, vendors.HasExtendedCost).Count;
             if (notSeen > 0)
-                notes.Add($"{notSeen} items of the database are not in the sniff: the client gets only those the player may see (class, reputation, quests)");
+                notes.Add($"Not in the sniff: {notSeen} items of the database, the client gets only those the player may see (class, reputation, quests)");
             if (unknown > 0)
-                notes.Add($"{unknown} items left out, the editor does not have them");
+                notes.Add($"Left out: {unknown} items which the editor does not have");
             // the number is what was left at that moment, the time in which it comes back is never sent
             var limited = missing.Count(i => i is { MaxCount: > 0, Type: not TypeCurrency });
             if (limited > 0)

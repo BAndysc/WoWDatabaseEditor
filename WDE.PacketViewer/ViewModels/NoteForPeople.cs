@@ -11,6 +11,7 @@ internal static partial class NoteForPeople
         note = ToolOfKind().Replace(note, kind => $"the list '{NameOf(kind)}'");
         note = OnlyATool().Replace(note, "");
         note = ApplyTool().Replace(note, "the suggestion of the spell target");
+        note = OnlyOne().Replace(note, "");
         return Tool().Replace(note, tool => tool.Value switch
         {
             "sniff_events" => "the packets",
@@ -36,6 +37,10 @@ internal static partial class NoteForPeople
 
     [GeneratedRegex(@"sniff_apply_candidates with '[^']+'")]
     private static partial Regex ApplyTool();
+
+    /// <summary>The s of "1 times". Not in "1 of 1 times" and "2.1 times".</summary>
+    [GeneratedRegex(@"(?<=(?<!of |[\d.,-])\b1 (?:time|item|spawn|cast|fight|creature|line|point|death|move))s\b")]
+    private static partial Regex OnlyOne();
 
     [GeneratedRegex(@"\b(?:sniff_\w+|spell_info)\b")]
     private static partial Regex Tool();

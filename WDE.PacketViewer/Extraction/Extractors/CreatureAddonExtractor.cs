@@ -120,7 +120,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             var first = ofSpawn.First();
             var notOfSpawn = first.Own != null ? [] : lookReader.AurasOfOthers(template, [.. ofSpawn], seenAuras);
             result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template, notOfSpawn), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
-                looks.Count == 1 && shared == null ? $"Only 1 of {spawns.Count} spawns was seen" : allSame ? $"All {looks.Count} seen spawns have it, but the database has {spawns.Count}: the others can be different"
+                spawns.Count == 1 ? first.Own != null ? "The entry has a single spawn, which has a row of its own" : "The entry has a single spawn" : looks.Count == 1 && shared == null ? $"Only 1 of {spawns.Count} spawns was seen" : allSame ? $"All {looks.Count} seen spawns have it, but the database has {spawns.Count}: the others can be different"
                     : "Other spawns of the entry look different",
                 shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
                 notOfSpawn.Count > 0 ? $"The entry has {spells.Named(notOfSpawn)}, but the spawn did not: its own row is without" : null));
