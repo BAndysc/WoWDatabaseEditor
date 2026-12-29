@@ -257,6 +257,27 @@ public class CreatureScriptMergerTests
         Assert.That(merged.Single().ToJson()["script"]!["events"]![0]!["actions"]!.AsArray().Select(a => (int)a!["id"]!), Is.EqualTo(new[] { (int)SmartActionType.Cast, (int)SmartActionType.Talk }));
     }
 
+    [Test]
+    public async Task WhatAStartedScriptCastsIsLeftOutOfANewEvent()
+    {
+        var (script, drafted) = (Script(), new ScriptedCreature { Origin = ScriptOrigin.Draft, Events = 1 });
+        script.Auras.Add(Shield);
+        foreach (var spell in new[] { Bolt, Shield })
+            drafted.Casts.Add(new ScriptedCast(Event(0), 100, spell, null) { Answers = new SpellAnswer(Heal, default) });
+        var plan = CreatureScriptMerger.Plan(script, Check(), drafted);
+        Assert.That(plan.Taken.Single().Subjects.Select(s => s.Id), Is.EqualTo(new[] { Bolt }));
+
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, WDE.Common.Database.SmartScriptType.Creature, new SmartScript([new SmartEvent
+            {
+                Id = SmartEventType.SpellHit, Actions = [new SmartAction(SmartActionType.Cast, [Bolt]), new SmartAction(SmartActionType.Cast, [Shield])]
+            }]))
+        };
+        var merged = await new SmartScriptComposer(new OneScript(), new WrathSmartScriptDialect()).Merge(Entry, [draft], plan);
+        Assert.That(merged.Single().ToJson()["script"]!["events"]!.AsArray()[^1]!["actions"]!.AsArray().Select(a => (uint)a!["params"]![0]!), Is.EqualTo(new[] { Bolt }));
+    }
+
     private static ScriptedCreature AtDeath(params uint[] spells)
     {
         var script = new ScriptedCreature { Origin = ScriptOrigin.Database, Events = 1 };

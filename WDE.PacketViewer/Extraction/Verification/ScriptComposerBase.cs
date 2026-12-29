@@ -143,6 +143,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         foreach (var taken in plan.Taken)
         {
             var e = drafted[taken.Draft]!.DeepClone().AsObject();
+            if (taken.Without.Count > 0)
+                (e[Actions] as JsonArray)?.RemoveAll(a => IsCast(a) && taken.Without.Contains((uint)SpellOf(a!)));
             if (taken.InsteadOf is { } old)
             {
                 var before = events[old]!.AsObject();
@@ -310,10 +312,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
                     break;
                 }
         return actions;
-
-        bool IsCast(JsonNode? action) => action?[Id] is { } id && (int)id == CastAction;
-        long SpellOf(JsonNode action) => ParametersOf(action.AsObject())[CastSpell];
     }
+
+    private bool IsCast(JsonNode? action) => action?[Id] is { } id && (int)id == CastAction;
+    private static long SpellOf(JsonNode action) => ParametersOf(action.AsObject())[CastSpell];
 
     /// <summary>The cast of the user, with what is wrong from the draft.</summary>
     protected abstract JsonObject CorrectedCast(JsonObject old, JsonObject draft, ScriptFaults faults);

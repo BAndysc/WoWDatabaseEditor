@@ -40,6 +40,8 @@ public readonly record struct TakenEvent(int Draft, int? InsteadOf, IReadOnlyLis
     public SeenTimes? Seen { get; init; }
     /// <summary>It is for this position of the spell list, null = for the script.</summary>
     public int? Position { get; init; }
+    /// <summary>What the event of the draft casts, but the script does already in another place.</summary>
+    public IReadOnlyList<uint> Without { get; init; } = [];
     public bool IsCorrection => InsteadOf.HasValue || Position.HasValue;
 }
 
@@ -208,7 +210,21 @@ public sealed class CreatureScriptMerger
         if (EventWithPartOf(index) is { } part)
             taken.Add(new TakenEvent(index, part, subjects, "right, but it did not do all of it"));
         else if (!IsDoneElsewhere(new ScriptPlace(ScriptPart.Event, index), subjects))
-            taken.Add(new TakenEvent(index, null, subjects));
+        {
+            var inLists = CastsOfStartedScripts(index);
+            taken.Add(new TakenEvent(index, null, [.. subjects.Where(s => !(s.Kind is ScriptSubjectKind.AmbientSpell or ScriptSubjectKind.Spell && inLists.Contains(s.Id)))]) { Without = inLists });
+        }
+    }
+
+    /// <summary>What an event of the draft casts, though a script which this one starts does it already. The others of the event are new.</summary>
+    /// <param name="index">of the event in the draft</param>
+    private IReadOnlyList<uint> CastsOfStartedScripts(int index)
+    {
+        var place = new ScriptPlace(ScriptPart.Event, index);
+        List<uint> spells = [.. draft.Ambient.Where(a => a.Place == place && a.Action.Kind == AmbientKind.Spell).Select(a => a.Action.Spell)
+            .Concat(draft.Casts.Where(c => c.Place == place && c.Answers != null).Select(c => c.Spell)).Distinct()];
+        var done = spells.Where(script.CastsElsewhere.Contains).ToList();
+        return done.Count < spells.Count ? done : [];
     }
 
     /// <summary>In so many fights a timer casts more than once.</summary>
