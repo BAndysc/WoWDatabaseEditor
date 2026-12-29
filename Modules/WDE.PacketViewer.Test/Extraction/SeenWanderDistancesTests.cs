@@ -99,9 +99,9 @@ public class SeenWanderDistancesTests
         var first = Creature(Kobold, 10, ManyMoves);
         var places = new List<SeenPlace> { new(Vector3.Zero, [first]) };
         var again = Creature(Kobold, 1, FewMoves);
-        Assert.That(SpawnExtractor.SamePlace(places, again, new Vector3(0, 12, 0)), Is.Null);
-        Assert.That(SpawnExtractor.SamePlace(places, again, new Vector3(0, 12, 0), wanders: true), Is.EqualTo(places[0]));
-        Assert.That(SpawnExtractor.SamePlace(places, again, new Vector3(0, 30, 0), wanders: true), Is.Null);
+        Assert.That(SeenPlaces.SamePlace(places, again, new Vector3(0, 12, 0)), Is.Null);
+        Assert.That(SeenPlaces.SamePlace(places, again, new Vector3(0, 12, 0), wanders: true), Is.EqualTo(places[0]));
+        Assert.That(SeenPlaces.SamePlace(places, again, new Vector3(0, 30, 0), wanders: true), Is.Null);
     }
 
     [Test]

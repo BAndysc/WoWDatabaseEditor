@@ -431,7 +431,8 @@ public class QueryGeneratorTester
             yield return () => held.Change(new EquipmentChange(68, "it's") { NewSets = [new EquipmentItems(1899, 143, 0)], ForEntry = new HeldSet(new EquipmentItems(1899, 143, 0)) }).GetAwaiter().GetResult();
         }
         foreach (var shared in sharedSpawns)
-            yield return () => shared.Share(0xFFFFFF - 1, [68, 69], "it's");
+            foreach (var isGameObject in new[] { false, true }.Where(o => shared.CanShare(o, 2)))
+                yield return () => shared.Share(isGameObject, 0xFFFFFF - 1, [68, 69], "it's");
         foreach (var spellClick in spellClicks)
             yield return () =>
             {

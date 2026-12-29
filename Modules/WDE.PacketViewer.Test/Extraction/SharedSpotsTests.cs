@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Database;
@@ -19,7 +18,6 @@ public class SharedSpotsTests
 {
     private const uint Man = 5, Woman = 6, Child = 7;
 
-    private readonly IDatabaseProvider database = Substitute.For<IDatabaseProvider>();
     private readonly List<ICreature> spawns = [];
     private readonly List<SpawnChoice<ICreature>> choices = [];
 
@@ -34,23 +32,27 @@ public class SharedSpotsTests
         return spawn;
     }
 
-    private static SeenPlace Seen(uint entry, float x) => new(new Vector3(x, 0, 0), [new SniffedObject
+    private static SeenPlace Seen(uint entry, float x, int first = 0, int last = 10) => new(new Vector3(x, 0, 0), [new SniffedObject
     {
         Guid = new UniversalGuid { Entry = entry }, GuidString = $"{entry}/{x}", Map = 0,
-        Sightings = { new Sighting(0, new SniffObjectInfo { Entry = entry, FirstPacket = 0, LastPacket = 10, FirstPosition = [x, 0, 0], FirstOrientation = 1 }) }
+        Sightings = { new Sighting(0, new SniffObjectInfo { Entry = entry, FirstPacket = first, LastPacket = last, FirstPosition = [x, 0, 0], FirstOrientation = 1 }) }
     }]);
 
-    private Task<SharedSpots> Find(params SeenPlace[] places)
+    private SharedSpots Find(params SeenPlace[] places) => Find([], places);
+
+    /// <param name="others">seen as well, with spawns</param>
+    /// <param name="places">without spawns</param>
+    private SharedSpots Find(IEnumerable<SniffedObject> others, params SeenPlace[] places)
     {
-        database.GetCreaturesByMapAsync(0).Returns(spawns);
-        database.GetCreatureSpawnChoicesAsync().Returns(choices);
-        return SharedSpots.Find([.. places.SelectMany(p => p.Units)], new Dictionary<uint, IReadOnlyList<ICreature>>(), database, places);
+        var spots = new SharedSpots();
+        spots.Add([.. others, .. places.SelectMany(p => p.Units)], [.. spawns.Select(OwnedSpot.Of)], choices.ToLookup(c => c.Spawn.Guid, c => c.Entry), _ => default, places);
+        return spots;
     }
 
     [TestCase(1, false, ExtractionConfidence.Low, Description = "two single persons: one takes the place of the other")]
     [TestCase(1, true, ExtractionConfidence.Medium)]
     [TestCase(3, true, ExtractionConfidence.High)]
-    public async Task ManySpotsAreNoChance(int spots, bool hasOtherSpawns, ExtractionConfidence confidence)
+    public void ManySpotsAreNoChance(int spots, bool hasOtherSpawns, ExtractionConfidence confidence)
     {
         for (uint i = 0; i < spots; ++i)
             AddSpawn(100 + i, Man, i * 50);
@@ -60,30 +62,49 @@ public class SharedSpotsTests
             AddSpawn(201, Woman, 1050);
         }
         var places = Enumerable.Range(0, spots).Select(i => Seen(Woman, i * 50)).ToArray();
-        var found = await Find(places);
+        var found = Find(places);
         Assert.That(places.Select(p => found.Of(p)!.Confidence), Is.All.EqualTo(confidence));
         Assert.That(found.Of(places[0])!.Entries, Is.EqualTo(new[] { Man, Woman }));
     }
 
     [Test]
-    public async Task AllWhichAppearThereAreOneSpot()
+    public void AllWhichAppearThereAreOneSpot()
     {
         AddSpawn(100, Man, 0);
         SeenPlace woman = Seen(Woman, 0), child = Seen(Child, 0.1f);
-        var found = await Find(woman, child);
+        var found = Find(woman, child);
         Assert.That(found.Of(woman), Is.SameAs(found.Of(child)));
         Assert.That(found.Of(woman)!.Entries, Is.EqualTo(new[] { Man, Woman, Child }));
     }
 
     [Test]
-    public async Task ASpawnWithSeveralCreaturesGetsOneMore()
+    public void ASpawnWithSeveralCreaturesGetsOneMore()
     {
         var spawn = AddSpawn(100, 0, 0);
         choices.AddRange([new SpawnChoice<ICreature>(spawn, Man), new SpawnChoice<ICreature>(spawn, Woman)]);
         SeenPlace child = Seen(Child, 0), woman = Seen(Woman, 0);
-        var found = await Find(child, woman);
+        var found = Find(child, woman);
         Assert.That(found.Of(child)!.Entries, Is.EqualTo(new[] { Man, Woman, Child }));
         Assert.That(found.Of(woman), Is.Null, "the database knows it");
+    }
+
+    [Test]
+    public void AnEggInItsNestIsNotInTurn()
+    {
+        AddSpawn(100, Man, 0);
+        AddSpawn(101, Man, 50);
+        var (emptyNest, otherNest) = (Seen(Woman, 0), Seen(Woman, 50));
+        var found = Find(Seen(Man, 50).Units.Select(u => { u.DatabaseCreature = spawns[1]; return u; }), emptyNest, otherNest);
+        Assert.That(found.Of(emptyNest), Is.Null, "somebody took the egg out of this one");
+        Assert.That(found.Of(otherNest), Is.Null);
+    }
+
+    [TestCase(20, true)]
+    [TestCase(5, false, Description = "both were there at once")]
+    public void TwoWithoutSpawnsCanTakeTurns(int first, bool inTurn)
+    {
+        var (man, woman) = (Seen(Man, 0), Seen(Woman, 0.1f, first, 30));
+        Assert.That(Find(man, woman).InTurnWith(woman), Is.EqualTo(inTurn ? man : null));
     }
 
     [Test]

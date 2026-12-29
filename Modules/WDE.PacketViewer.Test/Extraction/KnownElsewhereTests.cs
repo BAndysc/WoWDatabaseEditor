@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using NSubstitute;
@@ -38,10 +40,9 @@ public class KnownElsewhereTests
         spawn.PhaseMask.Returns(1u);
         foreach (var known in seen)
             known.DatabaseCreature = spawn;
-        database.GetCreaturesByMapAsync(0).Returns([spawn]);
-        database.GetCreatureSpawnChoicesAsync().Returns([]);
         var place = new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]);
-        var spots = await SharedSpots.Find([.. seen, unit], spawns, database, [place]);
+        var spots = new SharedSpots();
+        spots.Add([.. seen, unit], [OwnedSpot.Of(spawn)], Array.Empty<SpawnChoice<ICreature>>().ToLookup(c => c.Spawn.Guid, c => c.Entry), item => SiblingSpawns.Of(spawns.GetValueOrDefault(item.Entry) ?? [], 0), [place]);
         var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
         return await elsewhere.Find(place);
     }

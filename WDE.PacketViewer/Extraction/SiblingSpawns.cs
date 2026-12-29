@@ -10,6 +10,8 @@ public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMas
 {
     /// <summary>`spawnMask` with the first difficulty only, also the one outside of dungeons.</summary>
     public const uint FirstDifficulty = 1;
+    /// <summary>The first bit is the phase everybody is in on cores with masks.</summary>
+    public const uint NormalPhaseMask = 1;
 
     public static SiblingSpawns Of(IReadOnlyList<ICreature> spawns, int map)
     {
@@ -29,9 +31,11 @@ public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMas
     }
 
     /// <summary>Nobody sees both: each has a spawn of its own, also when they stand on the same spot.</summary>
-    public bool AreInOtherPhaseThan(ICreature spawn) => PhaseMask is { } mask && spawn.PhaseMask is { } other
+    /// <param name="otherMask">of the spawn on the spot</param>
+    /// <param name="otherIds">of the spawn on the spot</param>
+    public bool AreInOtherPhaseThan(uint? otherMask, SmallReadOnlyList<int>? otherIds) => PhaseMask is { } mask && otherMask is { } other
         ? (mask & other) == 0
-        : PhaseId is { } phase && OnlyPhase(spawn.PhaseId) is { } otherPhase && phase != otherPhase;
+        : PhaseId is { } phase && OnlyPhase(otherIds) is { } otherPhase && phase != otherPhase;
 
     /// <returns>0 = none, null = several</returns>
     private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: > 0 } some ? some.Count == 1 ? (uint)some[0] : null : 0;

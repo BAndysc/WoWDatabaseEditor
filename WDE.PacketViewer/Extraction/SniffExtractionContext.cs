@@ -54,6 +54,7 @@ public sealed class SniffedObject
     public bool IsPassenger => Sightings.Any(s => s.Info.IsPassenger);
     public bool WasAlreadyThere => Sightings.Any(s => s.Info.TimesInRange > 0);
     public Vector3? Position => First.FirstPosition is { } p ? new Vector3(p[0], p[1], p[2]) : null;
+    public float Facing => First.FirstOrientation ?? (IsGameObject && First.Rotation is { } r ? 2 * MathF.Atan2(r[2], r[3]) : 0);
 }
 
 /// <summary>The sniffs joined with the world database: which sniffed object is which spawn.</summary>

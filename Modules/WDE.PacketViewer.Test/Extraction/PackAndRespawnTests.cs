@@ -24,10 +24,10 @@ public class PackAndRespawnTests
         var right = new SeenPlace(new Vector3(3, 0, 0), [Unit("right", 0, 10, 50)]);
         List<SeenPlace> places = [left, right];
 
-        Assert.That(SpawnExtractor.SamePlace(places, Unit("third", 0, 20, 30), new Vector3(1, 0, 0)), Is.Null, "a third one of the pack");
-        Assert.That(SpawnExtractor.SamePlace(places, Unit("respawn", 0, 60, 70), new Vector3(1, 0, 0)), Is.SameAs(right), "only the right one was gone");
-        Assert.That(SpawnExtractor.SamePlace(places, Unit("other sniff", 1, 20, 30), new Vector3(1, 0, 0)), Is.SameAs(left));
-        Assert.That(SpawnExtractor.SamePlace(places, Unit("far", 0, 200, 210), new Vector3(20, 0, 0)), Is.Null);
+        Assert.That(SeenPlaces.SamePlace(places, Unit("third", 0, 20, 30), new Vector3(1, 0, 0)), Is.Null, "a third one of the pack");
+        Assert.That(SeenPlaces.SamePlace(places, Unit("respawn", 0, 60, 70), new Vector3(1, 0, 0)), Is.SameAs(right), "only the right one was gone");
+        Assert.That(SeenPlaces.SamePlace(places, Unit("other sniff", 1, 20, 30), new Vector3(1, 0, 0)), Is.SameAs(left));
+        Assert.That(SeenPlaces.SamePlace(places, Unit("far", 0, 200, 210), new Vector3(20, 0, 0)), Is.Null);
     }
 
     [Test]

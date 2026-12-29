@@ -57,7 +57,17 @@ public abstract record SniffPreview(int Map)
     /// <summary>OfEntry: the path is for the entry, not for the spawn.</summary>
     public sealed record Path(int Map, uint Entry, uint Guid, bool OfEntry, string Comment, IReadOnlyList<UniversalWaypoint> Points,
         MovementType Movement = MovementType.Waypoint, bool IsOneSpline = false) : SniffPreview(Map);
-    public sealed record Spawn(int Map, uint Entry, bool IsCreature, Vector3 Position, float Orientation, Quaternion? Rotation, uint? Phase = null) : SniffPreview(Map);
+    public sealed record Spawn(int Map, uint Entry, bool IsCreature, Vector3 Position, float Orientation, Quaternion? Rotation, uint? Phase = null) : SniffPreview(Map)
+    {
+        /// <param name="item">what was seen</param>
+        /// <param name="position">of its home</param>
+        /// <param name="phases">only a single one is shown</param>
+        public static Spawn Of(SniffedObject item, Vector3 position, IReadOnlyList<uint> phases)
+        {
+            Quaternion? rotation = item.IsGameObject && item.First.Rotation is { } r ? new Quaternion(r[0], r[1], r[2], r[3]) : null;
+            return new Spawn(item.Map, item.Entry, !item.IsGameObject, position, item.Facing, rotation, phases.Count == 1 ? phases[0] : null);
+        }
+    }
 }
 
 /// <summary>Opens findings in the editors of the 3D view, where the user can change them before saving.</summary>

@@ -15,29 +15,31 @@ internal class MangosSharedSpawnProvider : ISharedSpawnProvider
 {
     private const uint AnyOfTheTable = 0;
 
-    public int? MostEntries => null;
+    public bool CanShare(bool isGameObject, int entries) => true;
 
-    public IQuery Share(uint guid, IReadOnlyList<uint> entries, string? comment)
+    public IQuery Share(bool isGameObject, uint guid, IReadOnlyList<uint> entries, string? comment)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        var table = DatabaseTable.WorldTable("creature_spawn_entry");
+        var table = DatabaseTable.WorldTable(isGameObject ? "gameobject_spawn_entry" : "creature_spawn_entry");
         transaction.Table(table).Where(row => row.Column<uint>("guid") == guid).WhereIn("entry", entries).Delete();
         transaction.Table(table).BulkInsert(entries.Select(entry => new { guid, entry, __comment = comment }));
-        transaction.Table(DatabaseTable.WorldTable("creature")).Where(row => row.Column<uint>("guid") == guid).Set("id", AnyOfTheTable).Update(comment);
+        transaction.Table(DatabaseTable.WorldTable(isGameObject ? "gameobject" : "creature")).Where(row => row.Column<uint>("guid") == guid).Set("id", AnyOfTheTable).Update(comment);
         return transaction.Close();
     }
 }
 
-/// <summary>The table has only the additional ones.</summary>
+/// <summary>The table has only the additional ones, and there is none for objects.</summary>
 [AutoRegister]
 [SingleInstance]
 [RequiresCore("Azeroth")]
 internal class AzerothSharedSpawnProvider : ISharedSpawnProvider
 {
     /// <summary>The core reads two rows of a spawn.</summary>
-    public int? MostEntries => 3;
+    private const int MostEntries = 3;
 
-    public IQuery Share(uint guid, IReadOnlyList<uint> entries, string? comment)
+    public bool CanShare(bool isGameObject, int entries) => !isGameObject && entries <= MostEntries;
+
+    public IQuery Share(bool isGameObject, uint guid, IReadOnlyList<uint> entries, string? comment)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         var table = DatabaseTable.WorldTable("creature_multispawn");
