@@ -63,7 +63,7 @@ namespace WDE.PacketViewer.Processing.Processors
                 FinalOrientation = finalOrientation;
             }
 
-            public float? FinalOrientation { get; }
+            public float? FinalOrientation { get; set; }
             /// <summary>Whom the unit faces at the end.</summary>
             public UniversalGuid? FinalTarget { get; set; }
             public uint MoveTime { get; set; }
@@ -182,6 +182,8 @@ namespace WDE.PacketViewer.Processing.Processors
             if (packet.Points.Count == 0)
             {
                 Stop(state, basePacket.Time.ToDateTime(), packet.Position);
+                if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookOrientation)
+                    TurnAtEnd(state, basePacket.Time.ToDateTime(), packet.LookOrientation);
                 return true;
             }
 
@@ -284,6 +286,16 @@ namespace WDE.PacketViewer.Processing.Processors
             var since = time - state.LastMovement;
             if (state.LastSegment is { Stop: null } last && since.TotalMilliseconds < state.LastMoveTime)
                 last.Stop = new SplineStop(position, since.TotalMilliseconds / state.LastMoveTime, time);
+        }
+
+        /// <summary>A turn so soon after the way belongs to its end, a later one is something the unit does there.</summary>
+        private static readonly TimeSpan TurnsAtEnd = TimeSpan.FromSeconds(1);
+
+        private static void TurnAtEnd(IWaypointProcessor.UnitMovementState state, DateTime time, float orientation)
+        {
+            var sinceEnd = time - state.LastMovement - TimeSpan.FromMilliseconds(state.LastMoveTime);
+            if (state.LastSegment is { FinalOrientation: null, FinalTarget: null, Stop: null } last && sinceEnd >= TimeSpan.Zero && sinceEnd <= TurnsAtEnd)
+                last.FinalOrientation = orientation;
         }
 
         /// <summary>The client is told that a unit fights a bit after it stopped.</summary>

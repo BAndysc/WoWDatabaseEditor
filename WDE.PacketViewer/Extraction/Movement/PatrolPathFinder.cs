@@ -172,7 +172,7 @@ public static partial class PatrolPathFinder
             var turns = FindTurns(Walk.Create(lap, step).Samples, step);
             // going there and back is a loop with a period too: write it from one end to the other
             if (AsBackAndForth(walk, lag * step) is { } between)
-                return new FoundLap(PatrolShape.BackAndForth, confidence, between, $"back and forth, seen {laps:0.0} times");
+                return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.High, between, $"back and forth, seen {laps:0.0} times");
             return new FoundLap(PatrolShape.Loop, confidence, lap, $"loop, seen {laps:0.0} times" + (turns.Count > 0 ? $", with {turns.Count} turn(s) back" : ""));
         }
 

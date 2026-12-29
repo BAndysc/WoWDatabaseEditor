@@ -89,6 +89,16 @@ public class PatrolPathFinderTests
         Assert.That(points.Select(p => (p.Position.X, p.WaitMs ?? 0)), Is.EquivalentTo(new[] { (0f, 9000u), (15f, 0u), (30f, 7000u), (15f, 4000u) }));
     }
 
+    [TestCase(2f, 2.05f, true)]
+    [TestCase(2f, 0.5f, false, Description = "another side every time")]
+    public void AStopHasAFacingWhenItIsAlwaysTheSame(float first, float second, bool hasFacing)
+    {
+        TrackPoint Far(float facing) => new(new(30, 0, 0), 7000, facing);
+        TrackPoint near = new(new(0, 0, 0), 9000);
+        var path = PatrolPathFinder.Find([Track([near, Far(first), near, Far(second), near, Far(first), near])])!;
+        Assert.That(path.Points.Single(p => p.Position.X > 20).Orientation, hasFacing ? Is.EqualTo(first) : Is.Null);
+    }
+
     [TestCase(4, 70, true, Description = "criss-cross in a few yards")]
     [TestCase(4, 16, false, Description = "once around the square")]
     [TestCase(40, 700, false, Description = "the way through a large room")]

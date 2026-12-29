@@ -10,6 +10,8 @@ public static partial class PatrolPathFinder
     private const float SameStopYards = 3;
     /// <summary>A unit this close to a point is there.</summary>
     private const float AtStopYards = 1.5f;
+    /// <summary>In radians: it looks to the same side.</summary>
+    private const float SameFacing = 0.1f;
 
     private static List<TrackPoint> Finalize(List<TrackPoint> lap, PatrolShape shape, List<Observation> observations)
     {
@@ -128,6 +130,8 @@ public static partial class PatrolPathFinder
         if (passes.Count == 0)
             return new TrackPoint(point.Position);
         var orientation = passes.Find(p => p.Orientation != null).Orientation;
+        if (orientation is { } facing && passes.Exists(p => p.Orientation is { } other && MathF.Abs(MathF.IEEERemainder(other - facing, MathF.Tau)) > SameFacing))
+            orientation = null;
         passes.Sort((a, b) => a.WaitMs.CompareTo(b.WaitMs));
         var median = passes[passes.Count / 2].WaitMs;
         return new TrackPoint(point.Position, median, median > 0 ? orientation : null);
