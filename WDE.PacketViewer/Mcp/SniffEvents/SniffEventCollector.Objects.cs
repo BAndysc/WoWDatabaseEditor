@@ -157,6 +157,8 @@ public unsafe partial class SniffEventCollector
                 if (spawned)
                     Add(basePacket, SniffEventType.CombatEnter, created.Guid);
             }
+            else if (info is { FoughtAtFirst: true, AfterFight: null } && position is { } home && (created.Movement == null || created.Movement->SplineData == null || created.Movement->SplineData->MoveData == null) && created.Values.GetIntOrDefault(UpdateFields.UnitHealth) > 0)
+                info.AfterFight = new SniffHome(Vec(home), orientation);
             // its script lets it go in the moment of its spawn
             if (spawned && created.Movement != null && created.Movement->SplineData != null && created.Movement->SplineData->MoveData != null)
                 AddMove(basePacket, created.Guid);

@@ -227,6 +227,14 @@ public static class SmartActionExtensions
     /// <summary>A longer range of lists is a mistake.</summary>
     private const int MaxLists = 50;
 
+    /// <summary>All timed action lists which the action can start.</summary>
+    public static IEnumerable<long> StartedLists(this SmartAction action) => action.Id switch
+    {
+        SmartActionType.CallTimedActionList => [action.Params[0]],
+        SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList => action.RandomLists(),
+        _ => []
+    };
+
     /// <summary>The timed action lists one of which the action starts.</summary>
     public static IEnumerable<long> RandomLists(this SmartAction action)
     {

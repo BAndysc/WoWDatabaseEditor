@@ -353,9 +353,13 @@ public sealed class AmbientObserver
             // (what appears after it can't know of it)
             if (lastDeath != null && lastDeath.Guid != e.Guid && lastDeath.TimeMs >= unit.SeenSince && e.TimeMs - lastDeath.TimeMs <= MaxFollow)
                 seen.AddSinceDeath(e.TimeMs, lastDeath.TimeMs);
-            if (unit.Run == null)
-                unit.Record.Runs.Add(unit.Run = []);
-            unit.Run.Add(new TimedCast(spell, e.TimeMs));
+            // (a corpse has no timers: something else makes it cast)
+            if (e.HealthPct != 0)
+            {
+                if (unit.Run == null)
+                    unit.Record.Runs.Add(unit.Run = []);
+                unit.Run.Add(new TimedCast(spell, e.TimeMs));
+            }
             unit.CastAuras[spell] = e.TimeMs;
             var byPlayers = unit.Record.Hits.HitsOfPlayersAt(unit.Guid, e.TimeMs).ToList();
             foreach (var hit in byPlayers)

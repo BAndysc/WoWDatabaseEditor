@@ -102,6 +102,10 @@ public static partial class PatrolPathFinder
             if (segment.FinalOrientation.HasValue && track.Points.Count > 0)
                 track.Points[^1] = track.Points[^1] with { Orientation = segment.FinalOrientation };
             track.MoveSeconds += segment.MoveTime / (float)Amounts.MsPerSecond;
+            if ((segment.Flags & UniversalSplineFlag.CatmullRom) != 0)
+                track.Curves++;
+            else
+                track.Lines++;
         }
 
         private static MovementTrack CyclicTrack(IWaypointProcessor.Path path, IWaypointProcessor.Segment whole)

@@ -29,7 +29,7 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     /// <returns>why it is no new spawn, null = nothing tells that</returns>
     public async Task<string?> Find(SeenPlace place)
     {
-        if (place.Units.TrueForAll(u => u.First.FoughtAtFirst))
+        if (place.Units.TrueForAll(u => u.First is { FoughtAtFirst: true, AfterFight: null }))
             return "It was in a fight already when it came into sight: its home can be somewhere else";
         if (place.Units.TrueForAll(u => u.First.WasDeadAtFirst))
             return "It was dead already when it came into sight: it can have died far from its home";

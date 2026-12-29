@@ -66,6 +66,16 @@ public class SeenPlayerAuraTests
         Assert.That(aura.End, Is.EqualTo(77));
     }
 
+    /// <summary>At 9 s the quest is accepted.</summary>
+    [TestCase(false)]
+    [TestCase(true, Description = "the spell of the quest gives it only once")]
+    public void AnAuraWhichComesBackWithTheAreaIsOfTheArea(bool comesBack)
+    {
+        SniffEvent[] events = [Other, Of(9000, SniffEventType.QuestAccept, 77), Gets(9010), Loses(20000)];
+        var aura = Read(comesBack ? [.. events, Gets(30000)] : events, At(100, Zone, Area), At(20100, Zone, 5), At(30100, Zone, Area));
+        Assert.That((aura.Start, aura.ComesWithArea), Is.EqualTo((77u, comesBack)));
+    }
+
     [Test]
     public void ARenewalWithAQuestIsNoEnd()
     {

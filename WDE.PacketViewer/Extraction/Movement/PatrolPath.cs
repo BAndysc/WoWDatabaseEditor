@@ -28,6 +28,9 @@ public sealed class MovementTrack
     public bool IsCyclic { get; init; }
     /// <summary>Of a cyclic one: it goes through the air or the water.</summary>
     public bool Flies { get; init; }
+    /// <summary>So many parts of it were curves, and so many straight lines.</summary>
+    public int Curves { get; set; }
+    public int Lines { get; set; }
     public int FirstPacket { get; init; }
     /// <summary>The index of the sniff.</summary>
     public int Sniff { get; set; }
@@ -80,6 +83,8 @@ public sealed class PatrolPath
     public bool IsCyclic { get; init; }
     /// <summary>Of a cyclic one: it goes through the air or the water.</summary>
     public bool Flies { get; init; }
+    /// <summary>It goes through its points in curves.</summary>
+    public bool IsSmooth { get; init; }
     /// <summary>What the server sent as one spline has a speed of its own, null = it goes as fast as the creature usually does.</summary>
     public float? OwnSpeed => IsCyclic && Speed > 0 ? MathF.Round(Speed, 2) : null;
     /// <summary>Of one which goes back and forth: it stands at the same places on its way there and on its way back.</summary>

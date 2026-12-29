@@ -62,7 +62,8 @@ public class PhaseExtractor : ISniffCandidateExtractor
     /// <returns>what the giver of its quest casts at the accept and brings the aura, null = nothing does</returns>
     private static AcceptSpell? GivenBy(SniffExtractionContext context, SeenPlayerAura aura)
     {
-        if (!aura.StartActive)
+        // (the spell gives it only once)
+        if (!aura.StartActive || aura.ComesWithArea)
             return null;
         foreach (var sniff in context.Sniffs)
             foreach (var spell in AcceptSpell.Find(sniff))

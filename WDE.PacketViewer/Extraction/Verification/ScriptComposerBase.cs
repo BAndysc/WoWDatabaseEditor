@@ -155,11 +155,11 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
                 events.Add(e);
         }
         arguments[Script]![Events] = events;
-        return OnlyUsedTexts([.. joined.Select((draft, i) => i == index ? new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments } : draft)]);
+        return OnlyUsed([.. joined.Select((draft, i) => i == index ? new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments } : draft)]);
     }
 
-    /// <summary>The script can say the line in another group already: then the new text of an event which was not taken is not needed.</summary>
-    protected virtual IReadOnlyList<SniffScriptDraft> OnlyUsedTexts(IReadOnlyList<SniffScriptDraft> drafts) => drafts;
+    /// <summary>The script can say the line in another group already: then the new text of an event which was not taken is not needed. The same goes for the lists which only such an event starts.</summary>
+    protected virtual IReadOnlyList<SniffScriptDraft> OnlyUsed(IReadOnlyList<SniffScriptDraft> drafts) => drafts;
 
     /// <summary>Many scripts say the line of a spell in an event of its own, with the same health.</summary>
     private void MoveLinesOf(JsonArray events, JsonObject before, JsonObject corrected)

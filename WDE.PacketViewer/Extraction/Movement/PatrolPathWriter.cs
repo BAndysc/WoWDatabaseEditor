@@ -132,7 +132,7 @@ public class PatrolPathWriter
 
     /// <summary>The way as the 3D view draws it, with the way back.</summary>
     public static List<UniversalWaypoint> Preview(PatrolPath path, ICreature spawn) =>
-        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path, path.IsRun).ToUniversal())];
+        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path, path.IsRun, path.IsSmooth).ToUniversal())];
 
     /// <param name="spawn">which walks it</param>
     /// <param name="path">all of it</param>
@@ -179,7 +179,7 @@ public class PatrolPathWriter
 
     /// <summary>A path which belongs to no creature (waypoint_path of CMaNGOS).</summary>
     public void WriteShared(IMultiQuery query, uint pathId, PatrolPath path, Vector3 near, string name) =>
-        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path, path.IsRun))], name);
+        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path, path.IsRun, IsSmooth(path)))], name);
 
     /// <summary>Takes the path away from a spawn and makes a shared one of it. Scripts of its points stay.</summary>
     /// <returns>false = the spawn has no path</returns>
@@ -202,7 +202,7 @@ public class PatrolPathWriter
     private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, PatrolPath path, bool runs, string comment)
     {
         var firstId = schema?.FirstPointId(table) ?? 1;
-        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, path, runs)).ToList();
+        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, path, runs, IsSmooth(path))).ToList();
         switch (table)
         {
             case WaypointTables.MangosCreatureMovement:
@@ -223,6 +223,9 @@ public class PatrolPathWriter
                 break;
         }
     }
+
+    /// <summary>A core with a movement for closed splines needs no curves between the points.</summary>
+    private bool IsSmooth(PatrolPath path) => path.IsSmooth && (!path.IsCyclic || MovementOf(path) == MovementType.Waypoint);
 
     private static int MoveTypeOf(bool runs) => runs ? 1 : 0;
 
@@ -247,13 +250,14 @@ public class PatrolPathWriter
     {
         private readonly TrackPoint point;
 
-        public Point(uint pathId, uint pointId, TrackPoint point, PatrolPath path, bool runs)
+        public Point(uint pathId, uint pointId, TrackPoint point, PatrolPath path, bool runs, bool isSmooth)
         {
             this.point = point;
             PathId = pathId;
             PointId = pointId;
             MoveType = MoveTypeOf(runs);
             Velocity = path.OwnSpeed;
+            SmoothTransition = isSmooth ? true : null;
         }
 
         public uint PathId { get; }
@@ -272,7 +276,7 @@ public class PatrolPathWriter
         public float? Velocity { get; }
         public uint Delay => (uint)TimeRounding.Nearest(point.WaitMs ?? 0);
         public uint WaitTime => Delay;
-        public bool? SmoothTransition => null;
+        public bool? SmoothTransition { get; }
         public int MoveType { get; }
         public int Action => 0;
         public byte ActionChance => 100;
@@ -282,7 +286,7 @@ public class PatrolPathWriter
         public UniversalWaypoint ToUniversal() => new()
         {
             PathId = PathId, PointId = PointId, X = X, Y = Y, Z = Z, Orientation = Orientation, Delay = Delay,
-            MoveType = MoveType, Velocity = Velocity, Action = Action, ActionChance = ActionChance
+            MoveType = MoveType, Velocity = Velocity, SmoothTransition = SmoothTransition, Action = Action, ActionChance = ActionChance
         };
     }
 }

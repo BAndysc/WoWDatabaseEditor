@@ -64,6 +64,19 @@ public class SmartScriptComposerTests
         Assert.That(ScriptDrafts.Of(merged).RowsOf<CreatureTextRow>(CreatureTextRow.Table).Select(row => row.Group), Is.EqualTo(new[] { 3 }));
     }
 
+    [Test]
+    public async Task AListWhichNoEventStartsIsNotAdded()
+    {
+        SniffScriptDraft Script(long id, SmartScriptType type, params SmartEvent[] events) => new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(id, type, new SmartScript(events)) };
+        SmartEvent Starts(SmartEventType when, long list) => new() { Id = when, Actions = [new SmartAction(SmartActionType.CallTimedActionList, [list])] };
+        var list = new SmartEvent { Id = SmartEventType.UpdateInCombat, Actions = [new SmartAction(SmartActionType.Emote, [1])] };
+
+        var merged = await composer.Merge(1, [Script(100, SmartScriptType.TimedActionList, list), Script(101, SmartScriptType.TimedActionList, list),
+            Script(1, SmartScriptType.Creature, Starts(SmartEventType.Aggro, 100), Starts(SmartEventType.Death, 101))], new MergePlan([new TakenEvent(1, null, [], "")], []));
+
+        Assert.That(merged.Select(d => (long)d.ToJson()["entryOrGuid"]!), Is.EqualTo(new[] { 101L, 1 }));
+    }
+
     [TestCase(1, 1)]
     [TestCase(2, 2)]
     public async Task AnEventWhichOnlySaysTheSameIsReplaced(int group, int events)

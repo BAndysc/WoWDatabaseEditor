@@ -39,6 +39,8 @@ public sealed class SeenPlayerAura(uint spell)
     public int MissedAtPacket { get; private set; }
     /// <summary>The player also got it in another zone, and no quest gave it: it is of the player, e.g. a talent, and not of the zone.</summary>
     public bool IsOfPlayer => gotElsewhere && Start == 0 && End == 0;
+    /// <summary>It went when the player left the area, and came back with them, though no quest did anything then: the area gives it.</summary>
+    public bool ComesWithArea { get; private set; }
     public List<int> Packets { get; } = [];
 
     /// <summary>The same quest took it and gave it back, so it is not known what the aura depends on.</summary>
@@ -73,6 +75,7 @@ public sealed class SeenPlayerAura(uint spell)
             End = 0;
         endedByQuest = false;
         gotElsewhere |= place.Zone != 0 && place.Zone != Zone;
+        ComesWithArea |= step == null && !isFromStart && endedInZone;
         if (step == null)
             cameWithoutQuest |= Start == 0;
         // it was there before the quest, so that is not what gives it

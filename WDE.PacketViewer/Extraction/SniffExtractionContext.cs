@@ -80,8 +80,8 @@ public sealed class SniffedObject
     public bool IsSummon => Sightings.Any(s => s.Info.SummonedBy != null || s.Info.CreatedBySpell != null);
     public bool IsPassenger => Sightings.Any(s => s.Info.IsPassenger);
     public bool WasAlreadyThere => Sightings.Any(s => s.Info.TimesInRange > 0);
-    public Vector3? Position => First.FirstPosition is { } p ? new Vector3(p[0], p[1], p[2]) : null;
-    public float Facing => First.FirstOrientation ?? (IsGameObject && First.Rotation is { } r ? 2 * MathF.Atan2(r[2], r[3]) : 0);
+    public Vector3? Position => First.HomePosition is { } p ? new Vector3(p[0], p[1], p[2]) : null;
+    public float Facing => First.HomeOrientation ?? (IsGameObject && First.Rotation is { } r ? 2 * MathF.Atan2(r[2], r[3]) : 0);
 }
 
 /// <summary>The sniffs joined with the world database: which sniffed object is which spawn.</summary>
@@ -339,7 +339,7 @@ public sealed class SniffExtractionContext
                 var at = position(spawn);
                 var distance = float.MaxValue;
                 foreach (var (_, info) in item.Sightings)
-                    if (info.FirstPosition is { } p && (!isHomeKnown || info.Spawned))
+                    if (info.HomePosition is { } p && (!isHomeKnown || info.Spawned))
                         distance = Math.Min(distance, Vector3.Distance(at, new Vector3(p[0], p[1], p[2])));
                 // a patrol: the spawn is somewhere on its way
                 var near = MatchDistance + wander(spawn);

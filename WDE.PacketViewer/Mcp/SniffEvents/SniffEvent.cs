@@ -178,6 +178,17 @@ public sealed class SniffObjectInfo
     public bool WasDeadAtFirst { get; set; }
     public float[]? FirstPosition { get; set; }
     public float? FirstOrientation { get; set; }
+    /// <summary>Where it stood when it came into sight again after such a fight, null = nobody saw it then.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public SniffHome? AfterFight { get; set; }
+    /// <summary>The first place which tells something about its home.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public float[]? HomePosition => AfterFight?.Position ?? FirstPosition;
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public float? HomeOrientation => AfterFight?.Orientation ?? FirstOrientation;
     public long? Faction { get; set; }
     public long? NpcFlags { get; set; }
     public long? DisplayId { get; set; }
@@ -218,3 +229,6 @@ public sealed class SniffObjectInfo
     /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
     public SniffCreatureState? State { get; set; }
 }
+
+/// <summary>Where a creature stands when it does not fight.</summary>
+public readonly record struct SniffHome(float[] Position, float? Orientation);

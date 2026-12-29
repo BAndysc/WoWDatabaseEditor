@@ -80,12 +80,7 @@ public class SmartScriptReader : ISniffScriptReader
         var actions = new List<SmartAction>();
         var known = new HashSet<long>();
         foreach (var action in events.SelectMany(e => e.Actions ?? []))
-            foreach (var list in action.Id switch
-                     {
-                         SmartActionType.CallTimedActionList => [action.Params[0]],
-                         SmartActionType.CallRandomTimedActionList or SmartActionType.CallRandomRangeTimedActionList => action.RandomLists(),
-                         _ => []
-                     })
+            foreach (var list in action.StartedLists())
                 if (known.Add(list))
                     actions.AddRange((await read(list)).SelectMany(e => e.Actions ?? []));
         return actions;

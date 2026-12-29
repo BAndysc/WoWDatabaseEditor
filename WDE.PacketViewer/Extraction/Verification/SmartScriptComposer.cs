@@ -35,12 +35,17 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
             base.Limit(e, modes);
     }
 
-    protected override IReadOnlyList<SniffScriptDraft> OnlyUsedTexts(IReadOnlyList<SniffScriptDraft> drafts)
+    protected override IReadOnlyList<SniffScriptDraft> OnlyUsed(IReadOnlyList<SniffScriptDraft> drafts)
     {
+        var started = ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? [])
+            .SelectMany(a => a.StartedLists()).ToHashSet();
+        drafts = [.. drafts.Where(draft => !IsList(draft) || started.Contains((long)draft.ToJson()[EntryOrGuid]!))];
         var said = ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? [])
             .Where(a => a.Id == SmartActionType.Talk).Select(a => a.Params[0]).ToHashSet();
         return [.. drafts.Select(draft => WithTextsOf(said, draft)).OfType<SniffScriptDraft>()];
     }
+
+    private bool IsList(SniffScriptDraft draft) => draft.Tool == UpdateTool && !CanExist(draft.ToJson());
 
     /// <returns>null = nothing is left of the draft</returns>
     private static SniffScriptDraft? WithTextsOf(IReadOnlySet<long> groups, SniffScriptDraft draft)
