@@ -209,6 +209,8 @@ public sealed class SniffExtractionContext
         foreach (var track in PatrolPathFinder.Split(movement))
         {
             track.Sniff = sniffIndex;
+            if (track.StandsSince is { } since && StandingCreature.StoodFor(sniff.EventsByGuid[item.GuidString], sniff.TimeOf(since), track.Points[^1].Position) is > 0 and var stood)
+                track.Points[^1] = track.Points[^1] with { AtLeastMs = stood };
             item.Tracks.Add(track);
         }
         var moves = movement.Paths.Count;

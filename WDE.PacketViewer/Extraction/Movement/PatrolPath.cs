@@ -5,7 +5,11 @@ namespace WDE.PacketViewer.Extraction.Movement;
 
 /// <summary>A place a unit passed. <see cref="WaitMs"/> = how long it stood there, null when it is not known (the
 /// observation ended there).</summary>
-public readonly record struct TrackPoint(Vector3 Position, uint? WaitMs = 0, float? Orientation = null);
+public readonly record struct TrackPoint(Vector3 Position, uint? WaitMs = 0, float? Orientation = null)
+{
+    /// <summary>It stood there for at least so long, until it fought or was out of sight.</summary>
+    public uint AtLeastMs { get; init; }
+}
 
 /// <summary>A unit came to a place, stood there and went on.</summary>
 /// <param name="Position">of the place</param>
@@ -28,6 +32,8 @@ public sealed class MovementTrack
     /// <summary>The index of the sniff.</summary>
     public int Sniff { get; set; }
     public float MoveSeconds { get; set; }
+    /// <summary>When it came to the last point, and nobody saw it go on. Null = it did not only stand there then.</summary>
+    public DateTime? StandsSince { get; set; }
     public float Length => PatrolPathFinder.LengthOf(Points);
 }
 

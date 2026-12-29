@@ -143,6 +143,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                       $"{points.Max(p => PatrolPathFinder.DistanceTo(existing.Select(e => new TrackPoint(e.Position)).ToList(), p.Position)):0.#} yd from it");
         if (path.Shape == PatrolShape.Partial)
             notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
+        if (points.Where(p => p.AtLeastMs > 0).ToList() is { Count: > 0 } left)
+            notes.Add($"Nobody saw how long it stays at {left.Count} of its stops: it stood there for at least {string.Join(", ", left.Select(p => ((long)p.AtLeastMs).Seconds()))}, then it fought or was out of sight. The time can be longer");
         if (path.IsRun)
             notes.Add($"It runs ({path.Speed:0.#} yd/s)");
         if (walker.Unit.AlternativeSpawns.Count > 0)

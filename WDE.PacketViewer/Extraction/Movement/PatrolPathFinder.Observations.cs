@@ -32,6 +32,7 @@ public static partial class PatrolPathFinder
             if (track is { Points.Count: >= 2 })
             {
                 track.Points[^1] = track.Points[^1] with { WaitMs = null };
+                track.StandsSince = lastEnd;
                 tracks.Add(track);
             }
             track = null;
@@ -66,6 +67,7 @@ public static partial class PatrolPathFinder
                 if (segment.JumpGravity.HasValue)
                 {
                     // a jump is a script, not a patrol
+                    lastEnd = null;
                     Finish();
                     break;
                 }

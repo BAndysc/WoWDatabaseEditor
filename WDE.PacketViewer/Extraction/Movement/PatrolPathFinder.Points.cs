@@ -12,6 +12,8 @@ public static partial class PatrolPathFinder
     private const float AtStopYards = 1.5f;
     /// <summary>In radians: it looks to the same side.</summary>
     private const float SameFacing = 0.1f;
+    /// <summary>It is no stop when it was only seen there for less, the server tells a move a bit too late.</summary>
+    private const uint LeastStayMs = 3000;
 
     private static List<TrackPoint> Finalize(List<TrackPoint> lap, PatrolShape shape, List<Observation> observations)
     {
@@ -128,13 +130,23 @@ public static partial class PatrolPathFinder
         if (heading is { } way && passes.Exists(p => Vector3.Dot(p.Heading, way) > 0))
             passes.RemoveAll(p => Vector3.Dot(p.Heading, way) <= 0);
         if (passes.Count == 0)
-            return new TrackPoint(point.Position);
+            return StoodAtLeast(point.Position, observations);
         var orientation = passes.Find(p => p.Orientation != null).Orientation;
         if (orientation is { } facing && passes.Exists(p => p.Orientation is { } other && MathF.Abs(MathF.IEEERemainder(other - facing, MathF.Tau)) > SameFacing))
             orientation = null;
         passes.Sort((a, b) => a.WaitMs.CompareTo(b.WaitMs));
         var median = passes[passes.Count / 2].WaitMs;
         return new TrackPoint(point.Position, median, median > 0 ? orientation : null);
+    }
+
+    /// <summary>Nobody saw it come there and go on, but it can have been seen standing there for a long time.</summary>
+    private static TrackPoint StoodAtLeast(Vector3 position, List<Observation> observations)
+    {
+        var longest = default(TrackPoint);
+        foreach (var observation in observations)
+            if (observation.Track.Points[^1] is var last && last.AtLeastMs > longest.AtLeastMs && Vector3.Distance(last.Position, position) <= AtStopYards)
+                longest = last;
+        return longest.AtLeastMs < LeastStayMs ? new TrackPoint(position) : new TrackPoint(position, longest.AtLeastMs, longest.Orientation) { AtLeastMs = longest.AtLeastMs };
     }
 
     /// <summary>Only the ones whose wait is known: seen from the beginning to the end.</summary>
