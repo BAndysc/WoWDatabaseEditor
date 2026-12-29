@@ -26,8 +26,8 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 [SingleInstance]
 public class SpawnExtractor : ISniffCandidateExtractor
 {
-    /// <summary>The preview does not take ids of the user's range, and must not touch a real spawn when it is executed.</summary>
-    private const uint PreviewGuid = 4000000000;
+    /// <summary>The preview does not take ids of the user's range, and must not touch a real spawn when it is executed. (Ten times as much is the id of a path)</summary>
+    private const uint PreviewGuid = 400_000_000;
     private const uint PreviewPool = 16000000;
     private const string UnknownRespawn = "The entry has no other spawn: the respawn time is not known, check it";
     /// <summary>The first bit is the phase everybody is in on cores with masks.</summary>
@@ -49,12 +49,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly IPhaseStore phaseStore;
     private readonly InvisibilityDetection invisibility;
     private readonly IScriptedSummonsProvider? summons;
+    private readonly PatrolPathWriter pathWriter;
 
     public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters,
         CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations,
-        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore, InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons)
+        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore, InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter)
     {
+        this.pathWriter = pathWriter;
         this.invisibility = invisibility;
         this.summons = summons.FirstOrDefault();
         this.phaseStore = phaseStore;
@@ -83,7 +85,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var places = FindPlaces(context, token);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
         var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
-            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced);
+            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter));
         await itemNames.LoadItemsOf(database);
         uint previewIndex = 0;
         foreach (var place in places)
@@ -129,21 +131,32 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="Looks">for the addon rows</param>
     /// <param name="Respawns">the usual times</param>
     /// <param name="Misplaced">spawns which only have a wrong position</param>
-    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced);
+    /// <param name="Paths">the paths which are added with the spawns</param>
+    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths);
 
     private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, seenPhases, events, looks, usualRespawns, misplaced) = knowledge;
+        var (doubts, seenPhases, events, looks, usualRespawns, misplaced, newPaths) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? place.Position;
         var pool = FindPool(context, item, place.Position, pools);
-        var verdict = await doubts.Judge(place, area, pool != null);
+        var walkedBefore = newPaths.SameWalker(place);
+        var path = newPaths.Of(place, area);
+        var verdict = await doubts.Judge(place, area, pool != null, path != null);
+        if (walkedBefore != null)
+            verdict.AtMost(ExtractionConfidence.Low, $"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
         if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)
             return SuggestMove(place, moved);
         var notes = verdict.Notes;
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
+
+        if (path != null)
+        {
+            verdict.AtMost(path.Path.Confidence);
+            notes.AddRange(newPaths.NotesOf(path, item.Entry));
+        }
 
         var siblings = item.IsGameObject
             ? SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map)
@@ -182,7 +195,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
             CreateQuery = execute => CreateQuery(item, position, phases, row, pool, ofEvents,
-                look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"), execute ? null : previewIndex),
+                look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"), path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon), execute ? null : previewIndex),
             Preview = MakePreview(item, position, phases)
         };
     }
@@ -336,7 +349,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, Orientation(item), rotation, phases.Count == 1 ? phases[0] : null);
     }
 
-    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, SpawnRow row, SpawnPoolPlan? pool, IReadOnlyList<short> events, Func<uint, CreatureAddonUpdate>? addonOf, uint? previewIndex)
+    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, SpawnRow row, SpawnPoolPlan? pool, IReadOnlyList<short> events, Func<uint, CreatureAddonUpdate>? addonOf,
+        Func<ICreature, bool, Task<IQuery?>>? pathOf, uint? previewIndex)
     {
         var guid = PreviewGuid + previewIndex ?? (uint)await ids.GetNext(item.IsGameObject ? new GameObjectGuidIdType { Entry = item.Entry } : new CreatureGuidIdType { Entry = item.Entry });
         var phaseId = phases.Count == 1 ? new SmallReadOnlyList<uint>(phases[0]) : default;
@@ -371,6 +385,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         }
         if (addonOf != null)
             query.Add(addons.TryUpdate(addonOf(guid)));
+        if (pathOf != null)
+            query.Add(await pathOf(new NewCreature(guid, item, position), addonOf != null));
         if (pool is { } plan)
             await poolWriter.Write(query, plan, new NewPoolMember(guid, item.IsGameObject, item.Name ?? item.Entry.ToString()), PreviewPool + previewIndex);
         eventWriter.Write(query, events, guid, item.IsGameObject);

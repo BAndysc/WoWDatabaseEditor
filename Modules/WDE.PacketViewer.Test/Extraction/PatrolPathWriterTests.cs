@@ -15,7 +15,7 @@ public class PatrolPathWriterTests
     private const uint Drake = 7;
     private const float Walk = 6, Run = 3;
 
-    private static PatrolPathWriter Writer(WaypointColumns columns)
+    internal static PatrolPathWriter Writer(WaypointColumns columns)
     {
         var database = Substitute.For<ICachedDatabaseProvider>();
         var template = Substitute.For<ICreatureTemplate>();

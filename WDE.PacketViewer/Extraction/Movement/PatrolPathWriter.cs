@@ -116,8 +116,13 @@ public class PatrolPathWriter
     public static List<UniversalWaypoint> Preview(PatrolPath path, ICreature spawn) =>
         [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path).ToUniversal())];
 
+    /// <param name="spawn">which walks it</param>
+    /// <param name="path">all of it</param>
+    /// <param name="name">of the creature</param>
+    /// <param name="ofEntry">all spawns of the entry get it</param>
+    /// <param name="hasNewAddon">the same query has written an addon row of the spawn before</param>
     /// <returns>null = the core has no paths of creatures</returns>
-    public async Task<IQuery?> Write(ICreature spawn, PatrolPath path, string? name, bool ofEntry)
+    public async Task<IQuery?> Write(ICreature spawn, PatrolPath path, string? name, bool ofEntry, bool hasNewAddon = false)
     {
         if (attachment == null)
             return null;
@@ -141,7 +146,7 @@ public class PatrolPathWriter
         var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
         AddPoints(query, attachment.PathTable, pathId, points, path, CommentOf(name, spawn, false));
         // a row of the spawn replaces the whole template addon: keep its values
-        if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
+        if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && !hasNewAddon && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
         {
             query.Add(addons.TryUpdate(attachment.EntryAddon(spawn.Entry, shared, pathId, movement) with { Key = spawn.Guid, IsTemplate = false, RowExists = false, Current = shared }));
             query.Add(attachment.EnableMovement(spawn.Guid, movement));

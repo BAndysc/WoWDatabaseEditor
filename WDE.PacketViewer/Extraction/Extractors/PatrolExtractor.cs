@@ -42,7 +42,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "patrol";
-    public string Description => "Waypoint paths of patrolling creatures (loops, back and forth, or the part which was seen). The ones which walk together are in the kind '" + FormationExtractor.KindName + "'";
+    public string Description => "Waypoint paths of patrolling creatures (loops, back and forth, or the part which was seen). The ones without a spawn get it with their path in the kind 'spawn'. The ones which walk together are in the kind '" + FormationExtractor.KindName + "'";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -51,7 +51,6 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var walkTogether = await context.FormationsOf(formations);
         // they get one path for all of them
         var inFormation = context.SeenFormations.SelectMany(f => f.Spawns).ToHashSet();
-        var withoutSpawn = new Dictionary<uint, List<Walker>>();
         foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
         {
             token.ThrowIfCancellationRequested();
@@ -74,12 +73,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             }
             else if (context.OnlyEntry.HasValue)
                 result.Add(WithoutSpawn(walker));
-            else if (withoutSpawn.TryGetValue(walker.Unit.Entry, out var others))
-                others.Add(walker);
-            else
-                withoutSpawn[walker.Unit.Entry] = [walker];
         }
-        result.AddRange(withoutSpawn.Values.Select(WithoutSpawns));
     }
 
     /// <returns>null = the spawn has a path already, or needs none</returns>
@@ -184,24 +178,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private SniffCandidate WithoutSpawn(Walker walker) => new()
     {
         Id = $"patrol:{walker.Unit.GuidString}", Kind = Kind, Entry = walker.Unit.Entry, SniffGuids = walker.Guids, Packets = walker.Packets,
-        Notes = [walker.Path.Reason, "The database has no spawn at its place: add the spawn first (kind 'spawn')"],
+        Notes = [walker.Path.Reason, "The database has no spawn at its place: add the spawn first (kind 'spawn'), it gets the path as well when all of it was seen"],
         Title = $"{walker.Name}: a path, but no spawn there", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
-    };
-
-    /// <summary>One line per entry: a walker without a spawn has nothing to apply yet.</summary>
-    private SniffCandidate WithoutSpawns(List<Walker> walkers) => new()
-    {
-        Id = $"patrol:entry{walkers[0].Unit.Entry}", Kind = Kind, Entry = walkers[0].Unit.Entry, Confidence = ExtractionConfidence.Low,
-        SniffGuids = walkers.Select(w => w.Unit.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = walkers.SelectMany(w => w.Packets).Order().Take(SniffCandidate.MaxPackets).ToList(),
-        Title = $"{walkers[0].Name}: {(walkers.Count == 1 ? "a path" : $"{walkers.Count} paths")}, but no spawn there",
-        Notes =
-        [
-            "The database has no spawns at their places: add them first (kind 'spawn'), then look for the paths again"
-        ],
-        Details = walkers.Take(SniffCandidate.MaxGuids).Select(w => new
-        {
-            guid = w.Unit.GuidString, shape = w.Path.Shape.ToString(), length = w.Path.Length, points = w.Path.Points.Count
-        }).ToList()
     };
 
     /// <summary>A creature with the path which it walked.</summary>

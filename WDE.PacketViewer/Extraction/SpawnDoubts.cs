@@ -39,10 +39,11 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <param name="place">what was seen</param>
     /// <param name="area">where it wandered, null = it did not</param>
     /// <param name="hasPool">a pool chooses if it is there</param>
-    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, bool hasPool)
+    /// <param name="hasPath">its whole path is known</param>
+    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, bool hasPool, bool hasPath)
     {
         var verdict = new SpawnVerdict();
-        JudgePlace(place, area, hasPool, verdict);
+        JudgePlace(place, area, hasPool, hasPath, verdict);
         if (!hasPool)
             JudgeRespawn(place, verdict);
         if (revealed.TryGetValue(place.Units[0].GuidString, out var how))
@@ -59,16 +60,18 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <summary>Who takes it makes it vanish.</summary>
     private static bool IsUsedUp(GameobjectType? type) => type is null or GameobjectType.Chest or GameobjectType.Goober or GameobjectType.GatheringNode or GameobjectType.FishingHole;
 
-    private void JudgePlace(SeenPlace place, WanderArea? area, bool hasPool, SpawnVerdict verdict)
+    private void JudgePlace(SeenPlace place, WanderArea? area, bool hasPool, bool hasPath, SpawnVerdict verdict)
     {
         var item = place.Units[0];
         var nearest = NearestFreeSpawn(item, place.Position);
         if (item.Moves > 0)
         {
-            verdict.AtMost(ExtractionConfidence.Medium, area is { } wandered
-                ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
-                : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
-            if (area == null && IsOnTheWay(place))
+            // (where on its path it begins makes no difference)
+            if (!hasPath)
+                verdict.AtMost(ExtractionConfidence.Medium, area is { } wandered
+                    ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
+                    : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
+            if (area == null && !hasPath && IsOnTheWay(place))
                 verdict.AtMost(ExtractionConfidence.Low, "It went away and no path was found: where it belongs is not known, or a script moves it");
             if (nearest is { Yards: <= WanderingDistance } free)
                 verdict.AtMost(ExtractionConfidence.Low, $"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
