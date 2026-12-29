@@ -184,7 +184,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         if (casts.Count > 0)
             yield return $"casts {string.Join(", ", casts)}";
         if (record.Lines.Any(l => l.Line.Text != null))
-            yield return $"{(record.Fights.Count > 0 ? "speaks in fights" : "says")}: \"{record.Lines[0].Line.Text}\"";
+            yield return $"{(record.Fights.Count > 0 && record.Lines[0].When != CombatCast.Spawn ? "speaks in fights" : "says")}: \"{record.Lines[0].Line.Text}\"";
         if (record.Lines.Any(l => l.When == CombatCast.LowHealth))
             yield return "runs for help";
     }

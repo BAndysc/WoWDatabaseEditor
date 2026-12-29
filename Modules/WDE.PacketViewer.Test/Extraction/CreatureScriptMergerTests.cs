@@ -162,6 +162,19 @@ public class CreatureScriptMergerTests
         Assert.That(Taken(CreatureScriptMerger.Plan(script, Check(), Saying("DIE!"))), Is.EqualTo("0->new"));
     }
 
+    [TestCase("Ouch!", "", Description = "the list says others at this moment")]
+    [TestCase("No!", "0->new")]
+    public void ANewTextOfARandomLineIsNoNewEvent(string known, string taken)
+    {
+        var draft = new ScriptedCreature { Origin = ScriptOrigin.Draft, Events = 1 };
+        draft.Lines.Add(new ScriptedLine(Event(0), 100, null, ["Ouch!", "Dat hurt!"]) { Hit = Bolt });
+        var script = Script((0, Shield));
+        script.StartedBy(Event(0)).Lines.Add(known);
+        var plan = CreatureScriptMerger.Plan(script, Check(), draft);
+        Assert.That(Taken(plan), Is.EqualTo(taken));
+        Assert.That(plan.Notes.Any(note => note.Contains("Dat hurt!")), Is.EqualTo(taken.Length == 0));
+    }
+
     [TestCase(VerificationResult.Confirmed, "")]
     [TestCase(VerificationResult.Differs, "0->new")]
     public void TheDraftCorrectsThePositionOfTheSpellList(VerificationResult result, string taken)

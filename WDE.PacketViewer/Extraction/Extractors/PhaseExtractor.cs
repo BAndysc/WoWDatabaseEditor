@@ -78,6 +78,9 @@ public class PhaseExtractor : ISniffCandidateExtractor
             notes.Add("No quest was taken or rewarded when it was applied");
         if (aura.End == 0)
             notes.Add("The quest which ends it was not seen");
+        var isOfScene = spells.HoldsFast(aura.Spell);
+        if (isOfScene)
+            notes.Add("Nobody can move or act with the aura: a step of a scene gives it and takes it away again. With a row here everybody in the zone would stand still");
         // a row without conditions would give it always
         var contradicted = aura is { Start: 0, End: 0, Areas.Count: 0, MissedAtPacket: > 0 };
         if (contradicted)
@@ -92,13 +95,13 @@ public class PhaseExtractor : ISniffCandidateExtractor
         }).ToList();
         return new SniffCandidate
         {
-            Id = $"phase:{aura.Spell}", Kind = Kind, Confidence = ConfidenceOf(aura), Notes = notes, Packets = aura.Packets.Take(SniffCandidate.MaxPackets).ToList(),
+            Id = $"phase:{aura.Spell}", Kind = Kind, Confidence = isOfScene ? ExtractionConfidence.Low : ConfidenceOf(aura), Notes = notes, Packets = aura.Packets.Take(SniffCandidate.MaxPackets).ToList(),
             Subject = spells.Named(aura.Spell),
             Title = $"{spells.Named(aura.Spell)} in {(aura.Areas.Count > 0 ? "area" : "zone")} {string.Join(", ", areas.Select(area => parameters.Named("ZoneAreaParameter", area)))}" +
                     (aura.Start != 0 ? $", from {await database.NamedQuest(aura.Start)} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
                     (aura.End != 0 ? $", until {await database.NamedQuest(aura.End)} rewarded" : ""),
             Details = new { zone = aura.Zone, areas = aura.Areas, questStart = aura.Start, questStartActive = aura.StartActive, questEnd = aura.End, applied = aura.Applied, removed = aura.Removed },
-            CreateQuery = aura.Zone == 0 || contradicted ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
+            CreateQuery = aura.Zone == 0 || contradicted || isOfScene ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
         };
     }
 

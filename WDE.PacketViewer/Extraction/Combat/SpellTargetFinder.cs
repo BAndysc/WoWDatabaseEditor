@@ -46,6 +46,7 @@ public sealed class SeenSpellTargets
     public required uint Spell { get; init; }
     public required SpellTargetSearch Search { get; init; }
     public int Casts { get; set; }
+    /// <summary>How many casts hit the entry, no matter how many of them at once.</summary>
     public Dictionary<SpellTargetEntry, int> Hits { get; } = new();
     /// <summary>It has no list of targets, only a place: they stood there.</summary>
     public bool IsFoundByPlace { get; set; }
@@ -92,16 +93,16 @@ public static class SpellTargetFinder
 
     private static void AddTargets(SeenSpellTargets seen, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects)
     {
-        var hasHit = false;
+        var hits = new HashSet<SpellTargetEntry>();
         foreach (var guid in cast.Targets ?? [])
             if (guid != cast.Guid && objects.TryGetValue(guid, out var hit) && EntryOf(hit) is { } entry)
             {
-                seen.Hits[entry] = seen.Hits.GetValueOrDefault(entry) + 1;
+                if (hits.Add(entry))
+                    seen.Hits[entry] = seen.Hits.GetValueOrDefault(entry) + 1;
                 if (seen.Search.IsNearby && cast.Guid is { } caster)
                     seen.HitUnits.Add(new SpellHit(caster, guid, entry));
-                hasHit = true;
             }
-        if (hasHit || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects) is not { } there)
+        if (hits.Count > 0 || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects) is not { } there)
             return;
         seen.Hits[there] = seen.Hits.GetValueOrDefault(there) + 1;
         seen.IsFoundByPlace = true;

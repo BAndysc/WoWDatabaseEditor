@@ -243,6 +243,13 @@ public sealed class CreatureScriptMerger
         var lines = draft.Lines.Where(l => l.Place == place).ToList();
         if (lines.Count > 0 && subjects.All(s => s.IsLine) && lines.All(l => l.Texts.All(script.Says)))
             return true;
+        // a list which this one starts says a random line already, only some of the texts are new
+        if (lines.Count > 0 && lines.TrueForAll(l => l.Hit != null && l.Texts.Any(IsSaidInList)))
+        {
+            foreach (var line in lines)
+                notes.Add($"The script lacks {ScriptDescriptions.OneOf([.. line.Texts.Where(text => !script.Says(text))])}: a script which it starts says the other lines of the same moment, add it to their group");
+            return true;
+        }
         // a script which this one starts plays them already
         if (draft.Ambient.Where(a => a.Place == place).ToList() is { Count: > 0 } ambient && ambient.All(a => IsPlayedElsewhere(a.Action)))
             return true;
@@ -256,8 +263,10 @@ public sealed class CreatureScriptMerger
         AmbientKind.Emotes => action.Emotes.Any(script.EmotesElsewhere.Contains),
         // (another event casts it for a reason of its own)
         AmbientKind.Spell => script.CastsElsewhere.Contains(action.Spell) || script.Casts.Any(c => c.Spell == action.Spell && c is { How: null, InPhase: null }),
-        _ => action.Line?.Texts.Any(text => script.Started.Values.Any(s => s.Lines.Exists(line => SceneText.Same(line, text)))) == true
+        _ => action.Line?.Texts.Any(IsSaidInList) == true
     };
+
+    private bool IsSaidInList(string text) => script.Started.Values.Any(s => s.Lines.Exists(line => SceneText.Same(line, text)));
 
     private bool HasSpell(uint spell) => script.CastsElsewhere.Contains(spell) || script.Casts.Any(c => c.Spell == spell) || script.Ambient.Any(a => a.Action.Spell == spell);
 
