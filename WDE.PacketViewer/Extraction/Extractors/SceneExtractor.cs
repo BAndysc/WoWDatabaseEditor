@@ -11,6 +11,7 @@ using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -172,6 +173,9 @@ public class SceneExtractor : ISniffCandidateExtractor
             notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
         if (triggers.Count == 0)
             notes.Add("What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
+        if (triggers.Count == 0 && context.Sniffs[scene.Sniff].PlayerGuid is { } player
+            && AuraBeforeLines.Find(context.Sniffs[scene.Sniff].Events, player.ToHexString(), [.. scene.Lines.Select(l => l.TimeMs)]) is { } aura)
+            notes.Add(aura.Describe(spells));
         if (triggers.Count > 0 && triggers[0].Count() * 2 <= plays.Count)
             notes.Add("It is played without that as well: probably that was only chance, and a timer or something else starts it");
         var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
