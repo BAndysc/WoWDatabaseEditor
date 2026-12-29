@@ -24,6 +24,8 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     private const float MostTimes = 0.7f;
     /// <summary>One visit proves nothing: the creature can do things by a timer, too.</summary>
     private const int FewestVisits = 2;
+    /// <summary>The same step at different stops needs more of them.</summary>
+    private const int FewestVisitsOfAll = 3;
     /// <summary>A step comes at the same time in each visit, a timer doesn't.</summary>
     private const int SameTimeMs = 1500;
     /// <summary>A turn so soon only gives the facing of the stop.</summary>
@@ -59,11 +61,68 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
 
     /// <param name="units">one spawn, in each of its lives</param>
     /// <returns>only the stops where it does something</returns>
-    public List<PathStop> Read(IReadOnlyList<SniffedObject> units)
+    public List<PathStop> Read(IReadOnlyList<SniffedObject> units) => ReadAll(units).Stops;
+
+    /// <summary>What a creature does at its stops.</summary>
+    /// <param name="Stops">the ones where it does something</param>
+    /// <param name="Others">all else which it did where it does the same as at each stop: also at stops whose beginning or end nobody saw</param>
+    private readonly record struct SeenStops(List<PathStop> Stops, IReadOnlyList<SniffPacket> Others);
+
+    private SeenStops ReadAll(IReadOnlyList<SniffedObject> units)
     {
-        var stops = PlacesOf(units).Select(ToStop).OfType<PathStop>().ToList();
-        var timed = TimedOf(units, stops);
-        return timed.Count == 0 ? stops : stops.Select(stop => stop.Without(timed)).OfType<PathStop>().ToList();
+        var places = PlacesOf(units);
+        var everywhere = StepsOfAllStops(places);
+        var stops = places.Select(visits => ToStop(visits, everywhere)).OfType<PathStop>().ToList();
+        var unfinished = everywhere.Count == 0 ? [] : AtUnfinishedStops(units, everywhere.Keys.Select(k => new StepKind(k.Kind, k.Id)).ToHashSet());
+        foreach (var packet in stops.SelectMany(stop => stop.Packets))
+            unfinished.Remove(packet.Packet);
+        var timed = TimedOf(units, stops, unfinished);
+        if (timed.Count > 0)
+            stops = stops.Select(stop => stop.Without(timed)).OfType<PathStop>().ToList();
+        var usual = everywhere.Keys.Select(k => new StepKind(k.Kind, k.Id)).Where(k => !timed.Contains(k)).ToHashSet();
+        var others = usual.Count == 0 ? [] : unfinished.Select(p => p.Key).Concat(places.SelectMany(p => p).Where(v => v.Steps.Exists(s => usual.Contains(StepKind.Of(s))))
+            .SelectMany(v => v.Steps.Select(s => new SniffPacket(v.Sniff, s.Packet)))).Distinct().ToList();
+        return new SeenStops(stops, others);
+    }
+
+    /// <summary>It stood there, but came before it was in sight, or went on after it.</summary>
+    /// <param name="units">one spawn, in each of its lives</param>
+    /// <param name="steps">only the ones where it does one of these</param>
+    private Dictionary<SniffPacket, StepKind> AtUnfinishedStops(IReadOnlyList<SniffedObject> units, IReadOnlySet<StepKind> steps)
+    {
+        var result = new Dictionary<SniffPacket, StepKind>();
+        foreach (var unit in units)
+            foreach (var sniff in unit.Tracks.Select(t => t.Sniff).Distinct())
+            {
+                // when it is there, null = nobody saw it coming
+                long? arrives = null;
+                var atStop = new List<(SniffPacket Packet, StepKind Step)>();
+                foreach (var e in sniffs[sniff].EventsByGuid[unit.GuidString])
+                    if (e.Type == SniffEventType.Move)
+                    {
+                        if (arrives == null)
+                            AddAll();
+                        atStop.Clear();
+                        arrives = e.TimeMs + (e.DurationMs ?? 0);
+                    }
+                    else if (e.Type is SniffEventType.InRange or SniffEventType.OutOfRange)
+                    {
+                        AddAll();
+                        arrives = null;
+                    }
+                    else if (e.InCombat != true && StepKind.Of(e) is { } step && (arrives == null || e.TimeMs >= arrives - EarlyMs))
+                        atStop.Add((new SniffPacket(sniff, e.Packet), step));
+                AddAll();
+
+                void AddAll()
+                {
+                    if (atStop.Exists(s => steps.Contains(s.Step)))
+                        foreach (var (packet, step) in atStop)
+                            result[packet] = step;
+                    atStop.Clear();
+                }
+            }
+        return result;
     }
 
     /// <summary>It went to its stops only once and did something at most of them: that can be a scene, and no path which it walks again and again.</summary>
@@ -95,7 +154,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     }
 
     /// <summary>The steps of the stops which the creature does as well where it doesn't stop.</summary>
-    private HashSet<StepKind> TimedOf(IReadOnlyList<SniffedObject> units, IReadOnlyList<PathStop> stops)
+    private HashSet<StepKind> TimedOf(IReadOnlyList<SniffedObject> units, IReadOnlyList<PathStop> stops, IReadOnlyDictionary<SniffPacket, StepKind> unfinished)
     {
         var atStops = new Dictionary<StepKind, int>();
         foreach (var packet in stops.SelectMany(s => s.Packets))
@@ -106,7 +165,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         foreach (var unit in units)
             foreach (var sniff in unit.Tracks.Select(t => t.Sniff).Distinct())
                 foreach (var e in sniffs[sniff].EventsByGuid[unit.GuidString])
-                    if (e.InCombat != true && StepKind.Of(e) is { } step && atStops.ContainsKey(step))
+                    if (e.InCombat != true && StepKind.Of(e) is { } step && atStops.ContainsKey(step) && !unfinished.ContainsKey(new SniffPacket(sniff, e.Packet)))
                         all[step] = all.GetValueOrDefault(step) + 1;
         return [.. atStops.Where(step => step.Value < all.GetValueOrDefault(step.Key) * MostTimes).Select(step => step.Key)];
     }
@@ -118,8 +177,11 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         foreach (var spawn in creatures.Where(c => c.Tracks.Count > 0).GroupBy(c => c.DatabaseGuid is { } guid ? (guid, "") : (0, c.GuidString)))
         {
             List<SniffedObject> units = [.. spawn];
-            if (Read(units) is { Count: > 0 } stops && Patrols(units))
-                packets.UnionWith(stops.SelectMany(s => s.Packets).Select(p => p.Packet));
+            var (stops, others) = ReadAll(units);
+            if (stops.Count == 0 || !Patrols(units))
+                continue;
+            packets.UnionWith(stops.SelectMany(s => s.Packets).Select(p => p.Packet));
+            packets.UnionWith(others);
         }
         return packets;
     }
@@ -168,8 +230,35 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         return false;
     }
 
-    /// <returns>null = it does nothing there</returns>
-    private static PathStop? ToStop(List<Visit> visits)
+    /// <summary>What it does at most of its stops, at the same time after it came: then one visit of a stop is enough.</summary>
+    /// <param name="places">the visits of each stop</param>
+    /// <returns>when it does it</returns>
+    private static Dictionary<StepKey, long> StepsOfAllStops(List<List<Visit>> places)
+    {
+        var all = places.SelectMany(p => p).ToList();
+        var steps = new Dictionary<StepKey, long>();
+        if (places.Count < FewestBusyStops || all.Count < FewestVisitsOfAll)
+            return steps;
+        foreach (var (key, same) in StepsOf(all))
+        {
+            var time = KeepSameTime(same).Time;
+            if (same.Count >= FewestVisitsOfAll && same.Count >= all.Count * MostVisits)
+                steps[key] = time;
+        }
+        return steps;
+    }
+
+    /// <summary>Without the ones at another time.</summary>
+    /// <returns>the typical one</returns>
+    private static SceneStep KeepSameTime(List<SeenStep> same)
+    {
+        same.Sort((a, b) => a.Step.Time.CompareTo(b.Step.Time));
+        var typical = same[same.Count / 2].Step;
+        same.RemoveAll(seen => Math.Abs(seen.Step.Time - typical.Time) > SameTimeMs);
+        return typical;
+    }
+
+    private static Dictionary<StepKey, List<SeenStep>> StepsOf(List<Visit> visits)
     {
         var done = new Dictionary<StepKey, List<SeenStep>>();
         foreach (var visit in visits)
@@ -185,14 +274,21 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
                 same.Add(new SeenStep(visit.Sniff, step));
             }
         }
+        return done;
+    }
+
+    /// <param name="visits">of one stop</param>
+    /// <param name="everywhere">what it does at most of its stops, and when</param>
+    /// <returns>null = it does nothing there</returns>
+    private static PathStop? ToStop(List<Visit> visits, IReadOnlyDictionary<StepKey, long> everywhere)
+    {
         var steps = new List<SceneStep>();
         var packets = new List<PathStopPacket>();
-        foreach (var same in done.Values)
+        foreach (var (key, same) in StepsOf(visits))
         {
-            same.Sort((a, b) => a.Step.Time.CompareTo(b.Step.Time));
-            var typical = same[same.Count / 2].Step;
-            same.RemoveAll(seen => Math.Abs(seen.Step.Time - typical.Time) > SameTimeMs);
-            if (same.Count < FewestVisits || same.Count < visits.Count * MostVisits)
+            var typical = KeepSameTime(same);
+            var isUsual = everywhere.TryGetValue(key, out var usually) && Math.Abs(typical.Time - usually) <= SameTimeMs;
+            if (!isUsual && (same.Count < FewestVisits || same.Count < visits.Count * MostVisits))
                 continue;
             AddLines(typical, same);
             steps.Add(typical);

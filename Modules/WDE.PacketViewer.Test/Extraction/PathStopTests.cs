@@ -80,6 +80,33 @@ public class PathStopTests
         Assert.That(stop.Steps.Select(s => (s.Kind, s.Id, s.Time)), Is.EqualTo(new[] { (SceneStepKind.StandState, kneels, 3000L), (SceneStepKind.Emote, Talk, 4500L), (SceneStepKind.StandState, 0u, end) }));
     }
 
+    [TestCase(4800, "1: Emote1@4800; 1: Emote1@5000; 1: Emote1@4900")]
+    [TestCase(9500, "", Description = "a timer")]
+    public void WhatItDoesAtEachStopNeedsNoSecondVisit(int atFirst, string expected)
+    {
+        VisitAt(0, (atFirst, Talk));
+        VisitAt(50, (5000, Talk));
+        VisitAt(100, (4900 - (atFirst - 4800), Talk));
+        Assert.That(Read(), Is.EqualTo(expected));
+    }
+
+    [TestCase(false, "1: Emote1@5000; 1: Emote1@5000; 1: Emote1@5000")]
+    [TestCase(true, "", Description = "it does it on its way as well")]
+    public void AStopWhoseEndNobodySawIsNoOtherPlace(bool walks, string expected)
+    {
+        for (int i = 0; i < 3; ++i)
+            VisitAt(i * 50, (5000, Talk));
+        for (int i = 3; i < 6; ++i)
+        {
+            Add(SniffEventType.InRange, i * BetweenMs);
+            if (walks)
+                sniff.Events.Add(new SniffEvent { Type = SniffEventType.Move, TimeMs = i * BetweenMs, DurationMs = BetweenMs / 2, Packet = sniff.Events.Count, Guid = Guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature });
+            Add(SniffEventType.Emote, i * BetweenMs + 7000, Talk);
+            Add(SniffEventType.OutOfRange, i * BetweenMs + 8000);
+        }
+        Assert.That(Read(), Is.EqualTo(expected));
+    }
+
     [Test]
     public void ATimerDoesNotCareAboutTheStop()
     {
