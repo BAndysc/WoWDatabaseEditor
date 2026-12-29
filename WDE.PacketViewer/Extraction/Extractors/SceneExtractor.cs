@@ -58,7 +58,9 @@ public class SceneExtractor : ISniffCandidateExtractor
         public SceneTrigger? Trigger { get; init; }
         /// <summary>Creatures which say nothing, but somebody speaks to them and they do something then.</summary>
         public IReadOnlyList<string> Listeners { get; init; } = [];
-        public List<string> Actors => Lines.Select(l => l.Guid!).Distinct().Concat(Listeners).ToList();
+        /// <summary>What the others ride on, when it sets off during the scene.</summary>
+        public IReadOnlyList<string> Carriers { get; init; } = [];
+        public List<string> Actors => [.. Lines.Select(l => l.Guid!).Distinct(), .. Listeners, .. Carriers];
     }
 
     /// <summary>An end of long.MaxValue = it did not end.</summary>
@@ -171,7 +173,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     public static List<Scene> Find(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, int sniff)
     {
         var all = objects.ToList();
-        var creatures = all.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid, o => o.Entry);
+        var creatures = all.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid);
         var result = new List<Scene>();
         foreach (var lines in TalksOf(events, all).SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)))
             // the same line again and again is not a talk, one line is only a scene when it is clear what starts it
@@ -261,7 +263,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>What the speakers and their listeners do around the lines, and what starts it.</summary>
-    private static Scene SceneOf(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, uint> creatures, int sniff)
+    private static Scene SceneOf(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> creatures, int sniff)
     {
         var actors = lines.Select(l => l.Guid!).ToHashSet();
         long start = lines[0].TimeMs, end = lines[^1].TimeMs;
@@ -292,16 +294,20 @@ public class SceneExtractor : ISniffCandidateExtractor
             for (int i = events.FirstAt(trigger.TimeMs); i < events.Count && events[i].Packet < from; ++i)
                 if (events[i] is { Guid: { } guid } e && actors.Contains(guid) && SceneBuilder.IsStep(e))
                     from = e.Packet;
-        return new Scene { Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Listeners = listeners };
+        return new Scene
+        {
+            Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Listeners = listeners,
+            Carriers = [.. SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!)]
+        };
     }
 
     /// <summary>The creatures which somebody speaks to, when they do more during the talk than walk. A corpse or an enemy is none.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="lines">of the talk</param>
-    /// <param name="creatures">the entries of all creatures</param>
-    private static List<string> ListenersOf(IReadOnlyList<SniffEvent> events, List<SniffEvent> lines, IReadOnlyDictionary<string, uint> creatures)
+    /// <param name="creatures">all of the sniff by the guid</param>
+    private static List<string> ListenersOf(IReadOnlyList<SniffEvent> events, List<SniffEvent> lines, IReadOnlyDictionary<string, SniffObjectInfo> creatures)
     {
-        var listeners = lines.Select(l => l.Target).OfType<string>().Where(t => creatures.TryGetValue(t, out var entry) && lines.All(l => l.Entry != entry)).Distinct().ToList();
+        var listeners = lines.Select(l => l.Target).OfType<string>().Where(t => creatures.TryGetValue(t, out var listener) && lines.All(l => l.Entry != listener.Entry)).Distinct().ToList();
         if (listeners.Count == 0)
             return listeners;
         var active = new HashSet<string>();

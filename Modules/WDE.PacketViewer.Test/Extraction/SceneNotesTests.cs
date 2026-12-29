@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -84,6 +85,31 @@ public class SceneNotesTests
     [Test]
     public void TheSecondFightOfOneWhichFightsFromTheStartIsNoNews() => Assert.That(SceneNotes.OfFights(
         [Of(1, 0, SniffEventType.CombatEnter), Of(2, 100, SniffEventType.Chat), Of(3, 15000, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0), Is.Empty);
+
+    [TestCase(100, 0, Description = "who disappears leaves its vehicle first")]
+    [TestCase(9000, 1)]
+    public void LeavingTheVehicleIsToldWhenItStaysAfterwards(long despawn, int notes) => Assert.That(SceneNotes.OfVehicles(
+        [Of(1, 0, SniffEventType.VehicleExit), Of(2, despawn, SniffEventType.Despawn)], new HashSet<string> { "a" }, 1, 100, 0).Count(), Is.EqualTo(notes));
+
+    [Test]
+    public void ActorsWhichOneSpellSummonsAreOneNote()
+    {
+        var objects = new[] { "a", "b", "c" }.ToDictionary(g => g, g => new SniffObjectInfo { Guid = g, CreatedBySpell = Spell });
+        SniffEvent[] events = [Of(1, 0, SniffEventType.Spawn), Of(1, 0, SniffEventType.Spawn, "b"), Of(1, 0, SniffEventType.Spawn, "c"), Of(2, 2000, SniffEventType.Chat)];
+        Assert.That(SceneNotes.OfSpawnsBefore(events, ["a", "b", "c"], [], objects, Substitute.For<IDbcSpellService>(), 2000).Count(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void WhatCarriesAnActorIsToldWhenItMoves()
+    {
+        var harness = new UniversalGuid { Entry = 45436, Type = UniversalHighGuid.Creature };
+        var guid = harness.ToHexString();
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = 7, RidesOn = harness }, [guid] = new() { Guid = guid, Entry = 45436 } };
+        SniffEvent[] events = [Of(1, 0, SniffEventType.Chat), Of(2, 1000, SniffEventType.Move, guid), Of(3, 2000, SniffEventType.Move, guid)];
+        IEnumerable<string> With(params string[] actors) => SceneNotes.OfCarriers(events, objects, actors.ToHashSet(), 1, 100, 0);
+        Assert.That(With("a").Count(), Is.EqualTo(1));
+        Assert.That(With("a", guid), Is.Empty);
+    }
 
     [TestCase(SniffEventType.VehicleExit, 1)]
     [TestCase(SniffEventType.Emote, 0)]

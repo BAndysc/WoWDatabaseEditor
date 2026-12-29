@@ -4,6 +4,7 @@ using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -27,6 +28,21 @@ public class SceneExtractorTests
         Assert.That((scene.FromPacket, scene.ToPacket), Is.EqualTo((2, 6)));
         Assert.That(scene.Actors, Is.EqualTo(new[] { "a", "b" }));
         Assert.That(scene.Trigger?.Description, Is.EqualTo("quest 77 is accepted"));
+    }
+
+    [TestCase(4000, true)]
+    [TestCase(500, false, Description = "it was on its way before the scene, too")]
+    public void WhatCarriesAnActorBelongsToTheSceneWhenItSetsOff(long firstMove, bool isActor)
+    {
+        var harness = new UniversalGuid { Entry = 45436, Type = UniversalHighGuid.Creature };
+        var guid = harness.ToHexString();
+        var events = new List<SniffEvent>
+        {
+            Event(2, 3000, SniffEventType.Chat, "a", "Shotgun!"), Event(4, 5000, SniffEventType.Move, guid), Event(5, 9000, SniffEventType.Chat, "a", "Here we are!")
+        };
+        events.Insert(firstMove < events[0].TimeMs ? 0 : 1, Event(firstMove < events[0].TimeMs ? 1 : 3, firstMove, SniffEventType.Move, guid));
+        SniffObjectInfo[] objects = [new() { Guid = "a", FirstPosition = [0, 0, 0], ObjectType = UniversalHighGuid.Creature, RidesOn = harness }, new() { Guid = guid, ObjectType = UniversalHighGuid.Creature }];
+        Assert.That(SceneExtractor.Find(events, objects, 0).Single().Actors, Is.EqualTo(isActor ? ["a", guid] : new[] { "a" }));
     }
 
     [TestCase(SniffEventType.CombatExit, 1500, new[] { 1, 2, 5 }, Description = "it goes on with what it said before the fight")]

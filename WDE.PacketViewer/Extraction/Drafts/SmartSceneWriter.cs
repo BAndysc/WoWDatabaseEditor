@@ -118,7 +118,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             var hasEvent = IsStartedByTrigger || IsStartedByAnother;
             notes.Add($"Right before the scene: {trigger.Description}" + (hasEvent ? ". The draft starts with it, check that it is the real trigger"
                 : $". The draft can't start with it, it starts with {signal}: set it from the real trigger"));
-            if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null } && hasEvent)
+            if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false } && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
         }
         else if (repeat == null)

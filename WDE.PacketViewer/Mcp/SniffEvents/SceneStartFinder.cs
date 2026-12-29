@@ -45,7 +45,9 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             ? await SummonFinder.Find(scene, trigger, await WithGiver(cause, scene.MainEntry), database, spells) : null;
         return trigger with
         {
-            Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay, SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
+            Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay,
+            IsOfSummon = trigger.Entry == scene.MainEntry && scene.Content.Objects[scene.MainActor].IsSummon,
+            SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };
     }
 

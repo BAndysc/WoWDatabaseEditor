@@ -14,6 +14,7 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 public static class SceneNotes
 {
     private const int MaxShown = 5;
+    private const int GoneMs = 2000;
     /// <summary>What an actor does that long after the player can be the answer.</summary>
     private const int AnswerMs = 1500;
     /// <summary>Who gave a quest or took it often waits a moment before it talks.</summary>
@@ -36,13 +37,22 @@ public static class SceneNotes
         IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
+        var spawns = new List<(int Index, uint? Spell)>();
         for (int i = events.FirstAt(startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
-            if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } e && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
-                yield return $"{e.Entry} is spawned {(startMs - e.TimeMs).Seconds()} before the first step (packet {e.Packet}): " + (objects
-                    .GetValueOrDefault(guid)?.CreatedBySpell is > 0 and var spell
-                    ? $"by {spells.Named(spell)}{CasterOf(events, i, spell)}. The draft doesn't cast it, check that something does: " +
-                        "a cast of the script, or the quest" : "the draft doesn't summon it, check that something does");
+            if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
+                spawns.Add((i, objects.GetValueOrDefault(guid)?.CreatedBySpell));
+        // one spell can summon all of them
+        foreach (var together in spawns.GroupBy(s => (events[s.Index].Packet, s.Spell)))
+        {
+            var first = events[together.First().Index];
+            yield return $"{Several(together.Select(s => events[s.Index].Entry))} spawned {(startMs - first.TimeMs).Seconds()} before the first step (packet {first.Packet}): " +
+                (together.Key.Spell is > 0 and var spell
+                    ? $"by {spells.Named(spell)}{CasterOf(events, together.First().Index, spell)}. The draft doesn't cast it, check that something does: a cast of the script, or the quest"
+                    : "the draft doesn't do it, check that something does");
+        }
     }
+
+    private static string Several(IEnumerable<uint?> entries) => entries.Distinct().ToList() is { Count: > 1 } several ? $"{string.Join(", ", several)} are" : $"{entries.First()} is";
 
     /// <summary>A server casts nothing which it does not know.</summary>
     public static IEnumerable<string> OfUnknownSpells(IReadOnlyList<SceneStep> steps, SceneTrigger? trigger, IDbcSpellService spells)
@@ -408,8 +418,31 @@ public static class SceneNotes
     /// <param name="toPacket">the last packet</param>
     /// <param name="startMs">when the scene starts</param>
     public static IEnumerable<string> OfVehicles(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
-        (from e in events
+        (from i in Enumerable.Range(0, events.Count)
+        let e = events[i]
         where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type is (SniffEventType.VehicleEnter or SniffEventType.VehicleExit) && e.Guid != null && actors.Contains(e.Guid)
+            && !(e.Type == SniffEventType.VehicleExit && IsGoneSoon(events, i))
         select $"{e.Entry} {(e.Type == SniffEventType.VehicleEnter ? "gets on a vehicle" : "leaves its vehicle")} at {e.TimeMs - startMs} ms (packet {e.Packet}): " +
             "the draft doesn't do it, find out which spell or script does").Take(MaxShown);
+
+    /// <summary>Who disappears leaves its vehicle first, the server does that.</summary>
+    private static bool IsGoneSoon(IReadOnlyList<SniffEvent> events, int at)
+    {
+        for (int i = at + 1; i < events.Count && events[i].TimeMs - events[at].TimeMs <= GoneMs; ++i)
+            if (events[i].Type == SniffEventType.Despawn && events[i].Guid == events[at].Guid)
+                return true;
+        return false;
+    }
+
+    /// <summary>What carries the actors, and is no actor: without its way they stay where they are.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="objects">all of the sniff by the guid</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet</param>
+    /// <param name="toPacket">the last packet</param>
+    /// <param name="startMs">when the scene starts</param>
+    public static IEnumerable<string> OfCarriers(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
+        SceneCarrier.Find(events, objects, actors, fromPacket, toPacket).Take(MaxShown).Select(c => DraftQuestion.Of($"{c.FirstMove.Entry} ({c.FirstMove.Guid}) carries {c.Rider} and sets off at " +
+            $"{c.FirstMove.TimeMs - startMs} ms (packet {c.FirstMove.Packet}), but it is no actor: the draft doesn't move it. Add it to the actors, or check that it has a path"));
 }
