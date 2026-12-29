@@ -55,6 +55,8 @@ public static class FormationFinder
     internal const float LeastDistance = 0.75f;
     /// <summary>A follower cuts the corners of the way, so it is not always at its place.</summary>
     private const float PlaceTolerance = 3;
+    /// <summary>Two which stay around one place are always close to their places by chance.</summary>
+    private const float LeastWidth = 5 * PlaceTolerance;
     private const float LeastFit = 0.5f, LeastYards = 30;
     private const int LeastSamples = 8;
     /// <summary>Between two samples; more is a jump to another place.</summary>
@@ -74,13 +76,12 @@ public static class FormationFinder
     public static void FindPairs(IReadOnlyList<Unit> units, List<WalkingPair> output)
     {
         var samples = new List<WalkTimeline.Sample>();
-        foreach (var (id, walk) in units)
+        var walkers = units.Where(u => !u.Walk.IsEmpty && u.Walk.Bounds.Width >= LeastWidth).ToList();
+        foreach (var (id, walk) in walkers)
         {
-            if (walk.IsEmpty)
-                continue;
             walk.SampleWalks(samples, TurnSeconds);
-            foreach (var (otherId, other) in units)
-                if (otherId != id && !other.IsEmpty && other.From < walk.To && other.To > walk.From
+            foreach (var (otherId, other) in walkers)
+                if (otherId != id && other.From < walk.To && other.To > walk.From
                     && other.Bounds.CanBeWithin(MaxDistance, walk.Bounds) && PairOf(id, samples, otherId, other) is { } pair)
                     output.Add(pair);
         }

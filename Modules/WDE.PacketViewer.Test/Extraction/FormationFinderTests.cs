@@ -20,19 +20,19 @@ public class FormationFinderTests
     private const float Speed = 2.5f;
     private static readonly DateTime Start = new(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>A square with a side of 50 yards, in its own place around the way.</summary>
-    private static WalkTimeline Walk(float ahead, float left, float startSeconds = 0)
+    /// <summary>A square, 50 yards wide or as told, in its own place around the way.</summary>
+    private static WalkTimeline Walk(float ahead, float left, float startSeconds = 0, float side = 50, int laps = 1)
     {
         var state = new IWaypointProcessor.UnitMovementState();
-        ReadOnlySpan<(float X, float Y)> corners = [(0, 0), (50, 0), (50, 50), (0, 50), (0, 0)];
+        ReadOnlySpan<(float X, float Y)> corners = [(0, 0), (side, 0), (side, side), (0, side), (0, 0)];
         var time = Start.AddSeconds(startSeconds);
-        for (int i = 1; i < corners.Length; ++i)
+        for (int i = 0; i < laps * (corners.Length - 1); ++i)
         {
-            var (from, to) = (corners[i - 1], corners[i]);
+            var (from, to) = (corners[i % (corners.Length - 1)], corners[i % (corners.Length - 1) + 1]);
             var (sin, cos) = MathF.SinCos(MathF.Atan2(to.Y - from.Y, to.X - from.X));
             Vec3 Place((float X, float Y) at) => new() { X = at.X + ahead * cos - left * sin, Y = at.Y + ahead * sin + left * cos };
-            var ms = (uint)(50 / Speed * 1000);
-            var segment = new IWaypointProcessor.Segment(ms, 50, Place(from), null);
+            var ms = (uint)(side / Speed * 1000);
+            var segment = new IWaypointProcessor.Segment(ms, side, Place(from), null);
             segment.Waypoints.Add(Place(to));
             var path = new IWaypointProcessor.Path { PathStartTime = time };
             path.Segments.Add(segment);
@@ -68,6 +68,9 @@ public class FormationFinderTests
 
     [Test]
     public void TheSameWayAtAnotherTimeIsNoFormation() => Assert.That(Find((Leader, Walk(0, 0)), (Left, Walk(0, 0, 30))), Is.Empty);
+
+    [Test]
+    public void TwoAroundOnePlaceAreNoFormation() => Assert.That(Find((Leader, Walk(0, 0, side: 8, laps: 5)), (Left, Walk(-1.5f, 0, side: 8, laps: 5))), Is.Empty);
 
     [Test]
     public void OneWithAPathLeads()
