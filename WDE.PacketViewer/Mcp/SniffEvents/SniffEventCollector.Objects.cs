@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WDE.PacketViewer.Extraction;
 using WDE.Common.Database;
 using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
@@ -143,6 +144,7 @@ public unsafe partial class SniffEventCollector
         {
             TakeInitialState(basePacket, in created, info, spawned);
             e.Channels = ChannelOf(in created);
+            info.ToldVisibility ??= VisibilityOf(created.Values.GetIntOrDefault(UpdateFields.UnitFlags2));
             info.WasDeadAtFirst |= !spawned && info.TimesInRange == 1 && created.Values.GetIntOrDefault(UpdateFields.UnitMaxHealth) > 0 && created.Values.GetIntOrDefault(UpdateFields.UnitHealth) <= 0;
             if ((created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
             {
@@ -169,6 +171,12 @@ public unsafe partial class SniffEventCollector
     private SniffChannelling? ChannelOf(ref readonly CreateObject created) => !created.Values.TryGetChannelSpell(out var spell) || spell == 0 ? null
         : created.Values.TryGetChannelTargets(channelTargets) && channelTargets[0] is var target && !target.IsEmpty() && !target.Equals(created.Guid) ? new SniffChannelling(spell, target.Entry, target.Entry > 0 ? target.ToHexString() : null)
         : new SniffChannelling(spell, null);
+
+    /// <summary>New servers tell it in the unit flags 2. In older clients these bits are never set.</summary>
+    private static VisibilityDistance? VisibilityOf(long flags) => (flags & InfiniteFlag) != 0 ? VisibilityDistance.Infinite
+        : (flags & GiganticFlag) != 0 ? VisibilityDistance.Gigantic : (flags & LargeFlag) != 0 ? VisibilityDistance.Large : null;
+
+    private const long LargeFlag = 0x200000, GiganticFlag = 0x400000, InfiniteFlag = 0x40000000;
 
     /// <summary>From how far the player saw it come into range.</summary>
     private void TakeDistance(PacketBase basePacket, SniffObjectInfo info, Vec3 position)

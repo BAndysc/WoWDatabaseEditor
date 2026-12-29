@@ -13,10 +13,28 @@ namespace WDE.DbcStore.Spells;
 public class SpellSchemaReader
 {
     private readonly Lazy<SpellSchema?> schema;
+    private readonly Lazy<IReadOnlyList<SpellDifficulty>> difficulties;
 
     public SpellSchemaReader(IClientDatabaseProvider provider)
     {
         schema = new(() => provider.Database is { } database ? SpellSchema.TryCreate(database) : null);
+        difficulties = new(() => ReadDifficulties(provider.Database));
+    }
+
+    /// <summary>Only the clients of 3.x and 4.x have them: later a spell keeps its number in all difficulties.</summary>
+    public IReadOnlyList<SpellDifficulty> Difficulties => difficulties.Value;
+
+    private static IReadOnlyList<SpellDifficulty> ReadDifficulties(ClientDatabase? database)
+    {
+        if (database?["SpellDifficulty"] is not { } table || !table.TryGetColumn("DifficultySpellID", out var spells))
+            return [];
+        var result = new List<SpellDifficulty>(table.Count);
+        foreach (var row in table.Rows())
+            result.Add(new SpellDifficulty(SpellOf(row, 0), SpellOf(row, 1), SpellOf(row, 2), SpellOf(row, 3)));
+        return result;
+
+        // (some of them are negative)
+        uint SpellOf(ClientRow row, int difficulty) => (uint)Math.Max(0, row.GetInt(spells, difficulty));
     }
 
     public TimeSpan? DurationOf(uint spellId) => schema.Value?.DurationMs((int)spellId) is { } duration ? SpellDurations.FromMilliseconds(duration) : null;

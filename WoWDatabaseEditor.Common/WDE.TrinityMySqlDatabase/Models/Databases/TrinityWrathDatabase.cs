@@ -10,6 +10,7 @@ public class TrinityWrathDatabase : BaseTrinityDatabase
     public ITable<MySqlBroadcastText> BroadcastTexts => this.GetTable<MySqlBroadcastText>();
     public ITable<TrinityString> Strings => this.GetTable<TrinityString>();
     public ITable<TrinityMySqlSpellDbc> SpellDbc => this.GetTable<TrinityMySqlSpellDbc>();
+    public ITable<MySqlSpellDifficulty> SpellDifficulty => this.GetTable<MySqlSpellDifficulty>();
     public ITable<MySqlGameObjectWrath> GameObject => this.GetTable<MySqlGameObjectWrath>();
     public ITable<MySqlItemTemplate> ItemTemplate => this.GetTable<MySqlItemTemplate>();
     public ITable<MySqlCreatureModelInfo> CreatureModelInfo => this.GetTable<MySqlCreatureModelInfo>();

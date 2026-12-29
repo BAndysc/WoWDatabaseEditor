@@ -69,6 +69,8 @@ public class SniffExtractionService
             if (kinds == null || kinds.Contains(extractor.Kind, StringComparer.OrdinalIgnoreCase))
                 await extractor.Extract(context, result, token);
         DoubtOtherWorlds(context, result);
+        var dungeons = new DungeonScripts(context, database);
+        result.ForEach(dungeons.Doubt);
         DoubtSuggestedScripts(result);
         return result;
     }

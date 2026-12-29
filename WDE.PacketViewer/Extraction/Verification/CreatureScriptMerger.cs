@@ -123,10 +123,11 @@ public sealed class CreatureScriptMerger
         var right = differing.Select(d => d.RightSpell).OfType<uint>().Select(spell => new ScriptSubject(ScriptSubjectKind.Spell, spell)).ToList();
         var better = drafted.Where(d => d.Count() == 1 && (subjects.Contains(d.First()) || right.Contains(d.First()))).Select(d => (int?)d.Key).FirstOrDefault();
         // heroic dungeons have spells of their own: the one of the script can be right in the others
-        if (better is { } ofMode && right.Contains(drafted[ofMode].First()) && draft.EventModes.TryGetValue(ofMode, out var modes) && !script.EventModes.ContainsKey(index))
+        if (better is { } ofMode && right.Contains(drafted[ofMode].First()) && draft.EventModes.TryGetValue(ofMode, out var modes)
+            && (DungeonModes.Dungeons & script.EventModes.GetValueOrDefault(index, DungeonModes.Dungeons) & ~modes) is not DungeonModes.None and var others)
         {
             taken.Add(new TakenEvent(ofMode, null, drafted[ofMode].ToList()));
-            limited.Add(new LimitedEvent(index, DungeonModes.Dungeons & ~modes));
+            limited.Add(new LimitedEvent(index, others));
             notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
         }
         // (its new times would not let it run)

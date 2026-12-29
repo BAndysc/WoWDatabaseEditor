@@ -194,6 +194,16 @@ public sealed class ScriptedCreature
     private DungeonModes? ModesOf(ScriptPlace place) => EventModes.TryGetValue(place.Index, out var modes) ? modes : null;
 
     /// <summary>Another event with the same cast makes a second one.</summary>
+    /// <summary>A script can cast the spell of one difficulty itself: it is the same as the normal one, which was seen.</summary>
+    /// <param name="normal">by the ones of the other difficulties</param>
+    /// <param name="seen">what the creature cast</param>
+    internal void UseNormalSpells(IReadOnlyDictionary<uint, uint> normal, IReadOnlyDictionary<uint, CombatObservation> seen)
+    {
+        for (int i = 0; i < Casts.Count; ++i)
+            if (!seen.ContainsKey(Casts[i].Spell) && normal.TryGetValue(Casts[i].Spell, out var spell) && seen.ContainsKey(spell))
+                Casts[i] = Casts[i] with { Spell = spell };
+    }
+
     public bool IsAlwaysCast(ScriptedCast cast) => cast.Place.Part != ScriptPart.Event || !LimitedEvents.Contains(cast.Place.Index);
     /// <summary>The event can run in one of the difficulties, null = nobody knows in which one.</summary>
     public bool RunsIn(ScriptPlace place, DungeonModes? modes) =>

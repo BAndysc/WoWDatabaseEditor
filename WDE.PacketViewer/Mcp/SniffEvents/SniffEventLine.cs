@@ -53,6 +53,7 @@ public static class SniffEventLine
             line.Append(' ').Append(guids.Of(e.Guid));
         if (e.Spell is { } spell)
             line.Append(CultureInfo.InvariantCulture, $" spell {spell}").Append(dto.SpellName is { } name ? $" ({name})" : "");
+        Add(line, "in this difficulty it is", e.SpellOfDifficulty);
         if (e.Target != null)
             line.Append(" -> ").Append(e.Target == e.Guid ? "itself" : (dto.TargetName is { } target ? target + " " : "") + guids.Of(e.Target));
         if (e.Targets is { Count: > 0 } targets && !(targets.Count == 1 && targets[0] == e.Target))

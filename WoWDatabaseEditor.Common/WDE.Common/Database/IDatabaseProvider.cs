@@ -1,4 +1,5 @@
-﻿using System;
+﻿using WDE.Common.Services;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -100,6 +101,8 @@ namespace WDE.Common.Database
 
         Task<IReadOnlyList<ITrinityString>> GetStringsAsync();
         Task<IReadOnlyList<IDatabaseSpellDbc>> GetSpellDbcAsync();
+        // what the world database adds to the ones of the client; none on cores without the table
+        Task<IReadOnlyList<SpellDifficulty>> GetSpellDifficultiesAsync() => Task.FromResult<IReadOnlyList<SpellDifficulty>>([]);
         Task<IReadOnlyList<IDatabaseSpellEffectDbc>> GetSpellEffectDbcAsync() => Task.FromResult<IReadOnlyList<IDatabaseSpellEffectDbc>>(new List<IDatabaseSpellEffectDbc>());
         Task<IReadOnlyList<ISpawnGroupTemplate>> GetSpawnGroupTemplatesAsync();
         Task<IReadOnlyList<ISpawnGroupSpawn>> GetSpawnGroupSpawnsAsync();

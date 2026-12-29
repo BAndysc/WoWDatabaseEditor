@@ -8,6 +8,7 @@ using LinqToDB.Data;
 using WDE.Common;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.DBC;
 using WDE.MySqlDatabaseCommon.CommonModels;
 using WDE.MySqlDatabaseCommon.Database.World;
@@ -418,6 +419,7 @@ namespace WDE.TrinityMySqlDatabase.Database
 
         public abstract Task<IReadOnlyList<ITrinityString>> GetStringsAsync();
         public abstract Task<IReadOnlyList<IDatabaseSpellDbc>> GetSpellDbcAsync();
+        public virtual Task<IReadOnlyList<SpellDifficulty>> GetSpellDifficultiesAsync() => Task.FromResult<IReadOnlyList<SpellDifficulty>>([]);
 
         public async Task<IReadOnlyList<IPointOfInterest>> GetPointsOfInterestsAsync()
         {

@@ -19,9 +19,10 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HasNoTarget">neither a unit nor a place, and it hit nobody</param>
 /// <param name="IsTwice">two events cast it in the same moment</param>
 /// <param name="TargetHealthPct">of somebody else, before the cast. null = not known</param>
+/// <param name="IsOfDifficulty">the core cast the one of the difficulty for it</param>
 public readonly record struct FightCast(uint Spell, long TimeMs, int Packet, float? HealthPct, bool OnSelf, bool HasStart = true, string? Target = null,
     bool OnCreature = false, bool HasBar = false, bool HitNobody = false, CastAim Aim = CastAim.Unknown, bool IsTwice = false, bool HasNoTarget = false,
-    float? TargetHealthPct = null);
+    float? TargetHealthPct = null, bool IsOfDifficulty = false);
 
 public enum CastAim : byte
 {

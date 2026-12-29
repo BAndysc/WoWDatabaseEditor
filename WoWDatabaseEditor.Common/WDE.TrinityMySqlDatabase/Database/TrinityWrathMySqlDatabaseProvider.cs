@@ -6,6 +6,7 @@ using LinqKit;
 using LinqToDB;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.DBC;
 using WDE.MySqlDatabaseCommon.CommonModels;
 using WDE.MySqlDatabaseCommon.Providers;
@@ -157,6 +158,12 @@ public class TrinityWrathMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvide
     {
         await using var model = Database();
         return await model.Strings.ToListAsync<ITrinityString>();
+    }
+
+    public override async Task<IReadOnlyList<SpellDifficulty>> GetSpellDifficultiesAsync()
+    {
+        await using var model = Database();
+        return await model.SpellDifficulty.Select(d => new SpellDifficulty(d.Normal, d.Heroic, d.HeroicOf10, d.HeroicOf25)).ToListAsync();
     }
 
     public override async Task<IReadOnlyList<IDatabaseSpellDbc>> GetSpellDbcAsync()

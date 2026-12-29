@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
@@ -168,15 +169,35 @@ public class LootExtractor : ISniffCandidateExtractor
         var dropLevels = new DropLevels(database);
         var loots = context.Sniffs.SelectMany((s, i) => s.Loots.Select(l => (Sniff: i, Loot: l, Type: TypeOf(l))))
             .Where(l => l.Type != null && l.Loot.Entry != 0 && (context.OnlyEntry is not { } only || only == l.Loot.Entry))
-            .GroupBy(l => (l.Loot.Entry, Type: l.Type!.Value));
+            .GroupBy(l => (Entry: l.Loot.IsGameObject ? l.Loot.Entry : EntryIn(l.Loot.Entry, l.Loot.Mode), Type: l.Type!.Value));
         foreach (var group in loots)
         {
             token.ThrowIfCancellationRequested();
             var ofSniffs = group.GroupBy(l => l.Sniff).Select(g => (IReadOnlyList<SniffedLoot>)g.Select(l => l.Loot).ToList());
             var isNewer = group.Any(l => new SniffAge(context.Sniffs[l.Sniff].ClientMajorVersion, context.CoreMajorVersion).IsNewer);
             if (await Compare(rows, group.Key.Entry, group.Key.Type, ofSniffs, isNewer ? dropLevels : null) is { } findings && (findings.HasNews || context.IncludeExisting))
-                result.Add(CandidateOf(rows, findings, await NotesOf(findings)));
+            {
+                var notes = await NotesOf(findings);
+                if (group.First().Loot.Entry is var normal && normal != group.Key.Entry)
+                    notes.Insert(0, $"Seen in a more difficult dungeon: there the core uses the template {group.Key.Entry} for {normal}, with loot and money of its own");
+                result.Add(CandidateOf(rows, findings, notes));
+            }
         }
+    }
+
+    /// <summary>In the more difficult dungeons the core takes the loot of another template, the sniff shows the normal one.</summary>
+    private uint EntryIn(uint entry, DungeonModes? mode)
+    {
+        if (database.GetCachedCreatureTemplate(entry) is not { } normal)
+            return entry;
+        var other = mode switch
+        {
+            DungeonModes.Heroic => normal.DifficultyEntry1,
+            DungeonModes.HeroicOf10 => normal.DifficultyEntry2,
+            DungeonModes.HeroicOf25 => normal.DifficultyEntry3,
+            _ => 0u
+        };
+        return other > 0 && database.GetCachedCreatureTemplate(other) != null ? other : entry;
     }
 
     /// <param name="rows">of the core</param>

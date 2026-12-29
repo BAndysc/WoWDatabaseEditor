@@ -140,7 +140,7 @@ public sealed class CombatRecord
     /// <summary>All difficulties the fights were in, null = not known.</summary>
     public DungeonModes? Modes => Fights.Count == 0 || Fights.Any(f => f.Mode == null) ? null : Fights.Aggregate(DungeonModes.None, (all, fight) => all | fight.Mode!.Value);
 
-    /// <summary>The difficulties in which the spell was cast, null = one is not known.</summary>
+    /// <summary>The difficulties in which the spell was cast, null = one is not known. When the core has others for it, it is for all.</summary>
     public DungeonModes? ModesOf(uint spell)
     {
         DungeonModes modes = DungeonModes.None;
@@ -149,7 +149,7 @@ public sealed class CombatRecord
             {
                 if (fight.Mode is not { } mode)
                     return null;
-                modes |= mode;
+                modes |= fight.Casts.Exists(cast => cast.Spell == spell && cast.IsOfDifficulty) ? DungeonModes.Dungeons : mode;
             }
         return modes;
     }

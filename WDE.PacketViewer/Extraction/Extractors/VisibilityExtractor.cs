@@ -21,17 +21,6 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 [SingleInstance]
 public class VisibilityExtractor : ISniffCandidateExtractor
 {
-    /// <summary>The ranges which the cores know, with the values of the column in the database.</summary>
-    private enum VisibilityDistance : uint
-    {
-        Normal,
-        Tiny,
-        Small,
-        Large,
-        Gigantic,
-        Infinite
-    }
-
     // what comes into range is seen a bit inside of its range, never outside of it
     private const float LargeRange = 205, GiganticRange = 410;
     // a few sightings can be a chance (the server moved the player and told of all around its new place)
@@ -62,11 +51,13 @@ public class VisibilityExtractor : ISniffCandidateExtractor
         foreach (var creatures in context.Creatures.Where(c => !c.IsPassenger).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            if (SightingsOf([.. creatures], ofMaps) is not { } seen)
+            var seen = SightingsOf([.. creatures], ofMaps);
+            var told = creatures.SelectMany(c => c.Sightings).Select(s => s.Info.ToldVisibility).FirstOrDefault(v => v != null);
+            if ((told ?? seen?.Distance) is not { } distance)
                 continue;
             var current = await database.GetCreatureTemplateAddon(creatures.Key);
-            if (!IsEnough(current, seen.Distance) || context.IncludeExisting)
-                result.Add(Suggest([.. creatures], seen, current));
+            if (!IsEnough(current, distance) || context.IncludeExisting)
+                result.Add(Suggest([.. creatures], distance, seen, told != null, current));
         }
     }
 
@@ -105,18 +96,24 @@ public class VisibilityExtractor : ISniffCandidateExtractor
 
     private static VisibilityDistance DistanceOf(ICreatureTemplateAddon? addon) => (VisibilityDistance)(addon?.VisibilityDistanceType ?? 0);
 
-    private SniffCandidate Suggest(IReadOnlyList<SniffedObject> units, FarSightings seen, ICreatureTemplateAddon? template)
+    /// <param name="units">of the entry</param>
+    /// <param name="sniffed">what it should have</param>
+    /// <param name="seen">null = the player did not see it from far away</param>
+    /// <param name="isTold">by the server, the distance is no guess then</param>
+    /// <param name="template">of the database</param>
+    private SniffCandidate Suggest(IReadOnlyList<SniffedObject> units, VisibilityDistance sniffed, FarSightings? seen, bool isTold, ICreatureTemplateAddon? template)
     {
-        var (unit, sniffed, current) = (units[0], seen.Distance, DistanceOf(template));
+        var (unit, current) = (units[0], DistanceOf(template));
         bool isEnough = IsEnough(template, sniffed);
-        var notes = new List<string>
-        {
-            $"Came into the range of the player from {seen.Usual:0} yards, {seen.Far} of {seen.All} times from further away than the rest",
-            $"The database has {Name(current)}"
-        };
+        var notes = new List<string>();
+        if (isTold)
+            notes.Add($"The server of the sniff says it: {Name(sniffed)}");
+        if (seen is { } far)
+            notes.Add($"Came into the range of the player from {far.Usual:0} yards, {far.Far} of {far.All} times from further away than the rest");
+        notes.Add($"The database has {Name(current)}");
         if (!isEnough)
             notes.Add("Spawns with a creature_addon row of their own keep what that row says");
-        if (sniffed == VisibilityDistance.Infinite)
+        if (sniffed == VisibilityDistance.Infinite && !isTold)
             notes.Add("Further than any range of the cores: it may also be shown by a script, or be part of a scene");
         var update = new CreatureAddonUpdate
         {
@@ -128,9 +125,9 @@ public class VisibilityExtractor : ISniffCandidateExtractor
             Id = $"visibility:entry:{unit.Entry}", Kind = Kind, Entry = unit.Entry,
             SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
             Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
-            Confidence = sniffed == VisibilityDistance.Infinite ? ExtractionConfidence.Low : seen.Far >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-            Title = $"{unit.Name} ({unit.Entry}): seen from {seen.Usual:0} yards, visibility distance {Name(sniffed)}",
-            Details = new { seenFrom = MathF.Round(seen.Usual), farSightings = seen.Far, sightings = seen.All, visibilityDistanceType = (uint)sniffed, current = (uint)current },
+            Confidence = isTold ? ExtractionConfidence.High : sniffed == VisibilityDistance.Infinite ? ExtractionConfidence.Low : seen?.Far >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Title = $"{unit.Name} ({unit.Entry}): {(isTold ? "" : $"seen from {seen?.Usual:0} yards, ")}visibility distance {Name(sniffed)}",
+            Details = new { seenFrom = seen?.Usual is { } yards ? MathF.Round(yards) : (float?)null, farSightings = seen?.Far, sightings = seen?.All, visibilityDistanceType = (uint)sniffed, current = (uint)current },
             // nothing to change where the database lets it be seen from as far already, or further
             CreateQuery = isEnough ? null : _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
         };

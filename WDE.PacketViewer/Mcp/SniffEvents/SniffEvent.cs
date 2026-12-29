@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WDE.PacketViewer.Extraction;
 using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 
@@ -62,7 +63,10 @@ public sealed class SniffEvent
     public int? Language { get; set; }
     public int? Emote { get; set; }
     public uint? Sound { get; set; }
+    /// <summary>In a dungeon the one of the normal difficulty, which scripts cast.</summary>
     public uint? Spell { get; set; }
+    /// <summary>The spell in the packet, when it is the one of another difficulty for <see cref="Spell"/>: the core chooses it.</summary>
+    public uint? SpellOfDifficulty { get; set; }
     public uint? CastTimeMs { get; set; }
     /// <summary>true = an aura or another spell made the creature cast, not its script.</summary>
     public bool? Triggered { get; set; }
@@ -205,6 +209,8 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public List<FirstSight>? SeenFrom { get; set; }
+    /// <summary>What the server tells of how far it can be seen, null = nothing special.</summary>
+    public VisibilityDistance? ToldVisibility { get; set; }
     /// <summary>What its template gives a creature, as it was when it was created the first time.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]

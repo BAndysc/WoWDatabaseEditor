@@ -197,20 +197,24 @@ public class CreatureScriptMergerTests
     }
 
     /// <summary>The spell of the script can be right in normal dungeons.</summary>
-    [Test]
-    public async Task TheSpellOfAnotherDifficultyIsKept()
+    [TestCase(null, 0x1A)]
+    [TestCase(DungeonModes.Normal | DungeonModes.Heroic, 0x2, Description = "it was not for raids before")]
+    public async Task TheSpellOfAnotherDifficultyIsKept(DungeonModes? modes, int flags)
     {
         var drafted = Script((0, Shield));
         drafted.EventModes[0] = DungeonModes.Heroic;
         var check = Check((Event(0), VerificationResult.Differs));
-        var plan = CreatureScriptMerger.Plan(Script((0, Bolt)), check with { Checks = [check.Checks[0] with { RightSpell = Shield }] }, drafted);
+        var script = Script((0, Bolt));
+        if (modes is { } known)
+            script.EventModes[0] = known;
+        var plan = CreatureScriptMerger.Plan(script, check with { Checks = [check.Checks[0] with { RightSpell = Shield }] }, drafted);
         Assert.That(Taken(plan), Is.EqualTo("0->new"));
         var draft = new SniffScriptDraft
         {
             Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, WDE.Common.Database.SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = SmartEventType.Aggro, Flags = (SmartEventFlags)0x4 }]))
         };
         var merged = await new SmartScriptComposer(new OneScript(), new WrathSmartScriptDialect()).Merge(Entry, [draft], plan);
-        Assert.That(merged.Single().ToJson()["script"]!["events"]!.AsArray().Select(e => (int?)e!["flags"]), Is.EqualTo(new int?[] { 0x1A, null, 0x4 }));
+        Assert.That(merged.Single().ToJson()["script"]!["events"]!.AsArray().Select(e => (int?)e!["flags"]), Is.EqualTo(new int?[] { flags, null, 0x4 }));
     }
 
     [TestCase(false)]

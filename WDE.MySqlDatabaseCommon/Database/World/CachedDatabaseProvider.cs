@@ -634,6 +634,8 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         public Task<IReadOnlyList<IEventAiLine>> FindEventAiLinesBy(IEnumerable<(IDatabaseProvider.EventAiLinePropertyType what, int whatValue, int parameterIndex, long valueToSearch)> conditions)
             => WaitForCache(nonCachedDatabase.FindEventAiLinesBy(conditions));
 
+        public Task<IReadOnlyList<SpellDifficulty>> GetSpellDifficultiesAsync() => WaitForCache(nonCachedDatabase.GetSpellDifficultiesAsync());
+
         public async Task<IReadOnlyList<IDatabaseSpellDbc>> GetSpellDbcAsync()
         {
             await WaitForCache();

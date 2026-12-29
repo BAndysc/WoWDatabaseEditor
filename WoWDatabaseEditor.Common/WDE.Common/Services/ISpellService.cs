@@ -915,6 +915,8 @@ namespace WDE.Common.Services
         uint GetSpellEffectTriggerSpell(uint spellId, int index);
         /// <summary>The numbers of its dummy and script effects which are ids of spells: often a script of the server casts them. Nothing tells if it does. Like the range, the service itself reads them.</summary>
         IReadOnlyList<uint> GetSpellsOfScriptEffects(uint spellId) => [];
+        /// <summary>Of the client data. The world database can have more. Like the range, the service itself reads them.</summary>
+        IReadOnlyList<SpellDifficulty> SpellDifficulties => [];
     }
 
     [UniqueProvider]

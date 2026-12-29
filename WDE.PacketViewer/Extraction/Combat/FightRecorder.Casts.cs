@@ -103,7 +103,7 @@ internal sealed partial class FightRecorder
             }
         var target = TargetOf(record, e, spell);
         fight.Casts.Add(new FightCast(spell, startMs, e.Packet, e.HealthPct, target.IsSelf, e.Type != SniffEventType.SpellCast, target.Guid, target.IsCreature,
-            e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e), TargetHealthPct: e.TargetHealthPct));
+            e.CastTimeMs > 0, e.HitNobody == true, HasNoTarget: IsWithoutTarget(e), TargetHealthPct: e.TargetHealthPct, IsOfDifficulty: e.SpellOfDifficulty != null));
     }
 
     /// <summary>Only the end of a cast tells it.</summary>

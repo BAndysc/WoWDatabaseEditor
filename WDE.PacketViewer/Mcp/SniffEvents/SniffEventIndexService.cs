@@ -14,14 +14,16 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 public class SniffEventIndexService
 {
     private readonly IContainerProvider containerProvider;
+    private readonly SpellsOfDifficulties difficulties;
     private readonly ConditionalWeakTable<PacketDocumentViewModel, Index> cache = new();
 
     /// <param name="IsSplit">the packets have the numbers of the split ones</param>
     /// <param name="Sniff">the events of all the packets</param>
     private sealed record Index(bool IsSplit, Task<SniffEventCollector> Sniff);
 
-    public SniffEventIndexService(IContainerProvider containerProvider)
+    public SniffEventIndexService(IContainerProvider containerProvider, SpellsOfDifficulties difficulties)
     {
+        this.difficulties = difficulties;
         this.containerProvider = containerProvider;
     }
 
@@ -34,9 +36,11 @@ public class SniffEventIndexService
                 return known.Sniff;
             var collector = containerProvider.Resolve<SniffEventCollector>();
             collector.ClientMajorVersion = document.ClientMajorVersion;
-            var task = document.RunOverAllPackets(collector, CancellationToken.None).ContinueWith(t =>
+            var run = document.RunOverAllPackets(collector, CancellationToken.None);
+            var task = Task.Run(async () =>
             {
-                t.GetAwaiter().GetResult();
+                await run;
+                await difficulties.UseNormal(collector);
                 return collector;
             });
             cache.AddOrUpdate(document, new Index(isSplit, task));

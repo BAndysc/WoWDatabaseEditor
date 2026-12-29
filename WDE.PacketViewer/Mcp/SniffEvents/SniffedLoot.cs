@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using WDE.PacketViewer.Extraction.Combat;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -9,6 +10,9 @@ public readonly record struct SniffedLootItem(int Item, bool IsCurrency, uint Qu
 /// Both are guids.</summary>
 public sealed record SniffedLoot(int Packet, long TimeMs, uint Entry, bool IsGameObject, string Owner, string LootObject, uint Reason, uint Coins, IReadOnlyList<SniffedLootItem> Items)
 {
+    /// <summary>The difficulty of the dungeon it was in, null = not known.</summary>
+    public DungeonModes? Mode { get; init; }
+
     public const uint ReasonCorpse = 1;
     public const uint ReasonPickpocketing = 2;
     public const uint ReasonFishing = 3;

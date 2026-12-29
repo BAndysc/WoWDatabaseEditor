@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.DBC;
 
 namespace WDE.MySqlDatabaseCommon.Database.World
@@ -185,6 +186,7 @@ namespace WDE.MySqlDatabaseCommon.Database.World
         public Task<IReadOnlyList<ICoreCommandHelp>> GetCommands() => impl.GetCommands();
         public Task<IReadOnlyList<ITrinityString>> GetStringsAsync() => impl.GetStringsAsync();
         public Task<IReadOnlyList<IDatabaseSpellDbc>> GetSpellDbcAsync() => impl.GetSpellDbcAsync();
+        public Task<IReadOnlyList<SpellDifficulty>> GetSpellDifficultiesAsync() => impl.GetSpellDifficultiesAsync();
         public Task<IReadOnlyList<IDatabaseSpellEffectDbc>> GetSpellEffectDbcAsync() => impl.GetSpellEffectDbcAsync();
         public Task<IReadOnlyList<IEventScriptLine>> FindEventScriptLinesBy(IReadOnlyList<(uint command, int dataIndex, long valueToSearch)> conditions) => impl.FindEventScriptLinesBy(conditions);
         public Task<IReadOnlyList<ICreatureModelInfo>> GetCreatureModelInfoAsync() => impl.GetCreatureModelInfoAsync();
