@@ -122,8 +122,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         verdict.AtMost(path.Confidence);
         await Judge(context, walker, spawn, existing is { Count: > 1 }, stops, walkTogether, verdict);
         notes.AddRange(verdict.Notes);
-        if (path.Confidence != ExtractionConfidence.Low && WalkedSpawns.Find(context, unit, path).Where(s => s.Guid != spawn.Guid).ToList() is { Count: > 0 } twins)
-            notes.Add($"{twins.First(ShownItems.InNote, t => $"Spawn {t.Guid}", ", ")} of the entry {(twins.Count == 1 ? "stands" : "stand")} on this path and {(twins.Count == 1 ? "was" : "were")} not seen: " +
+        if (path.Confidence != ExtractionConfidence.Low && WalkedSpawns.Doubles(context, unit, path, spawn.Guid) is { Count: > 0 } twins)
+            notes.Add($"{twins.First(ShownItems.InNote, t => $"Spawn {t.Guid}", ", ")} of the entry {(twins.Count == 1 ? "has its" : "have their")} place on this path and {(twins.Count == 1 ? "was" : "were")} not seen: " +
                       "probably the same creature was added more than once, delete what is too much");
 
         return new SniffCandidate
