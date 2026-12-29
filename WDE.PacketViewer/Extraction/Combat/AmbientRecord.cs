@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 
@@ -212,6 +213,33 @@ public sealed class AmbientRecord
                 (then.Kind != AmbientKind.Emotes || Actions.GetValueOrDefault(then)?.Emotes.Count == 1))
                 result.TryAdd(then, new AmbientFollow(first, (pauses.Min() + pauses.Max()) / 2, pauses.Count));
         return result;
+    }
+
+    private const int MinSteps = 5;
+    /// <summary>In percent of the casts: before the others the first one was out of sight.</summary>
+    private const int MostSteps = 70;
+    /// <summary>To both sides of the usual pause, in milliseconds: the creature flies or walks for a part of the time.</summary>
+    private const int NearPause = 1000;
+    /// <summary>When the first one is cast more often, anything comes that long after it by chance.</summary>
+    private const int LeastPauseOfFirst = 8 * NearPause;
+
+    /// <summary>What nearly always comes about the same time after a spell, which is also cast without it: a step of what starts that spell, and no timer.</summary>
+    /// <returns>null = it comes at any time</returns>
+    public AmbientFollow? StepAfter(AmbientKey key)
+    {
+        if (!Actions.TryGetValue(key, out var seen) || seen.Count < MinSteps)
+            return null;
+        AmbientFollow? best = null;
+        foreach (var ((first, then), pauses) in Pauses)
+        {
+            if (then != key || pauses.Count < MinSteps || Actions.GetValueOrDefault(AmbientKey.Of(first)) is not { Intervals: { Count: > 0 } between } || CombatTimes.Median(between) < LeastPauseOfFirst)
+                continue;
+            var usual = CombatTimes.Median(pauses);
+            var times = usual <= SameMoment ? 0 : pauses.Count(p => Math.Abs(p - usual) <= NearPause);
+            if (times > (best?.Times ?? 0) && Amounts.IsAtLeast(times, seen.Count, MostSteps))
+                best = new AmbientFollow(first, usual, times);
+        }
+        return best;
     }
 
     /// <summary>A buff which each casts on itself. The most creatures which could do it in the time of the buff did.</summary>

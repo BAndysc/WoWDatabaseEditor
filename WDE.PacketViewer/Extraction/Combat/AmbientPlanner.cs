@@ -100,7 +100,7 @@ internal sealed class AmbientPlanner
             if (record.BuffDurationOf(key, seen, spells) is { } duration)
                 AddBuff(key, seen, duration);
             else if (WhyNotDrafted(key, seen) is { } reason)
-                plan.Notes.Add($"Not in the draft: {namer.NameOf(key, seen)}. {reason}");
+                plan.Notes.Add($"Not in the draft: {namer.NameOf(key, seen)}. {reason}{WhatComesWith(key)}");
             else if (follows.Contains(key) || others.Contains(key))
                 continue;
             else if (record.OnceAfterSpawn(key, seen, spells) is { } afterSpawn)
@@ -190,6 +190,11 @@ internal sealed class AmbientPlanner
                        $"It is a buff of {duration / MsPerMinute} minutes, the draft casts it at once and again when it is over");
     }
 
+    /// <summary>What follows a spell without an event of its own has none either.</summary>
+    private string WhatComesWith(AmbientKey key) => key.Kind == AmbientKind.Spell && next.Contains(key.Spell)
+        ? $". The same for what always follows it: {string.Join(", ", next[key.Spell].Select(n => $"{namer.NameOf(n.Key, isDrafted[n.Key])} after {n.DelayMs.Seconds()}"))}"
+        : "";
+
     /// <returns>null = it has a timer</returns>
     private string? WhyNotDrafted(AmbientKey key, AmbientObservation seen)
     {
@@ -215,6 +220,9 @@ internal sealed class AmbientPlanner
         if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
             return $"It comes only in the same moment as {spells.Named(part.First)} ({part.Times} of {seen.Count} times), which is cast alone, too: " +
                    "the event of that one casts both now and then, a timer of its own would tear them apart";
+        if (!follows.Contains(key) && !others.Contains(key) && ChoiceOf(key) == null && record.StepAfter(key) is { } step)
+            return $"{step.Times} of {seen.Count} times it comes about {step.DelayMs.Seconds()} after {spells.Named(step.First)}, which is cast without it, too: " +
+                   "a step of one of the things which begin with that spell, and no timer. One list does all of it: see sniff_events for the whole order";
         if (ChoiceOf(key) == null && !others.Contains(key) && seen.Stops)
             return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}, " +
                    $"but then nothing for up to {seen.LongestSilence.Seconds()}: something starts it, and no timer. See sniff_events for what comes before";

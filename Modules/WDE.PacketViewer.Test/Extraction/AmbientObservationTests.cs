@@ -78,6 +78,20 @@ public class AmbientObservationTests
         Assert.That(record.Follows.OrderBy(f => f.Key.Spell).Select(f => (f.Key.Spell, f.Value.First, f.Value.DelayMs)), Is.EqualTo(new[] { (2u, 1u, 4550), (3u, 1u, 5050) }));
     }
 
+    [TestCase(30000, new[] { 4400, 4800, 4900, 5300, 9000, 4900 }, true)]
+    [TestCase(30000, new[] { 1000, 4800, 9900, 7000, 9000, 3000 }, false, Description = "at any time")]
+    [TestCase(5000, new[] { 4400, 4800, 4900, 5300, 9000, 4900 }, false, Description = "the first one is cast all the time")]
+    public void WhatMostlyComesAfterASpellIsAStep(int betweenTheFirst, int[] pauses, bool isStep)
+    {
+        var record = new AmbientRecord { Entry = 7 };
+        record.Actions[AmbientKey.Of(1)] = new AmbientObservation { Count = 20 };
+        record.Actions[AmbientKey.Of(1)].Intervals.AddRange(Enumerable.Repeat(betweenTheFirst, 10));
+        record.Actions[AmbientKey.Of(2)] = new AmbientObservation { Count = pauses.Length };
+        record.Pauses[(1, AmbientKey.Of(2))] = [.. pauses];
+        Assert.That(record.StepAfter(AmbientKey.Of(2)), Is.EqualTo(isStep ? new AmbientFollow(1, 4900, 5) : (AmbientFollow?)null));
+        Assert.That(record.Follows, Is.Empty);
+    }
+
     /// <summary>With several emotes nobody knows which one comes then.</summary>
     [TestCase(1, true)]
     [TestCase(2, false)]
