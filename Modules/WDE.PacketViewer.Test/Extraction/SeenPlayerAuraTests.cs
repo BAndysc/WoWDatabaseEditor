@@ -67,6 +67,21 @@ public class SeenPlayerAuraTests
     }
 
     [Test]
+    public void ARenewalWithAQuestIsNoEnd()
+    {
+        var aura = Read([Other, Gets(9000), Of(20000, SniffEventType.QuestReward, 77), Loses(20010), Gets(20012)], At(9100, Zone, Area));
+        Assert.That((aura.Start, aura.End, aura.Applied, aura.Removed), Is.EqualTo((0u, 0u, 1, 0)));
+    }
+
+    [TestCase(Zone, 0u)]
+    [TestCase(OldZone, 77u, Description = "somewhere else it can depend on something else")]
+    public void WhatComesBackLaterWasNotEndedByTheQuest(int zone, uint end)
+    {
+        var aura = Read([Other, Gets(9000), Of(20000, SniffEventType.QuestReward, 77), Loses(20010), Gets(60000)], At(9100, Zone, Area), At(60100, zone, 1));
+        Assert.That(aura.End, Is.EqualTo(end));
+    }
+
+    [Test]
     public void AQuestDoesNotGiveWhatWasThereBefore()
     {
         var aura = Read([Other, Gets(9000), Loses(20000), Of(30000, SniffEventType.QuestAccept, 77), Gets(30010)], At(9100, Zone, Area), At(20100, OldZone, 0), At(25000, Zone, Area));

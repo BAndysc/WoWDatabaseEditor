@@ -10,11 +10,15 @@ public sealed class SeenPlayerAura(uint spell)
 {
     /// <summary>The server updates the area auras together with the quest, and right before it tells the new area.</summary>
     private const int SameMomentMs = 1500;
+    /// <summary>With each step of a quest the server takes all auras of the area and gives them again at once, that is no end.</summary>
+    private const int RenewalMs = 100;
 
     private readonly SortedSet<int> areas = [];
     private bool hasAura, endedInZone, gotElsewhere;
     /// <summary>The player got it in this sniff before any quest did something.</summary>
     private bool cameWithoutQuest;
+    /// <summary>The player of this sniff rewarded the quest which ends it.</summary>
+    private bool endedByQuest;
 
     public uint Spell => spell;
     /// <summary>The first one, 0 = not known.</summary>
@@ -48,6 +52,15 @@ public sealed class SeenPlayerAura(uint spell)
         return quest;
     }
 
+    /// <summary>It was taken and given again at once: the player has it, but nothing changed.</summary>
+    private void Renew(AreaChange place)
+    {
+        if (!hasAura)
+            cameWithoutQuest |= Start == 0;
+        hasAura = true;
+        Visit(place);
+    }
+
     private void Apply(SniffEvent applied, SniffEvent? step, AreaChange place, bool isFromStart)
     {
         hasAura = true;
@@ -55,6 +68,10 @@ public sealed class SeenPlayerAura(uint spell)
             Applied++;
         Packets.Add(applied.Packet);
         Visit(place);
+        // the quest is still rewarded, so it does not end it
+        if (End != 0 && endedByQuest && place.Zone == Zone && step?.Quest != End)
+            End = 0;
+        endedByQuest = false;
         gotElsewhere |= place.Zone != 0 && place.Zone != Zone;
         if (step == null)
             cameWithoutQuest |= Start == 0;
@@ -71,7 +88,7 @@ public sealed class SeenPlayerAura(uint spell)
         Removed++;
         Packets.Add(removed.Packet);
         if (step is { Type: SniffEventType.QuestReward } && End == 0)
-            End = step.Quest!.Value;
+            (End, endedByQuest) = (step.Quest!.Value, true);
         // it went because the player left the area, and not the zone
         if (step == null && from.Zone == Zone && to.Zone == Zone && from.Area != to.Area)
             endedInZone = true;
@@ -99,15 +116,16 @@ public sealed class SeenPlayerAura(uint spell)
     public static void Read(IReadOnlyList<SniffEvent> events, IReadOnlyList<AreaChange> places, string player, Predicate<uint> isMeant, Dictionary<uint, SeenPlayerAura> auras)
     {
         foreach (var aura in auras.Values)
-            aura.hasAura = aura.cameWithoutQuest = false;
+            aura.hasAura = aura.cameWithoutQuest = aura.endedByQuest = false;
         var questSteps = events.Where(e => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward && e.Quest.HasValue).ToList();
         var ofItems = events.Where(e => e is { Type: SniffEventType.PlayerUseItem, Spell: not null }).Select(e => e.Spell!.Value).ToHashSet();
+        var ofPlayer = events.Where(e => e.Guid == player && e is { Spell: not null, Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved }).ToList();
+        var renewals = RenewalsOf(ofPlayer);
         int next = 0, firstAuras = 0;
         AreaChange here = default;
-        foreach (var e in events)
+        foreach (var e in ofPlayer)
         {
-            if (e.Guid != player || e.Spell is not { } spell || e.Type is not (SniffEventType.AuraApplied or SniffEventType.AuraRemoved))
-                continue;
+            var spell = e.Spell!.Value;
             if (firstAuras == 0)
                 firstAuras = e.Packet;
             if (e.DurationMs.HasValue || ofItems.Contains(spell) || !isMeant(spell))
@@ -117,6 +135,11 @@ public sealed class SeenPlayerAura(uint spell)
             var to = next < places.Count && places[next].TimeMs <= e.TimeMs + SameMomentMs ? places[next] : here;
             if (!auras.TryGetValue(spell, out var aura))
                 aura = auras[spell] = new SeenPlayerAura(spell);
+            if (renewals.Contains(e))
+            {
+                aura.Renew(here);
+                continue;
+            }
             var step = questSteps.Where(q => Math.Abs(q.TimeMs - e.TimeMs) <= SameMomentMs).MinBy(q => Math.Abs(q.TimeMs - e.TimeMs));
             if (e.Type == SniffEventType.AuraApplied)
                 aura.Apply(e, step, to, e.Packet == firstAuras);
@@ -135,5 +158,21 @@ public sealed class SeenPlayerAura(uint spell)
                     aura.Visit(here);
             }
         }
+    }
+
+    /// <summary>The auras which went and came back at once: both events.</summary>
+    private static HashSet<SniffEvent> RenewalsOf(IReadOnlyList<SniffEvent> auras)
+    {
+        var renewals = new HashSet<SniffEvent>();
+        var removed = new Dictionary<uint, SniffEvent>();
+        foreach (var e in auras)
+            if (e.Type == SniffEventType.AuraRemoved)
+                removed[e.Spell!.Value] = e;
+            else if (removed.Remove(e.Spell!.Value, out var before) && e.TimeMs - before.TimeMs <= RenewalMs)
+            {
+                renewals.Add(before);
+                renewals.Add(e);
+            }
+        return renewals;
     }
 }
