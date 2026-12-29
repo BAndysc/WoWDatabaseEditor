@@ -77,6 +77,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         SpawnPools? creaturePools = null, gameObjectPools = null;
         var events = await context.SpawnEventsOf(database);
         var looks = new NewSpawnLooks(lookReader, database, context);
+        var respawns = new RespawnedSpawns(context.Creatures, context.CreatureSpawns);
         uint previewIndex = 0;
         foreach (var place in FindPlaces(context, token))
         {
@@ -85,7 +86,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, previewIndex++));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, previewIndex++));
         }
     }
 
@@ -114,7 +115,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return places;
     }
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, uint previewIndex)
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, uint previewIndex)
     {
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
@@ -154,6 +155,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
         {
             confidence = ExtractionConfidence.Medium;
             notes.Add($"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
+        }
+        if (pool == null && confidence > ExtractionConfidence.Low && respawns.Find(place) is { } earlier)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add($"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
         }
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
