@@ -59,12 +59,13 @@ internal sealed class SpellListWriter(MangosSpellLists lists, IDbcSpellService s
         return new NativeDrafts(result, places, await NotesOf(request, list, moved));
     }
 
-    /// <summary>The cooldown of a list is the one of the spell: two events with the same one can't both be in it.</summary>
+    /// <summary>The cooldown of a list is the one of the spell: two events with the same one can't both be in it. And its random targets are only players:
+    /// a creature which fights other creatures would never cast the spell again, also when nobody saw it.</summary>
     private List<MovedEvent> Choose(IReadOnlyList<EventAiEvent> events, MangosSpellList? list, NativeRequest request)
     {
         var found = new List<MovedEvent>();
         foreach (var (index, e) in events.Index())
-            if (SpellListSpells.Of(e, spells) is { } spell && !(spell.Target.IsRandomPlayer() && request.SpellsOnCreatures?.Contains(spell.Spell) == true))
+            if (SpellListSpells.Of(e, spells) is { } spell && !(spell.Target.IsRandomPlayer() && request.SpellsOnCreatures is { Count: > 0 }))
                 found.Add(new MovedEvent(index, spell));
         return
         [

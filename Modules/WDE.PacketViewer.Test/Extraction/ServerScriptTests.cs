@@ -15,4 +15,13 @@ public class ServerScriptTests
         template.ScriptName.Returns(scriptName);
         Assert.That(ServerScript.NoteOf(template) != null, Is.EqualTo(isNoted));
     }
+
+    [Test]
+    public void TheNameStaysWhenTheDatabaseHasAScriptToo()
+    {
+        var template = Substitute.For<ICreatureTemplate>();
+        template.ScriptName.Returns("npc_guard");
+        Assert.That(ServerScript.NoteOf(template), Does.Contain("clear its ScriptName"));
+        Assert.That(ServerScript.NoteOf(template, true), Does.Contain("keep the ScriptName"));
+    }
 }

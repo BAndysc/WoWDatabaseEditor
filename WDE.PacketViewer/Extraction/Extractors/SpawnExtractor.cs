@@ -295,7 +295,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             return others.Settle(place.Units[0], seen.Distance, place.Units.Sum(u => u.Moves), notes);
         var moves = place.Units.Sum(u => u.Moves);
         // with more it walks, but not at random: a path, when one can be seen
-        if (moves >= WanderArea.MinMoves && (siblings.WanderDistance == null || PatrolPathFinder.Find([.. place.Units.SelectMany(u => u.Tracks)]) is { Confidence: > ExtractionConfidence.Low }) || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)
+        if (moves >= WanderArea.MinMoves && (siblings.WanderDistance == null || PatrolPathFinder.Find(place.Units) is { Confidence: > ExtractionConfidence.Low }) || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)
             return 0;
         notes.Add($"It wanders up to {usual:0.#} yd like most other spawns of the entry, {(moves >= WanderArea.MinMoves ? "its own moves tell too little" : "it was not seen long enough")}");
         return usual;

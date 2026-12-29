@@ -105,7 +105,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     /// <summary>One which only goes here and there has no path whose stops could do something.</summary>
     private static bool Patrols(List<SniffedObject> units) =>
         units.Exists(u => u.DatabaseCreature is { } spawn && spawn.MovementType.HasPath())
-        || units[0].RandomRatio <= PatrolExtractor.RandomMovementRatio && PatrolPathFinder.Find([.. units.SelectMany(u => u.Tracks)]) != null;
+        || units[0].RandomRatio <= PatrolExtractor.RandomMovementRatio && PatrolPathFinder.Find(units) != null;
 
     /// <returns>null = somebody talked to it then, so it did not do only what it always does</returns>
     private Visit? VisitOf(SniffedObject unit, int sniffIndex, TrackStop stop)

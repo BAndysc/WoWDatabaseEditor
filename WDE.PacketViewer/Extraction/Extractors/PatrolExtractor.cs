@@ -27,14 +27,16 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly SpawnFormationsLoader formations;
     private readonly ScriptedPaths scripts;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly IScriptedSummonsProvider? summons;
 
     public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
-        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
+        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<IScriptedSummonsProvider> summons)
     {
         this.writer = writer;
         this.spells = spells;
         this.formations = formations;
         this.scriptUsage = scriptUsage.FirstOrDefault();
+        this.summons = summons.FirstOrDefault();
         paths = new SpawnPaths(database, attachments.ToList());
         scripts = new ScriptedPaths(database);
     }
@@ -55,7 +57,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             var units = group.ToList();
-            if (PatrolPathFinder.Find(units.SelectMany(u => u.Tracks).ToList()) is not { } path)
+            if (PatrolPathFinder.Find(units) is not { } path)
                 continue;
 
             if (path.Confidence != ExtractionConfidence.High && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
@@ -78,7 +80,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
                     result.Add(candidate);
             }
             else if (context.OnlyEntry.HasValue)
-                result.Add(WithoutSpawn(walker));
+                result.Add(WithoutSpawn(walker, summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry)));
         }
     }
 
@@ -179,10 +181,16 @@ public class PatrolExtractor : ISniffCandidateExtractor
         return notes;
     }
 
-    private SniffCandidate WithoutSpawn(Walker walker) => new()
+    /// <param name="walker">without a spawn in the database</param>
+    /// <param name="isSummoned">by a script of the database</param>
+    private SniffCandidate WithoutSpawn(Walker walker, bool isSummoned) => new()
     {
         Id = $"patrol:{walker.Unit.GuidString}", Kind = Kind, Entry = walker.Unit.Entry, SniffGuids = walker.Guids, Packets = walker.Packets,
-        Notes = [walker.Path.Reason, "The database has no spawn at its place: add the spawn first (kind 'spawn'), it gets the path as well when all of it was seen"],
+        Notes =
+        [
+            walker.Path.Reason, isSummoned ? "A script of the database summons this creature: that script, or its own one, has to start the path. It needs no spawn"
+                : "The database has no spawn at its place: add the spawn first (kind 'spawn'), it gets the path as well when all of it was seen"
+        ],
         Title = $"{walker.Name}: a path, but no spawn there", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
     };
 

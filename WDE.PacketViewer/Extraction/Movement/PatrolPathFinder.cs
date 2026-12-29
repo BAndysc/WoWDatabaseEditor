@@ -43,6 +43,8 @@ public static partial class PatrolPathFinder
     private const float GoodFit = 0.9f, PoorFit = 0.75f;
     /// <summary>Laps to be sure, and to have seen the whole path nearly once. In a small area it needs more of them.</summary>
     private const float ManyLaps = 1.5f, OneLap = 0.9f, ManySmallLaps = 3, FewSmallLaps = 2;
+    /// <summary>No path of a database was seen with more, unless the unit walked it again and again.</summary>
+    private const float UnclearRandomRatio = 0.45f;
     private const float SimplifyTolerance = 0.5f;
     private const int MaxSamples = 6000;
     private const int MaxTracks = 60;
@@ -105,9 +107,14 @@ public static partial class PatrolPathFinder
     internal static bool IsShuffling(PatrolPath path) =>
         Extent(path.Points.Select(p => p.Position).ToArray()) is < MinLoopYards and var extent && path.Length > extent * MaxWindings;
 
+    /// <param name="units">the same creature, once for each time it was in sight</param>
+    public static PatrolPath? Find(IReadOnlyCollection<SniffedObject> units) => units.Count == 0 ? null : Find([.. units.SelectMany(u => u.Tracks)], units.Max(u => u.RandomRatio));
+
     /// <summary>The path walked in these observations, or null when the unit hardly moved. Observations of several
     /// sniffs, or of several lives of one spawn, can be given together.</summary>
-    public static PatrolPath? Find(IReadOnlyList<MovementTrack> observations)
+    /// <param name="observations">of the unit</param>
+    /// <param name="randomRatio">1 = it moves randomly for sure, 0 = it does not</param>
+    public static PatrolPath? Find(IReadOnlyList<MovementTrack> observations, float randomRatio = 0)
     {
         var tracks = observations.Where(t => t.Points.Count >= 2 && t.Length >= MinTrackYards).ToList();
         if (tracks.Count == 0)
@@ -123,11 +130,14 @@ public static partial class PatrolPathFinder
             var length = LengthOf(lap) + (shape == PatrolShape.Partial ? 0 : Vector3.Distance(lap[0].Position, lap[^1].Position));
             var evidence = EvidenceOf(lap, shape, length, observed);
             var limit = LimitOf(shape, evidence, Extent(lap.Select(p => p.Position).ToArray()));
+            var canWander = cyclic == null && randomRatio > UnclearRandomRatio && !(evidence.Fit >= GoodFit && evidence.Laps >= FewSmallLaps);
+            if (canWander)
+                limit = ExtractionConfidence.Low;
             return new PatrolPath
             {
                 Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Length = length,
                 IsCyclic = cyclic != null, Flies = cyclic is { Flies: true }, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
-                Reason = cyclic != null ? reason : $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked"
+                Reason = cyclic != null ? reason : $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked" + (canWander ? ". It turned to ever new places: it can wander around as well" : "")
             };
         }
 

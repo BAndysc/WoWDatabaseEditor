@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -38,6 +40,17 @@ public class SeenHitsTests
     {
         var hits = new SeenHits([[Hit(Minute, Fire), Hit(2 * Minute, Fire)]]);
         Assert.That(hits.SpellBeforeAll([new SeenHits.Deeds(0, "a", [Minute + delay]), new SeenHits.Deeds(0, "a", [2 * Minute + delay])]), Is.EqualTo(spell));
+    }
+
+    [Test]
+    public void AJumpOfWhoIsThrownIsNotItsOwn()
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.GetSpellEffectsCount(Arg.Any<uint>()).Returns(1);
+        spells.GetSpellEffectType(Fire, 0).Returns(SpellEffectType.KnockBack);
+        var hits = new SeenHits([[Hit(Minute, Fire), Hit(2 * Minute, Spread)]]);
+        Assert.That(hits.ThrownIn(new SeenHits.Deeds(0, "a", [Minute + 100, Minute + 5000, 2 * Minute + 100]), spells), Is.EqualTo(1));
     }
 
     [Test]

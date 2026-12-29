@@ -47,6 +47,8 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         foreach (var seen in SpellTargetFinder.Find(context.Sniffs, spells).OrderBy(s => s.Spell))
         {
             token.ThrowIfCancellationRequested();
+            if (spells.IsOnlyCredit(seen.Spell) && !context.IncludeExisting)
+                continue;
             if (context.OnlyEntry is { } only && !seen.Casters.Contains(only) && !seen.Hits.ContainsKey(new SpellTargetEntry(SpellTargetKind.Creature, only))
                 || await check.Compare(seen) is not { } compared)
                 continue;

@@ -171,6 +171,10 @@ internal static class SpellServiceExtensions
         return false;
     }
 
+    /// <summary>It does nothing else: the cores give credits only to players, whatever else is around.</summary>
+    public static bool IsOnlyCredit(this IDbcSpellService spells, uint spell) => spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2) &&
+        !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.KillCredit or SpellEffectType.KillCredit2));
+
     /// <summary>The spell gives the credit, or one which it casts.</summary>
     public static bool LeadsToCredit(this IDbcSpellService spells, uint spell, uint creature) =>
         spells.TriggeredSpells(spell).Prepend(spell).Concat(spells.GetSpellsOfScriptEffects(spell)).Any(cast => spells.GivesCredit(cast, creature));

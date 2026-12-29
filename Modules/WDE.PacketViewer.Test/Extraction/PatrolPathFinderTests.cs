@@ -239,6 +239,12 @@ public class PatrolPathFinderTests
         Assert.That(PatrolPathFinder.Split(state), follows ? Is.Empty : Has.Count.EqualTo(1));
     }
 
+    [TestCase(5, 0.2f, ExtractionConfidence.Medium)]
+    [TestCase(5, 0.6f, ExtractionConfidence.Low, Description = "seen once, by one which can wander")]
+    [TestCase(20, 0.6f, ExtractionConfidence.High, Description = "again and again")]
+    public void OneLapOfWhoCanWanderIsNoProof(int steps, float randomRatio, ExtractionConfidence expected) =>
+        Assert.That(PatrolPathFinder.Find([Track(Walk(Square, steps))], randomRatio)!.Confidence, Is.EqualTo(expected));
+
     [Test]
     public void StandingUnitHasNoPath()
     {

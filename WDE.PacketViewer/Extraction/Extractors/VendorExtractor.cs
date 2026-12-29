@@ -98,6 +98,10 @@ public class VendorExtractor : ISniffCandidateExtractor
                 continue;
             if (isOtherList)
                 notes.Add($"Most of what it sells in the database is not in the sniff ({notSeen} of {known.Count}): probably the newer client gave it another list");
+            // e.g. another parchment in the place of the old one
+            var tookPlaces = isNewer && unknown > 0 && notSeen >= missing.Count;
+            if (tookPlaces && missing.Count > 0)
+                notes.Add($"The list has items which only the newer client knows, and {notSeen} of the database are gone: what it adds can have taken their place later");
             if (unknown > 0)
                 notes.Add($"Left out: {unknown} items which the editor does not have");
             // the number is what was left at that moment, the time in which it comes back is never sent
@@ -110,7 +114,7 @@ public class VendorExtractor : ISniffCandidateExtractor
             {
                 Id = $"vendor:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 Packets = lists.Select(l => l.Packet).Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = soldAmmo || isOtherList ? ExtractionConfidence.Low : limited > 0 || isNewer ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+                Confidence = soldAmmo || isOtherList || tookPlaces ? ExtractionConfidence.Low : limited > 0 || isNewer ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) sells the same as in the database"
                     : $"{template.Name} ({entry}) sells {missing.Count} more {(missing.Count == 1 ? "item" : "items")}",
                 Details = new

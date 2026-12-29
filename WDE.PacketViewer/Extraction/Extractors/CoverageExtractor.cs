@@ -56,6 +56,11 @@ public class CoverageExtractor : ISniffCandidateExtractor
     internal static RepeatedRound? RoundOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures) =>
         creatures.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().Select(s => RepeatedRound.Find(context.Sniffs[s].EventsByGuid[c.GuidString]))).MaxBy(r => r?.Rounds * r?.Steps ?? 0);
 
+    /// <summary>The jumps of the creatures which spells of others cause, e.g. of the vehicle of the player.</summary>
+    private int ThrownOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures) =>
+        creatures.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().Select(s => new SeenHits.Deeds(s, c.GuidString,
+            [.. context.Sniffs[s].EventsByGuid[c.GuidString].Where(e => e.Type == SniffEventType.Jump).Select(e => e.TimeMs)]))).Sum(jumps => context.Hits.ThrownIn(jumps, spells));
+
     /// <summary>All auras which the creatures had when they came into sight, or got later.</summary>
     private static HashSet<uint> AurasOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures)
     {
@@ -98,11 +103,14 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
             // the core casts the auras of the database
             var ofOthers = (await database.GetCreatureTemplateAddon(group.Key)).AuraSpells().ToHashSet();
+            ofOthers.UnionWith(ofOthers.SelectMany(spells.TriggeredSpells).ToList());
             ofOthers.Add(Dazed);
             // and the spells of a vehicle are the ones of its driver
             ofOthers.UnionWith(deeds.SpellsOfPlayer.SelectMany(s => spells.TriggeredSpells(s).Append(s)));
             if (deeds.RemoveCasts(ofOthers) is > 0 and var left && (counts[SniffEventType.SpellCast] -= left) <= 0)
                 counts.Remove(SniffEventType.SpellCast);
+            if (counts.ContainsKey(SniffEventType.Jump) && (counts[SniffEventType.Jump] -= ThrownOf(context, group)) <= 0)
+                counts.Remove(SniffEventType.Jump);
             if (counts.Count == 0)
                 continue;
             var summon = context.PlayerSummons.Of(group.Key);

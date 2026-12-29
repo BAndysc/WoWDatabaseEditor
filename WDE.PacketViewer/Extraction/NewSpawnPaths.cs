@@ -29,7 +29,7 @@ internal sealed class NewSpawnPaths(SniffExtractionContext context, PatrolPathWr
     {
         var item = place.Units[0];
         if (item.IsGameObject || area != null || item.RandomRatio > PatrolExtractor.RandomMovementRatio || context.EscortedEntries.Contains(item.Entry)
-            || PatrolPathFinder.Find([.. place.Units.SelectMany(u => u.Tracks)]) is not { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } path
+            || PatrolPathFinder.Find(place.Units) is not { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } path
             || path.Confidence != ExtractionConfidence.High && context.WanderDistances.Explains(place.Units))
             return null;
         found.Add((place, path));

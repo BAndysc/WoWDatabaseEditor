@@ -137,7 +137,7 @@ public class CreatureDrafter
         drafts = native.Drafts;
         var final = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
         var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
-        var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry));
+        var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !existing.IsEmpty);
         IReadOnlyList<string> notes = [.. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
             .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
         var questions = DraftQuestion.In(notes);

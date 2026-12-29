@@ -73,6 +73,15 @@ public class SpellListWriterTests
         Assert.That((Rows(native).Count > 0, HasScript(native)), Is.EqualTo((isListed, !isListed)));
     }
 
+    /// <summary>E.g. a guard which fights undead, and which nobody saw casting its fear.</summary>
+    [Test]
+    public void WhoFightsCreaturesKeepsItsRandomTargetsInTheScript()
+    {
+        var native = Move([Timer(Bolt, EventAiTarget.RandomNotTop), Timer(Shield)], new NativeRequest(Creature, false) { SpellsOnCreatures = new HashSet<uint> { Shield } });
+        Assert.That(Rows(native).Single().SpellId, Is.EqualTo(Shield));
+        Assert.That(HasScript(native));
+    }
+
     [Test]
     public void TheScriptKeepsWhatAListCannotDo()
     {

@@ -96,6 +96,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             .Concat(moments.Spawns.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
         AddNotes(record, combat, notes);
         AddNotes(record, moments, notes);
+        await AddQuestsOfDeaths(context, record, notes);
         if (hasScript)
             notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
         var summon = context.PlayerSummons.Of(entry);
@@ -112,6 +113,18 @@ public class CombatExtractor : ISniffCandidateExtractor
             SpellsOnCreatures = casts.Values.Where(s => s.OnCreatures > 0).Select(s => s.Spell).ToHashSet(),
             Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, record.Lines, notes) : []
         };
+    }
+
+    /// <summary>One of several spells in a death: the player can have a quest each time.</summary>
+    private async Task AddQuestsOfDeaths(SniffExtractionContext context, CombatRecord record, List<string> notes)
+    {
+        // (the packets of the spells don't tell their sniff)
+        if (context.Sniffs is not [var sniff])
+            return;
+        var deaths = record.DeathSpells.Because(DeathSpellReason.Death).Where(d => d.IsOneOfSeveral).ToList();
+        foreach (var death in deaths)
+            if (QuestOfOutcome.Find(sniff.Events, death.Packets, [.. deaths.Where(d => d != death).SelectMany(d => d.Packets)]) is { } quest)
+                notes.Add(DraftQuestion.Of($"{spells.Named(death.Spell)} came only while the player had the {await database.NamedQuest(quest)}, and the others never did then: rather a condition for this quest than a chance"));
     }
 
     /// <summary>The spells of the fights, the first ones first.</summary>

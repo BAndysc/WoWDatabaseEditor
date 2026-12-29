@@ -280,7 +280,7 @@ public unsafe partial class SniffEventCollector
             updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitNpcEmoteState, 0) is var oldEmote && oldEmote != emote)
         {
             AddChange(basePacket, SniffEventType.EmoteState, guid, emote, oldEmote);
-            if (CalmStateOf(guid) is { } calm)
+            if (CalmStateOf(in updated) is { } calm)
                 calm.Emotes.Change((uint)emote, basePacket.Time.ToDateTime());
         }
 
@@ -290,14 +290,19 @@ public unsafe partial class SniffEventCollector
             (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) ? health : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitHealth, 1)) != 0)
         {
             AddChange(basePacket, SniffEventType.StandState, guid, StandStateOf(bytes1), oldStandState);
-            if (CalmStateOf(guid) is { } calm)
+            if (CalmStateOf(in updated) is { } calm)
                 calm.StandStates.Change(StandStateOf(bytes1), basePacket.Time.ToDateTime());
         }
     }
 
     /// <returns>null = it fights, or it was never seen alive and out of combat</returns>
-    private SniffCreatureState? CalmStateOf(UniversalGuid guid) =>
-        (updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? null : Objects.GetValueOrDefault(guid)?.State;
+    private SniffCreatureState? CalmStateOf(ref readonly UpdateObject updated)
+    {
+        // a creature stops what it does in the same packet in which its fight starts
+        var flags = updated.Values.TryGetInt(UpdateFields.UnitFlags, out var changed) ? changed : 0;
+        flags |= updateObjectFollower.GetIntOrDefault(updated.Guid, UpdateFields.UnitFlags, 0);
+        return (flags & (long)GameDefines.UnitFlags.InCombat) != 0 ? null : Objects.GetValueOrDefault(updated.Guid)?.State;
+    }
 
     private void EquipmentUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
     {

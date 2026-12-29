@@ -131,6 +131,16 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
         return all.Count > 1 && common != null ? common.Min() : null;
     }
 
+    /// <summary>A spell of somebody else throws the creature right then: the jump is no deed of its own.</summary>
+    /// <param name="deeds">jumps</param>
+    /// <param name="spells">the client data</param>
+    /// <returns>how many of the jumps are such ones</returns>
+    public int ThrownIn(Deeds deeds, IDbcSpellService spells)
+    {
+        var hits = HitsOf(deeds).Where(h => spells.ThrowsTarget(h.Spell)).ToList();
+        return hits.Count == 0 ? 0 : deeds.TimesMs.Count(time => hits.Exists(h => time - h.TimeMs is >= 0 and <= AtOnceMs));
+    }
+
     private List<Hit> HitsOf(Deeds deeds) => ofSniffs[deeds.Sniff].GetValueOrDefault(deeds.Guid) ?? [];
 
     private bool IsHitAllTheTime(IReadOnlyList<Deeds> all, List<uint> spells)
