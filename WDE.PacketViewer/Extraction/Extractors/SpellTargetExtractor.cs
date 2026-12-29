@@ -24,13 +24,15 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
     private readonly IDbcSpellService spells;
     private readonly SpellTargetCheck check;
     private readonly ISpellTargetProvider? targets;
+    private readonly IHitScriptsProvider? hitScripts;
 
-    public SpellTargetExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, SpellTargetCheck check, IEnumerable<ISpellTargetProvider> targets)
+    public SpellTargetExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, SpellTargetCheck check, IEnumerable<ISpellTargetProvider> targets, IEnumerable<IHitScriptsProvider> hitScripts)
     {
         this.database = database;
         this.spells = spells;
         this.check = check;
         this.targets = targets.FirstOrDefault();
+        this.hitScripts = hitScripts.FirstOrDefault();
     }
 
     public string Kind => CandidateKind;
@@ -61,16 +63,32 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             var name = spells.Named(seen.Spell);
             var added = missing.Select(m => new NewSpellTarget(m, SpellTargetSpawns.Find(seen.HitUnits, m, creatures, context.CreatureSpawns.GetValueOrDefault(m.Entry) ?? []))).ToList();
             var scripts = await database.GetSpellScriptNames((int)seen.Spell);
+            var substitute = await SubstituteOf(compared);
             result.Add(new SniffCandidate
             {
                 Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
-                Notes = [.. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn), .. NotesOfCasters(context, seen.Casters)], Confidence = ConfidenceOf(compared, scripts.Count > 0, spells.IsOnlyForScripts(seen.Spell)),
+                Notes = [.. substitute != null ? new[] { substitute } : [], .. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn), .. NotesOfCasters(context, seen.Casters)], Confidence = ConfidenceOf(compared, scripts.Count > 0, spells.IsOnlyForScripts(seen.Spell)),
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
                 Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
                     hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
-                CreateQuery = missing.Count == 0 || known.HasOther ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, targets.SupportsSpawns ? added : [.. missing.Select(m => new NewSpellTarget(m))], name)
+                CreateQuery = missing.Count == 0 || known.HasOther || substitute != null ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, targets.SupportsSpawns ? added : [.. missing.Select(m => new NewSpellTarget(m))], name)
             });
         }
+    }
+
+    /// <summary>The spell takes only the closest target, and the database has another one than the sniff, whose script waits for it: with both the wrong one can be hit.</summary>
+    /// <returns>null = it has none</returns>
+    private async Task<string?> SubstituteOf(CheckedSpellTargets compared)
+    {
+        if (hitScripts == null || !compared.Seen.Search.IsNearby || compared.Hits.Any(h => compared.Known.Targets.Contains(h.Target)))
+            return null;
+        var known = compared.Known.Targets.Where(t => t.Kind == SpellTargetKind.Creature).ToList();
+        if (known.Count == 0)
+            return null;
+        var waiting = await hitScripts.WaitingFor(compared.Seen.Spell);
+        return !known.Exists(t => waiting.Contains(t.Entry)) || compared.Missing.Any(t => t.Kind == SpellTargetKind.Creature && waiting.Contains(t.Entry)) ? null
+            : DraftQuestion.Of($"The spell takes only the closest target, and in the database the script of {string.Join(", ", known.Where(t => waiting.Contains(t.Entry)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))} waits for its hit, the one of the seen target does not. " +
+                               "With rows for both the spell can hit the wrong one. No SQL is written: leave it as it is, or move the script to the seen target");
     }
 
     private string NoteOfSpawn(NewSpellTarget target) => $"It always hit the {check.Describe(target.Target)} with the guid {target.Spawn}, and another one is closer to the caster: " +
