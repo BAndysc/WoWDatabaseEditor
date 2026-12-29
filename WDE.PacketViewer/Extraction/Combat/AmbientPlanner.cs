@@ -99,6 +99,8 @@ internal sealed class AmbientPlanner
             AddAnswer(answer);
         foreach (var (answer, script) in record.AnswersOfCore)
             plan.Notes.Add($"Not in the draft: {spells.Named(answer.Reaction.Spell)}. It comes {answer.Reaction.Describe(spells.Named(script.Spell))}, and that spell has the script {script.Script} in the core: probably that one does it");
+        foreach (var deed in record.DeedsOfOthers)
+            plan.Notes.Add(deed.Describe(spells));
         if (record.EmotesOfHits is { } emotes)
             AddAnswer(emotes);
         if (record.LinesOfHits is { } lines)

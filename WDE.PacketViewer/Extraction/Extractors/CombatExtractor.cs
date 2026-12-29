@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -23,12 +24,15 @@ public class CombatExtractor : ISniffCandidateExtractor
     private readonly IDbcSpellService spells;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly CombatObserver observer;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
-    public CombatExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptDraftWriter> writers)
+    public CombatExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptDraftWriter> writers,
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
+        this.scriptUsage = scriptUsage.FirstOrDefault();
         observer = new CombatObserver(database, spells);
     }
 
@@ -62,6 +66,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         var records = context.CombatRecordsOf(observer, token);
         var precedents = writers.Count > 0 ? await writers[0]
             .PrecedentsOf(records.SelectMany(r => r.Spells.Keys.Concat(r.DeathSpells.Because(DeathSpellReason.OfMany).Select(d => d.Spell))).ToHashSet()) : null;
+        var others = await ScriptsOfOthers.Load(scriptUsage, [], records.SelectMany(r => r.Lines).SelectMany(l => l.Line.Texts));
 
         foreach (var record in records)
         {
@@ -74,7 +79,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             bool hasScript = !string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName);
             if (hasScript && !context.IncludeExisting)
                 continue;
-            result.Add(await Suggest(context, record, template, moments, precedents, hasScript));
+            result.Add(await Suggest(context, record, template, moments, precedents, others, hasScript));
         }
     }
 
@@ -88,7 +93,7 @@ public class CombatExtractor : ISniffCandidateExtractor
     }
 
     private async Task<SniffCandidate> Suggest(SniffExtractionContext context, CombatRecord record, ICreatureTemplate template, Moments moments,
-        ILookup<uint, CombatPrecedent>? precedents, bool hasScript)
+        ILookup<uint, CombatPrecedent>? precedents, ScriptsOfOthers others, bool hasScript)
     {
         var (entry, casts) = (record.Entry, record.Spells);
         var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
@@ -97,6 +102,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         AddNotes(record, combat, notes);
         AddNotes(record, moments, notes);
         await AddQuestsOfDeaths(context, record, notes);
+        var lines = others.Without(entry, record.Lines, notes);
         if (hasScript)
             notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
         var summon = context.PlayerSummons.Of(entry);
@@ -108,10 +114,10 @@ public class CombatExtractor : ISniffCandidateExtractor
             Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(SniffCandidate.MaxGuids).ToList(), Notes = notes,
             Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(moments.Deaths.SelectMany(d => d.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
             Confidence = summon is not { IsOfClass: true } && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) && !casts.Keys.Any(s => IsForSomeWithoutEnd(record, s)) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-            Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, moments.Spawns))}",
+            Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, lines, moments.Spawns))}",
             Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
             SpellsOnCreatures = casts.Values.Where(s => s.OnCreatures > 0).Select(s => s.Spell).ToHashSet(),
-            Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, record.Lines, notes) : []
+            Drafts = writers.Count > 0 ? await writers[0].Combat(entry, combat, lines, notes) : []
         };
     }
 
@@ -177,14 +183,14 @@ public class CombatExtractor : ISniffCandidateExtractor
         death.IsNeverOnSelf && death.Deaths >= SureTargets && !spells.IsAroundCaster(death.Spell) && !record.DeathSpellsOnEnemy.Contains(death.Spell) &&
         record.TargetEntries.TryGetValue(death.Spell, out var creatures) && creatures.Count == 1 ? creatures.First() : null;
 
-    private IEnumerable<string> WhatItDoes(CombatRecord record, IEnumerable<uint> spawnSpells)
+    private IEnumerable<string> WhatItDoes(CombatRecord record, IReadOnlyList<CombatLine> lines, IEnumerable<uint> spawnSpells)
     {
         var casts = record.Spells.Keys.Concat(spawnSpells)
             .Concat(record.DeathSpells.Because(DeathSpellReason.Death).Select(d => d.Spell)).Select(s => spells.Named(s)).ToList();
         if (casts.Count > 0)
             yield return $"casts {string.Join(", ", casts)}";
-        if (record.Lines.Any(l => l.Line.Text != null))
-            yield return $"{(record.Fights.Count > 0 && record.Lines[0].When != CombatCast.Spawn ? "speaks in fights" : "says")}: \"{record.Lines[0].Line.Text}\"";
+        if (lines.FirstOrDefault(l => l.Line.Text != null) is { } said)
+            yield return $"{(record.Fights.Count > 0 && said.When != CombatCast.Spawn ? "speaks in fights" : "says")}: \"{said.Line.Text}\"";
         if (record.Lines.Any(l => l.When == CombatCast.LowHealth))
             yield return "runs for help";
     }

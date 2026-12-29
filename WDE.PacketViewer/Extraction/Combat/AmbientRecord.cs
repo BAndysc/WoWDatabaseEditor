@@ -138,6 +138,36 @@ public sealed class AmbientRecord
         AnswersToSeveral = [.. AnswersToSeveral.Where(a => !scripts.ContainsKey(a.Reaction.To))];
     }
 
+    /// <summary>All which they cast outside of fights.</summary>
+    internal IReadOnlyCollection<uint> Spells => [.. Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Concat(Answers.Keys).Concat(AnswersToSeveral.Select(a => a.Reaction.Spell)).Distinct()];
+
+    /// <summary>All which they say outside of fights.</summary>
+    internal IReadOnlyCollection<string> Texts =>
+        [.. (Actions.GetValueOrDefault(AmbientKey.Lines)?.Lines.Keys ?? Enumerable.Empty<string>()).Concat(LinesOfHits?.Line.Texts ?? []).Distinct()];
+
+    /// <summary>What scripts besides the ones of the creature make it do.</summary>
+    public IReadOnlyList<DeedOfOther> DeedsOfOthers { get; private set; } = [];
+
+    /// <param name="others">spells and lines which need no script of the creature</param>
+    internal void TakeOut(IReadOnlyList<DeedOfOther> others)
+    {
+        if (others.Count == 0)
+            return;
+        DeedsOfOthers = others;
+        var keys = others.Select(o => o.What).ToHashSet();
+        bool IsOfOther(uint spell) => keys.Contains(AmbientKey.Of(spell));
+        foreach (var key in keys)
+            Actions.Remove(key);
+        Answers = Answers.Where(a => !IsOfOther(a.Key)).ToDictionary();
+        AnswersToSeveral = [.. AnswersToSeveral.Where(a => !IsOfOther(a.Reaction.Spell))];
+        if (keys.Contains(AmbientKey.Lines))
+            LinesOfHits = null;
+        foreach (var run in Runs)
+            run.RemoveAll(cast => IsOfOther(cast.Spell));
+        foreach (var pause in Pauses.Keys.Where(p => IsOfOther(p.First) || keys.Contains(p.Then)).ToList())
+            Pauses.Remove(pause);
+    }
+
     /// <summary>The casts which always come so long after an answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfAnswers { get; internal set; } = [];
     /// <summary>How many of them died.</summary>

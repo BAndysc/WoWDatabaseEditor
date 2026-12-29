@@ -58,6 +58,7 @@ public static class CreatureVerifier
         known.UnionWith(fights.FeignedDeathSpells);
         known.UnionWith(fights.SpawnSpells.Keys);
         known.UnionWith(fights.UnknownSpells);
+        known.UnionWith(script.CastsOfOthers.Keys);
 
         // the cast itself is not in the sniff when nobody saw the creature yet
         foreach (var aura in fights.SpawnAuras.Spells.Where(s => !known.Contains(s) && !fights.AllCasts.Contains(s) && spells.Exists(s) && !spells.IsBoarding(s)))

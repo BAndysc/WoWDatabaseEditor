@@ -40,8 +40,9 @@ internal sealed class MangosTextFinder(IMySqlExecutor executor, IReadOnlyList<Db
 
     private async Task ReadBroadcastTexts(IReadOnlyCollection<string> texts)
     {
-        var wanted = texts.ToHashSet();
-        var list = string.Join(", ", texts.Select(t => t.ToSqlEscapeString()));
+        // (some texts of the database have a line break at the end which was not seen, or the other way round)
+        var wanted = texts.ToLookup(text => text.TrimEnd());
+        var list = string.Join(", ", texts.Concat(wanted.SelectMany(w => new[] { w.Key, w.Key + "\n", w.Key + "\r\n" })).Distinct().Select(t => t.ToSqlEscapeString()));
         var rows = await executor.ExecuteSelectSql($"SELECT `Id`, `Text`, `Text1` FROM `broadcast_text` WHERE `Text` IN ({list}) OR `Text1` IN ({list}) ORDER BY `Id`");
         foreach (var row in rows)
         {
@@ -52,10 +53,12 @@ internal sealed class MangosTextFinder(IMySqlExecutor executor, IReadOnlyList<Db
 
         void AddText(long id, string? text)
         {
-            if (string.IsNullOrEmpty(text) || !wanted.Contains(text))
+            if (string.IsNullOrEmpty(text) || !wanted.Contains(text.TrimEnd()))
                 return;
-            textOf[id] = text;
-            result.Add(text, (uint)id);
+            var seen = wanted[text.TrimEnd()];
+            var same = seen.Contains(text) ? text : seen.First();
+            textOf[id] = same;
+            result.Add(same, (uint)id);
         }
     }
 

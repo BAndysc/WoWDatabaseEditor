@@ -26,14 +26,17 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private readonly EmoteNames emotes;
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly AmbientObserver observer;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
-    public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IEnumerable<ISniffScriptDraftWriter> writers)
+    public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IEnumerable<ISniffScriptDraftWriter> writers,
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
         namer = new AmbientNamer(spells, emotes);
         this.emotes = emotes;
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
+        this.scriptUsage = scriptUsage.FirstOrDefault();
         observer = new AmbientObserver(spells);
     }
 
@@ -100,6 +103,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
         var atStops = new PathStopReader(context.Sniffs, spells, context.StopHabitsOf).PacketsOf(context.Creatures);
         var records = observer.Observe(context.Sniffs, context.OnlyEntry, atStops);
         await CoreSpellScripts.TakeOut(records, database);
+        (await ScriptsOfOthers.Load(scriptUsage, records, [])).TakeOut(records);
         foreach (var record in records)
         {
             var (entry, things) = (record.Entry, record.Actions);

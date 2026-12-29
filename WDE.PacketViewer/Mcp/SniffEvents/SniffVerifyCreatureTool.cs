@@ -123,7 +123,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
             documents.Add(new SniffDocument(document, await SniffQueryHelpers.Load(documentManager, index, document, token)));
         List<SniffEventCollector> sniffs = [.. documents.Select(d => d.Sniff)];
         await database.WaitForCache();
-        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, emotes, reader, token);
+        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, emotes, reader, scriptUsage, token);
         var skipped = new List<string>();
         if (entries != null)
         {
@@ -136,7 +136,6 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         var drafts = ScriptDraftInput.Read(input.Drafts);
         // the scripts of a spawn have no scenes of their own
         var plays = entries != null && input.SpawnGuid == null && sceneReader != null ? new ScriptPlays(sceneReader, reader, database, spells.Value) : null;
-        var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(checker.LinesOf(entries ?? checker.Entries));
         var creatures = new List<VerifiedCreatureDto>();
         foreach (var entry in entries ?? checker.Entries)
         {
@@ -146,10 +145,6 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
             var script = await checker.Read(entry, input.SpawnGuid, drafts);
             if (entries == null && !input.IncludeWithoutScript && script.IsEmpty)
                 continue;
-            foreach (var usage in usages ?? [])
-                // (the script of the creature itself was read already, or a draft replaces it)
-                if (usage.Scripts.Find(s => s.Table != null) is { Table: not null } other)
-                    script.LinesOfOthers[usage.Text] = other;
             if (entries != null)
                 script.Notes.AddRange(await spellTargets.Value.NotesOf(sniffs, script.AllCasts));
             var scenes = plays == null ? null : await plays.Verify(entry, documents, drafts, token);

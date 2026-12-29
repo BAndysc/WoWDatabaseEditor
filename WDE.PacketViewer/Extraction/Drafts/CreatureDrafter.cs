@@ -39,9 +39,11 @@ public class CreatureDrafter
     private readonly ISniffScriptReader? reader;
     private readonly ISniffScriptComposer? composer;
     private readonly ILinesOfOthersProvider? linesOfOthers;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
     public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, EmoteNames emotes, SpellTargetCheck spellTargets,
-        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers, IEnumerable<ILinesOfOthersProvider> linesOfOthers, ICurrentCoreVersion core)
+        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers, IEnumerable<ILinesOfOthersProvider> linesOfOthers, IEnumerable<ISniffScriptUsageProvider> scriptUsage,
+        ICurrentCoreVersion core)
     {
         this.database = database;
         this.extraction = extraction;
@@ -49,6 +51,7 @@ public class CreatureDrafter
         this.emotes = emotes;
         this.spellTargets = spellTargets;
         this.core = core;
+        this.scriptUsage = scriptUsage.FirstOrDefault();
         reader = readers.FirstOrDefault();
         composer = composers.FirstOrDefault();
         this.linesOfOthers = linesOfOthers.FirstOrDefault();
@@ -65,7 +68,7 @@ public class CreatureDrafter
         var entries = request.Entries;
         var only = entries is { Count: 1 } ? entries.First() : (uint?)null;
         var candidates = await Task.Run(() => extraction.ExtractToMerge(sniffs, Kinds, only, true, token), token);
-        var checker = await CreatureChecker.Create(sniffs, only, database, spells, emotes, reader, token);
+        var checker = await CreatureChecker.Create(sniffs, only, database, spells, emotes, reader, scriptUsage, token);
 
         var summons = new PlayerSummons(sniffs, spells);
         var creatures = new List<CreatureDraft>();

@@ -236,12 +236,16 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     private void AddMissing(AmbientRecord record)
     {
         foreach (var answer in record.Answers.Values.Concat(record.AnswersToSeveral))
-            if (answer.Reaction.Spell is var spell && answer.IsOfScript(spells) && !IsCast(spell))
+            if (answer.Reaction.Spell is var spell && answer.IsOfScript(spells) && !IsCast(spell) && !script.CastsOfOthers.ContainsKey(spell))
                 comparison.AddMissing(new MissingInScript
                 {
                     What = $"casts {spells.Named(spell)} {answer.Reaction.Describe(spells.Named(answer.Reaction.To))}", Spell = spell,
                     Seen = new SeenTimes { Count = answer.Seen.Count, First = SeenRange.Of(answer.Reaction.After) }
                 }, answer.Seen.Packets);
+
+        foreach (var (spell, other) in script.CastsOfOthers)
+            if (!IsCast(spell))
+                comparison.AddNote($"{spells.Named(spell)} is not in the script, but {other} casts it");
 
         foreach (var (answer, script) in record.AnswersOfCore)
             if (!IsCast(answer.Reaction.Spell))
@@ -309,8 +313,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
     private bool IsKnown(AmbientKey key, AmbientObservation seen) =>
         script.Ambient.Any(a => a.Action.Kind == key.Kind && a.Action.Spell == key.Spell) || key.Kind switch
         {
-            AmbientKind.Lines => seen.IsScene,
+            AmbientKind.Lines => seen.IsScene || seen.Lines.Keys.All(script.LinesOfOthers.ContainsKey),
             AmbientKind.Emotes => seen.IsNoTimerOfEmotes || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains),
-            _ => !spells.Exists(key.Spell) || script.CastsElsewhere.Contains(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null })
+            _ => !spells.Exists(key.Spell) || script.CastsOfOthers.ContainsKey(key.Spell) || script.CastsElsewhere.Contains(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null })
         };
 }

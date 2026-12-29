@@ -186,6 +186,8 @@ public sealed class ScriptedCreature
                                                casts.All(c => c.How is { Cast: CombatCast.LowHealth, Target: CombatTarget.Self });
     /// <summary>Lines which scripts say that no event of the creature starts, e.g. the one of its death.</summary>
     public Dictionary<string, SniffScriptUse> LinesOfOthers { get; } = new();
+    /// <summary>What such scripts make it cast.</summary>
+    public Dictionary<uint, SniffScriptUse> CastsOfOthers { get; } = new();
 
     /// <summary>Whenever one of the events runs, the other one runs too, as far as conditions and difficulties go.</summary>
     public bool AlwaysRunTogether(ScriptPlace a, ScriptPlace b) =>
@@ -236,6 +238,8 @@ public sealed class ScriptedCreature
         part.SummonEvents.UnionWith(SummonEvents);
         foreach (var (text, other) in LinesOfOthers)
             part.LinesOfOthers[text] = other;
+        foreach (var (spell, other) in CastsOfOthers)
+            part.CastsOfOthers[spell] = other;
         part.EventsWithMore.UnionWith(EventsWithMore);
         part.EventsWithoutRoom.UnionWith(EventsWithoutRoom);
         part.Notes.AddRange(Notes);
