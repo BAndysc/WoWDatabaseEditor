@@ -96,6 +96,8 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"Not in the draft: {spells.Named(answer.Reaction.Spell)}. It comes {answer.Reaction.Describe(spells.Named(script.Spell))}, and that spell has the script {script.Script} in the core: probably that one does it");
         if (record.EmotesOfHits is { } emotes)
             AddAnswer(emotes);
+        if (record.LinesOfHits is { } lines)
+            AddAnswer(lines);
         foreach (var channel in record.EndlessChannels)
             AddChannel(channel);
         foreach (var (key, seen) in repeated)
@@ -147,6 +149,13 @@ internal sealed class AmbientPlanner
         plan.Notes.Add($"{namer.NameOf(AmbientKey.Emotes, answer.Seen)}: played at once when {spells.Named(answer.To)} of another creature hits it " +
                        $"({answer.Count} of {answer.Hits} hits, first in packet {answer.Seen.Packets[0]}): the draft has an event of that hit");
         plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), EmoteTimes = answer.Seen.Emotes, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
+    }
+
+    private void AddAnswer(HitLines lines)
+    {
+        plan.Notes.Add($"It speaks at once when {spells.Named(lines.To)} hits it ({lines.Count} of {lines.Hits} hits, first in packet {lines.Packets[0]}): the draft has an event of that hit" +
+                       (lines.IsMostlyAnswered ? "" : ". The other hits had no line: give the event a chance, or look if only the first hit of a creature makes it speak"));
+        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Lines, Line = lines.Line, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(lines.To, default) });
     }
 
     private void AddChannel(EndlessChannel channel)

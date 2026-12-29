@@ -50,6 +50,8 @@ public sealed record ScriptedLine(ScriptPlace Place, int Chance, CombatCast? Whe
     public TimeRange? RepeatInFights { get; init; }
     /// <summary>It is said when the health is in between, null = its event has nothing to do with the health.</summary>
     public HealthRange? Health { get; init; }
+    /// <summary>It is said when the spell hits the creature, null = its event has nothing to do with a hit.</summary>
+    public uint? Hit { get; init; }
 }
 
 /// <summary>In percent.</summary>

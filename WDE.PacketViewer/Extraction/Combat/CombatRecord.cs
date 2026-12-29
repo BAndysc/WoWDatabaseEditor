@@ -29,6 +29,8 @@ public sealed class CombatRecord
     public IReadOnlyList<SaidLine> SaidAt { get; internal set; } = [];
     public IReadOnlyList<string> LineNotes { get; internal set; } = [];
     /// <summary>What it says in the middle of fights.</summary>
+    /// <summary>null = no spell makes them speak</summary>
+    public HitLines? LinesOfHits { get; internal set; }
     public SpellLines SpellLines { get; internal set; } = SpellLines.None;
     /// <summary>The ones which other creatures cast in their death, too, but which come with most of its deaths.</summary>
     public IEnumerable<DeathSpell> UsualSpellsOfMany => DeathSpells.Because(DeathSpellReason.OfMany).Where(d => d.Deaths >= MinOfMany && d.Deaths * 2 >= Deaths);

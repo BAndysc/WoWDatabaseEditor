@@ -629,6 +629,30 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(HitSpell, 5, VerificationResult.Confirmed)]
+    [TestCase(OtherHit, 5, VerificationResult.Differs)]
+    [TestCase(OtherHit, 3, VerificationResult.CantTell)]
+    public void ALineComesWithTheHitOfItsSpell(uint scripted, int times, VerificationResult result)
+    {
+        fights.LinesOfHits = LinesOfHits(times);
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["No whip!"]) { Hit = scripted });
+        var verification = Verify();
+        Assert.That(verification.Checks.Single().Result, Is.EqualTo(result));
+        Assert.That(verification.Missing, Is.Empty);
+    }
+
+    [Test]
+    public void TheLinesAfterHitsAreMissing()
+    {
+        fights.LinesOfHits = LinesOfHits(3);
+        Assert.That(Verify().Missing.Single().What, Does.Contain("No whip!"));
+    }
+
+    private const uint HitSpell = 78317, OtherHit = 100;
+
+    private static HitLines LinesOfHits(int times) =>
+        new(HitSpell, [HitSpell], times, times, SceneStep.Saying(Entry, [new SniffEvent { Type = SniffEventType.Chat, Text = "No whip!" }]), [1]);
+
     [Test]
     public void ALineOfAnotherScriptIsNotMissing()
     {

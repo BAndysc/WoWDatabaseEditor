@@ -37,6 +37,8 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
             VerifyRepeat(part with { What = $"{part.What} every {repeat} in fights" }, line, repeat, timer.Pauses);
         else if (line.When is { } then && fights.SaidAt.Any(s => s.When == then && IsOneOf(line.Texts, s.Text)))
             part.CantTell("It was said then, but it can be the line of another moment as well");
+        else if (line.Hit is { } hit && fights.LinesOfHits is { } answers && answers.Line.Texts.Any(said => IsOneOf(line.Texts, said)))
+            VerifyHit(part, hit, answers);
         else if (fights.UnclearLines > 0 && !fights.Said.Keys.Any(said => IsOneOf(line.Texts, said)))
             part.CantTell($"Not heard, but it said {fights.UnclearLines} lines in a language which the player does not understand");
         else if (line.Health is { } health)
@@ -60,6 +62,16 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
         bool IsAlways(ScriptedLine l) => l.Chance == Always && l is { Place.Part: ScriptPart.Event, Texts.Count: 1 } && !script.LimitedEvents.Contains(l.Place.Index);
         return line.When == null || !IsAlways(line) ? null
             : script.Lines.TakeWhile(l => l != line).FirstOrDefault(l => l.When == line.When && IsAlways(l) && l.Place != line.Place && SceneText.Same(l.Texts[0], line.Texts[0]));
+    }
+
+    private void VerifyHit(CheckedPart part, uint hit, HitLines seen)
+    {
+        if (seen.AllBefore.Contains(hit))
+            part.Confirm();
+        else if (seen.IsSure)
+            part.Differ($"It comes when {spells.Named(seen.To)} hits it, and not {spells.Named(hit)}", seen.Packets);
+        else
+            part.CantTell($"Said {seen.Count} times, each time after a hit of {spells.Named(seen.To)}, too few to tell");
     }
 
     private void VerifyChance(CheckedPart part, ScriptedLine line, CombatLine seen)
@@ -138,6 +150,11 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
         foreach (var line in fights.Lines.Where(l => l.Line.Text != null && !(l.When == CombatCast.Timed && TextsOf(l).Any(script.Says))))
             foreach (var text in TextsOf(line).Where(IsMissing))
                 comparison.AddMissing(new MissingInScript { What = $"a line {CombatLine.NameOf(line.When)}", Text = text });
+        if (fights.LinesOfHits is { } answers && !answers.Line.Texts.Any(text => !IsMissing(text)))
+            comparison.AddMissing(new MissingInScript
+            {
+                What = $"says {ScriptDescriptions.OneOf(answers.Line.Texts)} at once when {spells.Named(answers.To)} hits it", Seen = new SeenTimes { Count = answers.Count }, IsOfLines = true
+            }, answers.Packets);
         foreach (var lines in fights.SpellLines.OfSpells)
             foreach (var text in lines.SelectMany(line => line.Texts).Where(IsMissing))
                 comparison.AddMissing(new MissingInScript { What = $"a line when it casts {spells.Named(lines.Key)}", Spell = lines.Key, Text = text }, fights.PacketsOf(lines.Key));

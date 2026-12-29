@@ -95,6 +95,8 @@ public sealed class AmbientRecord
     public IReadOnlyDictionary<uint, AmbientAnswer> Answers { get; internal set; } = new Dictionary<uint, AmbientAnswer>();
     /// <summary>No timer plays them, so they are no action. null = no spell makes them play an emote</summary>
     public EmoteAnswer? EmotesOfHits { get; internal set; }
+    /// <summary>null = no spell makes them speak</summary>
+    public HitLines? LinesOfHits { get; internal set; }
     internal SpellReactions Hits { get; } = new();
     /// <summary>How many emotes came in the moment in which each spell hit the creature.</summary>
     internal Dictionary<uint, int> EmotesAtHits { get; } = new();

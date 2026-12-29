@@ -191,7 +191,8 @@ public class EventAiScriptReader : ISniffScriptReader
             } : null, texts)
             {
                 Health = e.Id == EventAiEventType.Health && placed.IsPlain ? new HealthRange((int)e.Params[1], (int)e.Params[0]) : null,
-                RepeatInFights = e.Id == EventAiEventType.TimerInCombat && placed is { IsPlain: true, IsRepeated: true, Repeat.Max: > 0 } ? placed.Repeat : null
+                RepeatInFights = e.Id == EventAiEventType.TimerInCombat && placed is { IsPlain: true, IsRepeated: true, Repeat.Max: > 0 } ? placed.Repeat : null,
+                Hit = AnswerOf(e, 0)?.Hit
             });
     }
 

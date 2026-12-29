@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Combat;
+
+/// <summary>What creatures say when a spell hits them, e.g. the one of a quest item. Also in fights.</summary>
+/// <param name="To">the spell</param>
+/// <param name="AllBefore">all spells which hit them each time, e.g. also the one which that casts</param>
+/// <param name="Count">of the lines</param>
+/// <param name="Hits">how many times it hit them</param>
+/// <param name="Line">with all others which are said instead of it</param>
+/// <param name="Packets">of the lines</param>
+public sealed record HitLines(uint To, IReadOnlyList<uint> AllBefore, int Count, int Hits, SceneStep Line, IReadOnlyList<int> Packets)
+{
+    private const int ManyLines = 5;
+    /// <summary>In percent of the hits.</summary>
+    private const int MostlyAnswered = 50;
+
+    public bool IsSure => Count >= ManyLines && IsMostlyAnswered;
+    /// <summary>Otherwise it is said only sometimes.</summary>
+    public bool IsMostlyAnswered => Amounts.IsAtLeast(Count, Hits, MostlyAnswered);
+}
+
+/// <summary>Finds the spells which make creatures speak.</summary>
+internal sealed class HitLineFinder
+{
+    private const int MinLines = 3;
+    /// <summary>In percent of the hits: who is hit all the time says everything after a hit.</summary>
+    private const int LeastAnswered = 20;
+    /// <summary>Between the line and the begin of a fight or a death: these have lines of their own.</summary>
+    private const int BeforeMs = 500, AfterMs = 1000;
+
+    private readonly record struct Unit(int Sniff, string Guid);
+
+    private readonly IReadOnlyList<SniffEventCollector> sniffs;
+    private readonly ILookup<uint, Unit> units;
+    private readonly SeenHits hits;
+
+    public HitLineFinder(IReadOnlyList<SniffEventCollector> sniffs)
+    {
+        this.sniffs = sniffs;
+        hits = new SeenHits(sniffs.Select(s => s.Events));
+        units = sniffs.SelectMany((sniff, i) => sniff.Events.Where(e => e is { IsOfCreature: true, Guid: not null, Entry: not null }).DistinctBy(e => (e.Guid, e.Entry)).Select(e => (Entry: e.Entry!.Value, Unit: new Unit(i, e.Guid!))))
+            .ToLookup(u => u.Entry, u => u.Unit);
+    }
+
+    /// <param name="entry">of the creatures</param>
+    /// <returns>null = not all of their lines come right after the same spell</returns>
+    public HitLines? Find(uint entry)
+    {
+        var (lines, deeds) = (new SeenLines(), new List<SeenHits.Deeds>());
+        var packets = new List<int>();
+        foreach (var (sniff, guid) in units[entry])
+        {
+            var said = LinesOf(sniffs[sniff].EventsByGuid[guid].ToList());
+            foreach (var line in said)
+            {
+                lines.Add(line);
+                packets.Add(line.Packet);
+            }
+            deeds.Add(new SeenHits.Deeds(sniff, guid, [.. said.Select(l => l.TimeMs)]));
+        }
+        if (lines.Times < MinLines || hits.SpellsBeforeAll(deeds) is not { Count: > 0 } before)
+            return null;
+        // the one which hits them without a line, too, does something else
+        var (spell, count) = before.Select(s => (Spell: s, Hits: deeds.Sum(d => hits.CountOf(d, s)))).MinBy(s => (s.Hits, s.Spell));
+        return Amounts.IsAtLeast(lines.Times, count, LeastAnswered)
+            ? new HitLines(spell, before, lines.Times, count, SceneStep.Saying(entry, lines.Values.OrderByDescending(l => l.Count).Select(l => l.First)), packets) : null;
+    }
+
+    private static List<SniffEvent> LinesOf(IReadOnlyList<SniffEvent> events)
+    {
+        var turns = events.Where(e => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction or SniffEventType.Death).Select(e => e.TimeMs).ToList();
+        return events.Where(e => e is { Type: SniffEventType.Chat, Text.Length: > 0 } && SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText
+                                 && !turns.Exists(turn => turn - e.TimeMs is >= -BeforeMs and <= AfterMs)).ToList();
+    }
+}

@@ -13,6 +13,8 @@ public enum ScriptSubjectKind
     DeathLine,
     SpawnLine,
     FightLine,
+    /// <summary>When a spell hits it.</summary>
+    HitLine,
     Flight,
     AmbientSpell,
     AmbientEmotes,
@@ -23,7 +25,7 @@ public enum ScriptSubjectKind
 
 public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0)
 {
-    public bool IsLine => Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine or ScriptSubjectKind.FightLine;
+    public bool IsLine => Kind is ScriptSubjectKind.AggroLine or ScriptSubjectKind.DeathLine or ScriptSubjectKind.SpawnLine or ScriptSubjectKind.FightLine or ScriptSubjectKind.HitLine;
 }
 
 /// <summary>An event of the draft in the place of one of the script, or after them when there is none. From 0.</summary>
@@ -314,6 +316,8 @@ public sealed class CreatureScriptMerger
             // (what it says with a spell belongs to the spell)
             else if (line.RepeatInFights != null && !script.Casts.Any(c => c.Place == line.Place))
                 yield return Of(line.Place, ScriptSubjectKind.FightLine);
+            else if (line.Hit is { } hit)
+                yield return Of(line.Place, ScriptSubjectKind.HitLine, hit);
         foreach (var credit in script.Credits)
             yield return Of(credit.Place, ScriptSubjectKind.Credit, credit.Creature);
         foreach (var flight in script.Flights)

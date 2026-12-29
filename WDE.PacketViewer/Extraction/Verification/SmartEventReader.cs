@@ -168,7 +168,8 @@ internal sealed class SmartEventReader
             creature.Lines.Add(new ScriptedLine(place, chance, MomentOfLine(), lines)
             {
                 Health = e.Id == SmartEventType.Health && IsPlain ? new HealthRange((int)e.Params[0], (int)e.Params[1]) : null,
-                RepeatInFights = e.Id == SmartEventType.UpdateInCombat && IsPlain && RepeatTime.Max > 0 && !isOnce ? RepeatTime : null
+                RepeatInFights = e.Id == SmartEventType.UpdateInCombat && IsPlain && RepeatTime.Max > 0 && !isOnce ? RepeatTime : null,
+                Hit = e is { Id: SmartEventType.SpellHit, Params: [> 0 and var hit, ..] } ? (uint)hit : null
             });
     }
 

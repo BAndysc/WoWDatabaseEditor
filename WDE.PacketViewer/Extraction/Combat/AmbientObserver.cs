@@ -71,8 +71,10 @@ public sealed class AmbientObserver
             var sniff = i;
             new SniffPass(sniffs[i], onlyEntry, records, spells, atStops == null ? null : packet => atStops.Contains(new SniffPacket(sniff, packet))).Observe();
         }
+        var lines = new HitLineFinder(sniffs);
         foreach (var record in records.Values)
         {
+            record.LinesOfHits = lines.Find(record.Entry);
             var answers = new Dictionary<uint, AmbientAnswer>();
             foreach (var reaction in record.Hits.Find())
                 if (record.Actions.Remove(AmbientKey.Of(reaction.Spell), out var seen))

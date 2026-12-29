@@ -114,7 +114,10 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     /// <summary>The spell which hits the creatures right before each of a few deeds, e.g. the lines of a scene.</summary>
     /// <param name="all">at least two</param>
     /// <returns>null = there is none</returns>
-    public uint? SpellBeforeAll(IReadOnlyList<Deeds> all)
+    public uint? SpellBeforeAll(IReadOnlyList<Deeds> all) => SpellsBeforeAll(all) is { Count: > 0 } common ? common[0] : null;
+
+    /// <summary>All such spells, in the order of their ids.</summary>
+    public IReadOnlyList<uint> SpellsBeforeAll(IReadOnlyList<Deeds> all)
     {
         HashSet<uint>? common = null;
         foreach (var deeds in all)
@@ -126,9 +129,9 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
                 else
                     common.IntersectWith(before);
                 if (common.Count == 0)
-                    return null;
+                    return [];
             }
-        return all.Count > 1 && common != null ? common.Min() : null;
+        return all.Sum(d => d.TimesMs.Count) > 1 && common != null ? [.. common.Order()] : [];
     }
 
     /// <summary>A spell without an effect of its own, which hits the creatures right before each of a few casts: what they do then is all that it is for.</summary>
@@ -146,6 +149,9 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
         var hits = HitsOf(deeds).Where(h => spells.ThrowsTarget(h.Spell)).ToList();
         return hits.Count == 0 ? 0 : deeds.TimesMs.Count(time => hits.Exists(h => time - h.TimeMs is >= 0 and <= AtOnceMs));
     }
+
+    /// <summary>How many times the spell hit the creature.</summary>
+    public int CountOf(Deeds deeds, uint spell) => HitsOf(deeds).Count(h => h.Spell == spell);
 
     private List<Hit> HitsOf(Deeds deeds) => ofSniffs[deeds.Sniff].GetValueOrDefault(deeds.Guid) ?? [];
 

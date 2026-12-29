@@ -64,9 +64,11 @@ public sealed class CombatObserver
             new FightRecorder(sniff, onlyEntry, deathSpells, talk, records, database, spells).Run();
             talk.EndOfSniff();
         }
+        var lines = new HitLineFinder(sniffs);
         foreach (var record in records.Values)
         {
             token.ThrowIfCancellationRequested();
+            record.LinesOfHits = lines.Find(record.Entry);
             Summarize(record, deathSpells, talk);
         }
         return records.Values.ToList();
@@ -165,8 +167,9 @@ public sealed class CombatObserver
     {
         record.Lines = talk.LinesOf(record.Entry, notes, SpellLines.FindNearDeath(record.Fights));
         record.SaidAt = talk.SaidAt(record.Entry);
-        record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), record.Lines.SelectMany(l => l.Line.Texts).ToHashSet());
-        var chatter = FightChatter.Find(record.Entry, record.Fights, record.Lines.SelectMany(l => l.Line.Texts)
+        var explained = record.Lines.SelectMany(l => l.Line.Texts).Concat(record.LinesOfHits?.Line.Texts ?? []).ToHashSet();
+        record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), explained);
+        var chatter = FightChatter.Find(record.Entry, record.Fights, explained
             .Concat(record.SpellLines.OfSpells.SelectMany(l => l).SelectMany(line => line.Texts)).ToHashSet());
         if (chatter?.Timer is { } timer)
         {

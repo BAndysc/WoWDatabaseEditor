@@ -249,7 +249,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             var isBuff = record.BuffDurationOf(key, seen, spells) != null;
             var isRepeated = seen.Intervals.Count >= RegularIntervals && !seen.Stops && record.IsOfEntry(key, seen);
             var once = record.OnceAfterSpawn(key, seen, spells);
-            if (!isBuff && !isRepeated && once == null || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
+            if (!isBuff && !isRepeated && once == null || key.Kind == AmbientKind.Lines && record.LinesOfHits != null || IsKnown(key, seen) || triggered.Contains(key.Spell) && key.Kind == AmbientKind.Spell)
                 continue;
             if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))
             {
