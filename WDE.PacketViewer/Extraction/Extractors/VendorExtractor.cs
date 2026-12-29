@@ -86,6 +86,11 @@ public class VendorExtractor : ISniffCandidateExtractor
             var notSeen = Missing(known, sniffed, vendors.HasExtendedCost).Count;
             if (notSeen > 0)
                 notes.Add($"Not in the sniff: {notSeen} items of the database, the client gets only those the player may see (class, reputation, quests)");
+            // later clients have no ammunition: its vendors sell food in the place of it
+            var soldAmmo = isNewer && (template.NpcFlags & GameDefines.NpcFlags.VendorAmmo) != 0
+                && context.Creatures.Where(c => c.Entry == entry).All(c => c.First.Look is not { } look || (look.NpcFlags & (uint)GameDefines.NpcFlags.VendorAmmo) == 0);
+            if (soldAmmo)
+                notes.Add("It sells ammunition in the database, which the newer client does not have any more: probably these items only took its place");
             if (unknown > 0)
                 notes.Add($"Left out: {unknown} items which the editor does not have");
             // the number is what was left at that moment, the time in which it comes back is never sent
@@ -98,7 +103,7 @@ public class VendorExtractor : ISniffCandidateExtractor
             {
                 Id = $"vendor:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 Packets = lists.Select(l => l.Packet).Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = limited > 0 || isNewer ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+                Confidence = soldAmmo ? ExtractionConfidence.Low : limited > 0 || isNewer ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) sells the same as in the database"
                     : $"{template.Name} ({entry}) sells {missing.Count} more {(missing.Count == 1 ? "item" : "items")}",
                 Details = new

@@ -69,8 +69,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     public static CreatureTemplateUpdate? Compare(ICreatureTemplate template, IReadOnlyList<SniffCreatureLook> looks, bool sameNpcFlags)
     {
         var faction = Usual(looks.Where(l => l.Faction != 0).Select(l => l.Faction));
-        var walk = Usual(looks.Where(l => l.SpeedWalk > 0).Select(l => MathF.Round(l.SpeedWalk, SpeedDecimals)));
-        var run = Usual(looks.Where(l => l.SpeedRun > 0).Select(l => MathF.Round(l.SpeedRun, SpeedDecimals)));
+        var walk = Usual(looks.Where(l => l is { SpeedWalk: > 0, IsMounted: false }).Select(l => MathF.Round(l.SpeedWalk, SpeedDecimals)));
+        var run = Usual(looks.Where(l => l is { SpeedRun: > 0, IsMounted: false }).Select(l => MathF.Round(l.SpeedRun, SpeedDecimals)));
         // not every player gets every flag, but whoever gets it, gets it from the template
         var npcFlags = sameNpcFlags ? looks.Aggregate(0u, (all, l) => all | l.NpcFlags) & TemplateNpcFlags & ~(uint)template.NpcFlags : 0;
         var update = new CreatureTemplateUpdate
@@ -119,6 +119,14 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 var others = added & ~VendorNpcFlags;
                 update = update.Value with { AddNpcFlags = others == 0 ? null : others };
                 notes.Add("The flag of vendors is left out: it sells nothing in the database, and the sniff is of a newer client");
+            }
+            // later clients have no ammunition, its vendors sell food there
+            if (update?.AddNpcFlags is { } food && (food & (uint)GameDefines.NpcFlags.VendorFood) != 0 && (template.NpcFlags & GameDefines.NpcFlags.VendorAmmo) != 0
+                && units.TrueForAll(u => (u.First.Look!.NpcFlags & (uint)GameDefines.NpcFlags.VendorAmmo) == 0) && context.AgeOf(units[0]).IsNewer)
+            {
+                var others = food & ~(uint)GameDefines.NpcFlags.VendorFood;
+                update = update.Value with { AddNpcFlags = others == 0 ? null : others };
+                notes.Add("The flag of food is left out: the newer client has no ammunition, and its vendors sell food instead");
             }
             if (update is { } speeds && context.AgeOf(units[0]).IsNewer)
                 update = WithoutUsualSpeeds(speeds);

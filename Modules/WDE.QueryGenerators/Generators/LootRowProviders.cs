@@ -78,13 +78,15 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
         var where = $"`{Drops.Item}` IN ({string.Join(", ", items)}) AND {Drops.IsItem}";
         var chances = new Dictionary<int, List<float>>();
         var forQuest = new Dictionary<int, int>();
+        var lootIds = new Dictionary<int, List<uint>>();
         // 0 = an equal part of its group: that says nothing about others
-        var rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, ABS(`{Drops.Chance}`), {Drops.IsForQuest} FROM `{TableOf(type).Table}` WHERE {where} AND `{Drops.Chance}` <> 0");
+        var rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, ABS(`{Drops.Chance}`), {Drops.IsForQuest}, `entry` FROM `{TableOf(type).Table}` WHERE {where} AND `{Drops.Chance}` <> 0");
         foreach (var row in rows)
         {
             var item = System.Convert.ToInt32(rows.Value(row, 0));
             if (!chances.TryGetValue(item, out var ofItem))
-                chances[item] = ofItem = [];
+                (chances[item], lootIds[item]) = (ofItem = [], []);
+            lootIds[item].Add(System.Convert.ToUInt32(rows.Value(row, 3)));
             ofItem.Add(System.Convert.ToSingle(rows.Value(row, 1)));
             if (System.Convert.ToBoolean(rows.Value(row, 2)))
                 forQuest[item] = forQuest.GetValueOrDefault(item) + 1;
@@ -101,7 +103,7 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
             ofItem.Sort();
             SharedDrop? shared = references.TryGetValue(item, out var reference) ? reference : null;
             var isForQuest = ofItem.Count == 0 ? shared is { ForQuest: true } : forQuest.GetValueOrDefault(item) * 2 > ofItem.Count;
-            result.Add(new UsualDrop(item, ofItem.Count, ofItem.Count == 0 ? 0 : ofItem[ofItem.Count / 2], shared?.Id, isForQuest));
+            result.Add(new UsualDrop(item, ofItem.Count, ofItem.Count == 0 ? 0 : ofItem[ofItem.Count / 2], shared?.Id, isForQuest, lootIds.TryGetValue(item, out var ids) ? ids : []));
         }
         return result;
     }

@@ -15,7 +15,8 @@ public readonly record struct LootRow(int Item, bool IsCurrency, float Chance, b
 /// <param name="Chance">in percents, of the middle one of them</param>
 /// <param name="Reference">a loot shared by many which has it, too</param>
 /// <param name="ForQuest">most of them drop it only for those who have the quest</param>
-public readonly record struct UsualDrop(int Item, int Sources, float Chance, uint? Reference, bool ForQuest);
+/// <param name="LootIds">the own loot of those who drop it</param>
+public readonly record struct UsualDrop(int Item, int Sources, float Chance, uint? Reference, bool ForQuest, IReadOnlyList<uint> LootIds);
 
 /// <summary>Writes single rows of loot. Registered only for the cores which have the tables.</summary>
 [NonUniqueProvider]
