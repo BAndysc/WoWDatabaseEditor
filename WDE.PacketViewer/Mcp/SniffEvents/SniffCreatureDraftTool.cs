@@ -94,6 +94,9 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         "when you change one, check it with sniff_verify_creature (drafts). Creatures whose scripts have problems which can't be solved so come without drafts, " +
         "with notes. What needs no script but a row of a table (auras, equipment, paths...) is listed too when you ask for entries. Answer the openQuestions first and read the notes: what makes a creature cast can't be seen in a sniff, only guessed. Scenes are drafted with sniff_scene_draft.";
 
+    private const string ScoreIsNoProof = "The score of a draft compares it with the packets it was made of: 100 tells that nothing contradicts it, not that a timer is really a timer " +
+        "and not a part of a scene, a talk or a signal. Look with sniff_events at what others do right before";
+
     protected override async Task<SniffCreatureDraftOutput> Execute(SniffCreatureDraftInput input, CancellationToken token)
     {
         if (!drafter.Value.IsSupported)
@@ -108,7 +111,7 @@ public class SniffCreatureDraftTool : McpTool<SniffCreatureDraftInput, SniffCrea
         IReadOnlyList<NativeSuggestions> native = entries == null ? [] : await NativeSuggestionsOf(sniffs, entries, input.MinConfidence, token);
         return new SniffCreatureDraftOutput
         {
-            Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Note = CombatExtractor.MomentsAreGuesses,
+            Total = creatures.Count, Warning = spells.Value.WarningOfMissingData(), Note = $"{CombatExtractor.MomentsAreGuesses}. {ScoreIsNoProof}",
             Creatures = [.. creatures.Skip(input.Offset).Take(input.Limit).Select(c => input.OnlySummary ? c.Summary() : c)], WithoutDraft = without.Count > 0 ? without : null,
             TableSuggestions = native.Count > 0 ? native : null
         };
