@@ -473,7 +473,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     {
         var first = 0;
         for (int i = 1; i < lines.Count; ++i)
-            if (IsAnswer(lines[i], events, OfQuest, lines[i - 1].Packet) && !IsBusyWithScene(lines[i - 1], lines[i], events))
+            if (IsAnswer(lines[i], events, OfQuest, lines[i - 1].TimeMs) && !IsBusyWithScene(lines[i - 1], lines[i], events))
             {
                 yield return lines[first..i];
                 first = i;
@@ -481,16 +481,22 @@ public class SceneExtractor : ISniffCandidateExtractor
         yield return lines[first..];
     }
 
-    /// <summary>The player takes the next quest while the creature still casts what it began before: the line goes on with that scene.</summary>
+    /// <summary>The player takes the next quest while the creature still casts what it began before, or still plays what it began: the line
+    /// goes on with that scene.</summary>
     private static bool IsBusyWithScene(SniffEvent last, SniffEvent line, IReadOnlyList<SniffEvent> events)
     {
         uint? begun = null;
-        var hasQuest = false;
+        bool hasQuest = false, isPlaying = false;
         for (int i = events.FirstAt(last.TimeMs); i < events.Count && events[i].Packet < line.Packet; ++i)
             switch (events[i])
             {
-                case { Type: SniffEventType.QuestAccept or SniffEventType.QuestReward } quest when quest.Packet > last.Packet:
+                case { Type: SniffEventType.QuestAccept or SniffEventType.QuestReward } quest when quest.TimeMs > last.TimeMs:
+                    if (isPlaying)
+                        return true;
                     hasQuest = true;
+                    break;
+                case { Type: SniffEventType.EmoteState, Id: var state } pose when pose.Guid == line.Guid && pose.Packet > last.Packet:
+                    isPlaying = state > 0;
                     break;
                 case { Type: SniffEventType.SpellCastStart, Spell: { } spell } start when !hasQuest && start.Guid == line.Guid && start.Packet > last.Packet:
                     begun = spell;
@@ -524,11 +530,11 @@ public class SceneExtractor : ISniffCandidateExtractor
     /// <param name="line">of a creature</param>
     /// <param name="events">of the sniff</param>
     /// <param name="deeds">of the player, with the creature</param>
-    /// <param name="afterPacket">the player does it after it</param>
-    private static bool IsAnswer(SniffEvent line, IReadOnlyList<SniffEvent> events, SniffEventType[] deeds, int afterPacket = 0)
+    /// <param name="afterMs">the player does it later than that: an answer can come one packet before the deed, at the same time</param>
+    private static bool IsAnswer(SniffEvent line, IReadOnlyList<SniffEvent> events, SniffEventType[] deeds, long afterMs = long.MinValue)
     {
-        for (int i = events.FirstAt(line.TimeMs - SceneTrigger.MaxDelay); i < events.Count && events[i].Packet < line.Packet; ++i)
-            if (events[i] is var deed && deed.Packet > afterPacket && deed.Guid == line.Guid && deeds.Contains(deed.Type))
+        for (int i = events.FirstAt(line.TimeMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= line.TimeMs; ++i)
+            if (events[i] is var deed && deed.TimeMs > afterMs && deed.Guid == line.Guid && deeds.Contains(deed.Type))
                 return true;
         return false;
     }

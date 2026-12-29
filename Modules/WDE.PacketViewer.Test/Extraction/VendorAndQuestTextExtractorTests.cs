@@ -30,6 +30,8 @@ public class VendorAndQuestTextExtractorTests
         Assert.That(ofTokens, Is.EqualTo(new[] { Item(5, cost: 7) }));
         Assert.That(VendorExtractor.RemoveRepriced(ofGold, gold), Is.EqualTo(1), "only the one with a price of its own");
         Assert.That(ofGold, Is.EqualTo(new[] { Item(4), Item(5, cost: 7) }));
+        List<VendorItemRow> forOtherTokens = [Item(1, cost: 9)];
+        Assert.That(VendorExtractor.RemoveRepriced(forOtherTokens, gold), Is.EqualTo(1), "it is sold already, only the price is another one");
     }
 
     [Test]

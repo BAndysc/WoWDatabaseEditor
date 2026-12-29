@@ -23,6 +23,10 @@ public class CoverageExtractor : ISniffCandidateExtractor
         SniffEventType.AnimKitSet, SniffEventType.ObjectSound, SniffEventType.Jump, SniffEventType.VehicleEnter
     ];
 
+    private static readonly SniffEventType[] Gestures = [SniffEventType.Emote, SniffEventType.AnimKitOneshot, SniffEventType.ObjectSound];
+    /// <summary>With fewer nobody can tell when they come.</summary>
+    private const int LeastGestures = 3;
+
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly IParameterFactory parameters;
@@ -77,8 +81,12 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 continue;
             var summon = context.PlayerSummons.Of(group.Key);
             List<string> notes = [.. deeds.Describe(spells, parameters)];
-            if (DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting) is { } cause)
-                notes.Add(await cause.Describe(database, spells));
+            var cause = DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting);
+            if (cause is { } before)
+                notes.Add(await before.Describe(database, spells));
+            var isTooLittle = cause == null && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
+            if (isTooLittle)
+                notes.Add("Seen too rarely to tell when it does that");
             var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.Sniffs.Select(s => s.Events), group.Key, HasCoreScript) : null;
             if (partner is { } other && database.GetCachedCreatureTemplate(other.Entry) is { } speaker)
                 notes.Insert(0, $"{other.Lines} of its {other.All} lines come together with lines of {speaker.Name} ({speaker.Entry}), whose script {speaker.ScriptName} is in the code of the core: probably that one speaks for both");
@@ -91,7 +99,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = group.Select(c => c.GuidString).Distinct().Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
                 Packets = [.. deeds.Packets],
                 Notes = notes,
-                Confidence = partner != null || summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = partner != null || isTooLittle || summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
         }

@@ -151,6 +151,21 @@ public class SceneExtractorTests
         Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
     }
 
+    [TestCase(true, 1, Description = "it still reads the book which the first quest was about")]
+    [TestCase(false, 2)]
+    public void TheNextQuestDoesNotEndASceneInTheMiddleOfAPlay(bool reads, int scenes)
+    {
+        const uint reading = 69;
+        List<SniffEvent> events =
+        [
+            // (the line comes one packet before the reward, at the same time)
+            Event(1, 1000, SniffEventType.Chat, "a", "%s reads the journal"), Event(2, 1000, SniffEventType.QuestReward, "a", quest: 76), Event(3, 1300, SniffEventType.EmoteState, "a"),
+            Event(4, 6500, SniffEventType.QuestAccept, "a", quest: 77), Event(5, 7900, SniffEventType.EmoteState, "a"), Event(6, 8000, SniffEventType.Chat, "a", "Astounding!")
+        ];
+        events[2].Id = reads ? reading : 0;
+        Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
+    }
+
     [TestCase(true, false, 1)]
     [TestCase(false, false, 0, Description = "nothing tells why it says it")]
     [TestCase(true, true, 0, Description = "it says it all the time")]
