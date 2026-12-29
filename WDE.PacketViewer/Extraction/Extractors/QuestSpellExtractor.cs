@@ -1,0 +1,74 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Services;
+using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Spells which quest givers cast when their quest is accepted: the core does it without a script.</summary>
+[AutoRegister]
+[SingleInstance]
+public class QuestSpellExtractor : ISniffCandidateExtractor
+{
+    public const string CandidateKind = "questspell";
+
+    private readonly ICachedDatabaseProvider database;
+    private readonly IDbcSpellService spells;
+    private readonly IQuestSpellProvider? questSpells;
+
+    public QuestSpellExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<IQuestSpellProvider> questSpells)
+    {
+        this.database = database;
+        this.spells = spells;
+        this.questSpells = questSpells.FirstOrDefault();
+    }
+
+    public string Kind => CandidateKind;
+    public string Description => "Spells which a quest giver casts on the player in the moment in which the quest is accepted (a field of the quest, no script)";
+
+    /// <summary>For the reader of the suggestion.</summary>
+    public readonly record struct SeenSpell(uint Quest, uint Spell, uint Database, int Times);
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    {
+        if (questSpells == null)
+            return;
+        var found = context.Sniffs.SelectMany(AcceptSpell.Find);
+        foreach (var ofQuest in found.GroupBy(f => f.Quest))
+        {
+            token.ThrowIfCancellationRequested();
+            var first = ofQuest.First();
+            if (context.OnlyEntry is { } only && first.Accept.Entry != only || await database.GetQuestTemplate(first.Quest) is not { } quest)
+                continue;
+            var known = await questSpells.GetAcceptSpell(first.Quest);
+            var isScripted = known != first.Spell && await questSpells.IsCastByScript(first.Quest, first.Spell);
+            if ((known == first.Spell || isScripted) && !context.IncludeExisting)
+                continue;
+            var name = spells.Named(first.Spell);
+            var (exists, times) = (spells.SpellCount == 0 || spells.Exists(first.Spell), ofQuest.Count());
+            var notes = new List<string>();
+            if (known != 0 && known != first.Spell)
+                notes.Add($"In the database the quest casts {spells.Named(known)}");
+            if (!exists)
+                notes.Add("The client data has no such spell: it can be of a newer client");
+            if (isScripted)
+                notes.Add("A script casts it when the quest is accepted. The field of the quest does the same without a script: use only one of them");
+            result.Add(new SniffCandidate
+            {
+                Id = $"{CandidateKind}:{first.Quest}", Kind = Kind, Notes = notes, Entry = first.Accept.IsOfCreature ? first.Accept.Entry : null,
+                Packets = ofQuest.Select(f => f.Cast.Packet).Take(SniffCandidate.MaxPackets).ToList(),
+                Confidence = !exists ? ExtractionConfidence.Low : known != 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+                Title = $"\"{quest.Name}\" ({first.Quest}): {name} is cast on the player when it is accepted",
+                Details = new SeenSpell(first.Quest, first.Spell, known, times),
+                CreateQuery = !exists || isScripted || known == first.Spell ? null : _ => Task.FromResult<IQuery?>(questSpells.SetAcceptSpell(first.Quest, first.Spell, quest.Name))
+            });
+        }
+    }
+}

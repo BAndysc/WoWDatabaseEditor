@@ -51,6 +51,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IQuestTextProvider> questTexts;
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
     private readonly IEnumerable<ISpellClickProvider> spellClicks;
+    private readonly IEnumerable<IQuestSpellProvider> questSpells;
     private readonly IEnumerable<ISharedSpawnProvider> sharedSpawns;
     private readonly IEnumerable<ISpellTargetProvider> spellTargets;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
@@ -91,6 +92,7 @@ public class QueryGeneratorTester
         IEnumerable<IQuestTextProvider> questTexts,
         IEnumerable<ICreatureEquipmentProvider> equipment,
         IEnumerable<ISpellClickProvider> spellClicks,
+        IEnumerable<IQuestSpellProvider> questSpells,
         IEnumerable<ISharedSpawnProvider> sharedSpawns,
         IEnumerable<ISpellTargetProvider> spellTargets,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
@@ -112,6 +114,7 @@ public class QueryGeneratorTester
         this.eventGameObject = eventGameObject;
         this.equipment = equipment;
         this.spellClicks = spellClicks;
+        this.questSpells = questSpells;
         this.sharedSpawns = sharedSpawns;
         this.spellTargets = spellTargets;
         this.vehicleRiders = vehicleRiders;
@@ -439,6 +442,13 @@ public class QueryGeneratorTester
             {
                 spellClick.GetSpells(1).GetAwaiter().GetResult();
                 return spellClick.Add(0xFFFFFF - 1, 46598, NpcSpellClickFlags.CasterClicker, "it's");
+            };
+        foreach (var questSpell in questSpells)
+            yield return () =>
+            {
+                questSpell.GetAcceptSpell(1).GetAwaiter().GetResult();
+                questSpell.IsCastByScript(1, 2).GetAwaiter().GetResult();
+                return questSpell.SetAcceptSpell(0xFFFFFF - 1, 46598, "it's");
             };
         foreach (var spellTarget in spellTargets)
             yield return () =>

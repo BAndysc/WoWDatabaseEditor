@@ -1,0 +1,77 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
+using WDE.SqlQueryGenerator;
+
+namespace WDE.QueryGenerators.Generators;
+
+/// <summary>Where the spell of a quest is.</summary>
+internal abstract class QuestSpellProvider(IMySqlExecutor executor, string table, string keyColumn, string spellColumn) : IQuestSpellProvider
+{
+    protected readonly DatabaseTable Table = DatabaseTable.WorldTable(table);
+
+    public async Task<uint> GetAcceptSpell(uint quest)
+    {
+        var rows = await executor.ExecuteSelectSql($"SELECT `{spellColumn}` FROM `{table}` WHERE `{keyColumn}` = {quest}");
+        return rows.Select(row => Convert.ToUInt32(rows.Value(row, 0))).FirstOrDefault();
+    }
+
+    /// <summary>Counts the steps of scripts which cast the spell when the quest is accepted.</summary>
+    protected abstract string ScriptsQuery(uint quest, uint spell);
+
+    public async Task<bool> IsCastByScript(uint quest, uint spell)
+    {
+        var rows = await executor.ExecuteSelectSql(ScriptsQuery(quest, spell));
+        return rows.Any(row => Convert.ToInt64(rows.Value(row, 0)) > 0);
+    }
+
+    public virtual IQuery SetAcceptSpell(uint quest, uint spell, string? comment)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(Table).Where(row => row.Column<uint>(keyColumn) == quest).Set(spellColumn, spell).Update(comment);
+        return transaction.Close();
+    }
+}
+
+/// <summary>Only some quests have a row there.</summary>
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityMaster", "TrinityCata", "TrinityWrath", "Azeroth")]
+internal class TrinityQuestSpellProvider(IMySqlExecutor executor) : QuestSpellProvider(executor, "quest_template_addon", "ID", "SourceSpellID")
+{
+    private const int EventQuestAccepted = 19;
+    private const int ActionCast = 11, ActionInvokerCast = 85, ActionInvokerCastOfNewerCores = 134, ActionCallTimedList = 80;
+    private const int SourceTimedList = 9;
+
+    protected override string ScriptsQuery(uint quest, uint spell)
+    {
+        var casts = $"`action_type` IN ({ActionCast}, {ActionInvokerCast}, {ActionInvokerCastOfNewerCores}) AND `action_param1` = {spell}";
+        var atAccept = $"`event_type` = {EventQuestAccepted} AND `event_param1` IN (0, {quest})";
+        return $"SELECT COUNT(*) FROM `smart_scripts` WHERE {atAccept} AND {casts} UNION ALL " +
+               $"SELECT COUNT(*) FROM `smart_scripts` JOIN (SELECT `action_param1` AS `list` FROM `smart_scripts` WHERE {atAccept} AND `action_type` = {ActionCallTimedList}) AS `called` ON `entryorguid` = `called`.`list` " +
+               $"WHERE `source_type` = {SourceTimedList} AND {casts}";
+    }
+
+    public override IQuery SetAcceptSpell(uint quest, uint spell, string? comment)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Table(Table).InsertIgnore(new { ID = quest });
+        transaction.Add(base.SetAcceptSpell(quest, spell, comment));
+        return transaction.Close();
+    }
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
+internal class MangosQuestSpellProvider(IMySqlExecutor executor) : QuestSpellProvider(executor, "quest_template", "entry", "SrcSpell")
+{
+    private const int CommandCastSpell = 15;
+
+    protected override string ScriptsQuery(uint quest, uint spell) =>
+        $"SELECT COUNT(*) FROM `dbscripts_on_quest_start` JOIN `quest_template` ON `quest_template`.`StartScript` = `dbscripts_on_quest_start`.`id` " +
+        $"WHERE `quest_template`.`entry` = {quest} AND `command` = {CommandCastSpell} AND `datalong` = {spell}";
+}

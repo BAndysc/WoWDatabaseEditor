@@ -56,7 +56,19 @@ public class PhaseExtractor : ISniffCandidateExtractor
         var known = await ReadKnownAreas(auras.Keys);
         foreach (var aura in auras.Values)
             if (context.IncludeExisting || !known.Contains(aura.Spell) && !aura.IsOfPlayer)
-                result.Add(await ToCandidate(aura, known[aura.Spell].ToList()));
+                result.Add(await ToCandidate(aura, known[aura.Spell].ToList(), GivenBy(context, aura)));
+    }
+
+    /// <returns>what the giver of its quest casts at the accept and brings the aura, null = nothing does</returns>
+    private static AcceptSpell? GivenBy(SniffExtractionContext context, SeenPlayerAura aura)
+    {
+        if (!aura.StartActive)
+            return null;
+        foreach (var sniff in context.Sniffs)
+            foreach (var spell in AcceptSpell.Find(sniff))
+                if (spell.Quest == aura.Start && spell.Gives(aura.Spell, sniff))
+                    return spell;
+        return null;
     }
 
     /// <summary>The areas of spell_area by the spell.</summary>
@@ -68,7 +80,8 @@ public class PhaseExtractor : ISniffCandidateExtractor
 
     /// <param name="aura">of the player</param>
     /// <param name="knownAreas">where the database gives it already</param>
-    private async Task<SniffCandidate> ToCandidate(SeenPlayerAura aura, List<uint> knownAreas)
+    /// <param name="givenBy">the spell of its quest which brings it</param>
+    private async Task<SniffCandidate> ToCandidate(SeenPlayerAura aura, List<uint> knownAreas, AcceptSpell? givenBy)
     {
         var notes = new List<string>();
         if (aura.ForgetRenewal() is > 0 and var quest)
@@ -77,6 +90,9 @@ public class PhaseExtractor : ISniffCandidateExtractor
             notes.Add($"spell_area has the spell already, area {string.Join(", ", knownAreas)}");
         if (aura.Caster != null)
             notes.Add($"It was cast by {aura.Caster}: a script or a quest spell gives it, spell_area is only needed to give it back after a relog");
+        if (givenBy is { } atAccept)
+            notes.Add($"It comes from {spells.Named(atAccept.Spell)}, which the quest giver casts when the quest is accepted (packet {atAccept.Cast.Packet}): the spell of the quest gives it (kind '{QuestSpellExtractor.CandidateKind}'), " +
+                "and what ends it takes it away. A row of spell_area would give it back all the time");
         if (aura.Start == 0)
             notes.Add("No quest was taken or rewarded when it was applied");
         if (aura.End == 0)
@@ -104,13 +120,13 @@ public class PhaseExtractor : ISniffCandidateExtractor
         }).ToList();
         return new SniffCandidate
         {
-            Id = $"phase:{aura.Spell}", Kind = Kind, Confidence = isOfScene ? ExtractionConfidence.Low : ConfidenceOf(aura), Notes = notes, Packets = aura.Packets.Take(SniffCandidate.MaxPackets).ToList(),
+            Id = $"phase:{aura.Spell}", Kind = Kind, Confidence = isOfScene || givenBy != null ? ExtractionConfidence.Low : ConfidenceOf(aura), Notes = notes, Packets = aura.Packets.Take(SniffCandidate.MaxPackets).ToList(),
             Subject = spells.Named(aura.Spell),
             Title = $"{spells.Named(aura.Spell)} in {(aura.Areas.Count > 0 ? "area" : "zone")} {string.Join(", ", areas.Select(area => parameters.Named("ZoneAreaParameter", area)))}" +
                     (aura.Start != 0 ? $", from {await database.NamedQuest(aura.Start)} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
                     (aura.End != 0 ? $", until {await database.NamedQuest(aura.End)} rewarded" : ""),
             Details = new { zone = aura.Zone, areas = aura.Areas, questStart = aura.Start, questStartActive = aura.StartActive, questEnd = aura.End, applied = aura.Applied, removed = aura.Removed },
-            CreateQuery = aura.Zone == 0 || contradicted || isOfScene ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
+            CreateQuery = aura.Zone == 0 || contradicted || isOfScene || givenBy != null ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
         };
     }
 
