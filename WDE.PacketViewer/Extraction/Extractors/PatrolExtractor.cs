@@ -128,6 +128,12 @@ public class PatrolExtractor : ISniffCandidateExtractor
             confidence = ExtractionConfidence.Low;
             notes.Add($"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
         }
+        var isRunAfterSpawn = RunsAfterSpawn.Are(walker.Units, path);
+        if (isRunAfterSpawn)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add($"No path is written: {walker.Units.Count} of them appeared one after another, and each one went this way once and never back. An event of the spawn sends it there, a path would bring it back again and again");
+        }
         if (await OtherWithPath(context, walker, walkTogether) is { } other)
         {
             confidence = ExtractionConfidence.Low;
@@ -143,7 +149,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
             Notes = notes, Confidence = confidence, Details = Details(path, points),
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
-            CreateQuery = _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
+            CreateQuery = isRunAfterSpawn ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
