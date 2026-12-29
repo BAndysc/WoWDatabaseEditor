@@ -27,12 +27,16 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
 
     /// <summary>From the hit to what it causes.</summary>
     private const int AnswerMs = 2000;
+    /// <summary>The same for a whole series: something can come before it, e.g. a creature falls first.</summary>
+    private const int SeriesAnswerMs = 3500;
     /// <summary>The same, when it was only seen a few times.</summary>
     private const int AtOnceMs = 500;
     /// <summary>One spell of an enemy, and the same one of its neighbours.</summary>
     private const int MostSpells = 2;
     /// <summary>With fewer it can be chance.</summary>
     private const int LeastDeeds = 5;
+    /// <summary>A whole series is less chance.</summary>
+    private const int LeastSeries = 3;
     /// <summary>In percent of the deeds.</summary>
     private const int MostDeeds = 80;
     /// <summary>In percent of the time: who is hit all the time does everything after a hit.</summary>
@@ -67,12 +71,12 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     /// <returns>null = most of them come without a hit</returns>
     public HitCause? CauseOf(IReadOnlyList<Deeds> all)
     {
-        if (CauseOfEach(all) is { } ofEach)
+        if (CauseOfEach(all, AnswerMs, LeastDeeds) is { } ofEach)
             return ofEach;
         // one hit can start many
         List<Deeds> starts = [.. all.Select(d => d with { TimesMs = StartsOf(d.TimesMs) })];
         int deeds = all.Sum(d => d.TimesMs.Count), series = starts.Sum(d => d.TimesMs.Count);
-        return deeds >= series * LeastInSeries && CauseOfEach(starts) is { } ofSeries ? ofSeries with { InSeries = deeds / series } : null;
+        return deeds >= series * LeastInSeries && CauseOfEach(starts, SeriesAnswerMs, LeastSeries) is { } ofSeries ? ofSeries with { InSeries = deeds / series } : null;
     }
 
     /// <summary>Fewer can be single ones.</summary>
@@ -90,11 +94,11 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
         return [.. times.Where((time, i) => i == 0 || time - times[i - 1] > usual * LongerPause)];
     }
 
-    private HitCause? CauseOfEach(IReadOnlyList<Deeds> all)
+    private HitCause? CauseOfEach(IReadOnlyList<Deeds> all, int answerMs, int least)
     {
-        var open = all.SelectMany(d => HitsOf(d) is var hits ? d.TimesMs.Select(time => hits.Where(h => time - h.TimeMs is >= 0 and <= AnswerMs).DistinctBy(h => h.Spell).ToList()) : []).ToList();
+        var open = all.SelectMany(d => HitsOf(d) is var hits ? d.TimesMs.Select(time => hits.Where(h => time - h.TimeMs is >= 0 && time - h.TimeMs <= answerMs).DistinctBy(h => h.Spell).ToList()) : []).ToList();
         var count = open.Count;
-        if (count < LeastDeeds)
+        if (count < least)
             return null;
         var spells = new List<uint>();
         var packet = 0;
@@ -109,7 +113,7 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
             open.RemoveAll(h => h.Exists(x => x.Spell == best.Key));
         }
         var answers = count - open.Count;
-        return Amounts.IsAtLeast(answers, count, MostDeeds) && !IsHitAllTheTime(all, spells) ? new HitCause(spells, answers, count, packet) : null;
+        return Amounts.IsAtLeast(answers, count, MostDeeds) && !IsHitAllTheTime(all, spells, answerMs) ? new HitCause(spells, answers, count, packet) : null;
     }
 
     /// <summary>The spell which hits the creatures right before each of a few deeds, e.g. the lines of a scene.</summary>
@@ -193,7 +197,7 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
 
     private List<Hit> HitsOf(Deeds deeds) => ofSniffs[deeds.Sniff].GetValueOrDefault(deeds.Guid) ?? [];
 
-    private bool IsHitAllTheTime(IReadOnlyList<Deeds> all, List<uint> spells)
+    private bool IsHitAllTheTime(IReadOnlyList<Deeds> all, List<uint> spells, int answerMs)
     {
         long after = 0, time = 0;
         foreach (var deeds in all)
@@ -202,8 +206,8 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
             if (hits.Count == 0)
                 continue;
             for (int i = 0; i < hits.Count; ++i)
-                after += i + 1 < hits.Count ? System.Math.Min(AnswerMs, hits[i + 1].TimeMs - hits[i].TimeMs) : AnswerMs;
-            time += System.Math.Max(hits[^1].TimeMs, deeds.TimesMs[^1]) - System.Math.Min(hits[0].TimeMs, deeds.TimesMs[0]) + AnswerMs;
+                after += i + 1 < hits.Count ? System.Math.Min(answerMs, hits[i + 1].TimeMs - hits[i].TimeMs) : answerMs;
+            time += System.Math.Max(hits[^1].TimeMs, deeds.TimesMs[^1]) - System.Math.Min(hits[0].TimeMs, deeds.TimesMs[0]) + answerMs;
         }
         // (one hit and its answer alone fill all of their time)
         return all.Any(d => d.TimesMs.Count > 1) && Amounts.IsAtLeast(after, time, LongestShare);

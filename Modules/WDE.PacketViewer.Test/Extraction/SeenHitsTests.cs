@@ -54,6 +54,15 @@ public class SeenHitsTests
     }
 
     [Test]
+    public void ASeriesCanBeginLater()
+    {
+        long[] hits = [.. Enumerable.Range(1, 5).Select(i => (long)i * Minute)];
+        var cause = CauseOf(hits.Select(time => Hit(time, Fire)), [.. hits.SelectMany(h => Enumerable.Range(0, 4).Select(i => h + 2500 + i * 1200))]);
+        Assert.That((cause?.Answers, cause?.InSeries), Is.EqualTo((5, 4)));
+        Assert.That(CauseOf(hits.Select(time => Hit(time, Fire)), [.. hits.Select(h => h + 2500)]), Is.Null);
+    }
+
+    [Test]
     public void OneHitStartsASeries()
     {
         long[] hits = [.. Enumerable.Range(1, 5).Select(i => (long)i * Minute)];
