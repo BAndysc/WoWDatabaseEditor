@@ -75,6 +75,20 @@ public sealed class AmbientObservation
 
     public List<int> Intervals { get; } = new();
     public Dictionary<uint, int> Emotes { get; } = new();
+    /// <summary>What each creature plays, by its guid.</summary>
+    private readonly Dictionary<string, Dictionary<uint, int>> emotesOf = [];
+
+    internal void AddEmote(string unit, uint emote)
+    {
+        Emotes[emote] = Emotes.GetValueOrDefault(emote) + 1;
+        if (!emotesOf.TryGetValue(unit, out var own))
+            own = emotesOf[unit] = [];
+        own[emote] = own.GetValueOrDefault(emote) + 1;
+    }
+
+    /// <summary>How many creatures do the same as the busiest one. One which only kneels does something else than one which talks.</summary>
+    public int UnitsAlike => emotesOf.Count == 0 ? Units.Count : emotesOf.Values.MaxBy(e => e.Values.Sum()) is var busiest
+        ? Units.Count - emotesOf.Values.Count(own => !own.Keys.Any(busiest!.ContainsKey)) : 0;
     /// <summary>What was heard in the same moment.</summary>
     internal Dictionary<uint, int> Sounds { get; } = [];
     /// <summary>In percent.</summary>
@@ -114,6 +128,10 @@ public sealed class AmbientObservation
     private readonly Dictionary<string, List<int>> pausesOf = new();
     /// <summary>With fewer pauses nobody knows the timer of a creature.</summary>
     private const int EnoughOwnPauses = 8;
+    /// <summary>These are enough when the timers are far from each other.</summary>
+    private const int FewOwnPauses = 4;
+    /// <summary>So many times longer.</summary>
+    private const int FarFrom = 2;
     /// <summary>In percent of the creatures: fewer were only disturbed.</summary>
     private const int EnoughOthers = 25;
 
@@ -129,9 +147,14 @@ public sealed class AmbientObservation
     /// <returns>null = all have the same timer, or nobody can tell</returns>
     public DifferentTimers? FindDifferentTimers()
     {
-        var units = pausesOf.Where(p => p.Value.Count >= EnoughOwnPauses).Select(p => new UnitTimer(p.Key, CombatTimes.Middle(p.Value))).OrderBy(u => u.Usual.Min).ToList();
+        return FindDifferentTimers(EnoughOwnPauses, 1) ?? FindDifferentTimers(FewOwnPauses, FarFrom);
+    }
+
+    private DifferentTimers? FindDifferentTimers(int enough, int timesLonger)
+    {
+        var units = pausesOf.Where(p => p.Value.Count >= enough).Select(p => new UnitTimer(p.Key, CombatTimes.Middle(p.Value))).OrderBy(u => u.Usual.Min).ToList();
         for (int i = 1; i < units.Count; ++i)
-            if (units[i].Usual.Min > units[..i].Max(u => u.Usual.Max) && Amounts.IsAtLeast(Math.Min(i, units.Count - i), units.Count, EnoughOthers))
+            if (units[i].Usual.Min > units[..i].Max(u => u.Usual.Max) * timesLonger && Amounts.IsAtLeast(Math.Min(i, units.Count - i), units.Count, EnoughOthers))
                 return new DifferentTimers(units[..i], units[i..]);
         return null;
     }

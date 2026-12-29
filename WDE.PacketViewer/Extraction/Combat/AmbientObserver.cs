@@ -291,7 +291,7 @@ public sealed class AmbientObserver
                 case SniffEventType.Emote when e.Emote is > 0 and var emote:
                     if (AddSeen(unit, e, AmbientKey.Emotes) is not { } seen)
                         break;
-                    seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
+                    seen.AddEmote(unit.Guid, (uint)emote);
                     AddSound(e, seen);
                     AddPauses(e, AmbientKey.Emotes, unit);
                     foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs))

@@ -231,13 +231,16 @@ internal sealed class AmbientPlanner
     {
         if (record.OnceAfterSpawn(key, seen, spells) != null)
             return null;
+        if (key.Kind == AmbientKind.Spell && seen.OnSelf == seen.Count && seen.Intervals.Count > 0 && seen.AuraEnds == null && spells.IsOnlyEndlessAura(key.Spell))
+            return $"It casts it on itself again, {seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}, but the aura has no end: the server only renews it. " +
+                   "It belongs to the auras of the creature (addon), and no timer casts it";
         if (!record.IsOfEntry(key, seen))
-            return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
+            return $"Only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
         if (key.Kind == AmbientKind.Spell && record.EndlessChannels.Count == 0 && spells.NeedsChannel(key.Spell))
             return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +
                    "and none was seen: a script would cast nothing, the server chose the place in another way";
-        if (seen.Units.Count == 1 && spawnCount >= ManySpawns)
+        if (seen.UnitsAlike == 1 && spawnCount >= ManySpawns)
             return $"Only one creature did it, and the database has {spawnCount} spawns: with a script of the entry all of them would do it. A script of this spawn is right";
         if (ChoiceOf(key) == null && !others.Contains(key) && seen.FindDifferentTimers() is { } timers)
             return $"The creatures have different timers: {Describe(timers.Fast)}, but {Describe(timers.Slow)}. One timer for all fits none of them: give each spawn a script of its own";
@@ -373,10 +376,10 @@ internal sealed class AmbientPlanner
     {
         var target = seen.MostFrequentTarget;
         // (one which was not seen doing it can have waited just then)
-        if ((record.UnitsWithTimeFor(seen) - seen.Units.Count) * MuteShare >= record.UnitsWithTimeFor(seen))
+        if ((record.UnitsWithTimeFor(seen) - seen.UnitsAlike) * MuteShare >= record.UnitsWithTimeFor(seen))
         {
             var spawns = creatures.Where(c => c.DatabaseGuid != null && seen.Units.Contains(c.GuidString)).Select(c => c.DatabaseGuid!.Value).Distinct().Order().ToList();
-            plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
+            plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
                                             (spawns.Count > 0 ? $": give it only to the spawns which did it (guid {spawns.First(ShownItems.InNote)}), when they have something in common" : "")));
         }
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count.Creatures()}, every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));

@@ -237,4 +237,30 @@ public class AmbientObservationTests
         List<int> pauses = [.. Enumerable.Repeat(1100, early), .. Enumerable.Repeat(2400, 9)];
         Assert.That(AmbientPlanner.TimerOf(pauses), Is.EqualTo(new TimeRange(min, max)));
     }
+
+    [TestCase(16u, 1, Description = "it only kneels")]
+    [TestCase(1u, 2)]
+    public void WhoPlaysOtherEmotesDoesSomethingElse(uint emote, int alike)
+    {
+        var seen = new AmbientObservation();
+        foreach (var (unit, plays) in new[] { ("a", 1u), ("a", 1u), ("a", 5u), ("b", emote) })
+        {
+            seen.Units.Add(unit);
+            seen.AddEmote(unit, plays);
+        }
+        Assert.That(seen.UnitsAlike, Is.EqualTo(alike));
+    }
+
+    [TestCase(20000, true)]
+    [TestCase(8000, false, Description = "with so few pauses it can be a chance")]
+    public void FewPausesTellATimerWhichIsFarAway(int slowMs, bool areDifferent)
+    {
+        var seen = new AmbientObservation();
+        for (int i = 0; i < 5; ++i)
+        {
+            seen.AddPause("fast", 4800 + i % 3 * 600);
+            seen.AddPause("slow", slowMs + i % 3 * 600);
+        }
+        Assert.That(seen.FindDifferentTimers() != null, Is.EqualTo(areDifferent));
+    }
 }

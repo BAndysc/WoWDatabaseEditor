@@ -68,8 +68,8 @@ public sealed class AmbientRecord
     public AmbientShare ShareOf(AmbientObservation seen) => UnitsWithTimeFor(seen) switch
     {
         < FewUnits => AmbientShare.Most,
-        var units when seen.Units.Count * 4 < units => AmbientShare.Few,
-        var units when seen.Units.Count * 2 < units => AmbientShare.Some,
+        var units when seen.UnitsAlike * 4 < units => AmbientShare.Few,
+        var units when seen.UnitsAlike * 2 < units => AmbientShare.Some,
         _ => AmbientShare.Most
     };
 
