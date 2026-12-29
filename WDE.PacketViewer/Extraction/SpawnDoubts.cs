@@ -75,7 +75,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var hasPool = pool != null;
         var item = place.Units[0];
         var nearest = Free.Of(place);
-        var isNode = item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode;
+        var isNode = item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type is GameobjectType.GatheringNode or GameobjectType.FishingHole;
         if (item.Moves > 0)
         {
             // (where on its path it begins makes no difference)
@@ -94,7 +94,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         else if (!hasPool && InTurnWith(item, place.Position) is { } turn)
             verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
         else if (!hasPool && isNode)
-            verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes appear at some of their places in turn: without a pool this one is always there");
+            verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes and fishing schools appear at some of their places in turn: without a pool this one is always there");
         else if (!hasPool && AppearedFor(place) is { } taken)
             verdict.AtMost(ExtractionConfidence.Medium, $"It appeared {taken.AfterMs.Seconds()} after another one of the entry was taken {taken.Yards:0} yd away: probably only some of the places have one at a time, then they need a pool");
         else if (!item.IsGameObject && nearest is { } wanderer && WanderDistanceOf(item.Entry, wanderer.Guid) is > 0 and var distance && wanderer.Yards <= distance + BesideArea)

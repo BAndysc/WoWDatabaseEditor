@@ -19,14 +19,27 @@ public sealed class SceneBroadcastTexts
 
     /// <summary>A line like 'For the Horde!' has many ids: the lines of a scene were made together, so their ids are close. One which is
     /// said in the same way is better (only CMaNGOS knows how).</summary>
-    public static async Task<SceneBroadcastTexts> Find(IDatabaseProvider database, IEnumerable<SceneStep> steps)
+    /// <param name="database">with the texts</param>
+    /// <param name="lines">all of them; other steps are left out</param>
+    public static async Task<SceneBroadcastTexts> Find(IDatabaseProvider database, IEnumerable<SceneStep> lines)
     {
         var found = new Dictionary<string, IReadOnlyList<IBroadcastText>>();
-        foreach (var (text, type) in steps.Where(s => s.Kind == SceneStepKind.Talk).SelectMany(s => s.Texts, (step, text) => (text, step.ChatType)))
+        List<SceneStep> talk = [.. lines.Where(s => s.Kind == SceneStepKind.Talk)];
+        foreach (var (text, type) in talk.SelectMany(s => s.Texts, (step, text) => (text, step.ChatType)))
             if (text.Length > 0 && !found.ContainsKey(text) && await database.GetBroadcastTextsByTextAsync(text) is { Count: > 0 } known)
                 found[text] = known.Where(t => ((MangosChatType)t.ChatTypeId).InPackets == (CreatureTextType?)type).ToList() is { Count: > 0 } same ? same : known;
 
-        return new SceneBroadcastTexts(found.ToDictionary(f => f.Key, f => f.Value.Count == 1 ? f.Value[0] : f.Value.MinBy(text =>
-            found.Where(other => other.Key != f.Key).Sum(other => other.Value.Min(t => Math.Abs((long)t.Id - text.Id))))!));
+        // (the other lines of the speakers are of the same time, too)
+        var ofSpeakers = new List<uint>();
+        if (found.Values.Any(same => same.Count > 1))
+            foreach (var entry in talk.Select(s => s.Entry).Distinct())
+                ofSpeakers.AddRange((await database.GetCreatureTextsByEntryAsync(entry)).Select(t => t.BroadcastTextId).Where(id => id != 0));
+        return new SceneBroadcastTexts(found.ToDictionary(f => f.Key, f => Choose(f.Value, [.. found.Where(other => other.Key != f.Key).Select(other => other.Value.Select(t => t.Id)), ofSpeakers])));
     }
+
+    /// <param name="same">texts with the same words</param>
+    /// <param name="near">ids of other lines, one or several for each: the closest one counts</param>
+    internal static IBroadcastText Choose(IReadOnlyList<IBroadcastText> same, IReadOnlyList<IEnumerable<uint>> near) => same.Count == 1 ? same[0]
+        // (a creature of the other gender would say nothing)
+        : same.OrderBy(text => string.IsNullOrEmpty(text.Text)).ThenBy(text => near.Sum(ids => ids.Select(id => Math.Abs((long)id - text.Id)).DefaultIfEmpty().Min())).First();
 }

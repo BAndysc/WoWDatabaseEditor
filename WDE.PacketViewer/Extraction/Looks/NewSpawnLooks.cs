@@ -20,8 +20,9 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
     private readonly Dictionary<uint, List<CreatureLook>> ofEntries = new();
 
     /// <param name="units">the creature, once for each time it was there</param>
+    /// <param name="hasRow">it gets an addon row of its own anyway, e.g. for its path: that one hides the row of the entry</param>
     /// <returns>null = the row of the entry is enough</returns>
-    public async Task<NewSpawnLook?> Of(IReadOnlyList<SniffedObject> units)
+    public async Task<NewSpawnLook?> Of(IReadOnlyList<SniffedObject> units, bool hasRow)
     {
         var entry = units[0].Entry;
         var template = await database.GetCreatureTemplateAddon(entry);
@@ -39,7 +40,7 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
         if (own.Count == 1 && CreatureLook.AreRandom(all))
             return null;
         // the entry gets what they have in common, with the suggestion for its own row
-        if (leftOut.Count == 0 && difference == (reader.CommonOfEntry(all, context.CreatureSpawns[entry]) ?? reader.SharedOfEntry(all, context.CreatureSpawns[entry])))
+        if (!hasRow && leftOut.Count == 0 && difference == (reader.CommonOfEntry(all, context.CreatureSpawns[entry]) ?? reader.SharedOfEntry(all, context.CreatureSpawns[entry])))
             return null;
         // some fly and some don't: they were only seen in the middle of a flight
         if (all.Select(l => l.State.AnimTier).Distinct().Count() > 1)

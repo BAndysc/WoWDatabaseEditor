@@ -1033,6 +1033,18 @@ public class CreatureVerifierTests
         Assert.That(verification.Notes, Has.Count.EqualTo(1 - missing));
     }
 
+    [TestCase(50, VerificationResult.Plausible, Description = "one hit killed it")]
+    [TestCase(8000, VerificationResult.Differs)]
+    public void ACastAtTheDeathCanBeOfTheAggro(int fightMs, VerificationResult expected)
+    {
+        SniffEvent Event(SniffEventType type, string guid, uint? spell) => new() { Type = type, Guid = guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = spell };
+        fights.DeathSpells = DeathSpells.Find([.. new[] { "a", "b", "c" }.Select(guid => new[] { Event(SniffEventType.SpellCast, guid, Bolt), Event(SniffEventType.Death, guid, null) })], _ => false, _ => true);
+        fights.Fights.Add(new Fight { Guid = "a", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = fightMs });
+        fights.Deaths = 3;
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Aggro, Target = CombatTarget.Self });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void StartedScriptsAreConfirmedByAPart([Values] bool isOnlyAura)
     {

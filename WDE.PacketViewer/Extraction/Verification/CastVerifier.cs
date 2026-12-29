@@ -16,6 +16,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     internal const int EnoughSpawns = 3;
     /// <summary>With more deaths a script which always casts can't be right when only some deaths have it.</summary>
     private const int EnoughDeaths = 5;
+    /// <summary>From the aggro to the death by one hit.</summary>
+    private const int AtOnceMs = 100;
 
     private readonly ScriptedCreature script = comparison.Script;
     private readonly CombatRecord fights = comparison.Fights;
@@ -227,7 +229,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         var spell = cast.Spell;
         if (fights.DeathSpellOf(spell, DeathSpellReason.Death) is { } death)
-            part.Differ("It was cast only in the moment of the death", death.Packets);
+            // (killed by one hit: both came in the same moment)
+            if (cast.How is { Cast: CombatCast.Aggro } && fights.Fights.Count > 0 && fights.Fights.All(f => f.StartMs is { } start && f.EndMs - start <= AtOnceMs))
+                part.Plausible("The creatures died in the moment of the aggro, so it can be of the death as well", death.Packets);
+            else
+                part.Differ("It was cast only in the moment of the death", death.Packets);
         else if (fights.DeathSpellOf(spell, DeathSpellReason.Unclear) is { } unclear)
             part.CantTell("It was cast only in the moment of a death, too few times to tell why", unclear.Packets);
         else if (cast.How == null && fights.AllCasts.TryGet(spell, out var casts))

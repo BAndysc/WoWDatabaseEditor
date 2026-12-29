@@ -47,17 +47,18 @@ public class ModelSizeExtractor : ISniffCandidateExtractor
             if (await database.GetCreatureModelInfo(creatures.Key) is not { } known || ModelSize.Usual([.. creatures.Select(c => c.First.ModelSize!.Value)]) is not { } size)
                 continue;
             var current = new ModelSize(known.BoundingRadius, known.CombatReach);
-            if (size.IsLike(current))
+            var isUnknown = current.CombatReach == 0 || current.BoundingRadius == 0 && size.BoundingRadius != null;
+            var isNewer = creatures.All(c => context.AgeOf(c).IsNewer);
+            // (models of newer clients often got another size: that tells nothing about this core)
+            if (size.IsLike(current) || isNewer && !isUnknown && !context.IncludeExisting)
                 continue;
-            result.Add(Suggest(context, creatures.Key, [.. creatures], size, current));
+            result.Add(Suggest(creatures.Key, [.. creatures], size, current, isUnknown, isNewer));
         }
     }
 
-    private SniffCandidate Suggest(SniffExtractionContext context, uint model, IReadOnlyList<SniffedObject> creatures, ModelSize size, ModelSize current)
+    private SniffCandidate Suggest(uint model, IReadOnlyList<SniffedObject> creatures, ModelSize size, ModelSize current, bool isUnknown, bool isNewer)
     {
         var entries = creatures.CountBy(c => c.Entry).OrderByDescending(c => c.Value).Select(c => c.Key).ToList();
-        var isUnknown = current.CombatReach == 0 || current.BoundingRadius == 0 && size.BoundingRadius != null;
-        var isNewer = creatures.All(c => context.AgeOf(c).IsNewer);
         var notes = new List<string> { $"The same for all creatures with this model, here {entries.First(ShownItems.InNote, NameOf)}. The scale of the creature is taken out" };
         if (isNewer)
             notes.Add(isUnknown ? "The sniff is of a newer client, but the database knows no size at all" : "The sniff is of a newer client: the model can have got another size later");

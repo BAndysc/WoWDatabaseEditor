@@ -152,7 +152,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var ofEvents = events.UsualOf(item.IsGameObject, context.SpawnsOf(item).Select(s => s.Guid));
         if (ofEvents.Count > 0)
             notes.Add(events.Describe(ofEvents));
-        var look = item.IsGameObject ? null : await looks.Of(place.Units);
+        var look = item.IsGameObject ? null : await looks.Of(place.Units, path != null);
         if (look != null && !verdict.IsOnlyTold)
             notes.Add(looks.NoteOf(look));
         var added = new NewSpawn(item, position, phases, row, pool, ofEvents, look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"),
