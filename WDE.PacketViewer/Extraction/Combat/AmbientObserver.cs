@@ -204,6 +204,11 @@ public sealed class AmbientObserver
                 EndChannel(unit, e.TimeMs);
                 unit.Channel = new TimedCast(channel, e.TimeMs);
             }
+            else if (e is { Type: SniffEventType.ChannelEnd, Spell: { } over } && unit.Channel?.Spell == over && unit.PeaceSince.HasValue)
+            {
+                record.SightsOf(over).Ends++;
+                EndChannel(unit, e.TimeMs);
+            }
 
             if (e.Type.IsQuest() || e.Type.IsGossip())
                 unit.AnswersUntil = e.TimeMs + AnswerTime;

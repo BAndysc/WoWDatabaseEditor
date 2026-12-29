@@ -22,6 +22,9 @@ internal sealed class ChannelSights
     /// <summary>The longest time in which the player saw a creature keep it up and not cast it again, in milliseconds.</summary>
     public long KeptMs { get; private set; }
 
+    /// <summary>So many times it was over, and the creature neither fought nor was out of sight.</summary>
+    public int Ends { get; set; }
+
     /// <summary>To the farthest target, null = not known.</summary>
     public float? TargetYards { get; private set; }
 
@@ -53,6 +56,12 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
 
     /// <summary>Whose target is not the closest one.</summary>
     public IReadOnlyCollection<FartherTarget> Farther { get; init; } = [];
+
+    /// <summary>In milliseconds.</summary>
+    private const int ShortMs = 30_000;
+
+    /// <summary>The spell has no end, but the creature stops it after some seconds: a step of something, and nothing which it keeps up.</summary>
+    public bool IsStopped { get; init; }
 
     /// <summary>How far away the farthest target is, null = not known.</summary>
     public float? TargetYards { get; init; }
@@ -87,6 +96,7 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
             casts?.Count ?? 0, sights?.Packets.Count ?? 0, TimeRange.Of(regular), sights?.KeptMs ?? 0, [.. (sights?.Packets ?? []).Concat(casts?.Packets ?? []).Order()])
         {
             BeginsAtSpawn = casts is not { Count: > 0 } && sights is { AtSpawn: >= MinTimes } && sights.AtSpawn == sights.Packets.Count,
+            IsStopped = regular.Count == 0 && sights is { Ends: > 0, KeptMs: < ShortMs },
             TargetYards = sights?.TargetYards is { } ofSight && casts?.TargetYards is { } ofCast ? Math.Max(ofSight, ofCast) : sights?.TargetYards ?? casts?.TargetYards,
             Farther = sights?.Farther.Values ?? (IReadOnlyCollection<FartherTarget>)[]
         };

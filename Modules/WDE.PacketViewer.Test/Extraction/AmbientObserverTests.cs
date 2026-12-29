@@ -204,6 +204,25 @@ public class AmbientObserverTests
         Assert.That(new AmbientObserver(spells).Observe([sniff], null).Single(r => r.Entry == Entry).EndlessChannels.Single().After, Is.EqualTo(isStep ? summon : (uint?)null));
     }
 
+    [TestCase(4000, true)]
+    [TestCase(90000, false, Description = "it kept it up for long")]
+    public void AChannelWithoutAnEndCanBeStopped(int afterMs, bool isStopped)
+    {
+        AddCreature("victim", 9);
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.GetSpellDuration(Butchering).Returns(System.TimeSpan.MaxValue);
+        spells.GetAttributes<SpellAttr1>(Butchering).Returns(SpellAttr1.IsChannelled);
+        foreach (var (guid, time) in new[] { ("a", 0), ("b", 200000) })
+        {
+            Add(SniffEventType.InRange, time, guid);
+            Add(SniffEventType.SpellCast, time + 20000, guid, spell: Butchering);
+            sniff.Events[^1].Target = "victim";
+            Add(SniffEventType.ChannelEnd, time + 20000 + afterMs, guid, spell: Butchering);
+        }
+        Assert.That(new AmbientObserver(spells).Observe([sniff], null).Single(r => r.Entry == Entry).EndlessChannels.Single().IsStopped, Is.EqualTo(isStopped));
+    }
+
     [TestCase(10, null)]
     [TestCase(30, 20f, Description = "the other one is closer")]
     public void TheTargetOfABeamCanBeFartherThanTheClosest(float yards, float? closest)

@@ -29,6 +29,8 @@ public enum SniffEventType
     SpellCastFailed,
     AuraApplied,
     AuraRemoved,
+    /// <summary>The creature does not channel the spell any more.</summary>
+    ChannelEnd,
     GossipHello,
     GossipMenu,
     GossipSelect,

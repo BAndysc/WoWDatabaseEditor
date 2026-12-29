@@ -183,6 +183,11 @@ internal sealed class AmbientPlanner
                            "look where the creature was then (sniff_events), e.g. at an end of its path, where a script of the point does it");
             return;
         }
+        if (channel.IsStopped)
+        {
+            plan.Notes.Add($"Not in the draft: it stopped after {channel.KeptMs.Seconds()} at most, though the spell has no end. It is a step of a scene or an answer to something: look at what comes right before it (sniff_events)");
+            return;
+        }
         if (!channel.IsOfMost)
         {
             plan.Notes.Add($"Not in the draft: only {channel.Units.Count} creatures channel {spells.Named(channel.Spell)}, {channel.Others} others of the entry don't. " +

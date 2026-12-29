@@ -144,6 +144,10 @@ public unsafe partial class SniffEventCollector
         {
             TakeInitialState(basePacket, in created, info, spawned);
             e.Channels = ChannelOf(in created);
+            if (e.Channels is var (channel, _, _))
+                channelled[created.Guid] = channel;
+            else
+                channelled.Remove(created.Guid);
             info.ToldVisibility ??= VisibilityOf(created.Values.GetIntOrDefault(UpdateFields.UnitFlags2));
             info.WasDeadAtFirst |= !spawned && info.TimesInRange == 1 && created.Values.GetIntOrDefault(UpdateFields.UnitMaxHealth) > 0 && created.Values.GetIntOrDefault(UpdateFields.UnitHealth) <= 0;
             if ((created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
@@ -275,6 +279,7 @@ public unsafe partial class SniffEventCollector
             AddChange(basePacket, SniffEventType.FactionChanged, guid, faction, updateObjectFollower.GetInt(guid, UpdateFields.UnitFaction));
         if (IsCreature(guid))
         {
+            ChannelUpdated(basePacket, in updated);
             PostureUpdated(basePacket, in updated);
             EquipmentUpdated(basePacket, in updated);
         }
@@ -285,6 +290,19 @@ public unsafe partial class SniffEventCollector
     /// <summary>What was not known before is a change.</summary>
     private bool IsChanged(ref readonly UpdateObject updated, string field, out long value) =>
         updated.Values.TryGetInt(field, out value) && (updateObjectFollower.GetInt(updated.Guid, field) ?? -1) != value;
+
+    /// <summary>The spells which creatures channel right now.</summary>
+    private readonly Dictionary<UniversalGuid, uint> channelled = new();
+
+    private void ChannelUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
+    {
+        if (!updated.Values.TryGetChannelSpell(out var spell))
+            return;
+        if (spell == 0 && channelled.Remove(updated.Guid, out var ended))
+            Add(basePacket, SniffEventType.ChannelEnd, updated.Guid).Spell = ended;
+        else if (spell != 0)
+            channelled[updated.Guid] = spell;
+    }
 
     /// <summary>The state of its emote and how it stands: absent in the create packet = 0.</summary>
     private void PostureUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
