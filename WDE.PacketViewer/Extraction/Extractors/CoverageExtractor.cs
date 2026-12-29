@@ -73,11 +73,16 @@ public class CoverageExtractor : ISniffCandidateExtractor
             if (counts.Count == 0)
                 continue;
             var summon = context.PlayerSummons.Of(group.Key);
+            List<string> notes = [.. deeds.Describe(spells, parameters)];
+            if (DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting) is { } cause)
+                notes.Add(await cause.Describe(database, spells));
+            if (summon is { } ofPlayer)
+                notes.Add(ofPlayer.Note);
             result.Add(new SniffCandidate
             {
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = group.Select(c => c.GuidString).Distinct().Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
                 Packets = [.. deeds.Packets],
-                Notes = summon is { } ofPlayer ? [.. deeds.Describe(spells, parameters), ofPlayer.Note] : [.. deeds.Describe(spells, parameters)],
+                Notes = notes,
                 Confidence = summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
