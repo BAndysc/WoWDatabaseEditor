@@ -43,6 +43,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
     {
         if (targets == null)
             return;
+        var creatures = context.Creatures.ToLookup(c => c.GuidString).ToDictionary(c => c.Key, c => c.First());
         foreach (var seen in SpellTargetFinder.Find(context.Sniffs, spells).OrderBy(s => s.Spell))
         {
             token.ThrowIfCancellationRequested();
@@ -55,18 +56,22 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
 
             var (_, hits, known, missing) = compared;
             var name = spells.Named(seen.Spell);
+            var added = missing.Select(m => new NewSpellTarget(m, SpellTargetSpawns.Find(seen.HitUnits, m, creatures, context.CreatureSpawns.GetValueOrDefault(m.Entry) ?? []))).ToList();
             var scripts = await database.GetSpellScriptNames((int)seen.Spell);
             result.Add(new SniffCandidate
             {
                 Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
-                Notes = [.. NotesOf(compared, scripts)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
+                Notes = [.. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
                 Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
                     hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
-                CreateQuery = missing.Count == 0 || known.HasOther ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, missing, name)
+                CreateQuery = missing.Count == 0 || known.HasOther ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, targets.SupportsSpawns ? added : [.. missing.Select(m => new NewSpellTarget(m))], name)
             });
         }
     }
+
+    private string NoteOfSpawn(NewSpellTarget target) => $"It always hit the {check.Describe(target.Target)} with the guid {target.Spawn}, and another one is closer to the caster: " +
+        (targets!.SupportsSpawns ? "the row is for this spawn only" : "this core can only choose by the entry, so the spell needs another way");
 
     private static ExtractionConfidence ConfidenceOf(CheckedSpellTargets compared, bool hasServerScript)
     {

@@ -30,6 +30,8 @@ internal class TrinitySpellTargetProvider : ISpellTargetProvider
 
     public bool Supports(SpellTargetKind kind) => true;
 
+    public bool SupportsSpawns => true;
+
     public async Task<KnownSpellTargets> GetTargets(uint spell)
     {
         var lines = await LinesOf(spell);
@@ -37,7 +39,7 @@ internal class TrinitySpellTargetProvider : ISpellTargetProvider
         return new KnownSpellTargets(targets, lines.Any(l => TargetOf(l) == null));
     }
 
-    public async Task<IQuery> Add(uint spell, uint effectMask, IReadOnlyList<SpellTargetEntry> targets, string? comment)
+    public async Task<IQuery> Add(uint spell, uint effectMask, IReadOnlyList<NewSpellTarget> targets, string? comment)
     {
         var existing = await LinesOf(spell);
         // the ones which share an effect must have the same effects
@@ -49,7 +51,7 @@ internal class TrinitySpellTargetProvider : ISpellTargetProvider
         transaction.Add(conditions.BuildInsertQuery(targets.Select((target, i) => (IConditionLine)new AbstractConditionLine
         {
             SourceType = ConditionSourceImplicitTarget, SourceGroup = group, SourceEntry = (int)spell, ElseGroup = firstElse + i,
-            ConditionType = ConditionObjectEntryGuid, ConditionValue1 = TypeOf(target.Kind), ConditionValue2 = target.Entry, Comment = comment ?? ""
+            ConditionType = ConditionObjectEntryGuid, ConditionValue1 = TypeOf(target.Target.Kind), ConditionValue2 = target.Target.Entry, ConditionValue3 = (int)(target.Spawn ?? 0), Comment = comment ?? ""
         }).ToList()));
         return transaction.Close();
     }
@@ -96,6 +98,8 @@ internal class MangosSpellTargetProvider : ISpellTargetProvider
 
     public bool Supports(SpellTargetKind kind) => kind != SpellTargetKind.Player;
 
+    public bool SupportsSpawns => false;
+
     public async Task<KnownSpellTargets> GetTargets(uint spell)
     {
         var rows = await executor.ExecuteSelectSql($"SELECT `type`, `targetEntry` FROM `spell_script_target` WHERE `entry` = {spell}");
@@ -115,8 +119,9 @@ internal class MangosSpellTargetProvider : ISpellTargetProvider
         return new KnownSpellTargets(targets, hasOther);
     }
 
-    public Task<IQuery> Add(uint spell, uint effectMask, IReadOnlyList<SpellTargetEntry> targets, string? comment)
+    public Task<IQuery> Add(uint spell, uint effectMask, IReadOnlyList<NewSpellTarget> newTargets, string? comment)
     {
+        var targets = newTargets.Select(t => t.Target).ToList();
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         foreach (var target in targets)
         {

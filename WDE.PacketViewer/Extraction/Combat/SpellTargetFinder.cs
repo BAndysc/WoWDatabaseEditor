@@ -35,6 +35,11 @@ public readonly record struct SpellTargetSearch(uint EffectMask, bool IsNearby, 
     }
 }
 
+/// <param name="Caster">guid</param>
+/// <param name="Target">guid of the one which it hit</param>
+/// <param name="Entry">of the target</param>
+public readonly record struct SpellHit(string Caster, string Target, SpellTargetEntry Entry);
+
 /// <summary>Whom a spell hit which finds its targets by their entry.</summary>
 public sealed class SeenSpellTargets
 {
@@ -45,6 +50,8 @@ public sealed class SeenSpellTargets
     /// <summary>It has no list of targets, only a place: they stood there.</summary>
     public bool IsFoundByPlace { get; set; }
     public HashSet<uint> Casters { get; } = new();
+    /// <summary>The ones which look for the closest one: who hit whom.</summary>
+    public HashSet<SpellHit> HitUnits { get; } = new();
     public List<int> Packets { get; } = new();
 }
 
@@ -90,6 +97,8 @@ public static class SpellTargetFinder
             if (guid != cast.Guid && objects.TryGetValue(guid, out var hit) && EntryOf(hit) is { } entry)
             {
                 seen.Hits[entry] = seen.Hits.GetValueOrDefault(entry) + 1;
+                if (seen.Search.IsNearby && cast.Guid is { } caster)
+                    seen.HitUnits.Add(new SpellHit(caster, guid, entry));
                 hasHit = true;
             }
         if (hasHit || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects) is not { } there)

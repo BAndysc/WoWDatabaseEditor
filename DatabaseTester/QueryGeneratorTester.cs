@@ -435,7 +435,7 @@ public class QueryGeneratorTester
             yield return () =>
             {
                 spellTarget.GetTargets(1).GetAwaiter().GetResult();
-                SpellTargetEntry[] found = [new(SpellTargetKind.Creature, 1), new(SpellTargetKind.GameObject, 2)];
+                NewSpellTarget[] found = [new(new(SpellTargetKind.Creature, 1), 5), new(new(SpellTargetKind.GameObject, 2))];
                 return spellTarget.Add(0xFFFFFF - 1, 1, found, "it's").GetAwaiter().GetResult();
             };
         foreach (var riders in vehicleRiders)
