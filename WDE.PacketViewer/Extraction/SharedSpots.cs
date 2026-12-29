@@ -180,7 +180,7 @@ internal sealed class SharedSpots
             var cameWith = SpawnPhases.FoundFor(item);
             foreach (var spawn in Cell.Of(item.Map, at).Around().SelectMany(c => spawnsOfCell[c]))
                 if (Vector3.Distance(at, spawn.Position) <= SameSpot && (spawn.Facing is not { } facing || MathF.Abs(MathF.IEEERemainder(facing - item.First.FirstOrientation ?? float.NaN, MathF.Tau)) <= SameFacing)
-                    && (!siblings.AreInOtherPhaseThan(spawn.PhaseMask, spawn.PhaseId) || IsPhaseSeenWith(spawn, place)) && SniffExtractionContext.PhasePenalty(cameWith, spawn.PhaseId) == 0
+                    && item.CanBeIn(spawn.PhaseId) && (!siblings.AreInOtherPhaseThan(spawn.PhaseMask, spawn.PhaseId) || IsPhaseSeenWith(spawn, place)) && SniffExtractionContext.PhasePenalty(cameWith, spawn.PhaseId) == 0
                     && !WereTogether(unitsOfSpawn[spawn.Guid], place.Units) && KnownOf(spawn) is { Count: > 0 } entries && !entries.Contains(item.Entry))
                     return spawn;
             return null;

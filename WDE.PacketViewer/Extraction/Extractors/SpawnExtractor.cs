@@ -158,6 +158,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
             siblings = siblings with { PhaseMask = maskAround };
             notes.Add($"The spawns of the entry don't tell its phase: it gets the mask {maskAround} like most seen spawns around it");
         }
+        else if (spot != null)
+        {
+            // both have to be there for the same players
+            phases = [.. (spot.Spawn.PhaseId ?? []).Where(p => p > 0).Select(p => (uint)p)];
+            siblings = siblings with { PhaseMask = spot.Spawn.PhaseMask ?? siblings.PhaseMask };
+        }
         else
             phases = ChoosePhases(context, place, seenPhases, siblings, notes);
         if (phases.Count > 1)
@@ -229,7 +235,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var item = place.Units[0];
         return item.IsGameObject
             ? new SpawnRow(siblings, 0, 0)
-            : new SpawnRow(siblings, FindWanderDistance(context.WanderDistances, place, area, siblings, notes), await FindEquipment(item, siblings, notes));
+            : new SpawnRow(siblings, FindWanderDistance(context, place, area, siblings, notes), await FindEquipment(item, siblings, notes));
     }
 
     /// <summary>The phases the spawn can be of, as far as they can be told apart.</summary>
@@ -240,7 +246,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var cameWithPhase = SpawnPhases.FoundFor(item) != null;
         if (!cameWithPhase && !context.HasPhaseMasks)
         {
-            if (siblings.PhaseId is { } same)
+            if (siblings.PhaseId is { } same && item.CanBeIn(same))
                 return same != 0 ? [same] : [];
             if (seenPhases.UsualAround(item, place.Position) is { } around)
             {
@@ -252,6 +258,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var phases = seenPhases.Of(item);
         if (phases.Count == 0)
             return phases;
+        if (!context.HasPhaseMasks && seenPhases.UsualAround(item, place.Position) == 0 && !phases.Exists(p => seenPhases.IsUsed(p, item.Map)))
+        {
+            notes.Add($"The player was in phase {string.Join(", ", phases)}, which the database does not have on this map. The seen spawns around it have none, so it gets none");
+            return [];
+        }
         var seen = cameWithPhase
             ? $"It appeared or disappeared together with phase {string.Join(", ", phases)}"
             : $"The player was in phase {string.Join(", ", phases)}";
@@ -276,14 +287,20 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return phases;
     }
 
+    /// <summary>Who wanders does not stay on one place for so long.</summary>
+    private const int StandsSeconds = 60;
+
     /// <summary>0 = it stands.</summary>
-    private static float FindWanderDistance(SeenWanderDistances others, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
+    private static float FindWanderDistance(SniffExtractionContext context, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
+        var others = context.WanderDistances;
         if (area is { } seen)
             return others.Settle(place.Units[0], seen.Distance, place.Units.Sum(u => u.Moves), notes);
         var moves = place.Units.Sum(u => u.Moves);
         // e.g. ready to fight, at work, or sitting: one which wanders does not stand like that
         if (moves == 0 && place.Units.Exists(u => u.First.State is { } state && (state.Emotes.Usual > 0 || state.StandStates.Usual > 0)))
+            return 0;
+        if (moves == 0 && ShortStops.SecondsInSight(context.Sniffs, place) >= StandsSeconds)
             return 0;
         // with more it walks, but not at random: a path, when one can be seen
         if (moves >= WanderArea.MinMoves && (siblings.WanderDistance == null || PatrolPathFinder.Find(place.Units) is { Confidence: > ExtractionConfidence.Low }) || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)

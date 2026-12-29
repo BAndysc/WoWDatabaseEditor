@@ -1,3 +1,4 @@
+using WDE.Common.Utils;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,7 +14,11 @@ public enum SpawnPoolKind
 }
 
 /// <summary>A spawn of the database.</summary>
-public readonly record struct PlacedSpawn(uint Guid, int Map, Vector3 Position);
+public readonly record struct PlacedSpawn(uint Guid, int Map, Vector3 Position)
+{
+    /// <summary>Null = the core has masks, or nobody asked for them.</summary>
+    public SmallReadOnlyList<int>? Phases { get; init; }
+}
 
 /// <summary>Spawns of which the core lets only so many as the limit be there at a time (0 = all).</summary>
 public sealed record SpawnPool(SpawnPoolKind Kind, uint Id, uint Limit, string Name)

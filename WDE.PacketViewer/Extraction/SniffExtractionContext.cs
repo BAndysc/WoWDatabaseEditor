@@ -43,6 +43,31 @@ public sealed class SniffedObject
     /// <summary>1 = moves randomly for sure, 0 = follows a path.</summary>
     public float RandomRatio { get; set; }
 
+    /// <summary>All phases which the player had while it was in sight, null = not known.</summary>
+    public HashSet<uint>? PhasesOfPlayer { get; private set; }
+
+    /// <summary>The player who saw it can see a spawn of these phases.</summary>
+    /// <param name="phases">of the spawn, null = the core has masks</param>
+    public bool CanBeIn(SmallReadOnlyList<int>? phases) => PlayerPhases.CanSee(PhasesOfPlayer, phases);
+
+    /// <param name="phase">of a spawn, 0 = none</param>
+    public bool CanBeIn(uint phase) => phase is 0 or PlayerPhases.Default || PhasesOfPlayer?.Contains(phase) != false;
+
+    /// <param name="sighting">one more</param>
+    /// <param name="phases">of the player in that sniff</param>
+    internal void Add(Sighting sighting, PlayerPhases phases)
+    {
+        // (not known in one of the sniffs = not known)
+        var had = phases.During(sighting.Info);
+        if (Sightings.Count == 0)
+            PhasesOfPlayer = had;
+        else if (had == null)
+            PhasesOfPlayer = null;
+        else
+            PhasesOfPlayer?.UnionWith(had);
+        Sightings.Add(sighting);
+    }
+
     public ICreature? DatabaseCreature { get; set; }
     public IGameObject? DatabaseGameObject { get; set; }
     public uint? DatabaseGuid => DatabaseCreature?.Guid ?? DatabaseGameObject?.Guid;
@@ -97,8 +122,8 @@ public sealed class SniffExtractionContext
 
     /// <summary>The ones of its entry in the database.</summary>
     public IEnumerable<PlacedSpawn> SpawnsOf(SniffedObject item) => item.IsGameObject
-        ? GameObjectSpawns.Of(item.Entry).Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)))
-        : CreatureSpawns[item.Entry].Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)));
+        ? GameObjectSpawns.Of(item.Entry).Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)) { Phases = s.PhaseId })
+        : CreatureSpawns[item.Entry].Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)) { Phases = s.PhaseId });
 
     /// <summary>One of the sniffs is of a newer client than the core.</summary>
     public bool HasNewerClient => Sniffs.Any(s => new SniffAge(s.ClientMajorVersion, CoreMajorVersion).IsNewer);
@@ -205,6 +230,7 @@ public sealed class SniffExtractionContext
         var unknownEntries = new HashSet<UnknownEntry>();
         for (int i = 0; i < sniffs.Count; ++i)
         {
+            var phases = new PlayerPhases(sniffs[i].Events);
             foreach (var (guid, info) in sniffs[i].Objects)
             {
                 if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject) ||
@@ -223,7 +249,7 @@ public sealed class SniffExtractionContext
                         Guid = guid, GuidString = info.Guid, Name = name,
                         Map = guid.KindCase == UniversalGuid.KindOneofCase.Guid128 ? guid.GetMapId() : info.Map ?? 0
                     };
-                item.Sightings.Add(new Sighting(i, info));
+                item.Add(new Sighting(i, info), phases);
                 AddMovement(item, sniffs[i], i);
             }
         }
@@ -289,7 +315,7 @@ public sealed class SniffExtractionContext
             var bounds = item.Tracks.ConvertAll(t => TrackBounds.Of(t.Points));
             foreach (var spawn in spawnsOf(item.Entry))
             {
-                if (map(spawn) != item.Map)
+                if (map(spawn) != item.Map || !item.CanBeIn(phases(spawn)))
                     continue;
                 var at = position(spawn);
                 var distance = float.MaxValue;

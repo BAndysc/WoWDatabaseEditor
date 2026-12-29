@@ -31,7 +31,7 @@ internal sealed class MisplacedSpawns(IReadOnlyList<SniffedObject> creatures, IR
         var item = place.Units[0];
         if (place.Units.Exists(u => u.Moves > 0))
             return null;
-        var spawns = spawnsOfEntry.GetValueOrDefault(item.Entry)?.Where(s => s.Map == item.Map).ToList() ?? [];
+        var spawns = spawnsOfEntry.GetValueOrDefault(item.Entry)?.Where(s => s.Map == item.Map && item.CanBeIn(s.PhaseId)).ToList() ?? [];
         // (who walks can be anywhere, one with several entries can be the other one)
         if (spawns.Where(s => !matched.Contains(s.Guid)).MinBy(s => Yards(s, place)) is not { MovementType: MovementType.Idle } spawn || spawn is ChosenCreature
             || SniffExtractionContext.PhasePenalty(SpawnPhases.FoundFor(item), spawn.PhaseId) > 0)

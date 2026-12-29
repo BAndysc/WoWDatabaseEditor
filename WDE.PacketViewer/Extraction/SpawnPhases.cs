@@ -10,9 +10,6 @@ namespace WDE.PacketViewer.Extraction;
 /// <summary>The phases in which something was seen.</summary>
 internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore store)
 {
-    /// <summary>The phase everybody is in on newer clients.</summary>
-    private const uint DefaultPhase = 169;
-
     /// <summary>In yards.</summary>
     private const float Around = 100;
     /// <summary>Fewer can be special ones.</summary>
@@ -27,7 +24,7 @@ internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore st
             return found;
         var (sniff, info) = item.Sightings[0];
         var shift = shifts[sniff].LastOrDefault(e => e.Packet <= info.FirstPacket);
-        return shift?.Phases?.Where(p => p != 0 && p != DefaultPhase && store.IsCosmetic(p) != true).Distinct().ToList() ?? [];
+        return shift?.Phases?.Where(p => p != 0 && p != PlayerPhases.Default && store.IsCosmetic(p) != true).Distinct().ToList() ?? [];
     }
 
     /// <summary>The phase of most spawns of the database which were seen around the place.</summary>
@@ -45,6 +42,9 @@ internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore st
         var all = around.Sum(p => p.Count);
         return all >= EnoughAround && around.MaxBy(p => p.Count) is var most && most.Count * 2 > all ? most.Phase : null;
     }
+
+    /// <summary>The database has spawns of the phase around: they were seen, too.</summary>
+    public bool IsUsed(uint phase, int map) => context.CreatureSpawns.Values.Any(spawns => spawns.Any(s => s.Map == map && s.PhaseId is { } phases && phases.Contains((int)phase)));
 
     /// <returns>null = it didn't come or go with a phase</returns>
     public static List<uint>? FoundFor(SniffedObject item) =>
