@@ -296,6 +296,10 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <summary>Who wanders does not stay on one place for so long.</summary>
     private const int StandsSeconds = 60;
 
+    /// <summary>It only looks dead. (the aura can come in a packet of its own)</summary>
+    private static bool IsCorpse(SniffExtractionContext context, SniffedObject unit) => unit.Sightings.Exists(s => context.Sniffs[s.Sniff].EventsByGuid[unit.GuidString]
+        .Any(e => e is { Type: SniffEventType.AuraApplied, Spell: { } aura } && context.Spells.IsEndlessFeignDeath(aura)));
+
     /// <summary>0 = it stands.</summary>
     private static float FindWanderDistance(SniffExtractionContext context, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
@@ -307,6 +311,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (moves == 0 && place.Units.Exists(u => u.First.State is { } state && (state.Emotes.Usual > 0 || state.StandStates.Usual > 0)))
             return 0;
         if (moves == 0 && ShortStops.SecondsInSight(context.Sniffs, place) >= StandsSeconds)
+            return 0;
+        if (moves == 0 && place.Units.Exists(u => IsCorpse(context, u)))
             return 0;
         // with more it walks, but not at random: a path, when one can be seen
         if (moves >= WanderArea.MinMoves && (siblings.WanderDistance == null || PatrolPathFinder.Find(place.Units) is { Confidence: > ExtractionConfidence.Low }) || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)
