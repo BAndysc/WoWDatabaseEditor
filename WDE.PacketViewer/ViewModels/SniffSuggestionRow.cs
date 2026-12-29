@@ -49,7 +49,6 @@ public abstract class SniffSuggestionRow : ObservableBase
 
 public class SniffSuggestionViewModel : SniffSuggestionRow
 {
-    private const string GameObjectPrefix = "Gameobject ";
     private static readonly ImageUri GameObjectIcon = new("Icons/document_gameobjects.png");
 
     private readonly string name;
@@ -69,7 +68,7 @@ public class SniffSuggestionViewModel : SniffSuggestionRow
     /// <summary>What is known about its draft since that was opened.</summary>
     public IReadOnlyList<string> NotesOfDraft { get; set; } = [];
     public IEnumerable<string> Notes => NotesOfDraft.Concat(Candidate.Notes).Select(NoteForPeople.Of);
-    public override ImageUri Icon => Candidate.Title.StartsWith(GameObjectPrefix, StringComparison.Ordinal) ? GameObjectIcon : base.Icon;
+    public override ImageUri Icon => Candidate.IsGameObject ? GameObjectIcon : base.Icon;
     /// <summary>The creature, object or quest it is about.</summary>
     public string Subject { get; }
     /// <summary>What is wrong, without the spawn it is about.</summary>
@@ -110,7 +109,7 @@ public class SniffSuggestionViewModel : SniffSuggestionRow
     internal static (string subject, string name, string detail) Split(SniffCandidate candidate)
     {
         var title = candidate.Title;
-        foreach (var prefix in new[] { "Creature ", GameObjectPrefix })
+        foreach (var prefix in new[] { "Creature ", "Gameobject " })
             if (title.StartsWith(prefix, StringComparison.Ordinal))
                 title = title[prefix.Length..];
 

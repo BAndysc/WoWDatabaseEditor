@@ -177,7 +177,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon));
         return new SniffCandidate
         {
-            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
+            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, IsGameObject = item.IsGameObject, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = verdict.Confidence,
             Title = spot != null ? sharedSpots.TitleOf(spot, [item]) : $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
@@ -193,7 +193,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var spawn = moved.Spawn;
         return new SniffCandidate
         {
-            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, DatabaseGuid = spawn.Guid, SniffGuids = [item.GuidString], Packets = [item.First.FirstPacket],
+            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, IsGameObject = item.IsGameObject, DatabaseGuid = spawn.Guid, SniffGuids = [item.GuidString], Packets = [item.First.FirstPacket],
             Confidence = moved.IsOnly ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{item.Name} ({item.Entry}) stands {moved.Yards:0} yd away from its spawn ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Notes =

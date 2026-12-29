@@ -59,7 +59,7 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
                     notes.Add($"The spawn has the equipment set {spawn.EquipmentId}, and {unit.Name} ({unit.Entry}) has none with this number");
         return new SniffCandidate
         {
-            Id = $"spawn:{item.GuidString}", Kind = SpawnExtractor.KindName, Entry = item.Entry, DatabaseGuid = spawn.Guid, SniffGuids = [.. units.Select(u => u.GuidString)], Packets = [.. units.Select(u => u.First.FirstPacket)],
+            Id = $"spawn:{item.GuidString}", Kind = SpawnExtractor.KindName, Entry = item.Entry, IsGameObject = spot.IsGameObject, DatabaseGuid = spawn.Guid, SniffGuids = [.. units.Select(u => u.GuidString)], Packets = [.. units.Select(u => u.First.FirstPacket)],
             Confidence = spot.Confidence, Notes = notes,
             Title = TitleOf(spot, units),
             Details = new { map = spawn.Place.Map, x = spawn.Position.X, y = spawn.Position.Y, z = spawn.Position.Z, entries = spot.Entries },
