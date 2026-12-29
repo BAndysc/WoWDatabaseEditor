@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -210,6 +212,23 @@ internal static class SpellServiceExtensions
             if (isMeant(spells.GetSpellAuraType(spell, i)))
                 return true;
         return false;
+    }
+
+    /// <summary>The phases which auras of the players give, with the spell.</summary>
+    public static Dictionary<uint, uint> PhasesOfPlayerAuras(this IDbcSpellService spells, IReadOnlyList<SniffEventCollector> sniffs)
+    {
+        var phases = new Dictionary<uint, uint>();
+        foreach (var sniff in sniffs)
+        {
+            if (sniff.PlayerGuid is not { } guid)
+                continue;
+            var player = guid.ToHexString();
+            foreach (var spell in sniff.Events.Where(e => e.Type == SniffEventType.AuraApplied && e.Guid == player && e.Spell != null).Select(e => e.Spell!.Value).Distinct())
+                for (int i = 0, count = spells.Exists(spell) ? spells.GetSpellEffectsCount(spell) : 0; i < count; ++i)
+                    if (spells.GetSpellAuraType(spell, i) == SpellAuraType.Phase && spells.GetSpellEffectMiscValueB(spell, i) is > 0 and var phase)
+                        phases.TryAdd(phase, spell);
+        }
+        return phases;
     }
 
     /// <summary>Damage to one enemy from a distance: with a cast bar, or with a bow.</summary>

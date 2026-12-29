@@ -358,6 +358,13 @@ namespace WDE.DbcStore.Spells.Tbc
             return 0;
         }
 
+        public uint GetSpellEffectMiscValueB(uint spellId, int index)
+        {
+            if (spellIndices.TryGetValue(spellId, out var spellIndex))
+                return spells[spellIndex].EffectMiscValueB[index];
+            return 0;
+        }
+
         public uint GetSpellEffectTriggerSpell(uint spellId, int index)
         {
             if (spellIndices.TryGetValue(spellId, out var spellIndex))

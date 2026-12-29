@@ -32,7 +32,7 @@ public class SiblingSpawnsTests
             Spawn(Dungeon, new RespawnTime(7200), 3, 0)
         ];
 
-        Assert.That(SiblingSpawns.Of(spawns, Dungeon), Is.EqualTo(new SiblingSpawns(new RespawnTime(300, 400), 3, null, 1, null, null, null)));
+        Assert.That(SiblingSpawns.Of(spawns, Dungeon), Is.EqualTo(new SiblingSpawns(new RespawnTime(300, 400), 3, null, 1, null, null, 0)));
         Assert.That(SiblingSpawns.Of(spawns, 0).SpawnMask, Is.Null, "the difficulties of another map say nothing");
     }
 

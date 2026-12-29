@@ -355,6 +355,13 @@ public class LegionSpellService : IDbcSpellService, IDbcSpellLoader
         return 0;
     }
 
+    public uint GetSpellEffectMiscValueB(uint spellId, int index)
+    {
+        if (TryGetEffect(spellId, index, out var effect))
+            return (uint)effect.MiscValueB;
+        return 0;
+    }
+
     public uint GetSpellEffectTriggerSpell(uint spellId, int index)
     {
         if (TryGetEffect(spellId, index, out var effect))

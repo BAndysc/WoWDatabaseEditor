@@ -20,6 +20,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     public const float RandomMovementRatio = 0.65f;
     /// <summary>A shorter part of a path is of no use.</summary>
     private const float LeastPartYards = 40;
+    /// <summary>So close to the path a spawn is on it.</summary>
+    private const float OnPath = 3;
 
     private readonly PatrolPathWriter writer;
     private readonly SpawnPaths paths;
@@ -113,6 +115,10 @@ public class PatrolExtractor : ISniffCandidateExtractor
             notes.Add($"The spawn {other} at the same place has a path already: probably that one was seen");
         }
 
+        if (path.Confidence != ExtractionConfidence.Low && Twins(context, walker, spawn) is { Count: > 0 } twins)
+            notes.Add($"{twins.First(ShownItems.InNote, t => $"Spawn {t.Guid}", ", ")} of the entry {(twins.Count == 1 ? "stands" : "stand")} on this path and {(twins.Count == 1 ? "was" : "were")} not seen: " +
+                      "probably the same creature was added more than once, delete what is too much");
+
         return new SniffCandidate
         {
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
@@ -122,6 +128,14 @@ public class PatrolExtractor : ISniffCandidateExtractor
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
+    }
+
+    /// <summary>Other spawns of the entry which are on the path, though nobody saw a creature of them: the place where a walker is seen depends on the time.</summary>
+    private static List<ICreature> Twins(SniffExtractionContext context, Walker walker, ICreature spawn)
+    {
+        var seen = context.Creatures.Where(c => c.Entry == spawn.Entry).Select(c => c.DatabaseGuid).ToHashSet();
+        return context.CreatureSpawns[spawn.Entry].Where(s => s.Guid != spawn.Guid && s.Map == spawn.Map && s.MovementType == MovementType.Idle && !seen.Contains(s.Guid)
+            && !walker.Unit.AlternativeSpawns.Contains(s.Guid) && PatrolPathFinder.DistanceTo(walker.Path.Points, new Vector3(s.X, s.Y, s.Z)) <= OnPath).ToList();
     }
 
     /// <summary>Another spawn which the creature can be as well, and which walks. null = there is none.</summary>

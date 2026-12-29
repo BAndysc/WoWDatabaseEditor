@@ -911,6 +911,7 @@ namespace WDE.Common.Services
         TimeSpan? GetSpellCategoryRecoveryTime(uint spellId);
         string? GetDescription(uint spellId);
         uint GetSpellEffectMiscValueA(uint spellId, int index);
+        uint GetSpellEffectMiscValueB(uint spellId, int index);
         uint GetSpellEffectTriggerSpell(uint spellId, int index);
         /// <summary>The numbers of its dummy and script effects which are ids of spells: often a script of the server casts them. Nothing tells if it does. Like the range, the service itself reads them.</summary>
         IReadOnlyList<uint> GetSpellsOfScriptEffects(uint spellId) => [];

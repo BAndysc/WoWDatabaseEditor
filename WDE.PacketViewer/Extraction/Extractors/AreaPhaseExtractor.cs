@@ -4,9 +4,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Parameters;
+using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Phases;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
@@ -25,12 +28,14 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     private readonly IPhaseAreaProvider? phaseAreas;
     private readonly IDatabaseProvider database;
     private readonly IParameterFactory parameters;
+    private readonly IDbcSpellService spells;
 
-    public AreaPhaseExtractor(IEnumerable<IPhaseAreaProvider> phaseAreas, IDatabaseProvider database, IParameterFactory parameters)
+    public AreaPhaseExtractor(IEnumerable<IPhaseAreaProvider> phaseAreas, IDatabaseProvider database, IParameterFactory parameters, IDbcSpellService spells)
     {
         this.phaseAreas = phaseAreas.FirstOrDefault();
         this.database = database;
         this.parameters = parameters;
+        this.spells = spells;
     }
 
     public string Kind => "areaphase";
@@ -43,12 +48,18 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
 
         var phases = Find(context);
         var known = await phaseAreas.GetAreas(phases.Keys);
+        var ofSpells = spells.PhasesOfPlayerAuras(context.Sniffs);
         var withoutQuest = new List<FoundPhase>();
         foreach (var phase in phases.Values.OrderBy(p => p.Phase))
         {
             token.ThrowIfCancellationRequested();
+            if (ofSpells.TryGetValue(phase.Phase, out var spell))
+            {
+                if (context.IncludeExisting || !known.ContainsKey(phase.Phase))
+                    result.Add(OfSpell(phase, spell));
+            }
             // nothing to write of these, and a zone can have a hundred of them
-            if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
+            else if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
                 withoutQuest.Add(phase);
             else if (context.IncludeExisting || !known.ContainsKey(phase.Phase))
                 result.Add(await ToCandidate(phase, known.GetValueOrDefault(phase.Phase)));
@@ -100,15 +111,31 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
                 zone = phase.Zone, conditions = conditions.Select(c => c.Comment).ToList(),
                 databaseConditions = existing.Count > 0 ? existing : null, unexplainedChanges = phase.Unexplained
             },
-            // without a condition everybody would have the phase all the time
-            CreateQuery = phase.Zone == 0 || conditions.Count == 0 ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
+            // without a condition, or without the one of its start, everybody would have the phase all the time
+            CreateQuery = phase.Zone == 0 || conditions.Count == 0 || StartIsUnknown(phase) ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
+        };
+    }
+
+    private static bool StartIsUnknown(FoundPhase phase) => phase is { Begin: null, FromTheStart: false };
+
+    /// <summary>The spell gives it, phase_area would give it to everybody in the zone.</summary>
+    private SniffCandidate OfSpell(FoundPhase phase, uint spell)
+    {
+        var subject = $"Phase {parameters.Named("PhaseParameter", phase.Phase)}";
+        return new SniffCandidate
+        {
+            Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = ExtractionConfidence.Low, Subject = subject,
+            Packets = phase.Packets.Take(SniffCandidate.MaxPackets).ToList(),
+            Title = $"{subject} in zone {Zone(phase.Zone)} comes from {spells.Named(spell)}",
+            Notes = ["An aura of the player gives the phase: the script which casts the spell is needed, and no row for the area"],
+            Details = new { zone = phase.Zone, spell }
         };
     }
 
     private static void AddDoubts(FoundPhase phase, List<string> notes)
     {
         if (phase.Begin == null)
-            notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active");
+            notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active: find out what starts it first");
         if (phase.OnlySeenWithQuest is { } quest)
             notes.Add($"It was first seen after quest {quest} was taken: maybe it needs the quest to be in progress");
         if (phase.End == null)

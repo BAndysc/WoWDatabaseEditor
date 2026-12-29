@@ -20,6 +20,8 @@ internal abstract class BaseCreatureMovementQueryProvider : IUpdateQueryProvider
             .Set(WanderDistanceColumn, diff.WanderDistance);
         if (diff.Position is { } position)
             update = update.Set("position_x", position.X).Set("position_y", position.Y).Set("position_z", position.Z);
+        if (diff.Orientation is { } orientation)
+            update = update.Set("orientation", orientation);
         return update.Update(diff.Comment);
     }
 }

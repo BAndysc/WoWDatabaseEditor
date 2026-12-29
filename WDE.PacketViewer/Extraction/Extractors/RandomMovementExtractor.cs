@@ -22,6 +22,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
 
     /// <summary>A home so far from the middle, in parts of the distance, lets the creature go where it never was.</summary>
     private const float OffCenter = 0.5f;
+    /// <summary>The same, worth to be told.</summary>
+    private const float NoticedOffCenter = 0.4f;
     /// <summary>Closer to the middle nobody sees a difference.</summary>
     private const float LeastMove = 3;
 
@@ -67,6 +69,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                 home = area.Home;
                 notes.Add($"The spawn is {away:0} yd away from the middle of the {(isFew ? "few " : "")}places it went to: it is moved there, or it would wander somewhere else");
             }
+            else if (away > Math.Max(distance * NoticedOffCenter, LeastMove))
+                notes.Add($"The spawn is {away:0} yd away from the middle of the places it went to: it stays there, as {(isFew ? "these are few" : "it can have gone further")}");
             result.Add(CandidateOf(units, distance, notes, home));
         }
         return Task.CompletedTask;

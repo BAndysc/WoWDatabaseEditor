@@ -44,6 +44,15 @@ public class PhaseFinderTests
     }
 
     [Test]
+    public void AScriptAnswersToTheQuestAMomentLater()
+    {
+        var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Quest(20000, SniffEventType.QuestObjectivesComplete, 100), Phases(22000, 1, 5));
+        Assert.That(phase.Begin, Is.EqualTo(new PhaseStep(100, PhaseStepKind.Complete, 0)));
+        Assert.That(phase.Contradictions, Is.Zero);
+        Assert.That(Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Phases(12000, 1, 5)).Begin, Is.Null, "too late");
+    }
+
+    [Test]
     public void OnlyWhileTheQuestIsTaken()
     {
         var phase = Find(5, Phases(1000, 1), Quest(5000, SniffEventType.QuestAccept, 100), Phases(5100, 1, 5), Quest(20000, SniffEventType.QuestObjectivesComplete, 100), Phases(20100, 1));

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.DBC;
 using WDE.Common.Parameters;
 using WDE.Common.Services.IdGenerator;
 using WDE.Common.Utils;
@@ -44,11 +45,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
     private readonly SpawnPaths paths;
     private readonly SpawnFormationsLoader formations;
+    private readonly IQueryGenerator<CreatureMovementUpdate> movement;
+    private readonly IPhaseStore phaseStore;
 
     public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters,
-        CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations)
+        CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations,
+        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore)
     {
+        this.phaseStore = phaseStore;
+        this.movement = movement;
         this.database = database;
         this.poolWriter = poolWriter;
         this.eventWriter = eventWriter;
@@ -64,17 +70,19 @@ public class SpawnExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "spawn";
-    public string Description => "Creatures and gameobjects without a spawn in the database (summons and wandering duplicates are told apart)";
+    public string Description => "Creatures and gameobjects without a spawn in the database, and spawns of creatures at a wrong position (summons and wandering duplicates are told apart)";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         SpawnPools? creaturePools = null, gameObjectPools = null;
         var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, database, paths, await context.FormationsOf(formations));
-        var knowledge = new Knowledge(new SpawnDoubts(context, database, known), new SpawnPhases(context.Sniffs), await context.SpawnEventsOf(database),
-            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database));
+        var places = FindPlaces(context, token);
+        var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
+        var knowledge = new Knowledge(new SpawnDoubts(context, database, known), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
+            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced);
         await itemNames.LoadItemsOf(database);
         uint previewIndex = 0;
-        foreach (var place in FindPlaces(context, token))
+        foreach (var place in places)
         {
             token.ThrowIfCancellationRequested();
             var pools = place.Units[0].IsGameObject
@@ -116,16 +124,19 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="Events">which of the spawns in the database are only there in an event</param>
     /// <param name="Looks">for the addon rows</param>
     /// <param name="Respawns">the usual times</param>
-    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns);
+    /// <param name="Misplaced">spawns which only have a wrong position</param>
+    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced);
 
     private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, seenPhases, events, looks, usualRespawns) = knowledge;
+        var (doubts, seenPhases, events, looks, usualRespawns, misplaced) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? place.Position;
         var pool = FindPool(context, item, place.Position, pools);
         var verdict = await doubts.Judge(place, area, pool != null);
+        if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)
+            return SuggestMove(place, moved);
         var notes = verdict.Notes;
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
@@ -138,7 +149,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             siblings = siblings with { Respawn = usualRespawn };
             notes.Add($"The entry has no other spawn: it gets the respawn time which creatures of its rank usually have on the map ({usualRespawn}), check it");
         }
-        var phases = ChoosePhases(context, item, seenPhases.Of(item), siblings, notes);
+        var phases = ChoosePhases(context, place, seenPhases, siblings, notes);
         if (phases.Count > 1)
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
@@ -164,6 +175,29 @@ public class SpawnExtractor : ISniffCandidateExtractor
         };
     }
 
+    /// <summary>The spawn is there, only somewhere else.</summary>
+    private SniffCandidate SuggestMove(SeenPlace place, MisplacedSpawn moved)
+    {
+        var (item, position) = (place.Units[0], place.Position);
+        var spawn = moved.Spawn;
+        return new SniffCandidate
+        {
+            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, DatabaseGuid = spawn.Guid, SniffGuids = [item.GuidString], Packets = [item.First.FirstPacket],
+            Confidence = moved.IsOnly ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Title = $"{item.Name} ({item.Entry}) stands {moved.Yards:0} yd away from its spawn ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
+            Notes =
+            [
+                moved.IsOnly ? $"The spawn {spawn.Guid} is the only one of the entry on the map, and never two were seen at once: it is moved there"
+                    : $"The spawn {spawn.Guid} of the entry was not seen, and this one has none: rather it has a wrong position, so it is moved there. If both exist (the other one was dead), add a new spawn instead"
+            ],
+            Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, inDatabase = new { x = spawn.X, y = spawn.Y, z = spawn.Z, o = spawn.O } },
+            CreateQuery = _ => Task.FromResult<IQuery?>(movement.TryUpdate(new CreatureMovementUpdate
+            {
+                Guid = spawn.Guid, MovementType = spawn.MovementType, WanderDistance = spawn.WanderDistance, Position = position, Orientation = item.First.FirstOrientation, Comment = item.Name
+            }))
+        };
+    }
+
     /// <summary>What chooses if the spawn is there. null = it always is.</summary>
     private static SpawnPoolPlan? FindPool(SniffExtractionContext context, SniffedObject item, Vector3 position, SpawnPools pools)
     {
@@ -186,17 +220,32 @@ public class SpawnExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>The phases the spawn can be of, as far as they can be told apart.</summary>
-    private static List<uint> ChoosePhases(SniffExtractionContext context, SniffedObject item, List<uint> phases, SiblingSpawns siblings, List<string> notes)
+    private static List<uint> ChoosePhases(SniffExtractionContext context, SeenPlace place, SpawnPhases seenPhases, SiblingSpawns siblings, List<string> notes)
     {
+        var item = place.Units[0];
+        // the player has the phase everywhere: only what comes and goes with one is of it
+        var cameWithPhase = SpawnPhases.FoundFor(item) != null;
+        if (!cameWithPhase && !context.HasPhaseMasks)
+        {
+            if (siblings.PhaseId is { } same)
+                return same != 0 ? [same] : [];
+            if (seenPhases.UsualAround(item, place.Position) is { } around)
+            {
+                if (around != 0)
+                    notes.Add($"It gets the phase {around} like most spawns around it");
+                return around != 0 ? [around] : [];
+            }
+        }
+        var phases = seenPhases.Of(item);
         if (phases.Count == 0)
             return phases;
-        var seen = SpawnPhases.FoundFor(item) != null
+        var seen = cameWithPhase
             ? $"It appeared or disappeared together with phase {string.Join(", ", phases)}"
             : $"The player was in phase {string.Join(", ", phases)}";
         if (context.HasPhaseMasks)
         {
             // most of a zone is in the phase which the player has there: that alone tells nothing
-            if (SpawnPhases.FoundFor(item) == null && siblings.PhaseMask == NormalPhaseMask)
+            if (!cameWithPhase && siblings.PhaseMask == NormalPhaseMask)
                 return [];
             notes.Add(seen + (siblings.PhaseMask is { } mask
                 ? $". The core has masks instead: it gets {mask} like the other spawns of the entry"
@@ -209,7 +258,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             return [usual];
         }
         notes.Add(phases.Count == 1 ? seen
-            : SpawnPhases.FoundFor(item) != null ? $"{seen}: choose one"
+            : cameWithPhase ? $"{seen}: choose one"
             : $"{seen}. It didn't come or go with one of them: choose one, or maybe it has none");
         return phases;
     }
@@ -258,13 +307,17 @@ public class SpawnExtractor : ISniffCandidateExtractor
             if (wanders)
                 foreach (var track in place.Units.SelectMany(u => u.Tracks))
                     distance = Math.Min(distance, PatrolPathFinder.DistanceTo(track.Points, position));
-            if (distance > bestDistance || place.Units.Any(u => SniffExtractionContext.Overlap(u, item)))
+            if (distance > bestDistance || place.Units.Any(u => SniffExtractionContext.Overlap(u, item) && !(distance <= SpawnDoubts.SameSpot && IsRespawnOf(u, item))))
                 continue;
             best = place;
             bestDistance = distance;
         }
         return best;
     }
+
+    /// <summary>The corpse of the one before is still there.</summary>
+    private static bool IsRespawnOf(SniffedObject before, SniffedObject item) =>
+        item.First.Spawned && before.First.FirstPacket < item.First.FirstPacket && before.Sightings.Exists(s => s.Info.EventCounts.ContainsKey(SniffEventType.Death));
 
     private static float Orientation(SniffedObject item) =>
         item.First.FirstOrientation ?? (item.IsGameObject && item.First.Rotation is { } r ? 2 * MathF.Atan2(r[2], r[3]) : 0);

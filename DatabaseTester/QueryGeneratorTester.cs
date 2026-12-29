@@ -347,7 +347,7 @@ public class QueryGeneratorTester
         }
         yield return () => creatureMovement.Update(new CreatureMovementUpdate()
         {
-            Guid = 0xFFFFFF - 1, MovementType = MovementType.Random, WanderDistance = 5, Position = new Vector3(1, 2, 3)
+            Guid = 0xFFFFFF - 1, MovementType = MovementType.Random, WanderDistance = 5, Position = new Vector3(1, 2, 3), Orientation = 1
         });
         // MyISAM on cmangos: the rollback leaves the row there
         yield return () => Queries.Raw(DataDatabaseType.World, $"DELETE FROM `spell_area` WHERE `spell` = {0xFFFFFF - 1}");

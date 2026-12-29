@@ -418,6 +418,13 @@ public class MopSpellService : IDbcSpellService, IDbcSpellLoader
         return 0;
     }
 
+    public uint GetSpellEffectMiscValueB(uint spellId, int index)
+    {
+        if (TryGetEffect(spellId, index, out var effect))
+            return effect.EffectMiscValueB;
+        return 0;
+    }
+
     public uint GetSpellEffectTriggerSpell(uint spellId, int index)
     {
         if (TryGetEffect(spellId, index, out var effect))

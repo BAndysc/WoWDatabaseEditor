@@ -7,7 +7,7 @@ public class NoteForPeopleTests
 {
     [TestCase("See sniff_events for what comes before", "See the packets for what comes before")]
     [TestCase("rather gestures of a talk (sniff_scene_draft) or a reaction", "rather gestures of a talk or a reaction")]
-    [TestCase("add the spawn first (kind 'spawn')", "add the spawn first (see 'Missing spawns')")]
+    [TestCase("add the spawn first (kind 'spawn')", "add the spawn first (see 'Spawns')")]
     [TestCase("belongs to the addon (sniff_extract_candidates, kind addon) or", "belongs to the addon (see 'Emotes, poses, auras') or")]
     [TestCase("not a script (see the suggestions of the kind addon)", "not a script (see 'Emotes, poses, auras')")]
     [TestCase("(sniff_extract_candidates of the kind addon tells if it is there)", "(the list 'Emotes, poses, auras' tells if it is there)")]

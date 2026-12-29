@@ -1,16 +1,22 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.DBC;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction;
 
 /// <summary>The phases in which something was seen.</summary>
-internal sealed class SpawnPhases(IReadOnlyList<SniffEventCollector> sniffs)
+internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore store)
 {
     /// <summary>The phase everybody is in on newer clients.</summary>
     private const uint DefaultPhase = 169;
 
-    private readonly List<List<SniffEvent>> shifts = [.. sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList())];
+    /// <summary>In yards.</summary>
+    private const float Around = 100;
+    /// <summary>Fewer can be special ones.</summary>
+    private const int EnoughAround = 3;
+
+    private readonly List<List<SniffEvent>> shifts = [.. context.Sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList())];
 
     /// <returns>the ones it came or went with, or else the ones of the player at that time</returns>
     public List<uint> Of(SniffedObject item)
@@ -19,7 +25,17 @@ internal sealed class SpawnPhases(IReadOnlyList<SniffEventCollector> sniffs)
             return found;
         var (sniff, info) = item.Sightings[0];
         var shift = shifts[sniff].LastOrDefault(e => e.Packet <= info.FirstPacket);
-        return shift?.Phases?.Where(p => p != 0 && p != DefaultPhase).Distinct().ToList() ?? [];
+        return shift?.Phases?.Where(p => p != 0 && p != DefaultPhase && store.IsCosmetic(p) != true).Distinct().ToList() ?? [];
+    }
+
+    /// <summary>The phase of most spawns of the database which were seen around the place.</summary>
+    /// <returns>0 = they have none, null = there are too few</returns>
+    public uint? UsualAround(SniffedObject item, Vector3 position)
+    {
+        var around = context.Creatures.Where(c => c.DatabaseCreature is { } spawn && c.Map == item.Map && Vector3.Distance(new Vector3(spawn.X, spawn.Y, spawn.Z), position) <= Around)
+            .DistinctBy(c => c.DatabaseGuid).GroupBy(c => c.DatabaseCreature!.PhaseId is { Count: > 0 } phases ? (uint)phases[0] : 0).Select(g => (Phase: g.Key, Count: g.Count())).ToList();
+        var all = around.Sum(p => p.Count);
+        return all >= EnoughAround && around.MaxBy(p => p.Count) is var most && most.Count * 2 > all ? most.Phase : null;
     }
 
     /// <returns>null = it didn't come or go with a phase</returns>

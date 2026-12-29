@@ -43,6 +43,8 @@ public class CreatureMovementUpdate
     public float WanderDistance { get; init; }
     /// <summary>The spawn moves there as well, null = it stays where it is.</summary>
     public Vector3? Position { get; init; }
+    /// <summary>Where it looks, null = as before.</summary>
+    public float? Orientation { get; init; }
     public string? Comment { get; init; }
 }
 

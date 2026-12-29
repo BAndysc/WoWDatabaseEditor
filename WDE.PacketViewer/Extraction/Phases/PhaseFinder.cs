@@ -54,6 +54,8 @@ public static class PhaseFinder
 {
     /// <summary>The server updates the phases together with the quest.</summary>
     private const int SameMomentMs = 1500;
+    /// <summary>A script answers to a quest step a moment later.</summary>
+    private const int AnswerMs = 4000;
     /// <summary>Of two steps which are that close to each other the kind decides, and not the time.</summary>
     private const int AboutSameMs = 250;
 
@@ -170,7 +172,15 @@ public static class PhaseFinder
             best = step;
             bestKey = key;
         }
-        return best;
+        return best ?? LastBefore(steps, time);
+    }
+
+    private static PhaseStep? LastBefore(List<TimedStep> steps, long time)
+    {
+        foreach (var (at, step) in Enumerable.Reverse(steps))
+            if (at <= time)
+                return time - at <= AnswerMs && step.Kind != PhaseStepKind.Objective ? step : null;
+        return null;
     }
 
     private static State After(PhaseStepKind kind) => kind switch

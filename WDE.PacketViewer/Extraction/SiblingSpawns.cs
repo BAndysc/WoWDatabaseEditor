@@ -28,7 +28,8 @@ public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMas
             Usual(there.Select(s => s.PhaseMask)), Usual(there.Select(s => OnlyPhase(s.PhaseId))));
     }
 
-    private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: 1 } one ? (uint)one[0] : null;
+    /// <returns>0 = none, null = several</returns>
+    private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: > 0 } some ? some.Count == 1 ? (uint)some[0] : null : 0;
 
     /// <summary>null = most of them don't wander.</summary>
     private static float? UsualWanderDistance(IReadOnlyList<ICreature> spawns)

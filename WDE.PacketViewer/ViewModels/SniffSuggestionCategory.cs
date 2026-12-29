@@ -14,7 +14,7 @@ public partial class SniffSuggestionCategory : ObservableBase
     // in the order in which it makes sense to look at them: a path needs a spawn, a script needs both
     private static readonly (string Kind, string Name, string Icon)[] Known =
     {
-        ("spawn", "Missing spawns", "document_creatures"),
+        ("spawn", "Spawns", "document_creatures"),
         ("formation", "Walking together", "document_creature_summon_groups"),
         ("patrol", "Patrol paths", "document_waypoints"),
         ("pathscript", "Scripts of paths", "document_waypoints2"),
