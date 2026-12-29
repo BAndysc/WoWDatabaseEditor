@@ -133,7 +133,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             Packets = phase.Packets.Take(SniffCandidate.MaxPackets).ToList(),
             Title = $"{subject} in zone {Zone(phase.Zone)} comes from {spells.Named(spell)}",
             Notes = [aura is { Caster: null, IsOfPlayer: false }
-                ? "An aura of the player gives the phase, and nobody casts it: the row of that aura in spell_area is needed (see its own suggestion), and none for the phase"
+                ? "An aura of the player gives the phase, and no creature casts it: rather a row of that aura in spell_area is needed (see its own suggestion), or a script, and no row for the phase"
                 : "An aura of the player gives the phase: the script which casts the spell is needed, and no row for the area"],
             Details = new { zone = phase.Zone, spell }
         };

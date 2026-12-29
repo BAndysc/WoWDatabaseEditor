@@ -113,6 +113,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
     {
         { OrElse.Count: > 0 } => await OneOf([new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget), .. action.OrElse]),
         { Kind: AmbientKind.Spell, Answers.IsOnCaster: true } => Action(SmartActionType.Cast, Invoker, [action.Spell]),
+        { Kind: AmbientKind.Spell, TakesAnyTarget: true, TargetEntry: { } target } => CastOnAny(action.Spell, target),
         { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry),
         { Kind: AmbientKind.Lines } => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
         { Emotes: [var only] } => Action(SmartActionType.Emote, null, [only]),

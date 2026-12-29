@@ -310,9 +310,13 @@ internal sealed class AmbientPlanner
             (min, max) = (partner.RepeatMin, partner.RepeatMax);
             plan.Notes.Add($"{namer.NameOf(key, seen)} always comes in the same moment as {(partner.Kind == AmbientKind.Spell ? spells.Named(partner.Spell) : partner.Kind == AmbientKind.Emotes ? "the emotes" : "the lines")}: one event does both");
         }
+        // (a random one of several spells is cast by a list)
+        var takesAny = key.Kind == AmbientKind.Spell && choice == null && seen.TakesAnyTarget(unit => creatures.Any(c => c.GuidString == unit && c.Moves == 0));
+        if (takesAny)
+            plan.Notes.Add($"{namer.NameOf(key, seen)}: the same creature cast it on one {CreatureNamed(seen.MostFrequentTarget!.Value)} and then on another, though it stood: a random one of them and not the closest");
         plan.Actions.Add(new AmbientAction
         {
-            Together = together,
+            Together = together, TakesAnyTarget = takesAny,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
             Emotes = MostFrequentEmotes(seen), EmoteTimes = seen.Emotes,
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,

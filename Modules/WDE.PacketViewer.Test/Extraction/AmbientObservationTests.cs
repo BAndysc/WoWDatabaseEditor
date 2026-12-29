@@ -34,6 +34,17 @@ public class AmbientObservationTests
         Assert.That(seen.UnitsWithOwnLines(), Has.Count.EqualTo(units));
     }
 
+    [TestCase("a b c a", true, true)]
+    [TestCase("a a a b", true, false, Description = "the closest one was gone once")]
+    [TestCase("a b c a", false, false, Description = "it walks, so another one is the closest")]
+    public void WhoStandsAndChangesTheTargetTakesAny(string targets, bool stands, bool takesAny)
+    {
+        var seen = new AmbientObservation();
+        foreach (var target in targets.Split(' '))
+            seen.AddTarget("caster", target, 42126);
+        Assert.That(seen.TakesAnyTarget(_ => stands), Is.EqualTo(takesAny));
+    }
+
     [TestCase(2, true, Description = "a timer which was interrupted")]
     [TestCase(15, false)]
     public void ATimerCanBeInterrupted(int interrupted, bool isTimer)

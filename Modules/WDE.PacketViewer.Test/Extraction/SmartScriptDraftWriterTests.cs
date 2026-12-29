@@ -50,6 +50,15 @@ public class SmartScriptDraftWriterTests
         Assert.That(Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!.Select(p => (int)p), Is.EqualTo(new[] { 700, 701 }));
     }
 
+    [TestCase(true, "10 0 0 1", 11)]
+    [TestCase(false, "10", 19)]
+    public async Task ARandomTargetIsOneOfAllAround(bool takesAny, string parameters, int target)
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, TargetEntry = 9, NeedsTarget = true, TakesAnyTarget = takesAny };
+        var cast = Json((await Writer.Ambient(7, [action], new List<string>())).Single()).SelectToken("script.events[0].actions[0]")!;
+        Assert.That((string.Join(" ", cast["params"]!), (int)cast.SelectToken("target.id")!), Is.EqualTo((parameters, target)));
+    }
+
     [TestCase(4500, 32000, 2, Description = "one event would always cast both at once")]
     [TestCase(9000, 9000, 1)]
     public async Task OnlyExactTimersShareAnEvent(int min, int max, int events)

@@ -192,4 +192,37 @@ public sealed class AmbientObservation
 
     /// <summary>null = itself</summary>
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
+
+    /// <summary>Fewer casts, or different targets, can be one target which was gone.</summary>
+    private const int EnoughTargets = 3;
+
+    private readonly Dictionary<(string Unit, uint TargetEntry), CountedTargets> targetsOf = new();
+
+    private sealed class CountedTargets
+    {
+        public readonly HashSet<string> Guids = new();
+        public int Casts;
+    }
+
+    /// <param name="unit">the caster</param>
+    /// <param name="target">another creature</param>
+    /// <param name="targetEntry">its entry</param>
+    internal void AddTarget(string unit, string target, uint targetEntry)
+    {
+        TargetEntries[targetEntry] = TargetEntries.GetValueOrDefault(targetEntry) + 1;
+        if (!targetsOf.TryGetValue((unit, targetEntry), out var own))
+            own = targetsOf[(unit, targetEntry)] = new CountedTargets();
+        own.Guids.Add(target);
+        own.Casts++;
+    }
+
+    /// <summary>The creatures cast it on one and then on another one of the most frequent target: the closest one would be always the same.</summary>
+    /// <param name="stands">the unit does not walk to another target</param>
+    public bool TakesAnyTarget(Func<string, bool> stands)
+    {
+        if (MostFrequentTarget is not { } target)
+            return false;
+        var often = targetsOf.Where(t => t.Key.TargetEntry == target && t.Value.Casts >= EnoughTargets && stands(t.Key.Unit)).Select(t => t.Value).ToList();
+        return often.Count > 0 && often.Count(t => t.Guids.Count >= EnoughTargets) * 2 > often.Count;
+    }
 }

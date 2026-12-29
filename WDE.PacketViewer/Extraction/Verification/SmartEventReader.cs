@@ -122,12 +122,12 @@ internal sealed class SmartEventReader
         {
             Kind = isCast ? AmbientKind.Spell : AmbientKind.Emotes, Spell = isCast ? (uint)action.Params[0] : 0,
             Emotes = isCast ? [] : [.. EmotesOf(action).Distinct()],
-            TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature } target ? (uint)target.Params[0] : null,
+            TargetEntry = action.Target is { Id: SmartTargetType.ClosestCreature or SmartTargetType.CreatureDistance or SmartTargetType.CreatureRange, Params: [> 0 and var target, ..] } ? (uint)target : null,
             RepeatMin = RepeatTime.Min, RepeatMax = RepeatTime.Max
         }, IsAlways)
         {
             Chance = AmbientChance, AtMs = isInList ? listTime.Middle : null, AlsoInFights = repeatsAlways,
-            KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature }
+            KnowsTarget = action.Target is null or { Id: SmartTargetType.None or SmartTargetType.Self or SmartTargetType.ClosestCreature or SmartTargetType.CreatureDistance or SmartTargetType.CreatureRange }
         });
     }
 

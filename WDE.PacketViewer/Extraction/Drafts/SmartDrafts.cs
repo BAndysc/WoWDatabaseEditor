@@ -16,6 +16,13 @@ internal static class SmartDrafts
 
     public static SmartTarget Closest(uint entry, int yards = SceneStep.UsualSearch) => new(SmartTargetType.ClosestCreature, [entry, yards]);
 
+    /// <summary>A cast on one of the creatures of the entry around, each time a random one.</summary>
+    public static SmartAction CastOnAny(uint spell, uint entry, int yards = SceneStep.UsualSearch) =>
+        Action(SmartActionType.Cast, new SmartTarget(SmartTargetType.CreatureDistance, [entry, yards]), [spell, 0, 0, OneTarget]);
+
+    /// <summary>The most targets of a cast.</summary>
+    private const int OneTarget = 1;
+
     // actions like talk are done by the source and accept no target at all
     public static SmartAction Action(SmartActionType id, SmartTarget? target, ScriptParameters parameters) => new(id, parameters) { Source = Self, Target = target };
 

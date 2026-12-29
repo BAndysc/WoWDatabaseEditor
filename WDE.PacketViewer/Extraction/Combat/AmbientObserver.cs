@@ -338,7 +338,7 @@ public sealed class AmbientObserver
             if (target == null || target == e.Guid)
                 seen.OnSelf++;
             else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
-                seen.TargetEntries[targetEntry] = seen.TargetEntries.GetValueOrDefault(targetEntry) + 1;
+                seen.AddTarget(e.Guid!, target, targetEntry);
             else
                 seen.OnPlayers++;
         }
