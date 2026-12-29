@@ -31,6 +31,8 @@ public sealed class AmbientAction
     public TimeRange? First { get; init; }
     /// <summary>It is done once, by the event of the spawn and not by a timer.</summary>
     public bool IsAtSpawn { get; init; }
+    /// <summary>The creature goes on walking while it channels the spell.</summary>
+    public bool WhileWalking { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
     /// <summary>The timer starts again only when the creature comes home from a fight.</summary>

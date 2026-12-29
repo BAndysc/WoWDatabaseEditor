@@ -124,7 +124,10 @@ public static class DbScriptParameters
     public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
         StandState = "Stand state", NpcFlags = "NPC flags", UnitFlags = "Unit flags", Mode = "Mode", Active = "Active", Faction = "Faction", GameObject = "Gameobject", Creature = "Creature", Quest = "Quest", MainHand = "Main hand", OffHand = "Off hand", Ranged = "Ranged", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
         RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement",
-        SearchCreature = "Search creature", PoolId = "Pool id", SearchCondition = "Search condition";
+        SearchCreature = "Search creature", PoolId = "Pool id", SearchCondition = "Search condition", TriggerFlags = "Trigger flags";
+
+    /// <summary>Of <see cref="TriggerFlags"/>: the spell is cast like one which another spell triggers.</summary>
+    public const int Triggered = 1;
 
     /// <param name="number">from 2, the first one is <see cref="Text"/></param>
     public static string RandomText(int number) => $"Random text {number}";

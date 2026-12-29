@@ -63,7 +63,8 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
             { Kind: AmbientKind.Emotes, Emotes: [var only] } => [new EventAiAction(EventAiActionType.Emote, [only])],
             { Kind: AmbientKind.Emotes } => [RandomEmote(EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes))],
             _ when NeedsRelay(spell) || action.Then.Count > 0 || action.Answers is { IsAtOnce: false } => [await StartRelay(RowsOf(action, spell))],
-            _ => [CastSpell(action.Spell, action.Answers is { IsOnCaster: true } ? EventAiTarget.Invoker : EventAiTarget.Self)]
+            // the next path of a creature does not begin while it channels, unless the spell was triggered
+            _ => [CastSpell(action.Spell, action.Answers is { IsOnCaster: true } ? EventAiTarget.Invoker : EventAiTarget.Self, (int)(action.WhileWalking ? EventAiCastFlags.Triggered : EventAiCastFlags.None))]
         };
     }
 
@@ -81,7 +82,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
         // the pauses of these scripts are not random
         if (action.Answers is { IsAtOnce: false, After: var after })
             rows.Add(DbScriptRow.Wait((after.Min + after.Max) / 2));
-        rows.Add(CastRow(spell));
+        rows.Add(CastRow(spell, action.WhileWalking));
         var time = 0;
         foreach (var next in action.Then)
         {
@@ -98,13 +99,14 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
         Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Emote, Source = DbScriptObject.OriginalSource, Params = [new DbScriptParameter(DbScriptParameters.Emote, emote)]
     };
 
-    private static DbScriptRow CastRow(AmbientSpell spell)
+    private static DbScriptRow CastRow(AmbientSpell spell, bool isTriggered = false)
     {
         var buddy = NeedsRelay(spell) ? Nearest(spell.TargetEntry!.Value) : null;
         return new DbScriptRow
         {
             Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Buddy = buddy,
-            Target = buddy != null ? DbScriptObject.Buddy : DbScriptObject.OriginalSource, Params = [new DbScriptParameter(DbScriptParameters.Spell, spell.Spell)]
+            Target = buddy != null ? DbScriptObject.Buddy : DbScriptObject.OriginalSource, Params = isTriggered ? [new DbScriptParameter(DbScriptParameters.Spell, spell.Spell), new DbScriptParameter(DbScriptParameters.TriggerFlags, DbScriptParameters.Triggered)]
+                : [new DbScriptParameter(DbScriptParameters.Spell, spell.Spell)]
         };
     }
 

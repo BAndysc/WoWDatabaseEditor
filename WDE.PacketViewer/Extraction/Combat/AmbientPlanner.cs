@@ -37,6 +37,8 @@ internal sealed class AmbientPlanner
     private const int LongMs = 10_000;
     /// <summary>So many of the longest and of the shortest pauses don't count: one of this number.</summary>
     private const int RareExtremes = 10;
+    /// <summary>One of so many never did it: that is worth a question.</summary>
+    private const int MuteShare = 3;
 
     private readonly AmbientRecord record;
     private readonly IReadOnlyList<KeyValuePair<AmbientKey, AmbientObservation>> repeated;
@@ -59,6 +61,8 @@ internal sealed class AmbientPlanner
     /// <summary>They are cast instead of the first one.</summary>
     private readonly HashSet<AmbientKey> others;
 
+    private readonly IReadOnlyList<SniffedObject> creatures;
+
     private readonly AmbientPlan plan = new([], []);
 
     /// <param name="record">what was seen of the creature</param>
@@ -68,9 +72,11 @@ internal sealed class AmbientPlanner
     /// <param name="database">for the names of the targets</param>
     /// <param name="addonAuras">what the creature gets without a script</param>
     /// <param name="spawnCount">how many spawns of the creature the database has</param>
+    /// <param name="creatures">of the entry, in the sniffs</param>
     public AmbientPlanner(AmbientRecord record, IReadOnlyList<KeyValuePair<AmbientKey, AmbientObservation>> repeated, AmbientNamer namer,
-        IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras, int spawnCount)
+        IDbcSpellService spells, ICachedDatabaseProvider database, IReadOnlySet<uint> addonAuras, int spawnCount, IReadOnlyList<SniffedObject> creatures)
     {
+        this.creatures = creatures;
         (this.record, this.repeated, this.namer, this.spells, this.database, this.addonAuras, this.spawnCount) = (record, repeated, namer, spells, database, addonAuras, spawnCount);
         isDrafted = repeated.Where(r => (record.IsOfEntry(r.Key, r.Value) || record.OnceAfterSpawn(r.Key, r.Value, spells) != null) && record.BuffDurationOf(r.Key, r.Value, spells) == null
             && !(r.Key.Kind == AmbientKind.Spell && record.Parts.ContainsKey(r.Key.Spell))).ToDictionary(r => r.Key, r => r.Value);
@@ -165,9 +171,12 @@ internal sealed class AmbientPlanner
         if (channel.Farther.Count > 0)
             plan.Notes.Add($"The draft takes the closest target, but {channel.Farther.Count} of {channel.Units.Count} creatures channel on one farther away: " +
                            $"{string.Join(", ", channel.Farther.Take(MaxTargetsTold).Select(f => $"{f.Unit} on {f.Target} ({f.Yards:0} yd, the closest is {f.ClosestYards:0} yd away)"))}. Their spawns need the guid of the target");
+        var walks = creatures.Any(c => channel.Units.Contains(c.GuidString) && (c.DatabaseCreature?.MovementType.HasPath() ?? false));
+        if (walks)
+            plan.Notes.Add("It walks a path while it channels: the channel must not stop it");
         plan.Actions.Add(new AmbientAction
         {
-            Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
+            WhileWalking = walks, Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
             RepeatMin = TimeRounding.Down(channel.Repeat?.Min ?? 0), RepeatMax = TimeRounding.Up(channel.Repeat?.Max ?? 0)
         });
     }
@@ -300,9 +309,13 @@ internal sealed class AmbientPlanner
     private void TellWho(string what, AmbientObservation seen)
     {
         var target = seen.MostFrequentTarget;
-        if (seen.Units.Count * 2 < record.UnitsWithTimeFor(seen))
-            plan.Notes.Add($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it. " +
-                           "Check if they have something in common, with the draft all of them do it");
+        // (one which was not seen doing it can have waited just then)
+        if ((record.UnitsWithTimeFor(seen) - seen.Units.Count) * MuteShare >= record.UnitsWithTimeFor(seen))
+        {
+            var spawns = creatures.Where(c => c.DatabaseGuid != null && seen.Units.Contains(c.GuidString)).Select(c => c.DatabaseGuid!.Value).Distinct().Order().ToList();
+            plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
+                                            (spawns.Count > 0 ? $": give it only to the spawns which did it (guid {spawns.First(ShownItems.InNote)}), when they have something in common" : "")));
+        }
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count} creature(s), every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
         if (seen.TimesOfAll is { } always)
             plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min().Seconds()}. " +
