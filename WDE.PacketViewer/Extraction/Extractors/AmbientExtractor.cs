@@ -101,6 +101,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0).Plan();
             if (things.ContainsKey(AmbientKey.Emotes))
                 notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
+            if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().ToList() is { Count: > 0 } drafted &&
+                SpawnsElsewhere.Find(context.CreatureSpawns.GetValueOrDefault(entry) ?? [], [.. context.Creatures.Where(c => c.Entry == entry)],
+                    drafted.Select(AmbientKey.Of).Where(things.ContainsKey).SelectMany(k => things[k].Units).ToHashSet()) is { } elsewhere)
+                notes.Add(DraftQuestion.Of(elsewhere.Describe(spells.Named(drafted))));
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
 
