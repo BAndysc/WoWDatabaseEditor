@@ -61,6 +61,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task WhoVanishesAfterItsAnswerDespawns()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300 };
+        var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
+        var actions = Json(drafts.Single()).SelectToken("script.events")!.Single()["actions"]!;
+        Assert.That(string.Join("; ", actions.Select(a => $"{a["id"]} {a["params"]![0]!["value"]}")), Is.EqualTo("11 10; 41 300"));
+    }
+
+    [Test]
     public async Task TheSoundOfAnEmoteIsInItsEvent()
     {
         var drafts = await Writer(new OpenRelays()).Ambient(7, [new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [15], Sound = 50, RepeatMin = 1000, RepeatMax = 2000 }], new List<string>());

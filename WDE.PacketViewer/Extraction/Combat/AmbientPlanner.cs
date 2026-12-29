@@ -141,11 +141,16 @@ internal sealed class AmbientPlanner
         var steps = record.StepsOfAnswers.Where(s => s.First == spell).OrderBy(s => s.After.Min).ToList();
         foreach (var step in steps)
             plan.Notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after that ({step.Count} times): the same event does both");
+        // (with more steps it is a scene)
+        var gone = steps.Count == 0 && new SpellAnswer(to, after).IsAtOnce && answer.Seen.GoneAfterMs is { } ms ? (int)TimeRounding.Pause(ms) : (int?)null;
+        if (gone != null)
+            plan.Notes.Add($"Each time it despawned right after that, and the draft does it, too: the hit ends it");
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = spell, TargetEntry = AimOf(spell, answer.Seen), NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
             Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)), answer.IsOnCaster),
-            Then = [.. steps.Select(s => new AmbientFollower(s.Spell, (s.After.Min + s.After.Max) / 2, null, false))]
+            Then = [.. steps.Select(s => new AmbientFollower(s.Spell, (s.After.Min + s.After.Max) / 2, null, false))],
+            DespawnsAfterMs = gone
         });
     }
 

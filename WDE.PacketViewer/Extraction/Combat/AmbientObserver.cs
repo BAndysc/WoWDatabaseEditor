@@ -272,7 +272,10 @@ public sealed class AmbientObserver
                     if (e.Type == SniffEventType.Despawn)
                         foreach (var (what, last) in unit.Last)
                             if (e.TimeMs - last <= FightRecorder.FarewellMs)
+                            {
                                 unit.Record.Actions[what].BeforeDespawn++;
+                                unit.Record.Actions[what].DespawnedAfter.Add((int)(e.TimeMs - last));
+                            }
                     EndPeace(unit);
                     if (e.Type == SniffEventType.Despawn && unit.TimesSinceSpawn != null)
                         foreach (var (what, times) in unit.TimesSinceSpawn)

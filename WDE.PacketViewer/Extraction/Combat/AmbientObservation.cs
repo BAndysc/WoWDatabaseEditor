@@ -241,6 +241,12 @@ public sealed class AmbientObservation
     internal List<int> SilentAfter { get; } = new();
     /// <summary>How many times the creature despawned right after it.</summary>
     internal int BeforeDespawn { get; set; }
+    /// <summary>How long after it, in milliseconds.</summary>
+    internal List<int> DespawnedAfter { get; } = new();
+    private const int AtOnceGoneMs = 1000;
+    private const int LeastGone = 2;
+    /// <summary>It vanished at once each time it did it: null = not always, or too rarely seen.</summary>
+    internal int? GoneAfterMs => DespawnedAfter.Count >= LeastGone && DespawnedAfter.Count == Count && DespawnedAfter.Max() <= AtOnceGoneMs ? CombatTimes.Median(DespawnedAfter) : null;
     /// <summary>Each time. (The last one of a timer can come right before the end, too.)</summary>
     public bool IsFarewell => BeforeDespawn >= BuffedUnits && BeforeDespawn == Count;
 

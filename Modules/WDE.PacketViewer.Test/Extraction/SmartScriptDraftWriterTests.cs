@@ -148,6 +148,14 @@ public class SmartScriptDraftWriterTests
         Assert.That($"{e["id"]} [{string.Join(" ", e["params"]!)}]: {string.Join("; ", e["actions"]!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}"))}", Is.EqualTo(expected));
     }
 
+    [Test]
+    public async Task WhoVanishesAfterItsAnswerDespawns()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300 };
+        var drafts = await Writer.Ambient(7, [action], new List<string>());
+        Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo("11 10; 41 300"));
+    }
+
     private static IEnumerable<TestCaseData> LongWays()
     {
         yield return new TestCaseData(new WrathSmartScriptDialect(), "38 1 1 9997 5 53 | 40 1 100 9997 5 | 40 3 100 9997 5 | 58 4 100 9997 5 9996 5").SetName("LongWayOnTrinity");

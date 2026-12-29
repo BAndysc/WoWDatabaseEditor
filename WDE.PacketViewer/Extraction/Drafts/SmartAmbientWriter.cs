@@ -52,6 +52,8 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
                 others.Add(Action(SmartActionType.Sound, null, [sound]));
             foreach (var other in ofHit.Skip(1))
                 others.Add(await ActionOf(other));
+            if (ofHit.Max(a => a.DespawnsAfterMs) is { } gone)
+                others.Add(Action(SmartActionType.Despawn, Self, [gone]));
             events.Add(answer with { Actions = [.. answer.Actions!, .. others] });
         }
         return [.. lists, Draft(entry, events)];

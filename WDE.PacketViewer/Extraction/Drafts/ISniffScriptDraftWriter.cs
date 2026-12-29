@@ -49,6 +49,8 @@ public sealed class AmbientAction
     public bool IsOnlyAnswer => Answers is { IsAtOnce: true } && Then.Count == 0;
     /// <summary>The spells which come after it, in the order of time.</summary>
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
+    /// <summary>An answer ends with the creature: in milliseconds from it to the despawn, null = it stays.</summary>
+    public int? DespawnsAfterMs { get; init; }
     /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>
     public IReadOnlyList<AmbientSpell> OrElse { get; init; } = [];
     /// <summary>All with the same key are done at once, null = it comes alone.</summary>

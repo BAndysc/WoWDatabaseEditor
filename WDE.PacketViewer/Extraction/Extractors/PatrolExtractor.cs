@@ -92,7 +92,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private async Task<SniffCandidate?> OfSpawn(SniffExtractionContext context, Walker walker, ICreature spawn, PathStopReader stops, SpawnFormations walkTogether)
     {
         var (unit, path) = (walker.Unit, walker.Path);
-        if (walkTogether.IsFollower(spawn.Guid) || context.OnlyEntry == null && IsProbablyNoPath(path, spawn))
+        if (walkTogether.IsFollower(spawn.Guid) || context.OnlyEntry == null && (IsProbablyNoPath(path, spawn) || IsPartOfWandering(path, context.CreatureSpawns[spawn.Entry])))
             return null;
         var existing = (await paths.Of(spawn, walkTogether))?.Points;
         if (existing is { Count: > 1 } && !context.IncludeExisting)
@@ -169,6 +169,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private static bool IsProbablyNoPath(PatrolPath path, ICreature spawn) =>
         path.Confidence != ExtractionConfidence.High && spawn is { MovementType: MovementType.Random, WanderDistance: > 0 } && IsAround(path, spawn) ||
         path.Confidence == ExtractionConfidence.Low && (path.IsWandering || path.IsMostlyElsewhere || spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
+
+    /// <summary>In percent of the spawns of the entry.</summary>
+    private const int MostSpawns = 80;
+
+    /// <summary>Only a part was seen, and nearly all others of the entry wander: a way to ever new places is no path.</summary>
+    private static bool IsPartOfWandering(PatrolPath path, IReadOnlyList<ICreature> ofEntry) => path is { Confidence: ExtractionConfidence.Low, Shape: PatrolShape.Partial } &&
+        Amounts.IsAtLeast(ofEntry.Count(s => s.MovementType == MovementType.Random), ofEntry.Count, MostSpawns);
 
     /// <summary>In yards: the spawn is not exactly in the middle of the places it goes to.</summary>
     private const float BesideArea = 2;

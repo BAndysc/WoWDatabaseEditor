@@ -82,6 +82,9 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
         return Task.CompletedTask;
     }
 
+    /// <summary>So many times farther than the others go it is somewhere else.</summary>
+    private const float NearHome = 2;
+
     private SniffCandidate OfFewMoves(List<SniffedObject> units, int moves, float distance)
     {
         var spawn = PositionOf(units[0].DatabaseCreature!);
@@ -89,6 +92,12 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
         List<string> notes = [$"Only {moves} {(moves == 1 ? "move" : "moves")}, but others of the entry wander"];
         if (away <= distance)
             return CandidateOf(units, distance, notes);
+        // (a few steps away from it are no other home: the area can be wider)
+        if (away <= distance * NearHome)
+        {
+            notes.Add($"It was {away:0} yd away from the spawn, which stays there: the area can be a bit wider than the one of the others");
+            return CandidateOf(units, distance, notes);
+        }
         notes.Add($"It was never closer than {away:0} yd to the spawn: it can be another creature, or the spawn has a wrong position. The spawn is moved to where it was, or it would wander somewhere else");
         return CandidateOf(units, distance, notes, WanderArea.MiddleOf(units), false);
     }
