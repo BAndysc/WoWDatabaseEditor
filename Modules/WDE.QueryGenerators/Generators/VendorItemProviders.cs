@@ -81,7 +81,7 @@ internal class TrinityVendorItemProvider : BaseVendorItemProvider
 
     protected override object Convert(uint entry, VendorItemRow item) => new
     {
-        entry, slot = item.Slot, item = item.Item, maxcount = item.MaxCount, incrtime = 0, item.ExtendedCost, __comment = item.Comment
+        entry, slot = item.Slot, item = item.Item, maxcount = item.MaxCount, incrtime = item.RestockSeconds, item.ExtendedCost, __comment = item.Comment
     };
 }
 
@@ -96,7 +96,7 @@ internal class TrinityCataVendorItemProvider : TrinityVendorItemProvider
 
     protected override object Convert(uint entry, VendorItemRow item) => new
     {
-        entry, slot = item.Slot, item = item.Item, maxcount = item.MaxCount, incrtime = 0, item.ExtendedCost, type = item.Type,
+        entry, slot = item.Slot, item = item.Item, maxcount = item.MaxCount, incrtime = item.RestockSeconds, item.ExtendedCost, type = item.Type,
         PlayerConditionID = item.PlayerCondition, __comment = item.Comment
     };
 }
@@ -112,7 +112,7 @@ internal class TrinityMasterVendorItemProvider : TrinityVendorItemProvider
 
     protected override object Convert(uint entry, VendorItemRow item) => new
     {
-        entry, slot = item.Slot, item = item.Item, maxcount = item.MaxCount, incrtime = 0, item.ExtendedCost, type = item.Type,
+        entry, slot = item.Slot, item = item.Item, maxcount = item.MaxCount, incrtime = item.RestockSeconds, item.ExtendedCost, type = item.Type,
         PlayerConditionID = item.PlayerCondition, IgnoreFiltering = item.IgnoreFiltering, __comment = item.Comment
     };
 }
@@ -135,7 +135,7 @@ internal class MangosVendorItemProvider : BaseVendorItemProvider
 
     protected override object Convert(uint entry, VendorItemRow item) => new
     {
-        entry, item = item.Item, maxcount = Math.Min(item.MaxCount, byte.MaxValue), incrtime = 0, slot = item.Slot, item.ExtendedCost, comments = item.Comment ?? ""
+        entry, item = item.Item, maxcount = Math.Min(item.MaxCount, byte.MaxValue), incrtime = item.RestockSeconds, slot = item.Slot, item.ExtendedCost, comments = item.Comment ?? ""
     };
 }
 
@@ -161,6 +161,6 @@ internal class MangosClassicVendorItemProvider : MangosVendorItemProvider
 
     protected override object Convert(uint entry, VendorItemRow item) => new
     {
-        entry, item = item.Item, maxcount = Math.Min(item.MaxCount, byte.MaxValue), incrtime = 0, slot = item.Slot, comments = item.Comment ?? ""
+        entry, item = item.Item, maxcount = Math.Min(item.MaxCount, byte.MaxValue), incrtime = item.RestockSeconds, slot = item.Slot, comments = item.Comment ?? ""
     };
 }

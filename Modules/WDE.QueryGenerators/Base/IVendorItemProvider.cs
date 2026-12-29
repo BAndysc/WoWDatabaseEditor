@@ -6,7 +6,15 @@ using WDE.SqlQueryGenerator;
 namespace WDE.QueryGenerators.Base;
 
 /// <summary>Item is a currency when the type is 2. A max count of 0 is without a limit.</summary>
-public readonly record struct VendorItemRow(int Item, uint Type, uint ExtendedCost, int Slot, uint MaxCount, uint PlayerCondition, bool IgnoreFiltering, string? Comment = null);
+public readonly record struct VendorItemRow(int Item, uint Type, uint ExtendedCost, int Slot, uint MaxCount, uint PlayerCondition, bool IgnoreFiltering, string? Comment = null)
+{
+    private const uint TypeCurrency = 2;
+    /// <summary>In seconds, what most vendors in the databases of all cores have.</summary>
+    public const uint UsualRestock = 9000;
+
+    /// <summary>When one more of a limited item comes, in seconds. The cores ignore a limited item without that, and also an unlimited one with it. A currency has none.</summary>
+    public uint RestockSeconds => MaxCount > 0 && Type != TypeCurrency ? UsualRestock : 0;
+}
 
 /// <summary>What vendors sell. Registered only for the cores which have the tables.</summary>
 [NonUniqueProvider]

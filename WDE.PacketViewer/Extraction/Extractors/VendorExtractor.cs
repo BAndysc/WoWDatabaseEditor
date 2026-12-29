@@ -107,7 +107,7 @@ public class VendorExtractor : ISniffCandidateExtractor
             // the number is what was left at that moment, the time in which it comes back is never sent
             var limited = missing.Count(i => i is { MaxCount: > 0, Type: not TypeCurrency });
             if (limited > 0)
-                notes.Add($"{limited} items with a limited number: it is what was left then, the most can be more. Set incrtime, the sniff does not tell it");
+                notes.Add($"{limited} items with a limited number: it is what was left then, the most can be more. A new one comes every {VendorItemRow.UsualRestock} s (incrtime) like at most vendors, the sniff does not tell it");
             if ((template.NpcFlags & GameDefines.NpcFlags.Vendor) == 0)
                 notes.Add("The creature has no vendor npc flag in the database");
             result.Add(new SniffCandidate
