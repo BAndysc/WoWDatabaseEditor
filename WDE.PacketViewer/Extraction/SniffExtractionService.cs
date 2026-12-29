@@ -74,14 +74,17 @@ public class SniffExtractionService
     }
 
     /// <summary>"It casts and has no script" says nothing new when a script which does it is suggested.</summary>
-    private static void DoubtSuggestedScripts(List<SniffCandidate> candidates)
+    internal static void DoubtSuggestedScripts(List<SniffCandidate> candidates)
     {
         var scripted = candidates.Where(c => c.Kind != CoverageExtractor.CoverageKind && c.Drafts.Count > 0 && c.Confidence > ExtractionConfidence.Low).Select(c => c.Entry).ToHashSet();
-        foreach (var candidate in candidates.Where(c => c.Kind == CoverageExtractor.CoverageKind && c.Entry != null && scripted.Contains(c.Entry)))
+        // (the script does the only thing which it does, but of several things some can be missing)
+        candidates.RemoveAll(c => IsScripted(c) && c.Details is SniffEventCounts { Count: 1 });
+        foreach (var candidate in candidates.Where(IsScripted))
         {
             candidate.Confidence = ExtractionConfidence.Low;
-            candidate.Notes.Add("Another suggestion has a script for it");
+            candidate.Notes.Add("Another suggestion has a script for it, look if it does all of this");
         }
+        bool IsScripted(SniffCandidate candidate) => candidate.Kind == CoverageExtractor.CoverageKind && candidate.Entry != null && scripted.Contains(candidate.Entry);
     }
 
     /// <summary>What was seen on the old continents by a client from after Cataclysm says little about them before it.</summary>
