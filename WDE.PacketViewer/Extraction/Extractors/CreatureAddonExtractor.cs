@@ -69,10 +69,21 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     /// <param name="IsTemplate">true = of the entry</param>
     /// <param name="Exists">false = it is a new row</param>
     /// <param name="Current">what the units have now, from any row</param>
-    private readonly record struct AddonRow(uint Key, bool IsTemplate, bool Exists, IBaseCreatureAddon? Current);
+    /// <param name="LeftOut">auras which it has now and must not have. null = none</param>
+    private readonly record struct AddonRow(uint Key, bool IsTemplate, bool Exists, IBaseCreatureAddon? Current, IReadOnlyList<uint>? LeftOut = null)
+    {
+        /// <summary>All auras of the changed row, null = they stay as they are.</summary>
+        public string? AurasWith(string added) => (added, LeftOut) switch
+        {
+            ({ Length: 0 }, not { Count: > 0 }) => null,
+            (_, { Count: > 0 } leftOut) => string.Join(' ', Current.AuraSpells().Except(leftOut).Concat(CreatureAddonExtensions.AuraSpells(added))),
+            _ => string.IsNullOrWhiteSpace(Current?.Auras) ? added : Current.Auras.Trim() + " " + added
+        };
+    }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
+        var seenAuras = context.Creatures.SelectMany(c => c.Sightings).Select(s => s.Info.State).OfType<SniffCreatureState>().SelectMany(s => s.Auras).ToHashSet();
         var castAtSpawn = context.CombatRecordsOf(observer, token).ToDictionary(r => r.Entry, r => r.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Aura).ToList());
         foreach (var ofEntry in context.Creatures.GroupBy(c => c.Entry))
         {
@@ -92,12 +103,12 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             {
                 result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, shared.WithAuras(castAlways), [.. looks.Select(l => l.Unit)],
                     ExtractionConfidence.Medium, $"All {looks.Count} seen spawns have it ({spawnCount} in the database), the rest of their look differs", NoteOf(castAlways)));
-                AddSpawns(looks.Where(l => !UsesEntry(l, shared)).ToList(), template, spawnCount, result, shared);
+                AddSpawns(looks.Where(l => !UsesEntry(l, shared)).ToList(), template, spawnCount, result, seenAuras, shared);
             }
             else
             {
                 if (common == null && looks.Count > 0)
-                    AddSpawns(looks, template, spawnCount, result);
+                    AddSpawns(looks, template, spawnCount, result, seenAuras);
                 if (castAlways.Count > 0)
                     result.Add(OfSpawns([.. ofEntry], template, castAlways));
             }
@@ -179,7 +190,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     private static Difference? SharedBy(List<Look> looks) => looks.DistinctBy(l => l.Unit.DatabaseGuid).Count() >= MinSharing ? SharedBy([.. looks.Select(l => l.Difference)]) : null;
 
-    private void AddSpawns(List<Look> looks, IBaseCreatureAddon? template, int spawnCount, List<SniffCandidate> result, Difference? shared = null)
+    private void AddSpawns(List<Look> looks, IBaseCreatureAddon? template, int spawnCount, List<SniffCandidate> result, IReadOnlySet<uint> seenAuras, Difference? shared = null)
     {
         // some spawns fly and some don't: they were only seen in the middle of a flight
         bool someFly = looks.Select(l => l.State.AnimTier).Distinct().Count() > 1;
@@ -193,11 +204,25 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             if (!difference.Any)
                 continue;
             var first = ofSpawn.First();
-            result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
+            var notOfSpawn = first.Own != null ? [] : AurasOfOthers(template, [.. ofSpawn], seenAuras);
+            result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template, notOfSpawn), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
                 looks.Count > 1 || shared != null ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen",
-                shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null));
+                shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
+                notOfSpawn.Count > 0 ? $"The entry has {spells.Named(notOfSpawn)}, but the spawn did not: its own row is without" : null));
         }
     }
+
+    /// <summary>Auras of the entry which the spawn never had. The same creature can stand at several places, each for another step of a quest.</summary>
+    /// <param name="template">of the entry</param>
+    /// <param name="looks">of the spawn</param>
+    /// <param name="seenAuras">the server tells the client of these, others can be there without being seen</param>
+    private IReadOnlyList<uint> AurasOfOthers(IBaseCreatureAddon? template, IReadOnlyList<Look> looks, IReadOnlySet<uint> seenAuras)
+    {
+        bool isHidden = looks.Any(l => l.State.Auras.Exists(IsInvisibility));
+        return [.. template.AuraSpells().Where(a => !looks.Any(l => l.State.Auras.Contains(a)) && (seenAuras.Contains(a) || isHidden && IsInvisibility(a))).Order()];
+    }
+
+    private bool IsInvisibility(uint aura) => spells.HasAura(aura, type => type == SpellAuraType.ModInvisibility);
 
     private SniffCandidate ToCandidate(AddonRow row, SniffCreatureState state, Difference difference, List<SniffedObject> units, ExtractionConfidence confidence, params ReadOnlySpan<string?> reasons)
     {
@@ -217,7 +242,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             // the core reads these from the row as soon as there is one, instead of its defaults
             Sheath = isNew ? state.Sheath : difference.Sheath,
             PvP = isNew && (columns & CreatureAddonColumns.PvP) != 0 ? state.PvP : null,
-            Auras = difference.Auras.Length > 0 ? Merge(row.Current?.Auras, difference.Auras) : null,
+            Auras = row.AurasWith(difference.Auras),
             Comment = $"{unit.Name} ({unit.Entry})"
         };
         return new SniffCandidate
@@ -275,9 +300,6 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     }
 
     private bool IsTemporary(uint spell) => spells.GetSpellDuration(spell) is { } duration && duration > TimeSpan.Zero && duration < TimeSpan.FromDays(1);
-
-    private static string Merge(string? current, string added) =>
-        string.IsNullOrWhiteSpace(current) ? added : added.Length == 0 ? current : current.Trim() + " " + added;
 
     private string Describe(Difference diff)
     {
