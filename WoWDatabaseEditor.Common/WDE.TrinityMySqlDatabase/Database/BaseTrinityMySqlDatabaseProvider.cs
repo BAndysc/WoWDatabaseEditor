@@ -293,16 +293,25 @@ namespace WDE.TrinityMySqlDatabase.Database
             return await (from t in model.AreaTriggerTemplate orderby t.Id select t).ToListAsync<IAreaTriggerTemplate>();
         }
         
+        /// <summary>The templates of the class which has all data columns of the core.</summary>
+        /// <param name="model">the open database</param>
+        /// <param name="entry">null = all</param>
+        protected virtual IQueryable<IGameObjectTemplate> GameObjectTemplatesOf(T model, uint? entry) => WithEntry(model.GameObjectTemplate, entry);
+
+        // the query has to know the exact class: of a table of a derived one it would make the base one
+        protected static IQueryable<IGameObjectTemplate> WithEntry<TRow>(ITable<TRow> table, uint? entry) where TRow : MySqlGameObjectTemplate =>
+            entry is { } one ? table.Where(t => t.Entry == one) : table.OrderBy(t => t.Entry);
+
         public IReadOnlyList<IGameObjectTemplate> GetGameObjectTemplates()
         {
             using var model = Database();
-            return (from t in model.GameObjectTemplate orderby t.Entry select t).ToList<IGameObjectTemplate>();
+            return GameObjectTemplatesOf(model, null).ToList();
         }
         
         public async Task<IReadOnlyList<IGameObjectTemplate>> GetGameObjectTemplatesAsync()
         {
             await using var model = Database();
-            return await (from t in model.GameObjectTemplate orderby t.Entry select t).ToListAsync<IGameObjectTemplate>();
+            return await GameObjectTemplatesOf(model, null).ToListAsync();
         }
 
         public abstract Task<IReadOnlyList<IGameObject>> GetGameObjectsAsync();
@@ -325,8 +334,8 @@ namespace WDE.TrinityMySqlDatabase.Database
 
         public async Task<IGameObjectTemplate?> GetGameObjectTemplate(uint entry)
         {
-            using var model = Database();
-            return model.GameObjectTemplate.FirstOrDefault(g => g.Entry == entry);
+            await using var model = Database();
+            return await GameObjectTemplatesOf(model, entry).FirstOrDefaultAsync();
         }
 
         protected abstract Task<ICreature?> GetCreatureByGuidAsync(T model, uint guid);
@@ -744,11 +753,11 @@ namespace WDE.TrinityMySqlDatabase.Database
         public abstract Task<(IReadOnlyList<ICreatureTemplate>, IReadOnlyList<ICreatureTemplateDifficulty>)>
             GetCreaturePickPocketLootCrossReference(uint lootId);
 
-        public async Task<IReadOnlyList<IGameObjectTemplate>> GetGameObjectLootCrossReference(uint lootId)
+        public virtual async Task<IReadOnlyList<IGameObjectTemplate>> GetGameObjectLootCrossReference(uint lootId)
         {
             await using var database = Database();
             return await database.GameObjectTemplate.Where(template =>
-                template.Type == GameobjectType.Chest && template.Data1 == lootId).ToListAsync();
+                (template.Type == GameobjectType.Chest || template.Type == GameobjectType.FishingHole) && template.Data1 == lootId).ToListAsync();
         }
 
         public virtual async Task<IReadOnlyList<ILootEntry>> GetReferenceLootCrossReference(uint lootId)

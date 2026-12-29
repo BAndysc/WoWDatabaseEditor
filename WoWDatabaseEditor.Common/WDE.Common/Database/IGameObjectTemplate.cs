@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 
 namespace WDE.Common.Database
 {
@@ -113,16 +114,24 @@ namespace WDE.Common.Database
             return 0;
         }
         
+        // since Cataclysm a chest can have loot for each player who opens it, and loot which goes right into the bags
+        private const int ChestLoot = 1, ChestPersonalLoot = 30, ChestPushLoot = 33;
+
+        /// <summary>All loot which a chest can have, nothing for one without loot.</summary>
+        public static IEnumerable<uint> GetLootIds(this IGameObjectTemplate template)
+        {
+            if (template.Type is not GameobjectType.Chest)
+                return template.GetLootId() is { } id and not 0 ? [id] : [];
+            return new[] { template[ChestLoot], template[ChestPersonalLoot], template[ChestPushLoot] }.Where(id => id != 0).Distinct();
+        }
+
+        /// <summary>The first loot it has, 0 when it has none. Null = objects of this type can't have loot.</summary>
         public static uint? GetLootId(this IGameObjectTemplate template)
         {
-            if (template.Type is GameobjectType.Chest &&
-                template[1] == 0)
-            {
-                return template[30];
-            }
-            
-            if (template.Type is GameobjectType.Chest or
-                GameobjectType.FishingHole or
+            if (template.Type is GameobjectType.Chest)
+                return template.GetLootIds().FirstOrDefault();
+
+            if (template.Type is GameobjectType.FishingHole or
                 GameobjectType.GatheringNode or
                 GameobjectType.ChallengeModeReward)
                 return template[1];

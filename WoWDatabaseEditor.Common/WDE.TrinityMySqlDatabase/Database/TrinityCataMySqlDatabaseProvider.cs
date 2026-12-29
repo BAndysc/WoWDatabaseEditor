@@ -464,6 +464,8 @@ public class TrinityCataMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvider
         return (creatures, Array.Empty<ICreatureTemplateDifficulty>());
     }
 
+    protected override IQueryable<IGameObjectTemplate> GameObjectTemplatesOf(TrinityCataDatabase model, uint? entry) => WithEntry(model.GameObjectTemplate, entry);
+
     public override async Task<(IReadOnlyList<ICreatureTemplate>, IReadOnlyList<ICreatureTemplateDifficulty>)>
         GetCreaturePickPocketLootCrossReference(uint lootId)
     {

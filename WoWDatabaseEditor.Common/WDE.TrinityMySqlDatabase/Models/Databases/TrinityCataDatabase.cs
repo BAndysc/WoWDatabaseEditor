@@ -12,6 +12,7 @@ public class TrinityCataDatabase : BaseTrinityDatabase
     public ITable<MySqlBroadcastText> BroadcastTexts => this.GetTable<MySqlBroadcastText>();
     public ITable<TrinityString> Strings => this.GetTable<TrinityString>();
     public ITable<TrinityMySqlSpellDbc> SpellDbc => this.GetTable<TrinityMySqlSpellDbc>();
+    public new ITable<MySqlGameObjectTemplateCata> GameObjectTemplate => this.GetTable<MySqlGameObjectTemplateCata>();
     public ITable<MySqlGameObjectCata> GameObject => this.GetTable<MySqlGameObjectCata>();
     public ITable<MySqlCataQuestTemplate> CataQuestTemplate => this.GetTable<MySqlCataQuestTemplate>();
     public ITable<MySqlCataQuestTemplateAddon> CataQuestTemplateAddon => this.GetTable<MySqlCataQuestTemplateAddon>();

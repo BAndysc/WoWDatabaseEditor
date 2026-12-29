@@ -523,6 +523,8 @@ public class Program
         await worldDb.GetCreatureSkinningLootCrossReference(1);
         await worldDb.GetCreaturePickPocketLootCrossReference(1);
         await worldDb.GetGameObjectLootCrossReference(1);
+        await worldDb.GetGameObjectTemplatesAsync();
+        await worldDb.GetGameObjectTemplate(1);
         await worldDb.GetReferenceLootCrossReference(1);
         
         return sessionErrors.Count == 0 ? 0 : -1;

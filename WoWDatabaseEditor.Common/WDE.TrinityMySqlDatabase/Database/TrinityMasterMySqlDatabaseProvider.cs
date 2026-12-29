@@ -556,6 +556,17 @@ public class TrinityMasterMySqlDatabaseProvider : BaseTrinityMySqlDatabaseProvid
         return (Array.Empty<ICreatureTemplate>(), difficulties);
     }
 
+    protected override IQueryable<IGameObjectTemplate> GameObjectTemplatesOf(TrinityMasterDatabase model, uint? entry) => WithEntry(model.GameObjectTemplate, entry);
+
+    public override async Task<IReadOnlyList<IGameObjectTemplate>> GetGameObjectLootCrossReference(uint lootId)
+    {
+        await using var database = Database();
+        // the columns of all loot which a chest can have, see GameObjectTemplateExtensions.GetLootIds
+        return await database.GameObjectTemplate.Where(t =>
+            t.Type == GameobjectType.Chest && (t.Data1 == lootId || t.Data30 == lootId || t.Data33 == lootId) ||
+            (t.Type == GameobjectType.FishingHole || t.Type == GameobjectType.GatheringNode || t.Type == GameobjectType.ChallengeModeReward) && t.Data1 == lootId).ToListAsync();
+    }
+
     public override async Task<(IReadOnlyList<ICreatureTemplate>, IReadOnlyList<ICreatureTemplateDifficulty>)> GetCreaturePickPocketLootCrossReference(uint lootId)
     {
         await using var database = Database();
