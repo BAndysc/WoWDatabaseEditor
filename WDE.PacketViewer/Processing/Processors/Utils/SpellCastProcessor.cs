@@ -16,23 +16,22 @@ public interface ISpellCastProcessor : IPacketProcessor<bool>
 
 public static class SpellCastExtensions
 {
-    public static bool HasFinishedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, PacketBase packet)
-    {
-        var time = processor.GetSpellGoTime(castId);
-        return time.HasValue && time.Value == packet.Time.ToDateTime();
-    }
-    
-    public static bool HasStartedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, PacketBase packet)
-    {
-        var time = processor.GetSpellStartTime(castId);
-        return time.HasValue && time.Value == packet.Time.ToDateTime();
-    }
-    
-    public static bool HasFailedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, PacketBase packet)
-    {
-        var time = processor.GetSpellFailTime(castId);
-        return time.HasValue && time.Value == packet.Time.ToDateTime();
-    }
+    /// <summary>The packets of an instant cast can be a few milliseconds apart, and even in the wrong order.</summary>
+    private static readonly TimeSpan SameMoment = TimeSpan.FromMilliseconds(10);
+
+    public static bool HasFinishedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, PacketBase packet) =>
+        processor.HasFinishedCastingAt(castId, packet.Time.ToDateTime());
+
+    public static bool HasFinishedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, DateTime at) =>
+        IsSameMoment(processor.GetSpellGoTime(castId), at);
+
+    public static bool HasStartedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, PacketBase packet) =>
+        IsSameMoment(processor.GetSpellStartTime(castId), packet.Time.ToDateTime());
+
+    public static bool HasFailedCastingAt(this ISpellCastProcessor processor, UniversalGuid? castId, PacketBase packet) =>
+        IsSameMoment(processor.GetSpellFailTime(castId), packet.Time.ToDateTime());
+
+    private static bool IsSameMoment(DateTime? time, DateTime at) => time is { } known && (known - at).Duration() <= SameMoment;
 
     public static bool WillSpellFail(this ISpellCastProcessor processor, UniversalGuid? castId)
     {
