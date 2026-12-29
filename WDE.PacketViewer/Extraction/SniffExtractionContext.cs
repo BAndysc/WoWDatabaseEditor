@@ -89,6 +89,8 @@ public sealed class SniffExtractionContext
 {
     /// <summary>A sniffed object this close to a spawn of its entry is that spawn.</summary>
     public const float MatchDistance = 5;
+    /// <summary>Spawns of the database are often some yards beside the place where the creature appears, but not farther.</summary>
+    private const float FarFromHome = 20;
 
     public required IReadOnlyList<SniffEventCollector> Sniffs { get; init; }
     public required List<SniffedObject> Creatures { get; init; }
@@ -320,6 +322,7 @@ public sealed class SniffExtractionContext
             if (item.IsSummon || item.IsPassenger)
                 continue;
             var canBeAway = MatchDistance + away(item);
+            var isHomeKnown = item.Sightings.Exists(s => s.Info.Spawned);
             var bounds = item.Tracks.ConvertAll(t => TrackBounds.Of(t.Points));
             foreach (var spawn in spawnsOf(item.Entry))
             {
@@ -328,12 +331,14 @@ public sealed class SniffExtractionContext
                 var at = position(spawn);
                 var distance = float.MaxValue;
                 foreach (var (_, info) in item.Sightings)
-                    if (info.FirstPosition is { } p)
+                    if (info.FirstPosition is { } p && (!isHomeKnown || info.Spawned))
                         distance = Math.Min(distance, Vector3.Distance(at, new Vector3(p[0], p[1], p[2])));
                 // a patrol: the spawn is somewhere on its way
                 var near = MatchDistance + wander(spawn);
                 var limit = Math.Max(near, canBeAway);
-                for (int i = 0; i < bounds.Count; ++i)
+                // (where it appeared is its home: a spawn far from there is another one, even beside the way)
+                var isOnWay = !isHomeKnown || distance <= FarFromHome;
+                for (int i = 0; i < bounds.Count && isOnWay; ++i)
                     if (bounds[i].CanBeWithin(limit, at))
                         distance = Math.Min(distance, PatrolPathFinder.DistanceTo(item.Tracks[i].Points, at));
                 if (distance <= limit && (distance <= SharedSpots.SameSpot || !occupied.IsTakenFrom(item, at)))
@@ -353,7 +358,8 @@ public sealed class SniffExtractionContext
             }
             if (!taken.TryGetValue(guid(spawn), out var owners))
                 owners = taken[guid(spawn)] = new List<SniffedObject>();
-            if (owners.Any(o => Overlap(o, item)))
+            // (or one stood exactly there, and this one appeared somewhere else: no respawn of it)
+            if (owners.Any(o => Overlap(o, item)) || distance > MatchDistance && item.Sightings.Exists(s => s.Info.Spawned) && owners.Any(o => o.Moves == 0 && assigned[o] <= SharedSpots.SameSpot))
                 continue;
             owners.Add(item);
             assigned[item] = distance;
