@@ -35,6 +35,14 @@ public class RelatedSceneFinderTests
         return events.Count;
     }
 
+    private void InOrder()
+    {
+        var sorted = events.OrderBy(e => e.TimeMs).ToList();
+        events.Clear();
+        foreach (var e in sorted)
+            Add(e.TimeMs, e.Type, e.Guid, e.Text, spell: e.Spell, at: e.Position);
+    }
+
     private SniffObjectInfo Object(string guid, float x = 0)
     {
         var info = objects.FirstOrDefault(o => o.Guid == guid);
@@ -387,5 +395,49 @@ public class RelatedSceneFinderTests
             Add(i * 300000 + 2000, SniffEventType.Chat, "Boss" + i, "You are in my way!");
         }
         Assert.That(Find(2).Actors, Is.EquivalentTo(new[] { "a", "Boss0" }));
+    }
+
+    // "I will repay you one day." says every druid which the player sets free
+    [Test]
+    public void WhoSaysTheSameLaterHasASceneOfItsOwn()
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Object("druid" + i).Spawned = true;
+            Add(i * 15000, SniffEventType.PlayerSpellClick, "druid" + i);
+            Add(i * 15000 + 1000, SniffEventType.Chat, "druid" + i, "I will repay you one day.");
+            Add(i * 15000 + 2000, SniffEventType.Move, "druid" + i, at: [i, 0, 0], duration: 1000);
+        }
+        Assert.That(Describe(Find(5)), Is.EqualTo("4-6: druid1"));
+    }
+
+    // "The Ginormus has fallen!"
+    [Test]
+    public void TheDeathWhichIsCommentedIsShown()
+    {
+        Add(0, SniffEventType.CombatEnter, "Ginormus");
+        Add(1000, SniffEventType.CombatEnter, "wolf");
+        Add(30000, SniffEventType.Death, "wolf");
+        Add(90000, SniffEventType.Death, "Ginormus");
+        int line = Add(90100, SniffEventType.Chat, "announcer", "The Ginormus has fallen!");
+        Add(95000, SniffEventType.Chat, "announcer", "What a fight!");
+        Assert.That(Find(line).Actors, Is.EquivalentTo(new[] { "announcer", "Ginormus" }));
+    }
+
+    [TestCase(20000, true)]
+    [TestCase(3000, false, Description = "the boss casts it all the time, so it says nothing")]
+    public void WhatAlwaysComesWithACastOfTheFightIsShown(int pause, bool isShown)
+    {
+        Add(0, SniffEventType.Chat, "Boss", "You will die!");
+        Add(1000, SniffEventType.CombatEnter, "Boss");
+        for (int time = 10000; time < 80000; time += pause)
+            Add(time, SniffEventType.SpellCast, "Boss", spell: 5);
+        for (int i = 0; i < 3; ++i)
+        {
+            Object("Add" + i, 300).Spawned = true;
+            Add(10100 + i * 20000, SniffEventType.Spawn, "Add" + i, at: [300, 0, 0]);
+        }
+        InOrder();
+        Assert.That(Find(1).Actors, Is.EquivalentTo(isShown ? new[] { "Boss", "Add0", "Add1", "Add2" } : ["Boss"]));
     }
 }
