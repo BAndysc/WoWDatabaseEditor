@@ -52,7 +52,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (PatrolPathFinder.Find(units.SelectMany(u => u.Tracks).ToList()) is not { } path)
                 continue;
 
-            if (path.Confidence == ExtractionConfidence.Low && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
+            if (path.Confidence != ExtractionConfidence.High && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
                 continue;
 
             // it walks because of a player, a scene does that

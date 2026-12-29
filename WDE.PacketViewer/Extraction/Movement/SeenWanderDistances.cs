@@ -11,6 +11,8 @@ public sealed class SeenWanderDistances
     private const int EnoughMoves = 8;
     /// <summary>One or two can be special.</summary>
     private const int MinUnits = 3;
+    /// <summary>So many tell it as well when none of them was seen for long.</summary>
+    private const int MinUnitsOfFewMoves = 6;
     /// <summary>Who went only a bit further has the same distance: the measure is not that exact.</summary>
     private const float SameDistance = 1.15f;
 
@@ -21,10 +23,22 @@ public sealed class SeenWanderDistances
 
     public SeenWanderDistances(IEnumerable<SniffedObject> creatures)
     {
-        usual = creatures.Where(c => c.Moves >= EnoughMoves).GroupBy(c => (c.Entry, c.Map))
-            .Select(same => (same.Key, Distances: same.Select(c => WanderArea.Of([c])?.Distance).OfType<float>().Order().ToList()))
-            .Where(same => same.Distances.Count >= MinUnits)
-            .ToDictionary(same => same.Key, same => same.Distances[(int)((same.Distances.Count - 1) * UsualPart)]);
+        usual = creatures.Where(c => c.Moves >= WanderArea.MinMoves).GroupBy(c => (c.Entry, c.Map))
+            .Select(same => (same.Key, Distance: UsualOf([.. same])))
+            .Where(same => same.Distance != null)
+            .ToDictionary(same => same.Key, same => same.Distance!.Value);
+    }
+
+    private static float? UsualOf(IReadOnlyList<SniffedObject> same)
+    {
+        var distances = DistancesOf(same.Where(c => c.Moves >= EnoughMoves));
+        if (distances.Count >= MinUnits)
+            return Usual(distances);
+        distances = DistancesOf(same);
+        return distances.Count >= MinUnitsOfFewMoves ? Usual(distances) : null;
+
+        static List<float> DistancesOf(IEnumerable<SniffedObject> units) => units.Select(c => WanderArea.Of([c])?.Distance).OfType<float>().Order().ToList();
+        static float Usual(List<float> distances) => distances[(int)((distances.Count - 1) * UsualPart)];
     }
 
     /// <summary>null = too few of them were seen wandering.</summary>

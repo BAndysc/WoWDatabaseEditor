@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
@@ -59,6 +60,14 @@ public class SeenWanderDistancesTests
 
     [Test]
     public void TwoSayNothingAboutTheOthers() => Assert.That(Seen.Of(Creature(Wolf, 1, FewMoves)), Is.Null);
+
+    [TestCase(5, false)]
+    [TestCase(6, true)]
+    public void ManyWhichWereSeenShortlyTellItTogether(int wolves, bool isKnown)
+    {
+        var seen = new SeenWanderDistances(Enumerable.Range(0, wolves).Select(_ => Creature(Wolf, 9.5f, FewMoves)));
+        Assert.That(seen.Of(Creature(Wolf, 1, FewMoves)), Is.EqualTo(isKnown ? 10 : null));
+    }
 
     [TestCase(9.5f, true)]
     [TestCase(25, false)]
