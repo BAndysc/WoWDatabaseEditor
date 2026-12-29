@@ -123,6 +123,8 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
                 return null;
             during.Add(e);
         }
+        if (IsHitByPlayer(sniff.Events, unit.GuidString, from - EarlyMs, to))
+            return null;
         if (during.Count == 0)
             return new Visit(stop.Position, sniffIndex, [], to - from);
         if (!objects.TryGetValue(sniffIndex, out var known))
@@ -133,6 +135,15 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         return new Visit(stop.Position, sniffIndex, steps, to - from, facing);
 
         static bool IsFacing(SceneStep step) => step is { Kind: SceneStepKind.Turn, Time: <= FacingMs };
+    }
+
+    /// <summary>A player, or a vehicle of one, casts something on it: it can be an answer to that.</summary>
+    private static bool IsHitByPlayer(IReadOnlyList<SniffEvent> events, string guid, long from, long to)
+    {
+        for (int i = events.FirstAt(from); i < events.Count && events[i].TimeMs <= to; ++i)
+            if ((SceneTrigger.IsSpellOfPlayer(events[i]) || events[i] is { Type: SniffEventType.SpellCast, ByPlayer: true }) && events[i].Guid != guid && events[i].IsOn(guid))
+                return true;
+        return false;
     }
 
     /// <returns>null = it does nothing there</returns>

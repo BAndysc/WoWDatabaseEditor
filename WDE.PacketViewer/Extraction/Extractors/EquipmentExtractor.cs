@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 using WDE.SqlQueryGenerator;
 
@@ -22,13 +23,18 @@ public class EquipmentExtractor : ISniffCandidateExtractor
 
     private readonly ICachedDatabaseProvider database;
     private readonly HeldItemNames names;
-    private readonly ICreatureEquipmentProvider? equipment;
+    /// <summary>In percent: some lost a part of the set.</summary>
+    private const int MostHands = 75;
 
-    public EquipmentExtractor(ICachedDatabaseProvider database, IParameterFactory parameters, IEnumerable<ICreatureEquipmentProvider> equipment)
+    private readonly ICreatureEquipmentProvider? equipment;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
+
+    public EquipmentExtractor(ICachedDatabaseProvider database, IParameterFactory parameters, IEnumerable<ICreatureEquipmentProvider> equipment, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
         this.database = database;
         names = new HeldItemNames(parameters);
         this.equipment = equipment.FirstOrDefault();
+        this.scriptUsage = scriptUsage.FirstOrDefault();
     }
 
     public string Kind => "equipment";
@@ -66,13 +72,20 @@ public class EquipmentExtractor : ISniffCandidateExtractor
 
         var emptyHands = seen.Count(s => s.Items.IsEmpty);
         var name = units[0].Name;
+        // a set would be replaced in the moment of the spawn
+        var given = changes && plan.Missing.Count > 0 && scriptUsage != null ? await scriptUsage.FindEquipmentAtSpawn(entry) : null;
+        var ofScript = given is { Count: > 0 };
+        var notes = Notes(plan, known, units.Count, emptyHands, unknown, changes, provider.Rules);
+        if (ofScript)
+            notes.Insert(0, Amounts.IsAtLeast(plan.Missing.Where(m => given!.Contains(m.Items)).Sum(m => m.Count), plan.Missing.Sum(m => m.Count), MostHands) ? "Its script gives it these sets when it spawns"
+                : $"When it spawns, its script lets it hold {given!.First(ShownItems.InNote, names.Describe, " or ")}: change the script instead, it replaces what the database gives");
         var held = units.Where(u => !u.First.Look!.Equipment.IsEmpty).ToList();
         return new SniffCandidate
         {
-            Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = Notes(plan, known, units.Count, emptyHands, unknown, changes, provider.Rules),
+            Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = notes,
             SniffGuids = held.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
             Packets = held.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = ConfidenceOf(plan, known, emptyHands),
+            Confidence = ofScript ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
             Title = !changes ? $"{name} ({entry}) holds the same as in the database"
                 : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold another set than in the database"
                 : $"{name} ({entry}) holds {plan.Missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",

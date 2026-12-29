@@ -76,6 +76,9 @@ public class CoverageExtractor : ISniffCandidateExtractor
             List<string> notes = [.. deeds.Describe(spells, parameters)];
             if (DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting) is { } cause)
                 notes.Add(await cause.Describe(database, spells));
+            var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.Sniffs.Select(s => s.Events), group.Key, HasCoreScript) : null;
+            if (partner is { } other && database.GetCachedCreatureTemplate(other.Entry) is { } speaker)
+                notes.Insert(0, $"{other.Lines} of its {other.All} lines come together with lines of {speaker.Name} ({speaker.Entry}), whose script {speaker.ScriptName} is in the code of the core: probably that one speaks for both");
             if (summon is { } ofPlayer)
                 notes.Add(ofPlayer.Note);
             result.Add(new SniffCandidate
@@ -83,10 +86,12 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = group.Select(c => c.GuidString).Distinct().Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
                 Packets = [.. deeds.Packets],
                 Notes = notes,
-                Confidence = summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = partner != null || summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
         }
+        bool HasCoreScript(uint entry) => !string.IsNullOrEmpty(database.GetCachedCreatureTemplate(entry)?.ScriptName);
+
         if (context.UnknownEntries.Count > 0)
             result.Add(new SniffCandidate
             {

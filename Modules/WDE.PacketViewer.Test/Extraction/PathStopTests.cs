@@ -114,6 +114,17 @@ public class PathStopTests
     }
 
     [Test]
+    public void AnAnswerToTheVehicleOfAPlayerIsNotOfTheStop()
+    {
+        for (int visit = 0; visit < 3; ++visit)
+        {
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = visit * BetweenMs + 100, Packet = sniff.Events.Count, Guid = "vehicle", ObjectType = UniversalHighGuid.Vehicle, Spell = 44562, ByPlayer = true, Targets = [Guid] });
+            Visit((800, Point));
+        }
+        Assert.That(Read(), Is.Empty);
+    }
+
+    [Test]
     public void ARegularTimerIsNoPartOfTheStop()
     {
         for (int visit = 0; visit < 3; ++visit)

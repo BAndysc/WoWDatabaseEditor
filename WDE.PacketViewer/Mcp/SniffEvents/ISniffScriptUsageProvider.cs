@@ -8,6 +8,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.Common.Utils;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -73,6 +74,9 @@ public interface ISniffScriptUsageProvider
 
     /// <summary>The scripts which make creatures of the entries act.</summary>
     Task<CreatureScriptUses> FindScripts(IReadOnlyCollection<uint> entries);
+
+    /// <summary>What the script of the creature lets it hold as soon as it spawns.</summary>
+    Task<IReadOnlySet<EquipmentItems>> FindEquipmentAtSpawn(uint entry);
 }
 
 [AutoRegister]
@@ -81,6 +85,10 @@ public interface ISniffScriptUsageProvider
 public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
 {
     private const int MaxScripts = 5;
+    /// <summary>An option opens a menu, which has options again.</summary>
+    private const int GossipDepth = 3;
+    /// <summary>In a row of EventAI.</summary>
+    private const int EventAiActions = 3;
     /// <summary>What buddy_entry is by data_flags, when it is no creature.</summary>
     [Flags]
     private enum BuddyFlags
@@ -115,11 +123,36 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
             $"WHERE `q`.`StartScript` <> 0 AND `r`.`id` IN ({list}) UNION " +
             $"SELECT {(int)DbScriptTable.QuestEnd}, `r`.`id`, `q`.`CompleteScript` FROM `creature_involvedrelation` AS `r` JOIN `quest_template` AS `q` ON `q`.`entry` = `r`.`quest` " +
             $"WHERE `q`.`CompleteScript` <> 0 AND `r`.`id` IN ({list}) UNION " +
+            string.Join(" UNION ", Enumerable.Range(1, GossipDepth).Select(depth => GossipScripts(list, depth))) + " UNION " +
             string.Join(" UNION ", ScriptTables.Select(table =>
                 $"SELECT {(int)table}, `buddy_entry`, `id` FROM `{table.TableName()}` WHERE `buddy_entry` IN ({list}) AND (`data_flags` & {BuddyIsNoCreature}) = 0")));
         foreach (var row in rows)
             result.Add(Convert.ToUInt32(rows.Value(row, 1)), new SniffScriptUse((DbScriptTable)Convert.ToInt32(rows.Value(row, 0)), Convert.ToInt64(rows.Value(row, 2))), MaxScripts);
         return result;
+    }
+
+    /// <summary>The creature is the source of the scripts of its gossip options.</summary>
+    private static string GossipScripts(string entries, int depth)
+    {
+        var menus = string.Concat(Enumerable.Range(2, depth - 1).Select(i => $"JOIN `gossip_menu_option` AS `o{i}` ON `o{i}`.`menu_id` = `o{i - 1}`.`action_menu_id` "));
+        return $"SELECT {(int)DbScriptTable.Gossip}, `c`.`Entry`, `o{depth}`.`action_script_id` FROM `creature_template` AS `c` JOIN `gossip_menu_option` AS `o1` ON `o1`.`menu_id` = `c`.`GossipMenuId` {menus}" +
+               $"WHERE `c`.`GossipMenuId` <> 0 AND `o{depth}`.`action_script_id` <> 0 AND `c`.`Entry` IN ({entries})";
+    }
+
+    public async Task<IReadOnlySet<EquipmentItems>> FindEquipmentAtSpawn(uint entry)
+    {
+        var started = await executor.ExecuteSelectSql(string.Join(" UNION ", Enumerable.Range(1, EventAiActions).Select(i =>
+            $"SELECT `action{i}_param1` FROM `creature_ai_scripts` WHERE `creature_id` = {entry} AND `event_type` = {(int)EventAiEventType.Spawned} AND `action{i}_type` = {(int)EventAiActionType.StartRelayScript}")));
+        var relays = new HashSet<long>();
+        foreach (var row in started)
+            relays.UnionWith(await executor.RelaysOf(new EventAiAction(EventAiActionType.StartRelayScript, [Convert.ToInt64(started.Value(row, 0))])));
+        if (relays.Count == 0)
+            return new HashSet<EquipmentItems>();
+        var rows = await executor.ExecuteSelectSql($"SELECT `dataint`, `dataint2`, `dataint3` FROM `{DbScriptTable.Relay.TableName()}` " +
+            $"WHERE `command` = {(int)DbScriptCommand.Equip} AND `datalong` = 0 AND `buddy_entry` = 0 AND `id` IN ({string.Join(", ", relays)})");
+        return rows.Select(row => new EquipmentItems(ItemAt(row, 0), ItemAt(row, 1), ItemAt(row, 2))).ToHashSet();
+
+        uint ItemAt(int row, int column) => (uint)Math.Max(0, Convert.ToInt64(rows.Value(row, column)));
     }
 
     public Task<TextUsages> FindTexts(IReadOnlyCollection<string> texts) => new MangosTextFinder(executor, ScriptTables, MaxScripts).Find(texts);
