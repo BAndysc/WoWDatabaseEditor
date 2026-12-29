@@ -153,7 +153,7 @@ internal sealed class AmbientPlanner
     {
         plan.Notes.Add($"{namer.NameOf(AmbientKey.Emotes, answer.Seen)}: played at once when {spells.Named(answer.To)} of another creature hits it " +
                        $"({answer.Count} of {answer.Hits} hits, first in packet {answer.Seen.Packets[0]}): the draft has an event of that hit");
-        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), EmoteTimes = answer.Seen.Emotes, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
+        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), EmoteTimes = answer.Seen.Emotes, Sound = answer.Seen.Sound, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
     }
 
     private void AddAnswer(HitLines lines)
@@ -265,7 +265,7 @@ internal sealed class AmbientPlanner
         plan.Actions.Add(new AmbientAction
         {
             Kind = key.Kind, Spell = key.Spell, First = Rounded(afterSpawn), RepeatMin = 0, RepeatMax = 0,
-            TargetEntry = seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(key.Spell), Then = FollowersOf(key)
+            TargetEntry = seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = spells.NeedsTarget(key.Spell), Then = FollowersOf(key)
         });
         plan.Notes.Add($"{namer.NameOf(key, seen)}: once {afterSpawn} after the spawn, {seen.Count} times by {seen.Units.Count.Creatures()}" +
                        (seen.MostFrequentTarget is { } on ? $", on {CreatureNamed(on)}" : ""));
@@ -278,7 +278,7 @@ internal sealed class AmbientPlanner
         foreach (var (step, delay, times) in after)
             plan.Notes.Add($"{namer.NameOf(step, isDrafted[step])} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
         return [.. after.Select(n => n.Key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(isDrafted[n.Key].Emotes.Keys.First(), (int)TimeRounding.Pause(n.DelayMs))
-            : new AmbientFollower(n.Key.Spell, (int)TimeRounding.Pause(n.DelayMs), TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))];
+            : new AmbientFollower(n.Key.Spell, (int)TimeRounding.Pause(n.DelayMs), TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)) { TargetYards = YardsOf(n.Key.Spell) })];
     }
 
     /// <summary>The same casts in the same order again and again: one list does all of them.</summary>
@@ -289,8 +289,8 @@ internal sealed class AmbientPlanner
         var first = choice.Round[0];
         plan.Actions.Add(new AmbientAction
         {
-            Kind = AmbientKind.Spell, Spell = first, TargetEntry = TargetOf(first), NeedsTarget = spells.NeedsTarget(first), First = AfterBegin, RepeatMin = length, RepeatMax = length,
-            Then = [.. choice.Round.Skip(1).Select((spell, i) => new AmbientFollower(spell, pause * (i + 1), TargetOf(spell), spells.NeedsTarget(spell)))]
+            Kind = AmbientKind.Spell, Spell = first, TargetEntry = TargetOf(first), TargetYards = YardsOf(first), NeedsTarget = spells.NeedsTarget(first), First = AfterBegin, RepeatMin = length, RepeatMax = length,
+            Then = [.. choice.Round.Skip(1).Select((spell, i) => new AmbientFollower(spell, pause * (i + 1), TargetOf(spell), spells.NeedsTarget(spell)) { TargetYards = YardsOf(spell) })]
         });
         plan.Notes.Add($"{string.Join(", ", choice.Round.Select(s => spells.Named(s)))}: they come in this order again and again, one every {TimeRange.Of(choice.Pauses)}: one list casts all of them");
     }
@@ -328,13 +328,15 @@ internal sealed class AmbientPlanner
         {
             Together = together, TakesAnyTarget = takesAny,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
-            Emotes = MostFrequentEmotes(seen), EmoteTimes = seen.Emotes,
-            TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
-            OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)))],
+            Emotes = MostFrequentEmotes(seen), EmoteTimes = seen.Emotes, Sound = seen.Sound,
+            TargetEntry = seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
+            OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)) { TargetYards = YardsOf(s) })],
             // (when it is later than the pauses, something else held it up)
             First = seen.FirstAfterSpawn is { } first && first.Max <= max ? Rounded(first) : null,
             Then = after
         });
+        if (seen.Sound is { } sound)
+            plan.Notes.Add($"{namer.NameOf(key, seen)}: the sound {sound} comes with it ({seen.Sounds[sound]} of {seen.Count} times), the same event plays it");
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
                            $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");
@@ -343,6 +345,8 @@ internal sealed class AmbientPlanner
             plan.Notes.Add(DraftQuestion.Of("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something"));
         TellWho(namer.NameOf(key, seen), seen);
     }
+
+    private float? YardsOf(uint spell) => isDrafted[AmbientKey.Of(spell)].TargetYards;
 
     private uint? TargetOf(uint spell) => isDrafted[AmbientKey.Of(spell)].MostFrequentTarget;
 

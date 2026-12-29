@@ -48,6 +48,8 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         {
             var answer = await AnswerOf(ofHit.First(), ofHit.First().Answers!.Value);
             var others = new List<SmartAction>();
+            if (ofHit.First() is { Sound: { } sound, IsOnlyAnswer: true })
+                others.Add(Action(SmartActionType.Sound, null, [sound]));
             foreach (var other in ofHit.Skip(1))
                 others.Add(await ActionOf(other));
             events.Add(answer with { Actions = [.. answer.Actions!, .. others] });
@@ -64,6 +66,8 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         {
             var first = await ActionOf(action);
             does.AddRange(action.Then.Count > 0 ? WithNext(first, action.Then) : [first]);
+            if (action.Sound is { } sound)
+                does.Add(Action(SmartActionType.Sound, null, [sound]));
         }
         if (timer.IsAtSpawn)
             return new SmartEvent { Id = SmartEventType.Respawn, Actions = does };
@@ -96,7 +100,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             if (next.DelayMs - time is > 0 and var pause)
                 list.Add(After(new TimeRange(pause, pause)));
             time = next.DelayMs;
-            list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : next.EndsAura ? Action(SmartActionType.RemoveAura, Self, [next.Spell]) : CastOn(next.Spell, next.TargetEntry));
+            list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : next.EndsAura ? Action(SmartActionType.RemoveAura, Self, [next.Spell]) : CastOn(next.Spell, next.TargetEntry, next.SearchDistance));
         }
         return list;
     }
@@ -107,14 +111,14 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
 
     private static SmartAction After(TimeRange pause) => Meta(SmartActionType.After, [pause.Min, pause.Max]);
 
-    private static SmartAction CastOn(uint spell, uint? target) => Action(SmartActionType.Cast, target is { } creature ? Closest(creature) : Self, [spell]);
+    private static SmartAction CastOn(uint spell, uint? target, int yards) => Action(SmartActionType.Cast, target is { } creature ? Closest(creature, yards) : Self, [spell]);
 
     private async Task<SmartAction> ActionOf(AmbientAction action) => action switch
     {
-        { OrElse.Count: > 0 } => await OneOf([new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget), .. action.OrElse]),
+        { OrElse.Count: > 0 } => await OneOf([new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget) { TargetYards = action.TargetYards }, .. action.OrElse]),
         { Kind: AmbientKind.Spell, Answers.IsOnCaster: true } => Action(SmartActionType.Cast, Invoker, [action.Spell]),
-        { Kind: AmbientKind.Spell, TakesAnyTarget: true, TargetEntry: { } target } => CastOnAny(action.Spell, target),
-        { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry),
+        { Kind: AmbientKind.Spell, TakesAnyTarget: true, TargetEntry: { } target } => CastOnAny(action.Spell, target, action.SearchDistance),
+        { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry, action.SearchDistance),
         { Kind: AmbientKind.Lines } => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
         { Emotes: [var only] } => Action(SmartActionType.Emote, null, [only]),
         _ => Action(SmartActionType.RandomEmote, null, [.. EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes)])
@@ -128,7 +132,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         {
             var id = await FindFreeList(lists.Count);
             ids.Add(id);
-            lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [CastOn(one.Spell, one.TargetEntry)] }],
+            lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [CastOn(one.Spell, one.TargetEntry, one.SearchDistance)] }],
                 SmartScriptType.TimedActionList));
         }
         return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);

@@ -114,6 +114,14 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task TheSoundOfAnEmoteIsInItsEvent()
+    {
+        var drafts = await Writer.Ambient(7, [new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [15], Sound = 50, RepeatMin = 1000, RepeatMax = 2000 }], new List<string>());
+        var actions = Json(drafts.Single()).SelectToken("script.events")!.Single()["actions"]!;
+        Assert.That(string.Join("; ", actions.Select(a => $"{a["id"]} {a["params"]![0]}")), Is.EqualTo("5 15; 4 50"));
+    }
+
+    [Test]
     public async Task WhatComesAtOnceIsOneEvent()
     {
         var both = AmbientKey.Of(10);

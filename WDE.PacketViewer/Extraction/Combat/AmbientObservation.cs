@@ -75,6 +75,13 @@ public sealed class AmbientObservation
 
     public List<int> Intervals { get; } = new();
     public Dictionary<uint, int> Emotes { get; } = new();
+    /// <summary>What was heard in the same moment.</summary>
+    internal Dictionary<uint, int> Sounds { get; } = [];
+    /// <summary>In percent.</summary>
+    private const int MostlyHeard = 80;
+    /// <summary>The sound which comes with nearly all of them. null = none, or it depends on something</summary>
+    public uint? Sound => Sounds.Count > 0 && Sounds.MaxBy(s => s.Value) is var (sound, times) && Count > 1 && Amounts.IsAtLeast(times, Count, MostlyHeard) ? sound : null;
+
     public Dictionary<uint, int> TargetEntries { get; } = new();
     public HashSet<string> Units { get; } = new();
     public List<int> Packets { get; } = new();
@@ -233,6 +240,13 @@ public sealed class AmbientObservation
     /// <summary>null = itself</summary>
     public uint? MostFrequentTarget => TargetEntries.Count > 0 && TargetEntries.Values.Sum() > OnSelf ? TargetEntries.MaxBy(t => t.Value).Key : null;
 
+    /// <summary>One of so many can be far away only because nobody saw where it went.</summary>
+    private const int StrayTargets = 10;
+    /// <summary>To the targets of each entry.</summary>
+    private readonly Dictionary<uint, List<float>> yardsTo = [];
+    /// <summary>How far away the most frequent target was, without the few farthest ones. null = not known.</summary>
+    public float? TargetYards => MostFrequentTarget is { } target && yardsTo.TryGetValue(target, out var yards) ? yards.Order().ElementAt(yards.Count - 1 - yards.Count / StrayTargets) : null;
+
     /// <summary>Fewer casts, or different targets, can be one target which was gone.</summary>
     private const int EnoughTargets = 3;
 
@@ -247,8 +261,11 @@ public sealed class AmbientObservation
     /// <param name="unit">the caster</param>
     /// <param name="target">another creature</param>
     /// <param name="targetEntry">its entry</param>
-    internal void AddTarget(string unit, string target, uint targetEntry)
+    /// <param name="yards">how far away it was, null = not known</param>
+    internal void AddTarget(string unit, string target, uint targetEntry, float? yards = null)
     {
+        if (yards is { } away)
+            (yardsTo.TryGetValue(targetEntry, out var known) ? known : yardsTo[targetEntry] = []).Add(away);
         TargetEntries[targetEntry] = TargetEntries.GetValueOrDefault(targetEntry) + 1;
         if (!targetsOf.TryGetValue((unit, targetEntry), out var own))
             own = targetsOf[(unit, targetEntry)] = new CountedTargets();

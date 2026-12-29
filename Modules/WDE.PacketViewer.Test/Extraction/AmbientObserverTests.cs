@@ -5,6 +5,7 @@ using NUnit.Framework;
 using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
@@ -98,6 +99,27 @@ public class AmbientObserverTests
         }
         var (record, key) = (Observe(), AmbientKey.Of(Butchering));
         Assert.That(record.OnceAfterSpawn(key, record.Actions[key], Substitute.For<IDbcSpellService>()) != null, Is.EqualTo(isTimer));
+    }
+
+    [TestCase(20, 50)]
+    [TestCase(58, 70, Description = "the closest one within 50 yd would be nobody")]
+    public void TheDraftLooksAsFarAsTheTargetsWere(int yards, int searches)
+    {
+        const string target = "b";
+        Add(SniffEventType.InRange, 0);
+        sniff.Events[^1].Position = [0, 0, 0];
+        Add(SniffEventType.InRange, 0, target);
+        sniff.Events[^1].Position = [yards, 0, 0];
+        sniff.Events[^1].Entry = 9;
+        sniff.Objects[new UniversalGuid { Entry = 9 }] = new SniffObjectInfo { Guid = target, Entry = 9, ObjectType = UniversalHighGuid.Creature };
+        for (int i = 1; i < 6; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 20000, spell: Butchering);
+            sniff.Events[^1].Target = target;
+        }
+        var seen = new AmbientObserver(Substitute.For<IDbcSpellService>()).Observe([sniff], null).Single(r => r.Actions.Count > 0).Actions[AmbientKey.Of(Butchering)];
+        Assert.That(seen.TargetYards, Is.EqualTo((float)yards));
+        Assert.That(new AmbientSpell(Butchering, 9, true) { TargetYards = seen.TargetYards }.SearchDistance, Is.EqualTo(searches));
     }
 
     [TestCase("$N has done it again!", 0)]
@@ -210,6 +232,20 @@ public class AmbientObserverTests
         }
         var record = Observe();
         Assert.That((record.EmotesOfHits?.To, record.Actions.ContainsKey(AmbientKey.Emotes)), Is.EqualTo((isAnswer ? Butchering : (uint?)null, !isAnswer)));
+    }
+
+    [TestCase(0, 50u)]
+    [TestCase(400, null, Description = "something else plays it")]
+    public void TheSoundOfAnEmoteIsAPartOfIt(int after, uint? expected)
+    {
+        for (int i = 0; i < 6; ++i)
+        {
+            Add(SniffEventType.ObjectSound, i * 20000 + after);
+            sniff.Events[^1].Sound = 50;
+            Add(SniffEventType.Emote, i * 20000);
+            sniff.Events[^1].Emote = 35;
+        }
+        Assert.That(Observe().Actions[AmbientKey.Emotes].Sound, Is.EqualTo(expected));
     }
 
     /// <summary>A guard appears where a creature dies, and casts something then.</summary>

@@ -33,6 +33,8 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
             var does = new List<EventAiAction>();
             foreach (var one in together)
                 does.AddRange(await ActionsOf(one));
+            if (does.Count is > 0 and < EventAiEvent.MaxActions && together.Select(a => a.Sound).FirstOrDefault(s => s != null) is { } sound)
+                does.Add(new EventAiAction(EventAiActionType.Sound, [sound]));
             if (does.Count > 0)
                 events.Add(action.Answers is { Hit: var hit }
                     ? new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does }
@@ -49,7 +51,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
     /// <returns>one of them is done. Empty = the database lacks something for it</returns>
     private async Task<IReadOnlyList<EventAiAction>> ActionsOf(AmbientAction action)
     {
-        var spell = new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget);
+        var spell = new AmbientSpell(action.Spell, action.TargetEntry, action.NeedsTarget) { TargetYards = action.TargetYards };
         if (action.OrElse.Count > 0)
         {
             var choice = new List<EventAiAction>();
@@ -89,7 +91,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
             if (next.DelayMs > time)
                 rows.Add(DbScriptRow.Wait(next.DelayMs - time));
             time = next.DelayMs;
-            rows.Add(next.Emote is { } emote ? EmoteRow(emote) : next.EndsAura ? AuraEndRow(next.Spell) : CastRow(new AmbientSpell(next.Spell, next.TargetEntry, next.NeedsTarget)));
+            rows.Add(next.Emote is { } emote ? EmoteRow(emote) : next.EndsAura ? AuraEndRow(next.Spell) : CastRow(new AmbientSpell(next.Spell, next.TargetEntry, next.NeedsTarget) { TargetYards = next.TargetYards }));
         }
         return rows;
     }
@@ -106,7 +108,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
 
     private static DbScriptRow CastRow(AmbientSpell spell, bool isTriggered = false)
     {
-        var buddy = NeedsRelay(spell) ? Nearest(spell.TargetEntry!.Value) : null;
+        var buddy = NeedsRelay(spell) ? Nearest(spell.TargetEntry!.Value, spell.SearchDistance) : null;
         return new DbScriptRow
         {
             Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Buddy = buddy,

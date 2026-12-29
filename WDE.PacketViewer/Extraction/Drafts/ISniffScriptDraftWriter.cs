@@ -22,10 +22,15 @@ public sealed class AmbientAction
     public IReadOnlyList<uint> Emotes { get; init; } = [];
     /// <summary>How often each emote was seen, empty = not known.</summary>
     public IReadOnlyDictionary<uint, int> EmoteTimes { get; init; } = ReadOnlyDictionary<uint, int>.Empty;
+    /// <summary>Played in the same moment as the emote, null = none.</summary>
+    public uint? Sound { get; init; }
     /// <summary>The line, with the others which are said instead of it.</summary>
     public SceneStep? Line { get; init; }
     /// <summary>null = the spell is cast on itself.</summary>
     public uint? TargetEntry { get; init; }
+    /// <summary>How far away the target was at most, null = not known.</summary>
+    public float? TargetYards { get; init; }
+    public int SearchDistance => SceneStep.SearchFor(TargetYards);
     /// <summary>A random one of the entry, and not the closest.</summary>
     public bool TakesAnyTarget { get; init; }
     /// <summary>The spell does not find the target on its own.</summary>
@@ -67,7 +72,12 @@ public readonly record struct SpellAnswer(uint Hit, TimeRange After, bool IsOnCa
 /// <param name="Spell">the spell</param>
 /// <param name="TargetEntry">null = the spell is cast on itself</param>
 /// <param name="NeedsTarget">the spell does not find the target on its own</param>
-public readonly record struct AmbientSpell(uint Spell, uint? TargetEntry, bool NeedsTarget);
+public readonly record struct AmbientSpell(uint Spell, uint? TargetEntry, bool NeedsTarget)
+{
+    /// <summary>How far away the target was at most, null = not known.</summary>
+    public float? TargetYards { get; init; }
+    public int SearchDistance => SceneStep.SearchFor(TargetYards);
+}
 
 /// <summary>A spell, an emote or the end of an aura which comes some time after another action.</summary>
 /// <param name="Spell">the spell, 0 = an emote</param>
@@ -76,6 +86,9 @@ public readonly record struct AmbientSpell(uint Spell, uint? TargetEntry, bool N
 /// <param name="NeedsTarget">the spell does not find the target on its own</param>
 public readonly record struct AmbientFollower(uint Spell, int DelayMs, uint? TargetEntry, bool NeedsTarget)
 {
+    /// <summary>How far away the target was at most, null = not known.</summary>
+    public float? TargetYards { get; init; }
+    public int SearchDistance => SceneStep.SearchFor(TargetYards);
     /// <summary>null = it is a spell</summary>
     public uint? Emote { get; private init; }
     /// <summary>The creature loses the aura of the spell.</summary>
@@ -259,7 +272,9 @@ public sealed class SceneStep
     /// <summary>The same as <see cref="SearchDistance"/>, for the actor who looks for its target.</summary>
     public int TargetSearchDistance => SearchFor(ToTarget);
 
-    private static int SearchFor(float? distance) => distance is { } yards ? Math.Max(UsualSearch, (int)MathF.Ceiling(yards / SearchStep + 1) * SearchStep) : UsualSearch;
+    /// <summary>In which a script looks for a target.</summary>
+    /// <param name="distance">null = not known</param>
+    internal static int SearchFor(float? distance) => distance is { } yards ? Math.Max(UsualSearch, (int)MathF.Ceiling(yards / SearchStep + 1) * SearchStep) : UsualSearch;
     public const int UsualSearch = 50;
     private const int SearchStep = 10;
 }

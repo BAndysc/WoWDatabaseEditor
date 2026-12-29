@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -119,10 +121,13 @@ public sealed class AmbientObserver
         private readonly Dictionary<string, uint> entryOf;
         private readonly List<SniffEvent> spoken;
         private readonly ILookup<string, long> fightsOf, deathsOf;
+        private readonly ILookup<string, SniffEvent> soundsOf;
         private readonly SpellHitObserver hits;
         private readonly ChannelledTargets targets;
         private readonly Dictionary<string, Unit> units = new();
         private SniffEvent? lastDeath;
+        /// <summary>The last way of each creature.</summary>
+        private readonly Dictionary<string, ActorWay> ways = [];
 
         /// <param name="sniff">the one to read</param>
         /// <param name="onlyEntry">null = all creatures</param>
@@ -140,6 +145,7 @@ public sealed class AmbientObserver
             spoken = events.Where(IsLine).ToList();
             fightsOf = events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
             deathsOf = events.Where(e => e is { Type: SniffEventType.Death, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
+            soundsOf = events.Where(e => e is { Type: SniffEventType.Sound or SniffEventType.ObjectSound, Guid: not null, Sound: > 0 }).ToLookup(e => e.Guid!);
             var objects = sniff.ObjectsByGuid();
             targets = new ChannelledTargets(objects);
             hits = new SpellHitObserver(objects, entry => IsLeftOut(entry) ? null : RecordOf(entry).Hits, spells, withPlayers: true);
@@ -150,6 +156,8 @@ public sealed class AmbientObserver
             foreach (var e in events)
             {
                 hits.Add(e);
+                if (e.Guid != null && ActorWay.Of(e) is { } way)
+                    ways[e.Guid] = way;
                 if (e.Type == SniffEventType.Death)
                     lastDeath = e;
                 if (e is { Guid: { } guid, Entry: { } entry, IsOfCreature: true } && !IsLeftOut(entry))
@@ -157,6 +165,17 @@ public sealed class AmbientObserver
             }
             foreach (var unit in units.Values)
                 EndPeace(unit);
+        }
+
+        /// <summary>The place where the spell lands is more exact than the last way of its target.</summary>
+        /// <returns>null = nobody knows where they are</returns>
+        private float? YardsTo(string target, SniffEvent cast)
+        {
+            if (!ways.TryGetValue(cast.Guid!, out var from))
+                return null;
+            var place = cast.Target == null ? ScenePosition.Of(cast.Position) : null;
+            place ??= ways.TryGetValue(target, out var to) ? to.PlaceAt(cast.TimeMs) : null;
+            return place is { } at ? from.PlaceAt(cast.TimeMs).DistanceTo(at) : null;
         }
 
         private bool IsLeftOut(uint entry) => onlyEntry is { } only && entry != only;
@@ -266,6 +285,7 @@ public sealed class AmbientObserver
                     if (AddSeen(unit, e, AmbientKey.Emotes) is not { } seen)
                         break;
                     seen.Emotes[(uint)emote] = seen.Emotes.GetValueOrDefault((uint)emote) + 1;
+                    AddSound(e, seen);
                     AddPauses(e, AmbientKey.Emotes, unit);
                     foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs))
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
@@ -292,6 +312,14 @@ public sealed class AmbientObserver
 
         /// <summary>It speaks to a player: something that one did makes it, e.g. the end of a quest.</summary>
         private bool IsToPlayer(SniffEvent e) => e.Target is { } target && target != e.Guid && entryOf.GetValueOrDefault(target) == 0;
+
+        /// <summary>A script plays both, and no visual of the client.</summary>
+        private void AddSound(SniffEvent e, AmbientObservation seen)
+        {
+            foreach (var sound in soundsOf[e.Guid!])
+                if (Math.Abs(sound.TimeMs - e.TimeMs) <= SameUpdateMs)
+                    seen.Sounds[sound.Sound!.Value] = seen.Sounds.GetValueOrDefault(sound.Sound.Value) + 1;
+        }
 
         /// <summary>The packet with the combat flag can be after the cast. (a hit makes some creatures cast, and hostile)</summary>
         private bool BeginsFight(SniffEvent e, Unit unit) =>
@@ -338,7 +366,7 @@ public sealed class AmbientObserver
             if (target == null || target == e.Guid)
                 seen.OnSelf++;
             else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
-                seen.AddTarget(e.Guid!, target, targetEntry);
+                seen.AddTarget(e.Guid!, target, targetEntry, YardsTo(target, e));
             else
                 seen.OnPlayers++;
         }
