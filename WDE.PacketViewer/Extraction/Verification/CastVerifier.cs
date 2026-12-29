@@ -391,7 +391,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (cast.How is { RepeatMax: > 0 } && seen.Repeat.Count == 0)
             part.Plausible(when.Count == 1 ? "Only one cast was seen: nothing tells if the times are right" : "The first cast. No fight had a second one, so nothing tells if the repeat time is right", packets, when);
         else
-            VerifyTimer(part, isOnlyOne ? CastTimes.TooWide(cast, seen) : null, isOnlyOne && cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null, packets, when);
+            VerifyTimer(part, isOnlyOne ? CastTimes.TooLongPause(cast, seen) ?? CastTimes.TooWide(cast, seen) : null, isOnlyOne && cast.How.RepeatMax > 0 ? FewPauses(seen.Repeat.Count) : null, packets, when);
     }
 
     /// <param name="part">gets the result</param>

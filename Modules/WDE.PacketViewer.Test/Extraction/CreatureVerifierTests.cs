@@ -219,6 +219,16 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
+    [TestCase(13600, true)]
+    [TestCase(10000, false)]
+    public void OneShorterPauseTellsThatTheTimerIsTooLong(int repeatMin, bool hasHint)
+    {
+        Fought(Bolt, [3000, 13900]);
+        Casts(Timed(3000, 4000, repeatMin, 14500));
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.Why?.Contains("never early") == true), Is.EqualTo((VerificationResult.Plausible, hasHint)));
+    }
+
     [TestCase(600000, true)]
     [TestCase(20000, false)]
     public void ATimerWhichIsMuchWiderIsWorthALook(int repeatMax, bool hasHint)

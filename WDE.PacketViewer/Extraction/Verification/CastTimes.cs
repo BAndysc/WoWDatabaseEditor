@@ -287,6 +287,12 @@ internal sealed class CastTimes(CreatureComparison comparison)
             "Too few to tell if the timer is wrong or the creature was busy: more sniffs can tell it";
     }
 
+    /// <summary>One pause a bit shorter than the timer changes no script, but the timer can't be right.</summary>
+    /// <returns>null = none was shorter</returns>
+    public static string? TooLongPause(ScriptedCast cast, CombatObservation seen) =>
+        cast.How is { RepeatMax: > 0 } how && seen.Repeat.Count > 0 && seen.Repeat.Min() is var shortest && TimerComparison.IsEarly(shortest, how.RepeatMin)
+            ? $"But it came again after {shortest.Seconds()} ({seen.Repeat.Count} pause{(seen.Repeat.Count == 1 ? "" : "s")} seen), and the timer says {new TimeRange(how.RepeatMin, how.RepeatMax)}: a timer is never early, so its shortest time is rather {shortest.Seconds()} or less" : null;
+
     /// <returns>null = nothing is strange with its times</returns>
     public static string? TooWide(ScriptedCast cast, CombatObservation seen)
     {
