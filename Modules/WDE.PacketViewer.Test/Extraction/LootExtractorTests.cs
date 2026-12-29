@@ -21,7 +21,7 @@ public class LootExtractorTests
     [Test]
     public void CorpseInPartsAndOpenedAgainIsOneOpening()
     {
-        var loot = LootExtractor.Count(new[]
+        var loot = SeenLoot.Count(new[]
         {
             new[]
             {
@@ -35,9 +35,9 @@ public class LootExtractorTests
         Assert.That(loot.Openings, Is.EqualTo(2));
         Assert.That((loot.Money.Min, loot.Money.Max), Is.EqualTo((30u, 50u)));
         Assert.That(loot.Packets, Is.EqualTo(new[] { 1, 4 }));
-        var seven = loot.Items[new LootExtractor.DroppedItem(7, false)];
+        var seven = loot.Items[new DroppedItem(7, false)];
         Assert.That((seven.Times, seven.MinCount, seven.MaxCount), Is.EqualTo((2, 2u, 6u)));
-        Assert.That(loot.Items[new LootExtractor.DroppedItem(8, false)].Times, Is.EqualTo(1));
+        Assert.That(loot.Items[new DroppedItem(8, false)].Times, Is.EqualTo(1));
     }
 
     [TestCase(1, 1, null, 100)]
@@ -55,7 +55,7 @@ public class LootExtractorTests
     {
         var loots = new[] { Loot(1, 0, "chest", "100", 0, Item(7, 1, 1)), Loot(2, 5_000, "chest", "100", 0, Item(7, 1, 1)), Loot(3, 400_000, "chest", "200", 0, Item(9, 1, 1)) };
 
-        var loot = LootExtractor.Count(new[] { loots }, true);
+        var loot = SeenLoot.Count(new[] { loots }, true);
         Assert.That(loot.Openings, Is.EqualTo(2));
         Assert.That(loot.Items.Values.Select(i => i.Times), Is.EqualTo(new[] { 1, 1 }));
     }

@@ -37,10 +37,18 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
         var points = WithoutOutside(Points(units));
         if (points.Count == 0)
             return null;
-        var middle = new Vector3(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
-        var home = points.MinBy(p => Vector3.Distance(p, middle));
+        var home = MiddleOf(points);
         var seen = DistanceFrom(home, points);
         return new WanderArea(home, Math.Min(seen, MaxDistance), seen);
+    }
+
+    /// <summary>The seen point closest to the middle of all, null = there are none.</summary>
+    public static Vector3? MiddleOf(IReadOnlyList<SniffedObject> units) => WithoutOutside(Points(units)) is { Count: > 0 } points ? MiddleOf(points) : null;
+
+    private static Vector3 MiddleOf(List<Vector3> points)
+    {
+        var middle = new Vector3(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+        return points.MinBy(p => Vector3.Distance(p, middle));
     }
 
     /// <summary>Random movement never chooses the same place again: where a creature comes back to, its home is.</summary>

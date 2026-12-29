@@ -88,8 +88,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
         List<string> notes = [$"Only {moves} {(moves == 1 ? "move" : "moves")}, but others of the entry wander"];
         if (away <= distance)
             return CandidateOf(units, distance, notes);
-        notes.Add($"It was never closer than {away:0} yd to the spawn: it can be another creature, or the spawn has a wrong position");
-        return CandidateOf(units, distance, notes, isSure: false);
+        notes.Add($"It was never closer than {away:0} yd to the spawn: it can be another creature, or the spawn has a wrong position. The spawn is moved to where it was, or it would wander somewhere else");
+        return CandidateOf(units, distance, notes, WanderArea.MiddleOf(units), false);
     }
 
     private static Vector3 PositionOf(ICreature spawn) => new(spawn.X, spawn.Y, spawn.Z);
