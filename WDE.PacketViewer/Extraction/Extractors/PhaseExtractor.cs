@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.DBC;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
@@ -27,15 +28,17 @@ public class PhaseExtractor : ISniffCandidateExtractor
     private readonly IQueryGenerator<SpellAreaUpdate> spellAreas;
     private readonly IDatabaseProvider database;
     private readonly IParameterFactory parameters;
+    private readonly IMapAreaStore maps;
 
     public PhaseExtractor(IDbcSpellService spells, IMySqlExecutor sql, IQueryGenerator<SpellAreaUpdate> spellAreas,
-        IDatabaseProvider database, IParameterFactory parameters)
+        IDatabaseProvider database, IParameterFactory parameters, IMapAreaStore maps)
     {
         this.spells = spells;
         this.sql = sql;
         this.spellAreas = spellAreas;
         this.database = database;
         this.parameters = parameters;
+        this.maps = maps;
     }
 
     public string Kind => "phase";
@@ -88,6 +91,12 @@ public class PhaseExtractor : ISniffCandidateExtractor
         notes.Add(aura.Areas.Count > 0 ? "The player lost it when leaving the area, and not the zone" : "The area is the whole zone: check whether it should be a smaller area or have more rows");
 
         uint[] areas = aura.Areas.Count > 0 ? [.. aura.Areas.Select(area => (uint)area)] : [(uint)aura.Zone];
+        // (a newer client divides the zone in another way)
+        if (areas.Where(area => maps.GetAreaById(area) != null).ToArray() is { Length: > 0 } known && known.Length < areas.Length)
+        {
+            notes.Add($"Left out, the client data does not have {(areas.Length - known.Length == 1 ? "this area" : "these areas")}: {string.Join(", ", areas.Except(known))}");
+            areas = known;
+        }
         var updates = areas.Select(area => new SpellAreaUpdate
         {
             Spell = aura.Spell, Area = area, QuestStart = aura.Start, QuestStartActive = aura.StartActive, QuestEnd = aura.End,

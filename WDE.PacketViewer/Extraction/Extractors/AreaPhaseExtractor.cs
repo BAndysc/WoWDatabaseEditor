@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.DBC;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
@@ -29,13 +30,15 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     private readonly IDatabaseProvider database;
     private readonly IParameterFactory parameters;
     private readonly IDbcSpellService spells;
+    private readonly IPhaseStore phaseStore;
 
-    public AreaPhaseExtractor(IEnumerable<IPhaseAreaProvider> phaseAreas, IDatabaseProvider database, IParameterFactory parameters, IDbcSpellService spells)
+    public AreaPhaseExtractor(IEnumerable<IPhaseAreaProvider> phaseAreas, IDatabaseProvider database, IParameterFactory parameters, IDbcSpellService spells, IPhaseStore phaseStore)
     {
         this.phaseAreas = phaseAreas.FirstOrDefault();
         this.database = database;
         this.parameters = parameters;
         this.spells = spells;
+        this.phaseStore = phaseStore;
     }
 
     public string Kind => "areaphase";
@@ -61,7 +64,11 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             }
             // nothing to write of these, and a zone can have a hundred of them
             else if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
-                withoutQuest.Add(phase);
+            {
+                // (the client data does not know it: the newer game brought it)
+                if (!context.HasNewerClient || phaseStore.IsCosmetic(phase.Phase) != null)
+                    withoutQuest.Add(phase);
+            }
             else if (context.IncludeExisting || !known.ContainsKey(phase.Phase))
                 result.Add(await ToCandidate(context, phase, known.GetValueOrDefault(phase.Phase)));
         }

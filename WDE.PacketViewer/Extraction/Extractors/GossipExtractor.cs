@@ -254,6 +254,14 @@ public class GossipExtractor : ISniffCandidateExtractor
         return false;
     }
 
+    private async Task<bool> HaveOptions(IEnumerable<uint> menus)
+    {
+        foreach (var id in menus)
+            if ((await database.GetGossipMenuOptionsAsync(id)).Count > 0)
+                return true;
+        return false;
+    }
+
     private async Task<IQuery?> CreateQuery(SniffExtractionContext context, Menu menu, List<uint> texts, List<uint> newNpcTexts, List<GossipWindowOption> options, List<(uint Option, uint Menu)> links,
         Dictionary<uint, IReadOnlyList<NpcTextOption>> npcTexts, string names)
     {
@@ -338,8 +346,8 @@ public class GossipExtractor : ISniffCandidateExtractor
             bool addFlag = !HasFlag(template);
             if (exists && !addFlag && !context.IncludeExisting)
                 continue;
-            // (only the number is another one)
-            if (!exists && !addFlag && context.HasNewerClient && !context.IncludeExisting && await IsAnyOf(known, menus[menu]))
+            // (only the number is another one, or the newer game took the options away)
+            if (!exists && !addFlag && context.HasNewerClient && !context.IncludeExisting && (await IsAnyOf(known, menus[menu]) || menus[menu].Options.Count == 0 && await HaveOptions(known)))
                 continue;
             var notes = new List<string>();
             // the row has place for one, and that one was there as well
