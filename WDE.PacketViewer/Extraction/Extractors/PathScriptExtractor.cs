@@ -42,10 +42,15 @@ public class PathScriptExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => KindName;
-    public string Description => "What patrolling creatures do each time at the stops of their paths (lines, emotes, spells, turns), as scripts of the points";
+    public string Description => "What patrolling creatures do each time at the stops of their paths (lines, emotes, spells, turns), as scripts of the points, and points where they wait longer or shorter than in the database";
 
+    /// <summary>For the reader of the suggestion.</summary>
+    public sealed record SeenPath(IReadOnlyList<SeenStop> Stops, IReadOnlyList<SeenWait> Waits);
     /// <summary>What was seen at a stop, for the reader of the suggestion.</summary>
     public sealed record SeenStop(uint Spawn, IReadOnlyList<uint> Points, int Visits, IReadOnlyList<SeenStep> Steps, float? Facing);
+    /// <summary>It stands there for another time than in the database.</summary>
+    public sealed record SeenWait(uint Spawn, uint Point, uint DatabaseMs, uint SniffMs, int Visits);
+    private readonly record struct OtherWait(SpawnPath Path, SeenWait Seen);
     public sealed record SeenStep(long AfterMs, SceneStepKind Kind, uint Id, IReadOnlyList<string> Texts);
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -58,31 +63,65 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             var walked = new List<PathWithStops>();
+            var waits = new List<OtherWait>();
             foreach (var spawn in ofEntry.GroupBy(c => c.DatabaseCreature!.Guid))
-                if (reader.Read([.. spawn]) is { Count: > 0 } stops && await paths.Of(spawn.First().DatabaseCreature!, walkTogether) is { } path && OnPath(path, stops) is { Count: > 0 } onPath)
+            {
+                List<SniffedObject> units = [.. spawn];
+                var (stops, stays) = (reader.Read(units), reader.StaysOf(units));
+                if (stops.Count == 0 && stays.Count == 0 || await paths.Of(units[0].DatabaseCreature!, walkTogether) is not { } path)
+                    continue;
+                var onPath = OnPath(path, stops);
+                if (onPath.Count > 0)
                     walked.Add(new PathWithStops(path, onPath, spawn.Key));
-            if (walked.Count == 0)
+                waits.AddRange(OtherWaits(path, stays, onPath, spawn.Key));
+            }
+            waits = [.. waits.DistinctBy(w => (w.Path.Table, w.Path.Id, w.Seen.Point))]; // (several can walk the path of the entry)
+            if (walked.Count == 0 && waits.Count == 0)
                 continue;
             var notes = new List<string>();
-            List<SniffScriptDraft> drafts = [.. await writer.AtStops(ofEntry.Key, walked, notes), .. PointChanges(writer, walked)];
+            List<SniffScriptDraft> drafts = [.. walked.Count > 0 ? await writer.AtStops(ofEntry.Key, walked, notes) : [], .. PointChanges(writer, walked),
+                .. waits.Select(w => writer.ChangePoint(w.Path, w.Seen.Point, new PathPointChange(null, w.Seen.SniffMs)))];
             if (drafts.Count == 0)
                 continue;
             if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && drafts.Any(d => d.Tool == ScriptTools.SmartScriptUpdate) && context.ScriptsOf(template) is { } existing)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
             notes.AddRange(TooShortStays(walked));
+            notes.AddRange(waits.Select(w => $"Point {w.Seen.Point} of the path {w.Path.Id}: it waits {((long)w.Seen.DatabaseMs).Seconds()} there in the database, {((long)w.Seen.SniffMs).Seconds()} in the sniff ({w.Seen.Visits.Times()})"));
             var all = walked.SelectMany(w => w.Stops).ToList();
             result.Add(new SniffCandidate
             {
                 Id = $"{KindName}:{ofEntry.Key}", Kind = Kind, Entry = ofEntry.Key, Notes = notes, Drafts = drafts,
                 SniffGuids = [.. ofEntry.Select(c => c.GuidString).Take(SniffCandidate.MaxGuids)],
                 Packets = [.. all.SelectMany(s => s.Stop.Packets).Select(p => p.Packet.Number).Order().Take(SniffCandidate.MaxPackets)],
-                Confidence = all.All(s => s.Stop.Visits >= ManyVisits) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = $"{ofEntry.First().Name ?? "creature"} ({ofEntry.Key}): {(all.Exists(s => s.Stop.Steps.Count > 0) ? "does something" : "looks to one side")} at {all.Count} {(all.Count == 1 ? "stop" : "stops")} of its {(walked.Count == 1 ? "path" : "paths")}",
-                Details = walked.SelectMany(w => w.Stops.Select(s => new SeenStop(w.Spawn, s.Points, s.Stop.Visits,
-                    [.. s.Stop.Steps.Select(step => new SeenStep(step.Time, step.Kind, step.Id, [.. step.Texts]))], s.Stop.Facing))).ToList()
+                Confidence = all.All(s => s.Stop.Visits >= ManyVisits) && waits.All(w => w.Seen.Visits >= ManyVisits) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Title = $"{ofEntry.First().Name ?? "creature"} ({ofEntry.Key}): {string.Join(", ", WhatItDoes(all, waits.Count))} of its {(walked.Select(w => w.Spawn).Concat(waits.Select(w => w.Seen.Spawn)).Distinct().Count() == 1 ? "path" : "paths")}",
+                Details = new SeenPath([.. walked.SelectMany(w => w.Stops.Select(s => new SeenStop(w.Spawn, s.Points, s.Stop.Visits,
+                    [.. s.Stop.Steps.Select(step => new SeenStep(step.Time, step.Kind, step.Id, [.. step.Texts]))], s.Stop.Facing)))], [.. waits.Select(w => w.Seen)])
             });
         }
     }
+
+    private static IEnumerable<string> WhatItDoes(IReadOnlyCollection<StopOnPath> stops, int waits)
+    {
+        if (stops.Count > 0)
+            yield return $"{(stops.Any(s => s.Stop.Steps.Count > 0) ? "does something" : "looks to one side")} at {stops.Count} {(stops.Count == 1 ? "stop" : "stops")}";
+        if (waits > 0)
+            yield return $"waits for another time at {waits} {(waits == 1 ? "point" : "points")}";
+    }
+
+    /// <summary>The points of the path where it stands longer or shorter than in the database.</summary>
+    /// <param name="path">of the database</param>
+    /// <param name="stays">of the sniff</param>
+    /// <param name="stops">which get a time already, when they need more</param>
+    /// <param name="spawn">who walks the path</param>
+    private static IEnumerable<OtherWait> OtherWaits(SpawnPath path, IReadOnlyList<PathStay> stays, IReadOnlyList<StopOnPath> stops, uint spawn) =>
+        from stay in stays
+        let points = path.PointsAt(stay.Position)
+        // (of several at one place nobody knows how they share the time, and a script can stop the creature)
+        where points.Count == 1 && !points[0].HasScript && !stops.Any(s => s.Points.Contains(points[0].Id) && IsTooShort(points[0], s.Stop))
+        let wait = stay.WaitInsteadOf(points[0].WaitMs)
+        where wait != null
+        select new OtherWait(path, new SeenWait(spawn, points[0].Id, points[0].WaitMs, wait.Value, stay.Visits));
 
     private static IEnumerable<SniffScriptDraft> PointChanges(ISniffScriptDraftWriter writer, IEnumerable<PathWithStops> walked) =>
         from path in walked

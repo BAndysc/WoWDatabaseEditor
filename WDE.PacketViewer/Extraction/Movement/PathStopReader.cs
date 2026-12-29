@@ -130,6 +130,10 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         return result;
     }
 
+    /// <summary>How long it stands at the places where it stops, whether it does something there or not.</summary>
+    /// <param name="units">one spawn, in each of its lives</param>
+    public IReadOnlyList<PathStay> StaysOf(IReadOnlyList<SniffedObject> units) => [.. PlacesOf(units).Select(visits => new PathStay(visits[0].Position, [.. visits.Select(v => v.StayMs).Order()]))];
+
     /// <summary>It went to its stops only once and did something at most of them: that can be a scene, and no path which it walks again and again.</summary>
     /// <param name="units">one spawn, in each of its lives</param>
     /// <returns>at how many stops it did something, null = it does not look like a scene</returns>
