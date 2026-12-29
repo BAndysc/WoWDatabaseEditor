@@ -79,7 +79,10 @@ public static class CombatTimes
             if (likeMax == 0)
                 return Wider(min, max);
             if (seen.Repeat.Count > 0)
+            {
+                AddFewSamples(name, seen, notes);
                 return new TimeRange(Math.Min(min, likeMin), Math.Max(max, likeMax));
+            }
             // the others cast it more often than this creature, which had time for it before its first one
             var isRarer = cast is CombatCast.Timed or CombatCast.Range && seen.First.Count > 0 && seen.First.Min() > MuchLater * likeMax;
             if ((likeMin >= aura || likeThis.TrueForAll(p => p.NeedsNoAura)) && !isRarer && !TimerComparison.IsNeverRepeated(seen.LongestWithout, likeMax))
@@ -94,7 +97,10 @@ public static class CombatTimes
             }
         }
         if (seen.Repeat.Count > 0)
+        {
+            AddFewSamples(name, seen, notes);
             return UntilSilence(Wider(min, max), seen);
+        }
         if (cast == CombatCast.LowHealth || seen.LongestWithout >= SurelyOnce)
             return default;
         notes.Add($"{name}: no second cast in a fight was seen, the repeat time is a guess");
@@ -105,6 +111,9 @@ public static class CombatTimes
         var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Max(aura, Math.Min(seen.DurationMs, SurelyOnce))), true);
         return new TimeRange(from, Math.Max(UsualRepeatMax, from * 3 / 2));
     }
+
+    private static void AddFewSamples(string name, CombatObservation seen, List<string> notes) =>
+        notes.Add($"{name}: it was cast again in a fight only {seen.Repeat.Count} time(s), after {string.Join(" and ", seen.Repeat.Order().Select(r => r.Seconds()))}: the repeat time is not sure");
 
     /// <summary>One or two samples: the real times go on by a quarter to both sides.</summary>
     private static TimeRange Wider(int min, int max) => new(Round(min * 3 / 4, false), Round(max * 5 / 4, true));

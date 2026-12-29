@@ -257,7 +257,11 @@ internal static class SpellServiceExtensions
     public static bool NeedsPlace(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsChosenPlace);
 
     /// <summary>It can't be cast on anybody but an enemy.</summary>
-    public static bool NeedsEnemy(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOneEnemy);
+    public static bool NeedsEnemy(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && (spells.HasTarget(spell, IsOneEnemy) || spells.JumpsToTarget(spell));
+
+    /// <summary>The caster appears next to its target, e.g. behind it: cast on itself it goes nowhere.</summary>
+    private static bool JumpsToTarget(this IDbcSpellService spells, uint spell) =>
+        spells.HasEffect(spell, e => e == SpellEffectType.TeleportUnits) && spells.HasTarget(spell, t => t is >= SpellTarget.DestTargetFront and <= SpellTarget.DestTargetFrontLeft);
 
     /// <summary>It goes to where the channel of the caster is: without one the server casts nothing.</summary>
     public static bool NeedsChannel(this IDbcSpellService spells, uint spell) =>

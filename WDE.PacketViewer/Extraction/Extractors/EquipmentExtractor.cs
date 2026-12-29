@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
@@ -85,13 +86,16 @@ public class EquipmentExtractor : ISniffCandidateExtractor
             return null;
         if (wasTaken)
             notes.Insert(0, "They only lack items of the set in the database, and the sniff is of a newer client than the core: probably it took them away");
+        var isOfNewerClient = changes && plan.Correction != null && context.HasNewerClient;
+        if (isOfNewerClient)
+            notes.Insert(0, DraftQuestion.Of("The sniff is of a newer client than the core, and some items were exchanged for others later: is the set in the database really wrong?"));
         var held = units.Where(u => !u.First.Look!.Equipment.IsEmpty).ToList();
         return new SniffCandidate
         {
             Id = $"equipment:{entry}", Kind = Kind, Entry = entry, Notes = notes,
             SniffGuids = held.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
             Packets = held.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = ofScript || wasTaken ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
+            Confidence = ofScript || wasTaken || isOfNewerClient ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
             Title = !changes ? $"{name} ({entry}) holds the same as in the database"
                 : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold another set than in the database"
                 : $"{name} ({entry}) holds {plan.Missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",

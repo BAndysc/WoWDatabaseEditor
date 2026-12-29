@@ -113,7 +113,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         else if (hits.Sum(h => h.Times) < EnoughCasts)
             yield return "It was seen too rarely to tell whether it can hit others as well: they need rows, too";
         if (scripts.Count == 0 && spells.IsOnlyForScripts(seen.Spell))
-            yield return "The spell leaves all it does to a script of the server, and there is none: the rows only help when a script of its target waits for the hit";
+            yield return "The spell leaves all it does to a script of the server, and there is none: the rows help when a script of its target waits for the hit, or when a missile has to fly there";
         if (compared.HitsAll)
             yield return $"It hit {(compared.HitsCritters ? "even critters" : "players and creatures alike")}: rather it hits everybody and needs no rows";
         if (scripts.Count > 0)
