@@ -295,11 +295,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                 part.StandsFor(other, $"Never cast, but {other} with the same name was. That one does nothing without a script of the server: take it only when the server has one", fights.PacketsOf(other));
                 return true;
             }
-            // (the right spell can be for somebody else, or at other times, too)
-            var seen = fights.Spells[other];
-            var problems = ProblemsOf(cast with { Spell = other }, seen, true);
-            part.Differ($"Never cast, but another spell with this name was: {other}{string.Concat(problems.Select(p => $". {p.Text}"))}", fights.PacketsOf(other), TimesOf(seen),
-                problems.Aggregate(ScriptFaults.Action, (all, problem) => all | problem.Fault), other);
+            ReplaceBy(part, cast, other, $"Never cast, but another spell with this name was: {other}");
         }
         else if (fights.CastByPlayer.Contains(cast.Spell))
             part.CantTell("Cast by the player who controls the creature");
@@ -345,10 +341,30 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     private void VerifyUnseen(CheckedPart part, ScriptedCast cast)
     {
         var occasions = times.Occasions(cast);
-        if (occasions >= EnoughOccasions && cast.Chance == Always)
+        if (occasions >= EnoughOccasions && cast.Chance == Always && MeantBy(cast.Spell) is { } meant)
+            ReplaceBy(part, cast, meant, $"Never cast, but {spells.Named(meant)} was, whose number is almost the same: it was typed wrong");
+        else if (occasions >= EnoughOccasions && cast.Chance == Always)
             part.NotSeen($"It had to be cast at least {occasions} times in {times.FightsWithOccasion(cast)} fights, but never was");
         else
             part.CantTell(WhyUnseen(cast, occasions) + (fights.AllCasts.Contains(cast.Spell) ? ". It was cast outside of fights" : ""));
+    }
+
+    /// <returns>the only spell of the fights which the script lacks and whose number is almost the same, null = there is none</returns>
+    private uint? MeantBy(uint spell)
+    {
+        if (spells.SpellCount == 0 || fights.AllCasts.Contains(spell))
+            return null;
+        var like = fights.Spells.Keys.Where(other => MistypedSpell.IsLike(spell, other) && !script.Casts.Any(c => c.Spell == other)).Take(2).ToList();
+        return like.Count == 1 ? like[0] : null;
+    }
+
+    /// <summary>The right spell can be for somebody else, or at other times, too.</summary>
+    private void ReplaceBy(CheckedPart part, ScriptedCast cast, uint other, string why)
+    {
+        var seen = fights.Spells[other];
+        var problems = ProblemsOf(cast with { Spell = other }, seen, true);
+        part.Differ($"{why}{string.Concat(problems.Select(p => $". {p.Text}"))}", fights.PacketsOf(other), TimesOf(seen),
+            problems.Aggregate(ScriptFaults.Action, (all, problem) => all | problem.Fault), other);
     }
 
     private string WhyUnseen(ScriptedCast cast, int occasions) => cast.How switch

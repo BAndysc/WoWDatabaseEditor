@@ -879,6 +879,30 @@ public class CreatureVerifierTests
         Assert.That((check.Result, check.RightSpell), Is.EqualTo(hasSpellData ? (VerificationResult.Differs, (uint?)Shield) : (VerificationResult.CantTell, null)));
     }
 
+    /// <summary>6600 is the speed of a racer, 6660 a shot.</summary>
+    [TestCase(6660u, true)]
+    [TestCase(6606u, true)]
+    [TestCase(6661u, false)]
+    [TestCase(66600u, false)]
+    public void AMistypedSpellIsReplaced(uint cast, bool isTypo)
+    {
+        const uint typed = 6600;
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(2);
+        spells.GetName(typed).Returns("Racer Speed");
+        spells.GetName(cast).Returns("Shoot");
+        Fought(cast, [3000], [3000], [3000], [3000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000) with { Spell = typed });
+        var check = Verify().Checks.Single();
+        Assert.That((check.Result, check.RightSpell), Is.EqualTo(isTypo ? (VerificationResult.Differs, (uint?)cast) : (VerificationResult.NotSeen, null)), check.Why);
+    }
+
+    [TestCase(12345u, 12354u, true)]
+    [TestCase(12345u, 15342u, false)]
+    [TestCase(12345u, 12345u, false)]
+    [TestCase(133u, 143u, false)]
+    public void MistypedNumbers(uint typed, uint right, bool isLike) => Assert.That(MistypedSpell.IsLike(typed, right), Is.EqualTo(isLike));
+
     /// <summary>In heroic dungeons newer clients show the spell of the normal ones.</summary>
     [Test]
     public void TheSpellOfTheOtherDifficultyIsNoCorrection()
