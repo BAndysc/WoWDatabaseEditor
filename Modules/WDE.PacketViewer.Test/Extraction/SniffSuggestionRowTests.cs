@@ -79,6 +79,7 @@ public class SniffSuggestionRowTests
         Assert.That(Of("is not in the database (1 2 3, map 0)", "is not in the database (17 2 3, map 0)"), Is.EqualTo("is not in the database"));
         Assert.That(Of("emote 1", "emote 2"), Is.EqualTo("emote 1 / emote 2"));
         Assert.That(Of("a", "b", "c", "d"), Is.EqualTo("a / b / c / ..."));
+        Assert.That(Of("aura 5, 8 spawns", "emote 3, aura 5", "aura 5"), Is.EqualTo("aura 5, 8 spawns / emote 3, aura 5"));
         Assert.That(Of("wanders up to 5 yd", "wanders up to 5 yd, more"), Is.EqualTo("wanders up to 5 yd"));
     }
 

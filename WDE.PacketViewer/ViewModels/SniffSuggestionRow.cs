@@ -205,6 +205,8 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
         const int enough = 10;
         if (start.Length >= enough)
             return start;
-        return string.Join(" / ", findings.Take(MaxFindings)) + (findings.Count > MaxFindings ? " / ..." : "");
+        // "aura 5, 8 spawns" says "aura 5" already
+        var different = findings.Where(f => !findings.Any(other => other.StartsWith(f + ", ", StringComparison.Ordinal))).ToList();
+        return string.Join(" / ", different.Take(MaxFindings)) + (different.Count > MaxFindings ? " / ..." : "");
     }
 }

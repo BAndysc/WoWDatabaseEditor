@@ -124,15 +124,10 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         }
 
         var seen = looks.Select(l => l.Unit.DatabaseCreature?.Guid).Distinct().Count();
-        // a line for each of a hundred spawns with the same change helps nobody
-        foreach (var same in changes.OrderBy(c => c.Row.Key).GroupBy(c => (c.Difference, c.LeftOut)))
-        {
-            var ofSpawns = same.Count() >= ManySpawns ? [same.ToList()] : same.Select(c => new List<SpawnChange> { c });
-            foreach (var spawnsOfOne in ofSpawns)
-                result.Add(ToCandidate(spawnsOfOne, ReasonOf(spawnsOfOne),
-                    shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
-                    same.Key.LeftOut is { } leftOut ? $"The entry has {leftOut}, but the spawn did not: its own row is without" : null));
-        }
+        foreach (var together in ManyTogether(changes.OrderBy(c => c.Row.Key), c => (c.Difference, c.LeftOut)))
+            result.Add(ToCandidate(together, ReasonOf(together),
+                shared != null && together.Count == 1 ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
+                together[0].LeftOut is { } leftOut ? $"The entry has {leftOut}, but {(together.Count == 1 ? "the spawn did not: its own row is" : "these spawns did not: their own rows are")} without" : null));
 
         string ReasonOf(List<SpawnChange> together)
         {
@@ -150,6 +145,10 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     /// <summary>So many spawns with the same change are one suggestion.</summary>
     private const int ManySpawns = 3;
+
+    /// <summary>A line for each of a hundred spawns with the same change helps nobody. A few stay alone: each can be checked and applied.</summary>
+    internal static IEnumerable<List<T>> ManyTogether<T, TKey>(IEnumerable<T> changes, Func<T, TKey> change) =>
+        changes.GroupBy(change).SelectMany(same => same.Count() >= ManySpawns ? [same.ToList()] : same.Select(c => new List<T> { c }));
 
     /// <param name="Row">of the spawn</param>
     /// <param name="Look">how it was seen first</param>
