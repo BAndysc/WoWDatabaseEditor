@@ -174,9 +174,10 @@ public class CoverageExtractor : ISniffCandidateExtractor
         if (context.UnknownEntries.Count > 0)
             result.Add(new SniffCandidate
             {
-                Id = "coverage:templates", Kind = Kind, Confidence = ExtractionConfidence.High,
+                // (a newer game has more creatures: nothing to do about them)
+                Id = "coverage:templates", Kind = Kind, Confidence = context.HasNewerClient ? ExtractionConfidence.Low : ExtractionConfidence.High,
                 Title = $"{context.UnknownEntries.Count} sniffed entries have no template in the database, they are left out",
-                Notes = new List<string> { "Another expansion than the database, or missing templates" },
+                Notes = [context.HasNewerClient ? "The sniff is of a newer client than the core: they are most likely of a later expansion" : "The sniff is of the same expansion as the core: their templates are missing"],
                 Details = new UnknownObjects(UnknownOf(context, false), UnknownOf(context, true))
             });
     }
