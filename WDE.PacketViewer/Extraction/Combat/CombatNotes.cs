@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 
@@ -122,6 +123,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         if (record.UnexplainedCasts.Count > 0)
             notes.Add($"Not in the draft, marked as cast by something else, and nothing which was seen does it: {string.Join(", ", record.UnexplainedCasts.Select(s =>
                 $"{spells.Named(s)} {record.TriggeredCasts.Of(s)!.Count} times, first in packet {record.TriggeredCasts.Of(s)![0]}"))}. An effect which only the server knows, or a script casts it as triggered");
+        foreach (var spell in record.UnexplainedCasts)
+            if (record.TriggeredPauses.TryGetValue(spell, out var pauses) && TriggeredTimer.Of(pauses) is { } pause)
+                notes.Add(DraftQuestion.Of($"{spells.Named(spell)} comes again after {pause} in fights ({pauses.Count} times), as regular as a timer: add an event which casts it with the triggered flag, unless the core does it already"));
     }
 
     /// <summary>The casts in the moment of a death.</summary>

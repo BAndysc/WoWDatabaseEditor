@@ -57,6 +57,8 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> PreparingSpells { get; internal set; } = [];
     /// <summary>The packets of the casts which an aura or another spell made.</summary>
     public SpellPackets TriggeredCasts { get; } = new();
+    /// <summary>How long after each other the triggered casts of one creature came in a fight, in milliseconds.</summary>
+    internal Dictionary<uint, List<int>> TriggeredPauses { get; } = new();
     /// <summary>The ones of them which no known spell or aura of the creature makes: a script can cast them like that, too.</summary>
     public IReadOnlyList<uint> UnexplainedCasts { get; internal set; } = [];
     /// <summary>The spell which made it cast the other one, as the packets tell it.</summary>

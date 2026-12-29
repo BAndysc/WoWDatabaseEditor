@@ -168,6 +168,19 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
 
     private static bool IsInMiddleOfFight(Unit unit, SniffEvent e) => unit.Fight is { StartMs: { } start } && e.TimeMs - start > OpeningMs;
 
+    private static void AddTriggeredPause(Unit unit, CombatRecord record, uint spell, long timeMs)
+    {
+        if (unit.Fight is not { } fight)
+            return;
+        if (unit.TriggeredAt.TryGetValue(spell, out var before) && before >= fight.SeenFromMs)
+        {
+            if (!record.TriggeredPauses.TryGetValue(spell, out var pauses))
+                pauses = record.TriggeredPauses[spell] = [];
+            pauses.Add((int)(timeMs - before));
+        }
+        unit.TriggeredAt[spell] = timeMs;
+    }
+
     /// <summary>In which moment the spell was cast.</summary>
     private void CountCast(Unit unit, uint entry, SniffEvent e, uint spell)
     {
@@ -176,6 +189,7 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
         if (e.Triggered == true)
         {
             record.TriggeredCasts.Add(spell, e.Packet);
+            AddTriggeredPause(unit, record, spell, e.TimeMs);
             if (e.TriggeredBy is { } cause)
                 record.Causes[spell] = cause;
             return;

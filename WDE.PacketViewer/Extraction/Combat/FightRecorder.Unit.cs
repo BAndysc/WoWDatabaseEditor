@@ -36,6 +36,8 @@ internal sealed partial class FightRecorder
         public Dictionary<uint, long> AurasOfFight { get; } = new();
         /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
+        /// <summary>When something else made it cast in the current fight the last time, by the spell.</summary>
+        public Dictionary<uint, long> TriggeredAt { get; } = new();
         /// <summary>The casts with a cast bar in the fight which are not done yet.</summary>
         public Dictionary<uint, long> Started { get; } = new();
         /// <summary>When it began the casts which are not done yet, in fights and outside of them.</summary>
