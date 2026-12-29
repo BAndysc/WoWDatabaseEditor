@@ -390,10 +390,21 @@ internal sealed class AmbientPlanner
 
     private string CreatureNamed(uint entry) => $"{entry} {database.GetCachedCreatureTemplate(entry)?.Name}";
 
+    /// <summary>With fewer pauses nobody knows the usual one.</summary>
+    private const int EnoughForUsual = 10;
+    /// <summary>Pauses so close to each other are the same one, in percent.</summary>
+    private const int SamePausePercent = 15;
+    /// <summary>In percent of the pauses.</summary>
+    private const int MostlySame = 80;
+
     /// <summary>Without the rare extremes: an action which was not seen makes one interval twice as long.</summary>
     public static TimeRange TimerOf(IReadOnlyCollection<int> intervals)
     {
         var sorted = intervals.Order().ToList();
+        // nearly always the same pause: the others are of a creature which was disturbed, or did something twice
+        if (sorted.Count >= EnoughForUsual && sorted[sorted.Count / 2] is var middle && sorted.Where(ms => Math.Abs(ms - middle) * 100L <= middle * (long)SamePausePercent).ToList() is var usual
+            && Amounts.IsAtLeast(usual.Count, sorted.Count, MostlySame))
+            sorted = usual;
         var cut = sorted.Count / RareExtremes;
         return new TimeRange(Math.Max(TimeRounding.Down(sorted[cut]), AmbientObserver.MinInterval), Math.Max(TimeRounding.Up(sorted[^(1 + cut)]), AmbientObserver.MinInterval));
     }

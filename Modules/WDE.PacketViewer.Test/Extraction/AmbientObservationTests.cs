@@ -229,4 +229,12 @@ public class AmbientObservationTests
         kicks.Units.Add("c");
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Most));
     }
+
+    [TestCase(1, 2000, 2500, Description = "one was too early")]
+    [TestCase(4, 1000, 2500, Description = "that often it belongs to the timer")]
+    public void ATimerIsNearlyAlwaysTheSamePause(int early, int min, int max)
+    {
+        List<int> pauses = [.. Enumerable.Repeat(1100, early), .. Enumerable.Repeat(2400, 9)];
+        Assert.That(AmbientPlanner.TimerOf(pauses), Is.EqualTo(new TimeRange(min, max)));
+    }
 }
