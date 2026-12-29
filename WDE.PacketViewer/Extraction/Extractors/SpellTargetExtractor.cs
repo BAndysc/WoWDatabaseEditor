@@ -101,7 +101,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         if (seen.Search.HasOtherTargets)
             yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
         if (compared.HitsAll)
-            yield return "It hit players and creatures alike: rather it hits everybody and needs no rows";
+            yield return $"It hit {(compared.HitsCritters ? "even critters" : "players and creatures alike")}: rather it hits everybody and needs no rows";
         if (scripts.Count > 0)
             yield return $"The spell has a script on the server ({string.Join(", ", scripts.Select(s => s.ScriptName))}), it can choose the targets as well";
     }

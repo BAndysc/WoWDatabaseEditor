@@ -18,8 +18,11 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 /// <param name="Missing">the hit ones which it does not have</param>
 public sealed record CheckedSpellTargets(SeenSpellTargets Seen, IReadOnlyList<(SpellTargetEntry Target, int Times)> Hits, KnownSpellTargets Known, IReadOnlyList<SpellTargetEntry> Missing)
 {
+    /// <summary>Among many others it hit a rat or a frog, which nobody would choose.</summary>
+    public bool HitsCritters { get; init; }
+
     /// <summary>Players and creatures alike: it works without any rows.</summary>
-    public bool HitsAll => !Seen.Search.IsNearby && Known.IsEmpty && Seen.Hits.Keys.Select(h => h.Kind).Distinct().Count() > 1;
+    public bool HitsAll => !Seen.Search.IsNearby && Known.IsEmpty && (HitsCritters || Seen.Hits.Keys.Select(h => h.Kind).Distinct().Count() > 1);
 
     public string Id => $"{SpellTargetExtractor.CandidateKind}:{Seen.Spell}";
 }
@@ -30,6 +33,8 @@ public sealed record CheckedSpellTargets(SeenSpellTargets Seen, IReadOnlyList<(S
 public class SpellTargetCheck
 {
     public const int MaxShown = 5;
+    /// <summary>`type` of the template.</summary>
+    private const byte CritterType = 8;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
@@ -51,7 +56,10 @@ public class SpellTargetCheck
         if (hits.Count == 0)
             return null;
         var known = await targets.GetTargets(seen.Spell);
-        return new CheckedSpellTargets(seen, hits, known, hits.Select(h => h.Key).Where(h => !known.Targets.Contains(h)).ToList());
+        return new CheckedSpellTargets(seen, hits, known, hits.Select(h => h.Key).Where(h => !known.Targets.Contains(h)).ToList())
+        {
+            HitsCritters = hits.Count > 1 && hits.Any(h => h.Key.Kind == SpellTargetKind.Creature && database.GetCachedCreatureTemplate(h.Key.Entry)?.Type == CritterType)
+        };
     }
 
     /// <summary>For the reader of a script: its casts are right, but on the server they hit nobody.</summary>
