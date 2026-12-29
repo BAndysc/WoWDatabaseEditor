@@ -61,6 +61,21 @@ public class CreatureVerifierTests
 
     private CreatureVerification Verify() => CreatureVerifier.Verify(script, fights, null, spells, emotes);
 
+    [TestCase(false, VerificationResult.NotSeen)]
+    [TestCase(true, VerificationResult.Plausible)]
+    public void ACastWhichOnlyBeganIsNotUnseen(bool began, VerificationResult expected)
+    {
+        for (var i = 0; i < 6; ++i)
+            Fought(Bolt, [3000]);
+        Casts(Timed(3000, 3000, 10000, 10000) with { Spell = Shield });
+        if (began)
+            fights.BegunCasts.Add(Shield, 11);
+
+        var check = Verify().Checks.Single(c => c.Place.Part == ScriptPart.Event);
+
+        Assert.That(check.Result, Is.EqualTo(expected), check.Why);
+    }
+
     [TestCase(5000, VerificationResult.Differs, Description = "an event of the range does not wait")]
     [TestCase(0, VerificationResult.Confirmed)]
     public void WhatComesLaterInEachFightIsNoEventOfTheRange(int first, VerificationResult result)

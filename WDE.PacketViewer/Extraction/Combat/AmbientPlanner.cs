@@ -192,6 +192,11 @@ internal sealed class AmbientPlanner
         {
             plan.Notes.Add($"Not in the draft: only {channel.Units.Count} creatures channel {spells.Named(channel.Spell)}, {channel.Others} others of the entry don't. " +
                            $"Give it to the script of these spawns: {string.Join(", ", channel.Units.Take(MaxTargetsTold))}");
+            // (a cast of its own would stop the channel)
+            var ofOthers = isDrafted.Where(d => d.Key.Kind == AmbientKind.Spell && d.Key.Spell != channel.Spell && !d.Value.Units.Overlaps(channel.Units)).Select(d => d.Key.Spell).ToList();
+            if (ofOthers.Count > 0)
+                plan.Notes.Add(DraftQuestion.Of($"None of the {channel.Units.Count} creatures which channel {spells.Named(channel.Spell)} was seen casting {spells.Named(ofOthers)}, which the draft gives to the whole entry: it would stop their channel. " +
+                    "These are two groups: give each spell to the spawns which cast it"));
             return;
         }
         if (channel.Others > 0)

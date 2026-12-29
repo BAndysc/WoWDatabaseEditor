@@ -51,6 +51,10 @@ public sealed class CombatRecord
     public IReadOnlyDictionary<uint, uint> FollowingSpells { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>The packets of all casts on its own, in fights and outside of them.</summary>
     public SpellPackets AllCasts { get; } = new();
+    /// <summary>The packets of all begins of casts with a cast bar: the end can be out of sight, or never come.</summary>
+    public SpellPackets BegunCasts { get; } = new();
+    /// <summary>The spells which it began to cast, and whose end was never seen. (in fights the begin alone can count as a cast)</summary>
+    public IEnumerable<uint> UnfinishedSpells => BegunCasts.Spells.Where(s => !AllCasts.Contains(s) && !Spells.ContainsKey(s));
     /// <summary>The casts right before a fight on somebody whom the creature did not hit. Shots in a fight of several look the same.</summary>
     internal SpellPackets CastsOnBystanders { get; } = new();
     /// <summary>The spells which are cast only in that way, so they are no part of the fight.</summary>

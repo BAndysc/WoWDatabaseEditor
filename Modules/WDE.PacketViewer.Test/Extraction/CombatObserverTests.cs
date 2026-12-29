@@ -27,6 +27,31 @@ public class CombatObserverTests
         Type = type, TimeMs = time, Packet = sniff.Events.Count, Guid = guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = spell, CastTimeMs = castTime
     });
 
+    [TestCase(SniffEventType.SpellCastStart)]
+    [TestCase(SniffEventType.SpellCastFailed)]
+    public void ACastWhichNeverEndsIsKnown(SniffEventType begin)
+    {
+        Add(begin, 100, Cleave, 3000);
+        Add(SniffEventType.SpellCastStart, 5000, Cleave + 1, 1000);
+        Add(SniffEventType.SpellCast, 6000, Cleave + 1);
+        Add(SniffEventType.CombatEnter, 30000);
+        Add(SniffEventType.CombatExit, 50000);
+
+        Assert.That(Observe().UnfinishedSpells, Is.EqualTo(new[] { Cleave }));
+    }
+
+    [Test]
+    public void WhatIsDraftedIsNotUnfinished()
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCastFailed, 3000, Cleave, 1000);
+        Add(SniffEventType.CombatExit, 20000);
+
+        var record = Observe();
+
+        Assert.That(record.UnfinishedSpells.Intersect(record.Spells.Keys), Is.Empty);
+    }
+
     private CombatRecord Observe() => Observe(Substitute.For<IDbcSpellService>());
     private CombatRecord Observe(IDbcSpellService spells, ICachedDatabaseProvider? database = null) => new CombatObserver(database ?? Substitute.For<ICachedDatabaseProvider>(), spells).Observe([sniff], null, default).Single(r => r.Entry == Entry);
 

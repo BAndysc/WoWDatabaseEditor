@@ -60,6 +60,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             VerifyCastsOnly(part, action.Spell, casts);
         else if (isSpell && SameNamed(action.Spell) is var (other, instead))
             part.Differ($"Never cast, but {spells.Named(other)} with the same name was, {instead.Count} times by {instead.Units.Count.Creatures()} with pauses of {TimeRange.Of(instead.Intervals)}: probably that one is meant", instead.Packets);
+        else if (isSpell && fights.BegunCasts.TryGet(action.Spell, out var begun))
+            part.Plausible(CastVerifier.OnlyBegun(begun.Count), begun);
         else if (!isSpell || !part.IsOnlyEffect(action.Spell, action.RepeatMin))
             part.Unseen(scripted.IsRegular ? CombatSpell.Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
     }

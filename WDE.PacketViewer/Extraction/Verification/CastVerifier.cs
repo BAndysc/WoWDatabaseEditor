@@ -56,6 +56,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             if (!scripted.Contains(spell) && !spells.IsPartOf(spell, first))
                 comparison.AddNote($"Not in the script: {spells.Named(spell)}. It always came at once after {spells.Named(first)} (packet {fights.PacketsOf(spell).First()}): " +
                                    "right if that spell casts it, or else the event of that spell has to cast both");
+        foreach (var spell in fights.UnfinishedSpells.Where(s => !scripted.Contains(s) && !script.AllCasts.Contains(s)))
+            comparison.AddNote($"Not in the script: {spells.Named(spell)} (first in packet {fights.BegunCasts.Of(spell)![0]}). {OnlyBegun(fights.BegunCasts.Of(spell)!.Count)}");
         foreach (var death in fights.DeathSpells.Because(DeathSpellReason.KillsCreature).Where(d => !scripted.Contains(d.Spell)))
             if (spells.IsSuicide(death.Spell) && script.Dies)
                 comparison.AddNote($"{spells.Named(death.Spell)} killed it {death.Deaths} times (packet {death.Packets[0]}). The script lets it die with another action, which does the same");
@@ -338,10 +340,14 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         return null;
     }
 
+    internal static string OnlyBegun(int times) => $"It began to cast it {times.Times()}, but the end of the cast was never seen: it was interrupted, or out of sight. The times are not compared";
+
     private void VerifyUnseen(CheckedPart part, ScriptedCast cast)
     {
         var occasions = times.Occasions(cast);
-        if (occasions >= EnoughOccasions && cast.Chance == Always && MeantBy(cast.Spell) is { } meant)
+        if (!fights.AllCasts.Contains(cast.Spell) && fights.BegunCasts.TryGet(cast.Spell, out var begun))
+            part.Plausible(OnlyBegun(begun.Count), begun);
+        else if (occasions >= EnoughOccasions && cast.Chance == Always && MeantBy(cast.Spell) is { } meant)
             ReplaceBy(part, cast, meant, $"Never cast, but {spells.Named(meant)} was, whose number is almost the same: it was typed wrong");
         else if (occasions >= EnoughOccasions && cast.Chance == Always)
             part.NotSeen($"It had to be cast at least {occasions} times in {times.FightsWithOccasion(cast)} fights, but never was");
