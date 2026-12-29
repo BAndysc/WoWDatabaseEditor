@@ -143,6 +143,19 @@ public class PatrolPathFinderTests
         AssertCorners(path, Line);
     }
 
+    [TestCase(20, 60, true)]
+    [TestCase(45, 50, false, Description = "too short to know that it is the same way")]
+    public void TheEndsCanBeSeenAtDifferentTimes(float from, float to, bool isJoined)
+    {
+        // it turns at 0 while it is seen the first time, and at 100 the second time: both times it goes to its end first
+        Vector3 At(float x) => new(x, 0, 0);
+        TrackPoint[] first = [new(At(to)), new(At(0), 5000), new(At(10))], second = [new(At(from)), new(At(100), 7000), new(At(90))];
+        var path = PatrolPathFinder.Find([Track(first), Track(second)])!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.BackAndForth));
+        Assert.That(path.Points.Max(p => p.Position.X) - path.Points.Min(p => p.Position.X), Is.EqualTo(isJoined ? 100 : 100 - Math.Min(from, 100 - to)).Within(0.5f), string.Join("; ", path.Points));
+        Assert.That(path.Reason.Contains("different times"), Is.EqualTo(isJoined));
+    }
+
     [Test]
     public void StraightWalkIsPartial()
     {

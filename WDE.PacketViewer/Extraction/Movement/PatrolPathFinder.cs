@@ -60,7 +60,11 @@ public static partial class PatrolPathFinder
     /// <param name="Matched">number of mirrored samples on each side</param>
     private readonly record struct Turn(int Index, int Matched);
 
-    private sealed record FoundLap(PatrolShape Shape, ExtractionConfidence Confidence, List<TrackPoint> Points, string Reason);
+    private sealed record FoundLap(PatrolShape Shape, ExtractionConfidence Confidence, List<TrackPoint> Points, string Reason)
+    {
+        /// <summary>The way from the only end which was seen, null = both were, or none.</summary>
+        public List<TrackPoint>? Half { get; init; }
+    }
 
     /// <summary>A unit which wanders around walks there and back by chance too, but then goes somewhere else.</summary>
     private static ExtractionConfidence LimitOf(PatrolShape shape, Evidence evidence, float extent)
@@ -131,6 +135,7 @@ public static partial class PatrolPathFinder
             return Result(PatrolShape.Loop, ExtractionConfidence.High, cyclic.Points, "the server sent the whole path at once, as a closed spline", cyclic);
 
         PatrolPath? best = null;
+        var halves = new List<List<TrackPoint>>();
         foreach (var points in Join(tracks))
         {
             var length = LengthOf(points);
@@ -139,12 +144,21 @@ public static partial class PatrolPathFinder
                 continue;
             if (FindLap(walk) is not { } found)
                 continue;
+            if (found.Half is { } half)
+                halves.Add(half);
+            Consider(found);
+        }
+        foreach (var whole in JoinHalves(halves))
+            Consider(whole);
+        return best;
+
+        void Consider(FoundLap found)
+        {
             var path = Result(found.Shape, found.Confidence, found.Points, found.Reason);
             if (path.Points.Count >= 2 && !IsShuffling(path) && (best == null || path.Confidence > best.Confidence ||
                                           path.Confidence == best.Confidence && path.Length > best.Length))
                 best = path;
         }
-        return best;
     }
 
     private static FoundLap? FindLap(Walk walk)
@@ -187,9 +201,12 @@ public static partial class PatrolPathFinder
             var approach = LengthOfApproach(seen, step);
             var end = walk.DistanceOfTurn(turn.Index);
             var there = isStart ? walk.Cut(approach, end) : walk.Cut(end, walk.Length - approach);
+            List<TrackPoint> half = [.. there];
+            if (isStart)
+                half.Reverse();
             if (approach > 0)
-                return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, one of the ends seen once");
-            return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, only one end seen - the path can be longer");
+                return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, one of the ends seen once") { Half = half };
+            return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, only one end seen - the path can be longer") { Half = half };
         }
 
         // 3. it came back to where it was first seen
