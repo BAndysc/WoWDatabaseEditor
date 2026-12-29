@@ -202,6 +202,8 @@ public sealed class AmbientObserver
             var sights = record.SightsOf(spell);
             sights.Units.Add(guid);
             sights.Packets.Add(e.Packet);
+            if (e.Type == SniffEventType.Spawn)
+                sights.AtSpawn++;
             if (targetGuid != null && targets.Find(guid, targetGuid) is { } farther)
                 sights.Farther[guid] = farther;
             if (target == null)

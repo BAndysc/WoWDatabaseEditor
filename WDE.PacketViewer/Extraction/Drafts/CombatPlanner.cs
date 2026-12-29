@@ -180,7 +180,7 @@ public static class CombatPlanner
     private static bool Fits(CombatCast cast, List<CombatPrecedent> precedents, CombatObservation seen) => cast switch
     {
         CombatCast.Death or CombatCast.Spawn => false,
-        CombatCast.Aggro => seen.Repeat.Count == 0 && (seen.First.Count == 0 || seen.BeginsFights(2 * AggroMs)),
+        CombatCast.Aggro => seen.Repeat.Count == 0 && (seen.First.Count == 0 ? !seen.FirstInSight.Exists(ms => ms > 2 * AggroMs) : seen.BeginsFights(2 * AggroMs)),
         // (it heals others: its own health tells nothing)
         CombatCast.LowHealth when seen is { IsHeal: true, IsForFriends: true, SurelyOnOthers: > 0 } => false,
         CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= CombatTimes.Median(precedents.Select(p => p.Cast.HealthPct)) + HealthSlackPct,

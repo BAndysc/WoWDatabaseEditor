@@ -188,8 +188,8 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     private void AddNotes(CombatRecord record, IReadOnlyList<CombatSpell> combat, List<string> notes)
     {
-        if (record.NoCombatSpells.Count > 0)
-            notes.Add($"Left out, a credit, a signal or the way into a vehicle rather than an attack: {spells.Named(record.NoCombatSpells)}");
+        if (record.NoCombatSpells.Where(s => !record.SpawnSpells.ContainsKey(s)).ToList() is { Count: > 0 } signals)
+            notes.Add($"Left out, a credit, a signal or the way into a vehicle rather than an attack: {spells.Named(signals)}");
         if (record.SpellsOfAnyTime.Count > 0)
             notes.Add($"Left out, cast outside of fights as often: {spells.Named(record.SpellsOfAnyTime)}");
         foreach (var spell in record.EndlessChannels)

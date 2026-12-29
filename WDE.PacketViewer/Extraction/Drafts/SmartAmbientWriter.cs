@@ -25,13 +25,14 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
     /// <param name="First">the first time</param>
     /// <param name="Repeat">the pauses</param>
     /// <param name="OnlyFor">the only one which it is for: it has a list, or a random time, and nobody saw it together with another one</param>
-    private readonly record struct Timer(TimeRange First, TimeRange Repeat, AmbientKey? OnlyFor)
+    /// <param name="IsAtSpawn">the event of the spawn, and no timer</param>
+    private readonly record struct Timer(TimeRange First, TimeRange Repeat, AmbientKey? OnlyFor, bool IsAtSpawn)
     {
         public static Timer Of(AmbientAction action)
         {
             var repeat = new TimeRange(action.RepeatMin, action.RepeatMax);
             var isRandom = repeat.Length > 0 && !action.IsOnce;
-            return new Timer(action.First ?? repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null);
+            return new Timer(action.First ?? repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null, action.IsAtSpawn);
         }
     }
 
@@ -64,6 +65,8 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             var first = await ActionOf(action);
             does.AddRange(action.Then.Count > 0 ? WithNext(first, action.Then) : [first]);
         }
+        if (timer.IsAtSpawn)
+            return new SmartEvent { Id = SmartEventType.Respawn, Actions = does };
         return new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Flags = together[0].IsOnce ? SmartEventFlags.NotRepeatable : null, Params = [timer.First.Min, timer.First.Max, timer.Repeat.Min, timer.Repeat.Max], Actions = does };
     }
 

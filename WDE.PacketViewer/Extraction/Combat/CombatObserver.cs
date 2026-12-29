@@ -81,7 +81,7 @@ public sealed class CombatObserver
         var cast = record.Fights.SelectMany(f => f.Casts).Select(c => c.Spell).ToHashSet();
         var triggered = cast.SelectMany(spells.TriggeredSpells).ToHashSet();
         record.KeptAuras = TakeOut(cast, s => IsKeptAura(record, s));
-        record.FollowingSpells = FindFollowing(record.Fights, record.KeptAuras);
+        record.FollowingSpells = FindFollowing(record.Fights, record.KeptAuras).Where(pair => !IsOwnSpawnSpell(record, pair.Key, pair.Value)).ToDictionary();
         triggered.UnionWith(record.FollowingSpells.Keys);
         record.NoCombatSpells = cast.Where(spells.IsNoCombatSpell).ToList();
         cast.ExceptWith(triggered);
@@ -174,6 +174,10 @@ public sealed class CombatObserver
                 $"so rather a timer with a random line than its health: {string.Join(", ", chatter.Line.Texts.Select(text => $"'{text}'"))}");
         }
     }
+
+    /// <summary>At the spawn everything comes at once. A spell which can cast nothing did not cast what came after it.</summary>
+    private bool IsOwnSpawnSpell(CombatRecord record, uint spell, uint first) =>
+        record.Moments.GetValueOrDefault(spell) is { AtSpawn: > 0 } moments && moments.AtSpawn == moments.All && spells.CastsNothing(first) && !spells.IsPartOf(spell, first);
 
     private Dictionary<uint, SpawnSpell> FindSpawnSpells(CombatRecord record)
     {
@@ -424,6 +428,8 @@ public sealed class CombatObserver
             if (fight.FlaggedMs is { } flagged && cast.TimeMs - start <= FightRecorder.SameUpdateMs)
                 seen.AddAtLateReaction((int)fight.ActiveMs(flagged, cast.TimeMs));
         }
+        else if (fight.StartMs == null)
+            seen.FirstInSight.Add((int)(cast.TimeMs - fight.SeenFromMs));
         if (cast.HealthPct is { } health)
             seen.HealthOfFirst.Add(health);
         // it goes down only, so the last one is the lowest

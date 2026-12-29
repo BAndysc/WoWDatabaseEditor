@@ -99,6 +99,22 @@ public class AmbientObserverTests
     private void AddCreature(string guid, uint entry) =>
         sniff.Objects[new UniversalGuid { Entry = entry }] = new SniffObjectInfo { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature };
 
+    [TestCase(SniffEventType.Spawn, true)]
+    [TestCase(SniffEventType.InRange, false, Description = "nobody knows when it began")]
+    public void AChannelCanBeginWithTheSpawn(SniffEventType comes, bool isAtSpawn)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Butchering).Returns(true);
+        spells.GetSpellDuration(Butchering).Returns(System.TimeSpan.MaxValue);
+        spells.GetAttributes<SpellAttr1>(Butchering).Returns(SpellAttr1.IsChannelled);
+        foreach (var (guid, time) in new[] { ("a", 0), ("b", 9000) })
+        {
+            Add(comes, time, guid);
+            sniff.Events[^1].Channels = new SniffChannelling(Butchering, 9);
+        }
+        Assert.That(new AmbientObserver(spells).Observe([sniff], null).Single(r => r.Entry == Entry).EndlessChannels.Single().BeginsAtSpawn, Is.EqualTo(isAtSpawn));
+    }
+
     /// <summary>The server casts such a spell again every minute.</summary>
     [TestCase(false, 60800, true)]
     [TestCase(true, 60800, false, Description = "another spell makes it cast")]

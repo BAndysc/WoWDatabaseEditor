@@ -29,6 +29,8 @@ public sealed class AmbientAction
     public bool NeedsTarget { get; init; }
     /// <summary>null = the first time comes like all others.</summary>
     public TimeRange? First { get; init; }
+    /// <summary>It is done once, by the event of the spawn and not by a timer.</summary>
+    public bool IsAtSpawn { get; init; }
     public required int RepeatMin { get; init; }
     public required int RepeatMax { get; init; }
     /// <summary>The timer starts again only when the creature comes home from a fight.</summary>

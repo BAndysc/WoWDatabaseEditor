@@ -112,6 +112,9 @@ public sealed class CombatObservation
         }
     }
 
+    /// <summary>In fights which nobody saw beginning: how long they were in sight before the first cast.</summary>
+    public List<int> FirstInSight { get; } = [];
+
     /// <summary>The casts on a target which still had to have the aura of the one before.</summary>
     public int OverOwnAura { get; set; }
 

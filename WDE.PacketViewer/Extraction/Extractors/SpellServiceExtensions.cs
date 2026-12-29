@@ -52,6 +52,10 @@ internal static class SpellServiceExtensions
     public static bool IsOnlyDummy(this IDbcSpellService spells, uint spell) =>
         spells.HasEffect(spell, e => e is SpellEffectType.Dummy) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy));
 
+    /// <summary>None of its effects can cast another spell, and none leaves it to a script of the server.</summary>
+    public static bool CastsNothing(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && !spells.TriggeredSpells(spell).Any()
+        && !spells.HasEffect(spell, e => e is SpellEffectType.Dummy or SpellEffectType.ScriptEffect or SpellEffectType.ApplyAura);
+
     /// <summary>It ends on its own when the caster attacks or is seen.</summary>
     public static bool IsStealth(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.ModStealth);
 

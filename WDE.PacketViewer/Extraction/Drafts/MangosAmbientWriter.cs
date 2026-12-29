@@ -36,6 +36,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
             if (does.Count > 0)
                 events.Add(action.Answers is { Hit: var hit }
                     ? new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does }
+                    : action.IsAtSpawn ? new EventAiEvent { Id = EventAiEventType.Spawned, Actions = does }
                     : new EventAiEvent
                     {
                         Id = EventAiEventType.TimerOutOfCombat, Flags = (action.IsOnce ? 0 : EventAiEventFlags.Repeatable) | (action.OrElse.Count > 0 ? EventAiEventFlags.RandomAction : 0),

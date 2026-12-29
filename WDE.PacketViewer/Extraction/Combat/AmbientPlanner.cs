@@ -144,8 +144,9 @@ internal sealed class AmbientPlanner
     private void AddChannel(EndlessChannel channel)
     {
         plan.Notes.Add($"{spells.Named(channel.Spell)}{(channel.Target is { } on ? $" on {CreatureNamed(on)}" : "")}: a channel without an end, {channel.Units.Count} creature(s) keep it up outside of fights " +
-                       $"(seen beginning {channel.Casts} times, and {channel.Sights} times when they came into sight, first in packet {channel.Packets[0]}). " +
-                       (channel.Repeat is { } again ? $"It was cast again every {again}" : "No creature cast it again" + (channel.KeptMs >= LongMs ? $", one kept it up for {channel.KeptMs.Seconds()}" : "") + ": once is enough, and again when it is home after a fight"));
+                       (channel.BeginsAtSpawn ? $"(it began {channel.Sights} of {channel.Sights} times as soon as they spawned, first in packet {channel.Packets[0]}). "
+                           : $"(seen beginning {channel.Casts} times, and {channel.Sights} times when they came into sight, first in packet {channel.Packets[0]}). ") +
+                       (channel.Repeat is { } again ? $"It was cast again every {again}" : "No creature cast it again" + (channel.KeptMs >= LongMs ? $", one kept it up for {channel.KeptMs.Seconds()}" : "") + (channel.BeginsAtSpawn ? ": the draft has an event of the spawn" : ": once is enough, and again when it is home after a fight")));
         // (what it does on itself is an aura: the scripts of the databases cast mostly the beams, five of six channels like this are in the addons)
         if (channel.Target == null)
         {
@@ -166,7 +167,7 @@ internal sealed class AmbientPlanner
                            $"{string.Join(", ", channel.Farther.Take(MaxTargetsTold).Select(f => $"{f.Unit} on {f.Target} ({f.Yards:0} yd, the closest is {f.ClosestYards:0} yd away)"))}. Their spawns need the guid of the target");
         plan.Actions.Add(new AmbientAction
         {
-            Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
+            Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
             RepeatMin = TimeRounding.Down(channel.Repeat?.Min ?? 0), RepeatMax = TimeRounding.Up(channel.Repeat?.Max ?? 0)
         });
     }
