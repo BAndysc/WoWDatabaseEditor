@@ -1,0 +1,47 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Extractors;
+
+/// <summary>Lines which came one after another by chance: each has a reason of its own, a timed scene of them would be wrong.</summary>
+internal static class SceneDoubts
+{
+    /// <summary>So often the first line has to be said more than the whole scene.</summary>
+    private const int OftenAlone = 3;
+    /// <summary>With fewer times it can be chance: the player left, and did not hear the rest.</summary>
+    private const int EnoughAlone = 5;
+
+    /// <param name="plays">of one scene</param>
+    /// <param name="sniffs">the events</param>
+    /// <returns>why it is none, null = it looks like one</returns>
+    public static string? Find(IReadOnlyList<SceneExtractor.Scene> plays, IReadOnlyList<SniffEventCollector> sniffs)
+    {
+        var scene = plays[0];
+        if (scene.Escort != null || scene.Lines.Count < 2)
+            return null;
+        var speakers = scene.Lines.Select(l => l.Guid).Distinct().Count();
+        if (speakers > 1 && scene.Lines.TrueForAll(l => l.Entry == scene.Lines[0].Entry) && plays.Skip(1).Any(p => IsAnother(scene, p)))
+            return $"{speakers} creatures of the same entry say the lines, and other times they say others: rather each one speaks on its own";
+
+        var first = scene.Lines[0];
+        var starts = sniffs.SelectMany(s => s.Events).Count(e => e.Type == SniffEventType.Chat && e.Entry == first.Entry && e.Text == first.Text);
+        return scene.Lines.TrueForAll(l => l.Guid == first.Guid) && starts >= EnoughAlone && starts > plays.Count * OftenAlone
+            ? $"The first line is said {starts} times, and only {plays.Count} times something follows: rather what follows has a reason of its own" : null;
+    }
+
+    /// <summary>It has other lines, or the same ones in another order.</summary>
+    private static bool IsAnother(SceneExtractor.Scene scene, SceneExtractor.Scene other)
+    {
+        var texts = scene.Lines.Select(l => l.Text).ToList();
+        var last = -1;
+        foreach (var line in other.Lines)
+        {
+            var at = texts.IndexOf(line.Text, last + 1);
+            if (at < 0)
+                return true;
+            last = at;
+        }
+        return false;
+    }
+}

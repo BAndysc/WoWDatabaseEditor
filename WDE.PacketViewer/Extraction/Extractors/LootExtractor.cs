@@ -20,7 +20,7 @@ public class LootExtractor : ISniffCandidateExtractor
 {
     /// <summary>From how many corpses a chance is more than a guess.</summary>
     private const int GoodSample = 20;
-    /// <summary>What the usual chance of an item weighs, in corpses.</summary>
+    /// <summary>What the usual chance of an item weighs at least, in corpses.</summary>
     private const int UsualWeight = 10;
     /// <summary>An item of a shared loot is dropped everywhere, when so few have it on their own.</summary>
     private const int FewSources = 5;
@@ -284,8 +284,11 @@ public class LootExtractor : ISniffCandidateExtractor
 
     /// <summary>In percents. Few corpses say little: the usual chance of the item counts like some more of them.</summary>
     public static float Chance(int times, int openings, float? usual) => openings < GoodSample && usual is { } others
-        ? MathF.Max(1, MathF.Round((100f * times + others * UsualWeight) / (openings + UsualWeight)))
+        ? MathF.Max(1, MathF.Round((100f * times + others * WeightOf(others)) / (openings + WeightOf(others))))
         : MathF.Round(100f * times / openings, 1);
+
+    /// <summary>In corpses: a rare item weighs as many as it needs to drop once. One which dropped by chance would look frequent otherwise.</summary>
+    private static float WeightOf(float usual) => usual > 0 ? MathF.Max(UsualWeight, 100 / usual) : UsualWeight;
 
     /// <summary>Null = it can't have loot, empty = it has none yet.</summary>
     private async Task<List<uint>?> GetLootIds(uint entry, LootSourceType type)

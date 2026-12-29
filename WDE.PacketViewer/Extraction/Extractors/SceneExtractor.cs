@@ -118,7 +118,13 @@ public class SceneExtractor : ISniffCandidateExtractor
                 continue;
             if (random.Count > 0)
                 notes.Insert(0, RandomOrder.Warning);
-            result.Add(await Suggest(plays, entries, notes, ofServer.Count > 0, random));
+            var doubt = random.Count > 0 ? null : SceneDoubts.Find(plays, context.Sniffs);
+            if (doubt != null)
+                notes.Insert(0, DraftQuestion.Of(doubt));
+            var suggestion = await Suggest(plays, entries, notes, ofServer.Count > 0, random);
+            if (doubt != null)
+                suggestion.Confidence = ExtractionConfidence.Low;
+            result.Add(suggestion);
         }
 
         RandomOrder? OrderOf(Scene scene, uint entry)

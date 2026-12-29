@@ -43,6 +43,20 @@ public class SceneExtractorTests
         Assert.That(SceneExtractor.Find([one, other], objects, 0), Has.Count.EqualTo(scenes));
     }
 
+    private static SceneExtractor.Scene Play(params (string Guid, string Text)[] lines) => new()
+    {
+        Sniff = 0, FromPacket = 0, ToPacket = 1, StartMs = 0, Lines = [.. lines.Select((l, i) => Event(i, i * 1000, SniffEventType.Chat, l.Guid, l.Text))]
+    };
+
+    [Test]
+    public void LinesOfSeveralCreaturesOfAnEntryAreNoSceneWhenTheyChange()
+    {
+        var scene = Play(("a1", "Help!"), ("a2", "Thanks."), ("a3", "Get me out!"));
+        Assert.That(SceneDoubts.Find([scene, Play(("a4", "Thanks."), ("a1", "Help!"))], []), Is.Not.Null);
+        Assert.That(SceneDoubts.Find([scene, Play(("a4", "Help!"), ("a5", "Get me out!"))], []), Is.Null);
+        Assert.That(SceneDoubts.Find([Play(("a", "Help!"), ("b", "Thanks.")), Play(("b", "Thanks."), ("a", "Help!"))], []), Is.Null);
+    }
+
     [TestCase(4000, true)]
     [TestCase(500, false, Description = "it was on its way before the scene, too")]
     public void WhatCarriesAnActorBelongsToTheSceneWhenItSetsOff(long firstMove, bool isActor)
