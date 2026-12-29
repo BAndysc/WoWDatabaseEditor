@@ -741,6 +741,8 @@ public class CreatureVerifierTests
         Fought(Shield, [3000]);
         fights.TriggeredCasts.Add(Bolt, 5);
         fights.Causes[Bolt] = Shield;
+        spells.GetSpellEffectsCount(Shield).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Shield, 0).Returns(Bolt);
         spells.GetSpellDuration(Shield).Returns(TimeSpan.FromSeconds(seconds));
         Casts(Timed(2000, 3000, 4000, 6000));
         var check = Verify().Checks.Single();
@@ -779,6 +781,19 @@ public class CreatureVerifierTests
         fights.Spells[Bolt].LongestWithout = fights.Spells[Bolt].LongestWhileCasting = 21600;
         Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, RangeMax = 40, Target = CombatTarget.Victim, IsMainSpell = true, RepeatMin = 3400, RepeatMax = 4800 });
         Assert.That(Verify().Checks.Single().Result == VerificationResult.Differs, Is.EqualTo(isWrong));
+    }
+
+    [TestCase(true, VerificationResult.Differs)]
+    [TestCase(false, VerificationResult.CantTell, Description = "with the spells of the core nothing would be left of it")]
+    public void AnEffectIsReplacedByItsCauseWhenTheCoreHasItToo(bool castsInCore, VerificationResult expected)
+    {
+        Fought(Shield, [5000, 10000, 15000]);
+        fights.TriggeredCasts.Add(Bolt, 5);
+        fights.Causes[Bolt] = Shield;
+        spells.GetSpellEffectsCount(Shield).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Shield, 0).Returns(castsInCore ? Bolt : 0u);
+        Casts(Timed(4000, 6000, 5000, 5000));
+        Assert.That(Verify().Checks.First().Result, Is.EqualTo(expected));
     }
 
     [Test]
