@@ -22,6 +22,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("addon", "Emotes, poses, auras", "document_aura"),
         ("equipment", "Equipment", "document_sword"),
         ("template", "Creature templates", "document_creature_template"),
+        ("model", "Model sizes", "document_creature_model_info"),
         ("vehicle", "Vehicle riders", "document_seat"),
         ("visibility", "Visibility", "document_gpssignal"),
         ("questgiver", "Quest givers", "document_queststarter"),

@@ -52,6 +52,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
     private readonly IEnumerable<ISpellClickProvider> spellClicks;
     private readonly IEnumerable<IQuestSpellProvider> questSpells;
+    private readonly IEnumerable<IModelSizeProvider> modelSizes;
     private readonly IEnumerable<ISharedSpawnProvider> sharedSpawns;
     private readonly IEnumerable<ISpellTargetProvider> spellTargets;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
@@ -93,6 +94,7 @@ public class QueryGeneratorTester
         IEnumerable<ICreatureEquipmentProvider> equipment,
         IEnumerable<ISpellClickProvider> spellClicks,
         IEnumerable<IQuestSpellProvider> questSpells,
+        IEnumerable<IModelSizeProvider> modelSizes,
         IEnumerable<ISharedSpawnProvider> sharedSpawns,
         IEnumerable<ISpellTargetProvider> spellTargets,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
@@ -115,6 +117,7 @@ public class QueryGeneratorTester
         this.equipment = equipment;
         this.spellClicks = spellClicks;
         this.questSpells = questSpells;
+        this.modelSizes = modelSizes;
         this.sharedSpawns = sharedSpawns;
         this.spellTargets = spellTargets;
         this.vehicleRiders = vehicleRiders;
@@ -450,6 +453,11 @@ public class QueryGeneratorTester
                 questSpell.IsCastByScript(1, 2).GetAwaiter().GetResult();
                 return questSpell.SetAcceptSpell(0xFFFFFF - 1, 46598, "it's");
             };
+        foreach (var modelSize in modelSizes)
+        {
+            yield return () => modelSize.SetSize(0xFFFFFF - 1, 0.5f, 1.5f, "it's");
+            yield return () => modelSize.SetSize(0xFFFFFF - 1, null, 1.5f, null);
+        }
         foreach (var spellTarget in spellTargets)
             yield return () =>
             {

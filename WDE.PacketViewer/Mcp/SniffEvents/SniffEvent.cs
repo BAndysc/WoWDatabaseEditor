@@ -226,6 +226,10 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public SniffCreatureLook? Look { get; set; }
+    /// <summary>Of a creature with its own model, null = unknown.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public ModelSize? ModelSize { get; set; }
     /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
     public SniffCreatureState? State { get; set; }
 }
