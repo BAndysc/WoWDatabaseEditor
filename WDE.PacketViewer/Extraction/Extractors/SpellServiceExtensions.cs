@@ -200,7 +200,8 @@ internal static class SpellServiceExtensions
         spells.GetAttributes<SpellAttr0>(spell) is var attributes && (attributes.HasFlag(SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog) ||
             attributes.HasFlag(SpellAttr0.DoNotLog) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.ScriptEffect)));
 
-    private static bool IsOnCaster(this IDbcSpellService spells, uint spell) => !spells.HasTarget(spell, t => t is not (SpellTarget.UnitCaster or SpellTarget.NoTarget));
+    /// <summary>All of its effects are for the caster.</summary>
+    public static bool IsOnCaster(this IDbcSpellService spells, uint spell) => !spells.HasTarget(spell, t => t is not (SpellTarget.UnitCaster or SpellTarget.NoTarget));
 
     /// <summary>It makes the caster an enemy of others for a while, e.g. to spar with them: the fight begins with it.</summary>
     private static bool ChangesOwnFaction(this IDbcSpellService spells, uint spell) =>

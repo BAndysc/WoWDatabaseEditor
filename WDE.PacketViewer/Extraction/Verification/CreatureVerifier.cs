@@ -10,6 +10,8 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// a sniff are short and few, so what was not seen is only a mistake when it had to be seen.</summary>
 public static class CreatureVerifier
 {
+    /// <summary>With fewer it can be a step of something.</summary>
+    private const int EnoughRenewals = 3;
     private const int ShownCasts = 6;
     private const int ShownLines = 3;
 
@@ -66,6 +68,13 @@ public static class CreatureVerifier
                 comparison.AddNote($"It has {spells.Named(aura)} each time when it spawns ({fights.Spawns} times, packet {applied[0]}), and neither the script nor creature_template_addon gives it");
 
         var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
+        // nothing of a scene: whenever it is gone they do it again
+        if (others.Where(c => c.Packets.Count >= EnoughRenewals && spells.IsOnlyEndlessAura(c.Spell) && spells.IsOnCaster(c.Spell)).ToList() is { Count: > 0 } renewed)
+        {
+            comparison.AddNote($"Casts on itself, and never ends: {string.Join(", ", renewed.Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})"))}. " +
+                               "It renews the aura when it was lost, e.g. after a fight: rather an event which repeats outside of fights than a part of a scene, or an aura of creature_template_addon when it only has it from its spawn on");
+            others.RemoveAll(renewed.Contains);
+        }
         if (others.Count == 0)
             return;
         var shown = others.Take(ShownCasts).Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})");

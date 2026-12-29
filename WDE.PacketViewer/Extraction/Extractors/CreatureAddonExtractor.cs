@@ -86,9 +86,16 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             }
             for (int i = first; i < result.Count; ++i)
                 if (result[i].Details is AddonDetails { Auras.Length: > 0 } details)
+                {
                     await AddDoubts(result[i], context, ofEntry, CreatureAddonExtensions.AuraSpells(details.Auras));
+                    if (result[i].DatabaseGuid == null && looks.Count >= EnoughLooks && template.AuraSpells().Where(aura => !looks.Exists(l => l.State.Auras.Contains(aura))).Order().ToList() is { Count: > 0 } unseen)
+                        result[i].Notes.Add($"The database gives it {spells.Named(unseen)} as well, and none of the {looks.Count} seen ones had it: take it out when the new one stands for it (some auras are never told to the client)");
+                }
         }
     }
+
+    /// <summary>With fewer the aura can have been gone by chance.</summary>
+    private const int EnoughLooks = 3;
 
     /// <param name="candidate">which gives the auras</param>
     /// <param name="context">the sniffs</param>
