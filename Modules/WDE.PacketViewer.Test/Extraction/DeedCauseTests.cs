@@ -25,6 +25,15 @@ public class DeedCauseTests
         Assert.That(Find(Use(1000), Cast(1500), Cast(3000), Cast(4500))?.All, Is.EqualTo(1), "one deed of several casts");
     }
 
+    [TestCase(200, 2)]
+    [TestCase(4000, 0, Description = "long after them: the player takes quests all the time")]
+    public void EachQuestCanBeACause(long delay, int causes)
+    {
+        SniffEvent Accept(long time, uint quest) => new() { Type = SniffEventType.QuestAccept, Guid = "bunny", Entry = Bunny, ObjectType = UniversalHighGuid.Creature, Quest = quest, TimeMs = time };
+        var found = DeedCause.Find([[Accept(1000, 7), Cast(1000 + delay), Accept(50000, 8), Cast(50000 + delay)]], Bunny, [SniffEventType.SpellCast]);
+        Assert.That(found, Has.Count.EqualTo(causes));
+    }
+
     [Test]
     public void AttacksAreNoCause()
     {
@@ -34,5 +43,5 @@ public class DeedCauseTests
         Assert.That(Find(hit, fight, Cast(1200)), Is.Null);
     }
 
-    private static DeedCause? Find(params SniffEvent[] events) => DeedCause.Find([events], Bunny, new HashSet<SniffEventType> { SniffEventType.SpellCast });
+    private static DeedCause? Find(params SniffEvent[] events) => DeedCause.Find([events], Bunny, new HashSet<SniffEventType> { SniffEventType.SpellCast }) is [var cause, ..] ? cause : null;
 }

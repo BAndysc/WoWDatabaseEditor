@@ -29,8 +29,8 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
     /// <param name="sniffs">the events of each, in the order of time</param>
     /// <param name="entry">of the creatures</param>
     /// <param name="types">of the events which count</param>
-    /// <returns>null = nothing comes before most of them</returns>
-    public static DeedCause? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, IReadOnlyCollection<SniffEventType> types)
+    /// <returns>the one which comes before most of them, or the quests which explain them together. Empty = nothing does</returns>
+    public static IReadOnlyList<DeedCause> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, IReadOnlyCollection<SniffEventType> types)
     {
         var causes = new List<SceneTrigger?>();
         foreach (var events in sniffs)
@@ -47,10 +47,19 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
                     break;
             }
         }
-        if (causes.OfType<SceneTrigger>().GroupBy(c => c.Description).MaxBy(g => g.Count()) is not { } usual || !Amounts.IsAtLeast(usual.Count(), causes.Count, MostTimes)
-            || causes.Count == 1 && usual.First().DelayMs > AtOnceMs)
-            return null;
-        return new DeedCause(usual.Last(), usual.Count(), causes.Count);
+        if (causes.OfType<SceneTrigger>().GroupBy(c => c.Description).MaxBy(g => g.Count()) is { } usual && Amounts.IsAtLeast(usual.Count(), causes.Count, MostTimes)
+            && (causes.Count > 1 || usual.First().DelayMs <= AtOnceMs))
+            return [new DeedCause(usual.Last(), usual.Count(), causes.Count)];
+        return OfQuests(causes);
+    }
+
+    /// <summary>Who has several quests does something else at each.</summary>
+    private static IReadOnlyList<DeedCause> OfQuests(List<SceneTrigger?> causes)
+    {
+        var quests = causes.OfType<SceneTrigger>().Where(c => c is { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward, DelayMs: <= AtOnceMs }).ToList();
+        return quests.Count > 0 && Amounts.IsAtLeast(quests.Count, causes.Count, MostTimes)
+            ? [.. quests.GroupBy(c => c.Description, (_, same) => same.ToList()).Select(same => new DeedCause(same[^1], same.Count, causes.Count))]
+            : [];
     }
 
     /// <returns>null = nothing, or it only appeared: that is told in another place</returns>

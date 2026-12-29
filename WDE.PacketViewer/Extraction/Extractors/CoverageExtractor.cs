@@ -125,9 +125,9 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 continue;
             var summon = context.PlayerSummons.Of(group.Key);
             List<string> notes = [.. deeds.Describe(spells, parameters)];
-            var cause = DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting);
-            if (cause is { } before)
-                notes.Add(await before.Describe(database, spells));
+            var causes = DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting);
+            foreach (var cause in causes)
+                notes.Add(await cause.Describe(database, spells));
             if (counts.ContainsKey(SniffEventType.SpellCast))
                 notes.AddRange(SignalsOf(context, group));
             if (counts.ContainsKey(SniffEventType.SpellCast))
@@ -144,7 +144,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 .Count(e => Interesting.Contains(e.Type) && !(e is { Type: SniffEventType.SpellCast, Spell: { } spell } && ofOthers.Contains(spell)));
             if (atStops > 0)
                 notes.Add($"It does {atStops} of these things at stops of its path, each time the same: scripts of the points do that, and no script of the creature");
-            var isTooLittle = cause == null && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
+            var isTooLittle = causes.Count == 0 && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
             if (isTooLittle)
                 notes.Add("Seen too rarely to tell when it does that");
             var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.Sniffs.Select(s => s.Events), group.Key, HasCoreScript) : null;
