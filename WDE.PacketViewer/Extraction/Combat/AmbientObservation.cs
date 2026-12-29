@@ -215,9 +215,20 @@ public sealed class AmbientObservation
     /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
     private const int LongSilence = 3;
     /// <summary>Creatures in sight for long do it a few times, and not before nor after: something starts it, and no timer.</summary>
-    public bool Stops => Intervals.Count > 0 && Intervals.Max() * LongSilence is var longest &&
+    public bool Stops => Intervals.Count > 0 && (StopsForLong || IsShortSeries);
+    private bool StopsForLong => Intervals.Max() * LongSilence is var longest &&
         SilentBefore.Count(ms => ms > longest) is var before && SilentAfter.Count(ms => ms > longest) is var after &&
         (before + after >= MinStops && before + after >= Runs || Runs > 0 && before == Runs && after == Runs);
+
+    /// <summary>With fewer pauses nobody knows that they are always the same.</summary>
+    private const int EnoughEvenPauses = 5;
+    /// <summary>In percent of the shortest pause.</summary>
+    private const int EvenSpread = 125;
+    /// <summary>A timer with even pauses would have come again in a silence of so many of them.</summary>
+    private const int EvenSilence = 2;
+    /// <summary>A few times with the same short pause, and then nothing, though the creature is still in sight: steps of a list. A shorter silence proves it than for pauses which are different.</summary>
+    private bool IsShortSeries => Intervals.Count >= EnoughEvenPauses && Intervals.Max() * 100L <= Intervals.Min() * (long)EvenSpread &&
+        SilentAfter.Count(ms => ms > Intervals.Max() * EvenSilence) is >= MinStops and var ended && ended * 2 >= Runs;
     public int LongestSilence => SilentBefore.Concat(SilentAfter).DefaultIfEmpty().Max();
 
     /// <summary>With fewer creatures it can be a part of a scene.</summary>

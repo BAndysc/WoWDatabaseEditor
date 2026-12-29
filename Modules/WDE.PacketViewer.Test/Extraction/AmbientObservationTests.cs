@@ -162,6 +162,20 @@ public class AmbientObservationTests
         Assert.That(seen.Stops, Is.EqualTo(stops));
     }
 
+    [TestCase(4900, 12_000, true)]
+    [TestCase(4900, 6000, false, Description = "they went out of sight too early")]
+    [TestCase(9000, 20_000, false, Description = "the pauses of a timer")]
+    public void ACoupleOfTimesWithTheSamePauseIsNoTimer(int longest, int after, bool stops)
+    {
+        var seen = new AmbientObservation { Runs = 5 };
+        for (int i = 0; i < seen.Runs; ++i)
+        {
+            seen.Intervals.Add(i == 0 ? longest : 4800);
+            seen.SilentAfter.Add(after);
+        }
+        Assert.That(seen.Stops, Is.EqualTo(stops));
+    }
+
     [Test]
     public void ABuffWhichWasNotThereForLongIsNoBuffOfTheScript()
     {
