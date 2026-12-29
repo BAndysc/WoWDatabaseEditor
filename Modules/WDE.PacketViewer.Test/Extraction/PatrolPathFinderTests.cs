@@ -189,6 +189,17 @@ public class PatrolPathFinderTests
     }
 
     [Test]
+    public void AClosedSplineGoesInCurves()
+    {
+        var track = new MovementTrack { IsCyclic = true };
+        track.Points.AddRange(new[] { new Vector3(100, 0, 0), new Vector3(0, 100, 0), new Vector3(-100, 0, 0), new Vector3(0, -100, 0) }.Select(p => new TrackPoint(p)));
+        var path = PatrolPathFinder.Find([track])!;
+        // the middle of the curve between two points is outside of the straight line, which passes 50 50
+        Assert.That(path.DistanceTo(new Vector3(62.5f, 62.5f, 0)), Is.LessThan(0.1f));
+        Assert.That(path.DistanceTo(new Vector3(50, 50, 0)), Is.GreaterThan(10));
+    }
+
+    [Test]
     public void TheWayToACyclicSplineIsNoPartOfTheLap()
     {
         var whole = new IWaypointProcessor.Segment(20000, 0, new Vec3(), null) { Flags = UniversalSplineFlag.Cyclic };
@@ -198,6 +209,21 @@ public class PatrolPathFinderTests
         var path = PatrolPathFinder.Find(PatrolPathFinder.Split(state))!;
         Assert.That(path.Points.Count, Is.EqualTo(4));
         Assert.That(path.OwnSpeed, Is.EqualTo(path.Length / 20).Within(0.01f));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void WhoRunsAfterSomebodyIsOnNoPath(bool follows)
+    {
+        var state = new IWaypointProcessor.UnitMovementState();
+        state.Paths.Add(new IWaypointProcessor.Path
+        {
+            Segments =
+            {
+                new IWaypointProcessor.Segment(5000, 30, new Vec3(), null) { FinalTarget = follows ? new UniversalGuid { Entry = 1 } : null, Waypoints = { new Vec3 { X = 30 }, new Vec3 { X = 30, Y = 30 } } }
+            }
+        });
+        Assert.That(PatrolPathFinder.Split(state), follows ? Is.Empty : Has.Count.EqualTo(1));
     }
 
     [Test]

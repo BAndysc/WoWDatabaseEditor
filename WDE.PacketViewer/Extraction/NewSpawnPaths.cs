@@ -42,7 +42,7 @@ internal sealed class NewSpawnPaths(SniffExtractionContext context, PatrolPathWr
     {
         var item = place.Units[0];
         foreach (var (other, path) in found)
-            if (other != place && other.Units[0].Entry == item.Entry && other.Units[0].Map == item.Map && item.Moves > 0 && PatrolPathFinder.DistanceTo(path.Points, place.Position) <= OnPath
+            if (other != place && other.Units[0].Entry == item.Entry && other.Units[0].Map == item.Map && item.Moves > 0 && path.DistanceTo(place.Position) <= OnPath
                 && !place.Units.Exists(u => other.Units.Exists(o => SniffExtractionContext.Overlap(u, o))))
                 return other;
         return null;

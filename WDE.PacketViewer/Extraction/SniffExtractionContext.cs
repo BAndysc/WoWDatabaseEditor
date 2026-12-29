@@ -120,6 +120,8 @@ public sealed class SniffExtractionContext
     /// <summary>All auras which creatures had when they came into sight.</summary>
     public IReadOnlySet<uint> SeenAuras => field ??= Creatures.SelectMany(c => c.Sightings).Select(s => s.Info.State).OfType<SniffCreatureState>().SelectMany(s => s.Auras).ToHashSet();
 
+    public SeenHits Hits => field ??= new SeenHits(Sniffs.Select(s => s.Events));
+
     public SwitchedAuras SwitchedAuras => field ??= new SwitchedAuras(Sniffs.Select(s => s.Events));
 
     private Task<SpawnFormations>? formations;

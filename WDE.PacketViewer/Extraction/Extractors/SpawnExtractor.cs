@@ -143,7 +143,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var pool = FindPool(context, item, place.Position, pools);
         var walkedBefore = newPaths.SameWalker(place);
         var path = newPaths.Of(place, area);
-        var verdict = await doubts.Judge(place, area, pool != null, path != null);
+        var verdict = await doubts.Judge(place, area, pool != null, path?.Path);
         if (walkedBefore != null)
             verdict.AtMost(ExtractionConfidence.Low, $"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
         if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)

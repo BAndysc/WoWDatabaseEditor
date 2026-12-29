@@ -170,6 +170,8 @@ public sealed class SniffObjectInfo
     public bool Spawned { get; set; }
     /// <summary>It fought already when it came into sight the first time: it can be far from its home.</summary>
     public bool FoughtAtFirst { get; set; }
+    /// <summary>It was a corpse when it came into sight the first time: it can have died far from its home.</summary>
+    public bool WasDeadAtFirst { get; set; }
     public float[]? FirstPosition { get; set; }
     public float? FirstOrientation { get; set; }
     public long? Faction { get; set; }

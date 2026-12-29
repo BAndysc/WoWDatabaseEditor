@@ -164,18 +164,24 @@ public class SceneExtractor : ISniffCandidateExtractor
         ? usages.Of(line.Text) is { Scripts.Count: > 0 }
         : context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null && (await database.GetCreatureTextsByEntryAsync(line.Entry)).Any(t => SceneText.Same(t.Text, line.Text));
 
+    /// <summary>A speaker can be silent for a while after its spawn.</summary>
+    private static string WhenBefore(Scene scene) =>
+        scene.StartMs - scene.Trigger!.TimeMs is > SceneTrigger.MaxDelay and var silence ? $"{silence.Seconds()} before its first line" : "Right before it";
+
     /// <summary>What starts the scene, and how often.</summary>
     private async Task AddNotes(SniffExtractionContext context, IReadOnlyList<Scene> plays, List<string> notes)
     {
         var scene = plays[0];
         var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
         foreach (var trigger in triggers.Take(ShownTriggers))
-            notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
+            notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
         if (triggers.Count == 0)
             notes.Add("What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
         if (triggers.Count == 0 && context.Sniffs[scene.Sniff].PlayerGuid is { } player
             && AuraBeforeLines.Find(context.Sniffs[scene.Sniff].Events, player.ToHexString(), [.. scene.Lines.Select(l => l.TimeMs)]) is { } aura)
             notes.Add(aura.Describe(spells));
+        if (triggers.Count == 0 && context.Hits.SpellBeforeAll([.. scene.Lines.Select(l => new SeenHits.Deeds(scene.Sniff, l.Guid!, [l.TimeMs]))]) is { } hit)
+            notes.Add($"Right before every line {spells.Named(hit)} hit the speaker: the event for the hit of that spell says it, rather a random line than a scene");
         if (triggers.Count > 0 && triggers[0].Count() * 2 <= plays.Count)
             notes.Add("It is played without that as well: probably that was only chance, and a timer or something else starts it");
         var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();

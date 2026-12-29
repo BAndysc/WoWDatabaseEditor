@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -52,8 +53,11 @@ public class AmbientExtractor : ISniffCandidateExtractor
         ? seen.Count >= GoodIntervals
         : record.ShareOf(seen) == AmbientShare.Most && seen.Intervals.Count >= GoodIntervals;
 
-    private IEnumerable<string> WhatItDoes(AmbientRecord record, IReadOnlyCollection<EndlessChannel> beams, IReadOnlyCollection<KeyValuePair<AmbientKey, AmbientObservation>> repeated)
+    private IEnumerable<string> WhatItDoes(AmbientRecord record, IReadOnlyCollection<EndlessChannel> beams, IReadOnlyCollection<KeyValuePair<AmbientKey, AmbientObservation>> repeated,
+        IReadOnlyCollection<uint> afterHits)
     {
+        if (afterHits.Count > 0)
+            yield return $"casts {spells.Named(afterHits)} after hits";
         if (beams.Count > 0)
             yield return $"channels {spells.Named(beams.Select(c => c.Spell))}";
         if (repeated.Count > 0)
@@ -71,6 +75,19 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 answers.Add(namer.NameOf(AmbientKey.Emotes, played.Seen));
             yield return $"answers to spells with {string.Join(", ", answers)}";
         }
+    }
+
+    /// <summary>The spells which come after hits, though each hit has not the same answer.</summary>
+    private static Dictionary<uint, HitCause> CausesOf(SniffExtractionContext context, uint entry, IEnumerable<KeyValuePair<AmbientKey, AmbientObservation>> repeated)
+    {
+        var causes = new Dictionary<uint, HitCause>();
+        var units = context.Creatures.Where(c => c.Entry == entry).SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().Select(s => (Sniff: s, c.GuidString))).ToList();
+        foreach (var (key, _) in repeated)
+            if (key.Kind == AmbientKind.Spell && context.Hits.CauseOf([.. units.Select(u => new SeenHits.Deeds(u.Sniff, u.GuidString,
+                    [.. context.Sniffs[u.Sniff].EventsByGuid[u.GuidString].Where(e => e.Type == SniffEventType.SpellCast && e.Spell == key.Spell && e.InCombat != true).Select(e => e.TimeMs)]))
+                    .Where(d => d.TimesMs.Count > 0)]) is { } cause)
+                causes[key.Spell] = cause;
+        return causes;
     }
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -91,8 +108,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
                     _ => true
                 })
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
+            var causes = CausesOf(context, entry, repeated);
+            repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Spell && causes.ContainsKey(t.Key.Spell));
             var beams = record.EndlessChannels.Where(c => c.Target != null).ToList();
-            if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 && causes.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting || context.HasNothingToScript(entry))
@@ -112,6 +131,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 notes.Add(DraftQuestion.Of(elsewhere.Describe(spells.Named(drafted))));
             if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)
                 notes.Insert(0, DraftQuestion.Of(round.Describe()));
+            foreach (var (spell, cause) in causes)
+                notes.Insert(0, DraftQuestion.Of($"{spells.Named(spell)} is not in the draft. {cause.Describe(spells)}"));
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
 
@@ -123,10 +144,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
             {
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
-                Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
+                Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Concat(causes.Values.Select(c => c.Packet)).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = talk == null && summon is not { IsOfClass: true } && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated))}",
+                Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated, causes.Keys))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),
                 Drafts = writers.Count > 0 && actions.Count > 0 ? await writers[0].Ambient(entry, actions, notes) : []
             });

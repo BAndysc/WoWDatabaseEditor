@@ -148,7 +148,7 @@ public sealed record SceneTrigger
             return spawn with { Description = $"{spawn.Description} ({before.Description})", Before = before };
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
-        return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start);
+        return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start) ?? FindEarlySpawn(events, mainActor, start);
     }
 
     /// <summary>The last thing the player did before a spawn. The scene can begin long after both.</summary>
@@ -195,6 +195,22 @@ public sealed record SceneTrigger
             if (events[i] is { Type: SniffEventType.Spawn } e && e.Guid == mainActor)
                 return Of(e)! with { TimeMs = start };
         return null;
+    }
+
+    /// <summary>A script summons it, and it says its first line after a while.</summary>
+    private const int LongestSilence = 40000;
+
+    /// <summary>The main actor was summoned long before the start, and said nothing since then.</summary>
+    private static SceneTrigger? FindEarlySpawn(IReadOnlyList<SniffEvent> events, string mainActor, long start)
+    {
+        SniffEvent? spawn = null;
+        for (int i = events.FirstAt(start - LongestSilence); i < events.Count && events[i].TimeMs < start; ++i)
+            if (events[i] is { Type: SniffEventType.Spawn or SniffEventType.Chat or SniffEventType.CombatEnter } e && e.Guid == mainActor)
+                spawn = e.Type == SniffEventType.Spawn ? e : null;
+        if (spawn == null)
+            return null;
+        var trigger = Of(spawn)!;
+        return FindBefore(events, spawn.TimeMs) is { } before ? trigger with { Description = $"{trigger.Description} ({before.Description})", Before = before } : trigger;
     }
 
     /// <summary>With more health it does not give up, it changes its faction for another reason.</summary>

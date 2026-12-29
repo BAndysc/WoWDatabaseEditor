@@ -69,4 +69,13 @@ public class KnownElsewhereTests
 
     [Test]
     public async Task WhoFightsCanBeFarFromHome() => Assert.That(await Find(OtherEntry, 50, Unit(Entry, 10, 0, 100, fought: true)), Is.Not.Null);
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task WhereACorpseLiesIsNotItsHome(bool isDead)
+    {
+        var unit = Unit(Entry, 500, 0, 100);
+        unit.First.WasDeadAtFirst = isDead;
+        Assert.That(await Find(OtherEntry, 10, unit) != null, Is.EqualTo(isDead));
+    }
 }

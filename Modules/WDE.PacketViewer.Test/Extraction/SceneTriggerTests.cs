@@ -203,4 +203,17 @@ public class SceneTriggerTests
         events.Insert(isBefore ? 0 : 1, new SniffEvent { TimeMs = usedAt, Type = SniffEventType.PlayerUseItem, Spell = 5 });
         Assert.That(SceneTrigger.Find(events, "voice", new HashSet<string>(), 7500)!.Before?.Id, Is.EqualTo(isBefore ? 5u : (uint?)null));
     }
+
+    [TestCase(30000, false, true)]
+    [TestCase(30000, true, false, Description = "it spoke before")]
+    [TestCase(60000, false, false, Description = "too long ago")]
+    public void WhoSaysNothingAfterItsSpawnStartsWithIt(int silence, bool speaksBefore, bool isSpawn)
+    {
+        const string speaker = "speaker";
+        List<SniffEvent> events = [new SniffEvent { TimeMs = 1000, Type = SniffEventType.Spawn, Guid = speaker, Entry = 8 }];
+        if (speaksBefore)
+            events.Add(new SniffEvent { TimeMs = 3000, Type = SniffEventType.Chat, Guid = speaker, Entry = 8, Text = "Hm." });
+        events.Add(new SniffEvent { TimeMs = 1000 + silence, Type = SniffEventType.Chat, Guid = speaker, Entry = 8, Text = "At last!" });
+        Assert.That(SceneTrigger.Find(events, speaker, new HashSet<string> { speaker }, 1000 + silence)?.Kind, Is.EqualTo(isSpawn ? SceneTriggerKind.Spawn : (SceneTriggerKind?)null));
+    }
 }

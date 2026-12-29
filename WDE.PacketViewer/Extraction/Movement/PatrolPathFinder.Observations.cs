@@ -48,6 +48,14 @@ public static partial class PatrolPathFinder
                 return;
             }
 
+            // it runs after somebody
+            if (path.Segments.Exists(s => s.FinalTarget != null))
+            {
+                Finish();
+                lastEnd = null;
+                return;
+            }
+
             var start = ToVector(path.Segments[0].InitialNpcPosition);
             if (track != null && (!path.IsContinuationAfterPause || path.IsFirstPathAfterCombat || path.IsFirstPathAfterSpawn ||
                                   Vector3.Distance(track.Points[^1].Position, start) > MaxGap))

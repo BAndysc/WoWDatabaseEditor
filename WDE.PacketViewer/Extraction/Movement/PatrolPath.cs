@@ -80,6 +80,36 @@ public sealed class PatrolPath
         }
     }
 
+    /// <summary>In so many parts the curve between two points is measured.</summary>
+    private const int CurveParts = 16;
+
+    /// <summary>In yards, how far away a place is from the way: closed splines go through their points in curves.</summary>
+    public float DistanceTo(Vector3 place)
+    {
+        if (!IsCyclic)
+            return PatrolPathFinder.DistanceTo(Points, place);
+        var nearest = float.MaxValue;
+        var before = Points[0].Position;
+        for (int i = 0; i < Points.Count; ++i)
+            for (int part = 1; part <= CurveParts; ++part)
+            {
+                var next = CurveAt(i, part / (float)CurveParts);
+                nearest = MathF.Min(nearest, PatrolPathFinder.DistanceToSegment(place, before, next));
+                before = next;
+            }
+        return nearest;
+    }
+
+    /// <summary>The Catmull-Rom curve, like the server and the client follow it.</summary>
+    /// <param name="index">of the point where the part begins</param>
+    /// <param name="t">0 = there, 1 = at the next point</param>
+    private Vector3 CurveAt(int index, float t)
+    {
+        Vector3 At(int i) => Points[(i + Points.Count) % Points.Count].Position;
+        var (a, b, c, d) = (At(index - 1), At(index), At(index + 1), At(index + 2));
+        return 0.5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    }
+
     /// <summary>The points of a circle are that close to it, in yards.</summary>
     private const float CircleTolerance = 0.5f;
     /// <summary>Fewer points can be any shape.</summary>

@@ -39,11 +39,13 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <param name="place">what was seen</param>
     /// <param name="area">where it wandered, null = it did not</param>
     /// <param name="hasPool">a pool chooses if it is there</param>
-    /// <param name="hasPath">its whole path is known</param>
-    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, bool hasPool, bool hasPath)
+    /// <param name="path">the whole one, null = it is not known</param>
+    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, bool hasPool, PatrolPath? path)
     {
         var verdict = new SpawnVerdict();
-        JudgePlace(place, area, hasPool, hasPath, verdict);
+        JudgePlace(place, area, hasPool, path != null, verdict);
+        if (path != null && WalkedSpawns.Find(context, place.Units[0], path) is [var walked, ..])
+            verdict.AtMost(ExtractionConfidence.Low, $"The spawn {walked.Guid} of the entry stands on the path of the creature and was not seen: probably it is that one, see the suggestion of its path");
         if (!hasPool)
             JudgeRespawn(place, verdict);
         if (revealed.TryGetValue(place.Units[0].GuidString, out var how))

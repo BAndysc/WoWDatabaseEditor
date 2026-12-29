@@ -37,6 +37,8 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     {
         if (place.Units.TrueForAll(u => u.First.FoughtAtFirst))
             return "It was in a fight already when it came into sight: its home can be somewhere else";
+        if (place.Units.TrueForAll(u => u.First.WasDeadAtFirst))
+            return "It was dead already when it came into sight: it can have died far from its home";
         if (await FindPath(place) is { } walked)
             return $"It walks the path of the spawn {walked}, which was not seen at the same time: probably it is that one";
         if (await FindOnSpot(place) is { } other)

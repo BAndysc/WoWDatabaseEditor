@@ -142,6 +142,7 @@ public unsafe partial class SniffEventCollector
         {
             TakeInitialState(basePacket, in created, info, spawned);
             e.Channels = ChannelOf(in created);
+            info.WasDeadAtFirst |= !spawned && info.TimesInRange == 1 && created.Values.GetIntOrDefault(UpdateFields.UnitMaxHealth) > 0 && created.Values.GetIntOrDefault(UpdateFields.UnitHealth) <= 0;
             if ((created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
             {
                 info.FoughtAtFirst |= !spawned && info.TimesInRange == 1;
