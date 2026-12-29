@@ -62,6 +62,17 @@ public class VendorExtractor : ISniffCandidateExtractor
         return usual.Vendors == 0 ? item : item with { MaxCount = usual.MaxCount, Restock = usual.RestockSeconds };
     }
 
+    /// <summary>The numbers of the client are of its own list: here they go on after the ones of the database, or stay 0 when it has none.</summary>
+    /// <param name="added">the new items</param>
+    /// <param name="known">of the database</param>
+    public static List<VendorItemRow> WithSlots(IReadOnlyList<VendorItemRow> added, IReadOnlyList<VendorItemRow> known)
+    {
+        if (known.Count == 0)
+            return [.. added];
+        var last = known.Max(k => k.Slot);
+        return [.. added.Select((item, i) => item with { Slot = last <= 0 ? 0 : last + 1 + i })];
+    }
+
     /// <summary>The number is what was left at that moment, the time in which it comes back is never sent.</summary>
     private async Task<List<VendorItemRow>> FillStocks(List<VendorItemRow> missing, List<string> notes)
     {
@@ -148,7 +159,7 @@ public class VendorExtractor : ISniffCandidateExtractor
                     inDatabase = known.Count, inSniff = sniffed.Select(i => (i.Item, i.Type, i.ExtendedCost)).Distinct().Count(),
                     missing = missing.Select(i => new { item = i.Item, name = NameOf(i), i.Type, i.ExtendedCost, i.MaxCount, i.PlayerCondition }).ToList()
                 },
-                CreateQuery = missing.Count == 0 ? null : _ => Task.FromResult<IQuery?>(vendors.Insert(entry, missing.Select(i => i with { Comment = NameOf(i) }).ToList()))
+                CreateQuery = missing.Count == 0 ? null : _ => Task.FromResult<IQuery?>(vendors.Insert(entry, [.. WithSlots(missing, known).Select(i => i with { Comment = NameOf(i) })]))
             });
         }
     }

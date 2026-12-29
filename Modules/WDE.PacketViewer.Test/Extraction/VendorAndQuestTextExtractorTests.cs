@@ -10,6 +10,12 @@ public class VendorAndQuestTextExtractorTests
 {
     private static VendorItemRow Item(int item, uint type = 1, uint cost = 0) => new(item, type, cost, 0, 0, 0, false);
 
+    [TestCase(new[] { 0, 0 }, new[] { 0, 0 }, Description = "nobody numbers them")]
+    [TestCase(new[] { 1, 7 }, new[] { 8, 9 })]
+    [TestCase(new int[0], new[] { 865, 866 })]
+    public void NewItemsComeAfterTheOnesOfTheDatabase(int[] known, int[] expected) =>
+        Assert.That(VendorExtractor.WithSlots([Item(1) with { Slot = 865 }, Item(2) with { Slot = 866 }], [.. known.Select((slot, i) => Item(10 + i) with { Slot = slot })]).Select(i => i.Slot), Is.EqualTo(expected));
+
     [TestCase(1u, 3u, 3600u, Description = "most vendors have three of them")]
     [TestCase(4u, 5u, 7200u, Description = "more was left than most have")]
     [TestCase(9u, 9u, 9000u, Description = "nobody has so many")]
