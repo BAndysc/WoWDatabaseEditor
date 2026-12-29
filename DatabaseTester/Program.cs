@@ -333,9 +333,9 @@ public class Program
         }
 
         // a transaction can be rolled back only in InnoDB
-        foreach (var tableName in tester.Tables().Where(x => x != null && !sqlite))
+        foreach (var tableName in tester.Tables().OfType<DatabaseTable>().Select(x => x.Table).Where(_ => !sqlite))
         {
-            var result = await executor.ExecuteSelectSql($"SHOW TABLES LIKE '{tableName}'");
+            var result = await executor.ExecuteSelectSql($"SELECT `ENGINE` FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = '{tableName}' AND `ENGINE` <> 'InnoDB'");
             if (result.Rows == 0)
                 continue;
             await executor.ExecuteSql($"ALTER TABLE `{tableName}` ROW_FORMAT = DEFAULT");
