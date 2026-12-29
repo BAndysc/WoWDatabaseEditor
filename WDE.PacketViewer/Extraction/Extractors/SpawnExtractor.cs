@@ -8,6 +8,7 @@ using WDE.Common.Parameters;
 using WDE.Common.Services.IdGenerator;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Looks;
 using WDE.PacketViewer.Extraction.Movement;
@@ -49,15 +50,19 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly SpawnEventWriter eventWriter;
     private readonly CreatureLookReader lookReader;
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
+    private readonly SpawnPaths paths;
+    private readonly SpawnFormationsLoader formations;
 
     public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters,
-        CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons)
+        CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations)
     {
         this.database = database;
         this.poolWriter = poolWriter;
         this.eventWriter = eventWriter;
         this.lookReader = lookReader;
+        this.formations = formations;
+        paths = new SpawnPaths(database, attachments.ToList());
         this.addons = addons;
         itemNames = new HeldItemNames(parameters);
         this.equipment = equipment.FirstOrDefault();
@@ -78,7 +83,9 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var events = await context.SpawnEventsOf(database);
         var looks = new NewSpawnLooks(lookReader, database, context);
         var respawns = new RespawnedSpawns(context.Creatures, context.CreatureSpawns);
+        var crowds = new CrowdedPlaces(context.Sniffs.Select(s => s.Events), context.Creatures, context.CreatureSpawns);
         var visitors = new VisitingCreatures(context.Creatures);
+        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, database, paths, await context.FormationsOf(formations));
         var usualRespawns = new UsualRespawns(database);
         await itemNames.LoadItemsOf(database);
         uint previewIndex = 0;
@@ -89,7 +96,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, usualRespawns, visitors, previewIndex++));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, crowds, usualRespawns, visitors, known, previewIndex++));
         }
     }
 
@@ -118,7 +125,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return places;
     }
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, UsualRespawns usualRespawns, VisitingCreatures visitors, uint previewIndex)
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, CrowdedPlaces crowds, UsualRespawns usualRespawns, VisitingCreatures visitors, KnownElsewhere known, uint previewIndex)
     {
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
@@ -163,6 +170,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
         {
             confidence = ExtractionConfidence.Low;
             notes.Add($"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
+        }
+        else if (pool == null && confidence > ExtractionConfidence.Low && crowds.Find(place) is { } crowd)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add($"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
+        }
+        if (!item.IsGameObject && confidence > ExtractionConfidence.Low && await known.Find(place) is { } reason)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add(reason);
         }
         if (!item.IsGameObject && visitors.Of(item.Entry) is { } visits)
         {
@@ -285,10 +302,10 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (area is { } seen)
             return others.Settle(place.Units[0], seen.Distance, place.Units.Sum(u => u.Moves), notes);
         var moves = place.Units.Sum(u => u.Moves);
-        // with more it walks, but not at random: a path
-        if (moves >= WanderArea.MinMoves || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)
+        // with more it walks, but not at random: a path, when one can be seen
+        if (moves >= WanderArea.MinMoves && (siblings.WanderDistance == null || PatrolPathFinder.Find([.. place.Units.SelectMany(u => u.Tracks)]) is { Confidence: > ExtractionConfidence.Low }) || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)
             return 0;
-        notes.Add($"It wanders up to {usual:0.#} yd like most other spawns of the entry, it was not seen long enough");
+        notes.Add($"It wanders up to {usual:0.#} yd like most other spawns of the entry, {(moves >= WanderArea.MinMoves ? "its own moves tell too little" : "it was not seen long enough")}");
         return usual;
     }
 

@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Formations;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>Tells the creatures without a spawn next to them which the database has nevertheless: it walks the path of a spawn, another creature of a
+/// spawn with several stands there, or it came to a fight from somewhere else.</summary>
+internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, IDatabaseProvider database, SpawnPaths paths, SpawnFormations formations)
+{
+    /// <summary>In yards and in radians: only rounded numbers differ.</summary>
+    private const float SameSpot = 0.3f, SameFacing = 0.05f;
+    /// <summary>So close to the path it is on it.</summary>
+    private const float OnPath = 3;
+    /// <summary>In percent of the places where it was seen.</summary>
+    private const int MostPlaces = 90;
+    private const int EnoughPlaces = 4;
+
+    private readonly record struct Cell(int X, int Y)
+    {
+        public static Cell Of(float x, float y) => new((int)MathF.Floor(x), (int)MathF.Floor(y));
+    }
+
+    private readonly record struct WalkedPath(ICreature Spawn, List<TrackPoint> Points);
+
+    private readonly Dictionary<int, ILookup<Cell, ICreature>> spawnsOfMap = new();
+    private readonly Dictionary<uint, List<WalkedPath>> pathsOfEntry = new();
+    private readonly ILookup<uint, SniffedObject> unitsOfSpawn = creatures.Where(c => c.DatabaseCreature != null).ToLookup(c => c.DatabaseCreature!.Guid);
+
+    /// <returns>why it is no new spawn, null = nothing tells that</returns>
+    public async Task<string?> Find(SeenPlace place)
+    {
+        if (place.Units.TrueForAll(u => u.First.FoughtAtFirst))
+            return "It was in a fight already when it came into sight: its home can be somewhere else";
+        if (await FindPath(place) is { } walked)
+            return $"It walks the path of the spawn {walked}, which was not seen at the same time: probably it is that one";
+        if (await FindOnSpot(place) is { } other)
+            return $"The spawn {other.Guid} of the entry {other.Entry} stands on exactly the same spot, and that creature was not there: rather one spawn on which one of the two appears";
+        return null;
+    }
+
+    private async Task<uint?> FindPath(SeenPlace place)
+    {
+        var item = place.Units[0];
+        var seen = place.Units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => p.Position).ToList();
+        if (seen.Count < EnoughPlaces)
+            return null;
+        if (!pathsOfEntry.TryGetValue(item.Entry, out var ofEntry))
+            pathsOfEntry[item.Entry] = ofEntry = await LoadPaths(item.Entry);
+        foreach (var (spawn, points) in ofEntry)
+            if (spawn.Map == item.Map && !WasThere(spawn.Guid, place)
+                && Amounts.IsAtLeast(seen.Count(p => PatrolPathFinder.DistanceTo(points, p) <= OnPath), seen.Count, MostPlaces))
+                return spawn.Guid;
+        return null;
+    }
+
+    private async Task<List<WalkedPath>> LoadPaths(uint entry)
+    {
+        var result = new List<WalkedPath>();
+        foreach (var spawn in spawnsOfEntry.GetValueOrDefault(entry) ?? [])
+            if (spawn.MovementType.HasPath() && await paths.Of(spawn, formations) is { Points: { Count: > 1 } points })
+                result.Add(new WalkedPath(spawn, [.. points.Select(p => new TrackPoint(p.Position)), new TrackPoint(points[0].Position)]));
+        return result;
+    }
+
+    private async Task<ICreature?> FindOnSpot(SeenPlace place)
+    {
+        var item = place.Units[0];
+        if (item.Position is not { } at || item.First.FirstOrientation is not { } facing)
+            return null;
+        if (!spawnsOfMap.TryGetValue(item.Map, out var spawns))
+            spawnsOfMap[item.Map] = spawns = (await database.GetCreaturesByMapAsync(item.Map)).ToLookup(s => Cell.Of(s.X, s.Y));
+        var (x, y) = Cell.Of(at.X, at.Y);
+        for (int i = x - 1; i <= x + 1; ++i)
+            for (int j = y - 1; j <= y + 1; ++j)
+                foreach (var spawn in spawns[new Cell(i, j)])
+                    if (spawn.Entry != item.Entry && spawn.Entry != 0 && Vector3.Distance(at, new Vector3(spawn.X, spawn.Y, spawn.Z)) <= SameSpot
+                        && MathF.Abs(MathF.IEEERemainder(spawn.O - facing, MathF.Tau)) <= SameFacing && !WasThere(spawn.Guid, place))
+                        return spawn;
+        return null;
+    }
+
+    private bool WasThere(uint spawn, SeenPlace place) => unitsOfSpawn[spawn].Any(u => place.Units.Any(p => SniffExtractionContext.Overlap(u, p)));
+}

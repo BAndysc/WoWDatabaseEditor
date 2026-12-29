@@ -1,0 +1,59 @@
+using System.Collections.Generic;
+using System.Numerics;
+using System.Threading.Tasks;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Formations;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public class KnownElsewhereTests
+{
+    private const uint Entry = 5, OtherEntry = 6, SpawnGuid = 100;
+
+    private readonly IDatabaseProvider database = Substitute.For<IDatabaseProvider>();
+    private readonly List<SniffedObject> seen = [];
+
+    private static SniffedObject Unit(uint entry, float x, int first, int last, bool fought = false) => new()
+    {
+        Guid = new UniversalGuid { Entry = entry }, GuidString = $"{entry}/{x}/{first}", Map = 0,
+        Sightings = { new Sighting(0, new SniffObjectInfo { Entry = entry, FirstPacket = first, LastPacket = last, FirstPosition = [x, 0, 0], FirstOrientation = 1, FoughtAtFirst = fought }) }
+    };
+
+    private Task<string?> Find(uint spawnEntry, float spawnX, SniffedObject unit)
+    {
+        var spawn = Substitute.For<ICreature>();
+        spawn.Guid.Returns(SpawnGuid);
+        spawn.Entry.Returns(spawnEntry);
+        spawn.X.Returns(spawnX);
+        spawn.O.Returns(1);
+        foreach (var known in seen)
+            known.DatabaseCreature = spawn;
+        database.GetCreaturesByMapAsync(0).Returns([spawn]);
+        var elsewhere = new KnownElsewhere([.. seen, unit], new Dictionary<uint, IReadOnlyList<ICreature>>(), database, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
+        return elsewhere.Find(new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]));
+    }
+
+    [TestCase(OtherEntry, 10.1f, true, Description = "over the border of a cell")]
+    [TestCase(OtherEntry, 11f, false, Description = "next to it")]
+    [TestCase(Entry, 10.1f, false, Description = "a twin of the same entry is told in another place")]
+    public async Task AnotherOneOfTheSpawn(uint entry, float x, bool isKnown) => Assert.That(await Find(entry, x, Unit(Entry, 9.95f, 0, 100)) != null, Is.EqualTo(isKnown));
+
+    [TestCase(50, false, Description = "both were there at once")]
+    [TestCase(200, true, Description = "one came after the other")]
+    public async Task OnlyOneOfThemAppears(int first, bool isKnown)
+    {
+        seen.Add(Unit(OtherEntry, 10, 0, 100));
+        Assert.That(await Find(OtherEntry, 10, Unit(Entry, 10, first, 300)) != null, Is.EqualTo(isKnown));
+    }
+
+    [Test]
+    public async Task WhoFightsCanBeFarFromHome() => Assert.That(await Find(OtherEntry, 50, Unit(Entry, 10, 0, 100, fought: true)), Is.Not.Null);
+}
