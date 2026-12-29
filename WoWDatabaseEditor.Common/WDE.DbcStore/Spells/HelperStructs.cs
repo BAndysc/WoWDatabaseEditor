@@ -60,6 +60,10 @@ public struct FixedEffectTypeArray3
     public SpellEffectType A { get; set; }
     public SpellEffectType B { get; set; }
     public SpellEffectType C { get; set; }
+
+    /// <summary>Up to the last used one: hundreds of spells have an empty one before it.</summary>
+    public int UsedSlots => C != SpellEffectType.None ? 3 : B != SpellEffectType.None ? 2 : A != SpellEffectType.None ? 1 : 0;
+
     public SpellEffectType this[int i]
     {
         get

@@ -331,9 +331,7 @@ namespace WDE.DbcStore.Spells.Wrath
         public int GetSpellEffectsCount(uint spellId)
         {
             if (spellIndices.TryGetValue(spellId, out var spellIndex))
-                return spells[spellIndex].Effect[0] == SpellEffectType.None ? 0 :
-                    (spells[spellIndex].Effect[1] == SpellEffectType.None ? 1 : 
-                        (spells[spellIndex].Effect[2] == SpellEffectType.None ? 2 : 3));
+                return spells[spellIndex].Effect.UsedSlots;
             return 0;
         }
 
