@@ -139,17 +139,30 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             yield return new CastProblem(ScriptFaults.Target, wrongTarget);
     }
 
+    /// <summary>From one time to the next one. A list can do the same several times in one round.</summary>
+    private TimeRange PausesOf(ScriptedAmbient scripted)
+    {
+        var (min, max) = (scripted.Action.RepeatMin, scripted.Action.RepeatMax);
+        var times = script.Ambient.Where(a => a.Place == scripted.Place && a is { AtMs: not null, Action.Kind: AmbientKind.Spell } && a.Action.Spell == scripted.Action.Spell)
+            .Select(a => a.AtMs!.Value).Order().ToList();
+        if (times.Count < 2)
+            return new TimeRange(min, max);
+        var inRound = times[^1] - times[0];
+        var pauses = times.Zip(times.Skip(1), (from, to) => to - from).ToList();
+        return new TimeRange(Math.Clamp(min - inRound, 0, pauses.Min()), Math.Max(pauses.Max(), max - inRound));
+    }
+
     private CastProblem? WrongPauses(ScriptedAmbient scripted, AmbientObservation seen)
     {
         var action = scripted.Action;
-        var timer = new TimeRange(action.RepeatMin, action.RepeatMax);
+        var timer = PausesOf(scripted);
         var isOnlyOne = script.Ambient.All(a => a.Place == scripted.Place || a.Action.Kind != action.Kind || a.Action.Spell != action.Spell);
         if (!scripted.IsRegular)
             return TimerComparison.TooOftenAgain(seen.Intervals, timer, scripted.Chance) is { } often ? new CastProblem(ScriptFaults.Chance, often)
                 : isOnlyOne && TimerComparison.TooEarly(seen.Intervals, timer) is { } early ? new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {early}") : null;
         if (isOnlyOne && TimerComparison.Compare(seen.Intervals, timer) is { } wrong)
             return new CastProblem(ScriptFaults.FirstTime | ScriptFaults.Repeat, $"The pauses: {wrong}");
-        if (isOnlyOne && seen.Intervals.Count == 0 && action.Kind != AmbientKind.Lines && seen.SilentAfter.Count > 0 && TimerComparison.IsNeverRepeated(seen.SilentAfter.Max(), action.RepeatMax))
+        if (isOnlyOne && seen.Intervals.Count == 0 && action.Kind != AmbientKind.Lines && seen.SilentAfter.Count > 0 && TimerComparison.IsNeverRepeated(seen.SilentAfter.Max(), timer.Max))
             return new CastProblem(ScriptFaults.Moment, $"No creature did it twice, one was in sight for {seen.SilentAfter.Max().Seconds()} after it: something starts it, and no timer");
         return seen.Stops ? new CastProblem(ScriptFaults.Moment,
             $"After it creatures were in sight for up to {seen.LongestSilence.Seconds()} without it: something starts it, and no timer") : null;

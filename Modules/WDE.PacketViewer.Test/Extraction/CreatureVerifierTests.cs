@@ -468,6 +468,18 @@ public class CreatureVerifierTests
         Assert.That((report.Checks.Single().Result, report.Missing.Count), Is.EqualTo((expected, 0)));
     }
 
+    [TestCase(10000, VerificationResult.Confirmed)]
+    [TestCase(null, VerificationResult.Differs, Description = "two actions of the timer itself")]
+    public void AListCanCastTheSameTwiceInARound(int? secondAtMs, VerificationResult expected)
+    {
+        var seen = new AmbientObservation { Count = 7 };
+        seen.Intervals.AddRange([10000, 20000, 10100, 20050, 10000, 20000]);
+        foreach (var atMs in new int?[] { 0, secondAtMs })
+            script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 30000, RepeatMax = 30000 }, true) { AtMs = atMs });
+        var checks = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } }, spells, emotes).Checks;
+        Assert.That(checks.Select(c => c.Result), Is.All.EqualTo(expected));
+    }
+
     [TestCase(AmbientKind.Spell, 9000, VerificationResult.Plausible)]
     [TestCase(AmbientKind.Spell, 600000, VerificationResult.Differs)]
     [TestCase(AmbientKind.Lines, 600000, VerificationResult.Plausible, Description = "the player can be too far away to hear it")]
