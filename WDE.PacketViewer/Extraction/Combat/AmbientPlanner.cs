@@ -343,6 +343,12 @@ internal sealed class AmbientPlanner
         }
         var regular = choice == null ? seen.RegularPauses : null;
         var (min, max) = regular is { } pauses ? new TimeRange(TimeRounding.Down(pauses.Min), TimeRounding.Up(pauses.Max)) : TimerOf(choice?.Pauses ?? seen.Intervals);
+        // a timer is not that irregular: something else starts the action
+        if (max > min * AmbientObservation.MaxSpread && choice == null)
+        {
+            plan.Notes.Add($"{namer.NameOf(key, seen)} is not in the draft: {seen.Count.Times()} with pauses of {new TimeRange(min, max)}, which are too different for a timer. Rather a scene (sniff_scene_draft), or a reaction to something");
+            return;
+        }
         if (choice != null)
             plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
                            $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. So one timer casts a random one");
@@ -378,9 +384,6 @@ internal sealed class AmbientPlanner
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
                            $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");
-        // a timer is not that irregular: something else starts the action
-        if (max > min * AmbientObservation.MaxSpread && choice == null)
-            plan.Notes.Add(DraftQuestion.Of("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something"));
         TellWho(namer.NameOf(key, seen), seen, key.Kind == AmbientKind.Spell && spells.IsAroundCaster(key.Spell));
     }
 

@@ -297,7 +297,7 @@ public sealed class AmbientObserver
                     seen.AddEmote(unit.Guid, (uint)emote);
                     AddSound(e, seen);
                     AddPauses(e, AmbientKey.Emotes, unit);
-                    foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs))
+                    foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs).Concat(unit.Record.Hits.HitsOfPlayersAt(unit.Guid, e.TimeMs)))
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
                     break;
                 case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed
