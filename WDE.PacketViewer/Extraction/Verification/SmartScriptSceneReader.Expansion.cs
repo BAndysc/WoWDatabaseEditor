@@ -76,7 +76,7 @@ public partial class SmartScriptSceneReader
             scene.Notes.Add($"The times on the {name} are computed from the distances and the speed");
             var template = await library.TemplateOf(walk.Actor.Entry);
             var from = walk.From ?? (endsOfWalks.TryGetValue(walk.Actor, out var end) ? (ScenePosition?)end : null)
-                ?? await library.SpawnOf(walk.Actor.Entry, points[0].Position) ?? points[0].Position;
+                ?? await library.StartOf(walk.Actor.Entry, points[0].Position) ?? points[0].Position;
             var (reached, ended) = walk.IsEscort ? (SmartEventType.WaypointReached, SmartEventType.WaypointEnded) : (SmartEventType.MovementPathReached, SmartEventType.MovementPathEnded);
             var leaves = walk.GoesAt;
             var time = leaves;

@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
+
+/// <summary>What a creature does when it comes to a point of its path.</summary>
+internal readonly record struct SmartPathScript(List<SmartAction> Actions);
 
 /// <summary>The new paths of a scene. Creatures can go the same way together.</summary>
 internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDialect dialect, List<string> notes)
@@ -23,13 +27,35 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
         foreach (var known in paths)
             if (known.Runs == step.Runs && known.Route.Points.SequenceEqual(route.Points))
                 return known.Path;
-        var path = lastPaths[step.Entry] = await FindFree(step.Entry, lastPaths.TryGetValue(step.Entry, out var lastPath) ? lastPath + 1 : 0);
+        var path = await NextFree(step.Entry);
         paths.Add((route, step.Runs, path));
         drafts.AddRange(dialect.DraftPath(path, route, step.Runs));
         notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), " +
                   $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}{step.FacingAfterPath}");
         return path;
     }
+
+    /// <summary>One which nobody else uses: scripts start at its points.</summary>
+    public async Task<SceneWay<SmartPathScript>> LongWayOf(SceneStep step, SceneRoute route)
+    {
+        var path = await NextFree(step.Entry);
+        var way = new SceneWay<SmartPathScript>(route, path, step.Time, step.Time + step.MovesMs);
+        notes.Add(SceneWay.Describe(step, $"path {path}"));
+        return way;
+    }
+
+    /// <summary>All of its scripts are written.</summary>
+    public IEnumerable<SmartEvent> Finish(SceneWay<SmartPathScript> way, bool runs)
+    {
+        var path = (uint)way.Path;
+        drafts.AddRange(dialect.DraftPath(path, way.Route, runs));
+        var scripts = way.Scripts;
+        for (int point = 1; point <= scripts.Count; ++point)
+            if (scripts[point - 1] is { } script)
+                yield return (point == scripts.Count ? dialect.PathEnded(path, point) : new SmartEvent { Id = dialect.PathPointReached, Params = [point, path] }) with { Actions = script.Actions };
+    }
+
+    private async Task<uint> NextFree(uint entry) => lastPaths[entry] = await FindFree(entry, lastPaths.TryGetValue(entry, out var lastPath) ? lastPath + 1 : 0);
 
     private async Task<uint> FindFree(uint entry, uint from)
     {

@@ -14,39 +14,80 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="Others">the first step of each actor but the main one</param>
 /// <param name="LastSignal">which other scenes use: the actors of this one have the numbers after it</param>
 /// <param name="Notes">for who reads the draft</param>
-internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScenePaths Paths, IReadOnlyList<SceneStep> Others, long LastSignal, List<string> Notes);
+internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScenePaths Paths, IReadOnlyList<SceneStep> Others, long LastSignal, List<string> Notes)
+{
+    /// <summary>They share a script, but each goes its own way.</summary>
+    public bool HasSeveral(uint entry) => Others.Any(o => o.Entry == entry && o.Number > 1);
+}
 
 /// <summary>Writes the steps of one actor as an inline action list.</summary>
 /// <param name="scene">of the actor</param>
 /// <param name="texts">of its entry</param>
-/// <param name="player">who takes part in the scene</param>
+/// <param name="starter">the player who takes part in the scene</param>
 /// <param name="startsAt">when its list starts</param>
 /// <param name="toStart">the actors which it starts, as soon as they are there</param>
-internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget player, long startsAt, Queue<SceneStep> toStart)
+internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget starter, long startsAt, Queue<SceneStep> toStart)
 {
     private readonly List<string> notes = scene.Notes;
-    private readonly List<SmartAction> actions = [BeginList()];
+    private List<SmartAction> actions = [BeginList()];
     private long time = startsAt;
     private int point = 1;
     private bool? runs;
+    private SmartTarget player = starter;
+    /// <summary>The last long way: what comes then starts at its points. Null = there was none.</summary>
+    private SceneWay<SmartPathScript>? way;
+    private bool isAtEndOfWay;
 
-    public async Task<List<SmartAction>> Write(IEnumerable<SceneStep> steps)
+    /// <summary>What it does on its long ways, after <see cref="Write(IReadOnlyList{SceneStep})"/>.</summary>
+    public List<SmartEvent> OnWays { get; } = [];
+
+    /// <returns>the actions of the start</returns>
+    public async Task<List<SmartAction>> Write(IReadOnlyList<SceneStep> steps)
     {
+        var first = actions;
         StartOthers(time);
-        foreach (var step in steps)
+        for (int i = 0; i < steps.Count; ++i)
         {
+            var step = steps[i];
+            if (way != null && !isAtEndOfWay && step.Time > time + SceneWay.SamePlaceMs)
+                GoOnAtPoint(way, step.Time);
             StartOthers(step.Time);
             WaitUntil(step.Time);
-            await Write(step);
+            if ((way == null || isAtEndOfWay) && !scene.HasSeveral(step.Entry) && SceneWay.IsLong(steps, i))
+                await GoLongWay(step, step.Route!);
+            else
+                await Write(step);
         }
         StartOthers(long.MaxValue);
-        return actions;
+        FinishWay();
+        return first;
+    }
+
+    private async Task GoLongWay(SceneStep step, SceneRoute route)
+    {
+        FinishWay();
+        (way, runs, isAtEndOfWay) = (await scene.Paths.LongWayOf(step, route), step.Runs, false);
+        actions.Add(scene.Dialect.StartPath((uint)way.Path, step.Runs) with { Source = Self });
+    }
+
+    /// <summary>The next point has an event of its own. Nobody made it happen, so the player is the one who is there.</summary>
+    private void GoOnAtPoint(SceneWay<SmartPathScript> on, long moment)
+    {
+        actions = [BeginList()];
+        player = new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch]);
+        (time, isAtEndOfWay) = (on.StartAt(moment, new SmartPathScript(actions)), on.IsAtEnd(moment));
+    }
+
+    private void FinishWay()
+    {
+        if (way != null)
+            OnWays.AddRange(scene.Paths.Finish(way, runs == true));
     }
 
     private void WaitUntil(long moment)
     {
-        if (moment > time)
-            actions.Add(Pause(moment - time));
+        if ((way == null ? moment - time : TimeRounding.Pause(moment - time)) is > 0 and var pause)
+            actions.Add(Pause(pause));
         time = Math.Max(time, moment);
     }
 

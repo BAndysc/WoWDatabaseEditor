@@ -157,6 +157,16 @@ public sealed class ActorPlaces
         return last;
     }
 
+    /// <summary>Where the only one of the entry is when the scene begins, or when it appears.</summary>
+    /// <returns>null = there are several, or it is not known</returns>
+    public ScenePosition? StartOf(uint entry)
+    {
+        if (guidsOf[entry].Take(2).Count() != 1)
+            return null;
+        var actor = actors.Find(a => a.Entry == entry);
+        return PlaceOf(actor, 0) ?? (actor.Ways is [var first, ..] ? first.PlaceAt(first.TimeMs) : null);
+    }
+
     /// <summary>Between the closest creatures of the two entries.</summary>
     /// <param name="a">an entry</param>
     /// <param name="b">another one, or the same: then between two of its creatures</param>

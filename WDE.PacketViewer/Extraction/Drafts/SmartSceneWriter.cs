@@ -131,7 +131,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         // the main actor starts the others, as soon as they are there
         var toStart = new Queue<SceneStep>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number))).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
         var startsAt = summons.TryGetValue((entry, actor.Key), out var summoned) ? summoned : actor.First().AppearedAt ?? -(trigger?.DelayMs ?? 0);
-        var actions = await new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart).Write(actor);
+        var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart);
+        var actions = await writer.Write([.. actor]);
 
         if (isMain && IsStartedByTrigger)
         {
@@ -148,6 +149,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             events.Add(new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [repeat.Min, repeat.Max, repeat.Min, repeat.Max], Actions = actions });
         else
             events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.LastSignal + actor.Key], Actions = actions });
+        events.AddRange(writer.OnWays);
     }
 
     /// <summary>The player who started the scene, not another one who stands closer.</summary>

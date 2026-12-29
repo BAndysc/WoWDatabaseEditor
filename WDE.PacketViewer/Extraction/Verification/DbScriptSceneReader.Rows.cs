@@ -93,7 +93,7 @@ public partial class DbScriptSceneReader
                     runs[source] = forced == DbScriptForcedMovement.Run;
                 var isShared = ((DbScriptMovementFlags)row[DbScriptParameters.Flags]).HasFlag(DbScriptMovementFlags.WaypointPath);
                 await Follow(new CreaturePath(isShared ? null : source.Entry, (long)row[DbScriptParameters.PathId]), source, time, isOptional, depth,
-                    row.Variant == DbScriptParameters.SplineVariant ? (float)row[DbScriptParameters.Speed] : 0);
+                    row.Variant == DbScriptParameters.SplineVariant ? (float)row[DbScriptParameters.Speed] : null);
                 return;
             }
             // the target of the command is the one who does it

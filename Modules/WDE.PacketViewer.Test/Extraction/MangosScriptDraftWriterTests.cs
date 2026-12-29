@@ -169,6 +169,31 @@ public class MangosScriptDraftWriterTests
         Assert.That(notes, Has.Some.Contains("comes 4 s later"));
     }
 
+    /// <summary>A fight on the way delays what comes then as well.</summary>
+    [Test]
+    public async Task WhatHappensOnALongWayIsInTheScriptsOfItsPoints()
+    {
+        static SceneStep Step(long time, uint entry = 7) => new() { Kind = SceneStepKind.Emote, Entry = entry, Time = time, Id = 5 };
+        // 100 yd in 20 s
+        SceneStep way = new()
+        {
+            Kind = SceneStepKind.Move, Entry = 7, Time = 1000, MovesMs = 20000, Runs = true, Position = [50, 50, 0],
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+        };
+        static string Rows(SniffScriptDraft draft) => string.Join("; ", Json(draft)["rows"]!.Select(r => r["ScriptId"] != null ? $"{r["PositionX"]} {r["PositionY"]} {r["ScriptId"]}" : $"{r["milliseconds"] ?? r["command"]}"));
+
+        var drafts = await Writer(new OpenRelays()).Scene(7, [Step(0), way, Step(6000), Step(11000), Step(21000), Step(24000)], null, null, []);
+        Assert.That(drafts.Select(Rows), Is.EqualTo(new[]
+        {
+            "25 0 700; 50 0 701; 50 50 702", // the first one is a new point
+            "1; 1000; 21; 20", "1", "1", "1; 3000; 1; 21"
+        }));
+
+        // what others do then does not need a point of its own
+        drafts = await Writer(new OpenRelays()).Scene(7, [Step(0), way, Step(8000, 8), Step(10000, 8), Step(22000, 8)], null, null, []);
+        Assert.That(drafts.Select(Rows), Is.EqualTo(new[] { "35 0 700; 50 0 0; 50 50 701", "1; 1000; 21; 20", "1; 2000; 1", "21; 1000; 1" }));
+    }
+
     [TestCase(0, 35)]
     [TestCase(30, 25, Description = "the enemy can step back and is still in reach")]
     [TestCase(100, 35)]

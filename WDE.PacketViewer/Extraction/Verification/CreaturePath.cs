@@ -52,7 +52,7 @@ public readonly record struct CreaturePath(uint? Entry, long Id)
         if (Entry != null)
             return [];
         var id = Id;
-        return [.. drafts.RowsOf<MangosWaypointRow>(MangosWaypointRow.Table).Where(r => r.PathId == id).OrderBy(r => r.Point).Select(r => new PathPoint(new ScenePosition(r.X, r.Y, r.Z), 0, 0))];
+        return [.. drafts.RowsOf<MangosWaypointRow>(MangosWaypointRow.Table).Where(r => r.PathId == id).OrderBy(r => r.Point).Select(r => new PathPoint(new ScenePosition(r.X, r.Y, r.Z), 0, r.ScriptId))];
     }
 
     public async Task<IReadOnlyList<PathPoint>> Read(IMySqlExecutor executor)

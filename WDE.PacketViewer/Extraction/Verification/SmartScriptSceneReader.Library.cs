@@ -12,7 +12,7 @@ namespace WDE.PacketViewer.Extraction.Verification;
 public partial class SmartScriptSceneReader
 {
     /// <summary>The scripts and the texts, of the drafts before the ones of the editor.</summary>
-    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits, uint mainEntry)
+    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry)
     {
         /// <returns>null = it has another entry than the creature with the script, or it can be any spawn</returns>
         public bool? IsByAnother(SmartActor actor) => actor.Entry == mainEntry && (actor.IsAnother || actor.Spawn == null) ? actor.IsAnother : null;
@@ -64,7 +64,9 @@ public partial class SmartScriptSceneReader
             reader.dialect.PathOf(drafts, path) is { Count: > 0 } drafted ? drafted : await reader.dialect.PathOf(reader.database, path);
         public async Task<IReadOnlyList<SmartPathPoint>> MovementPathOf(uint path) =>
             reader.dialect.MovementPathOf(drafts, path) is { Count: > 0 } drafted ? drafted : await reader.dialect.MovementPathOf(reader.database, path);
-        public Task<ScenePosition?> SpawnOf(uint entry, ScenePosition firstPoint) => PathTravel.SpawnOf(reader.database, entry, firstPoint);
+        /// <summary>Where it stands before it goes: at its spawn, or where the sniff shows it.</summary>
+        public async Task<ScenePosition?> StartOf(uint entry, ScenePosition firstPoint) => await PathTravel.SpawnOf(reader.database, entry, firstPoint) ?? seen?.StartOf(entry);
+
         public Task<ICreatureTemplate?> TemplateOf(uint entry) => reader.database.GetCreatureTemplate(entry);
 
         public async Task<IReadOnlyList<string>> TextsOf(uint entry, long group)

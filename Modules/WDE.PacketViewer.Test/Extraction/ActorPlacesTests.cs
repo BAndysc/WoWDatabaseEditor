@@ -166,4 +166,15 @@ public class ActorPlacesTests
     [TestCase(120f, 30000, true)]
     public void WhoWalksAwayIsNotThereAnyMore(float x, int time, bool isThere) =>
         Assert.That(Places().IsAt(Other, new ScenePosition(x, 0, 0), time, 2), Is.EqualTo(isThere));
+
+    [Test]
+    public void TheStartIsWhereItAppearsOrStands()
+    {
+        var objects = new[] { ("main", 1u), ("other", 2u), ("a", 3u), ("b", 3u) }.ToDictionary(o => o.Item1, o => new SniffObjectInfo { Guid = o.Item1, Entry = o.Item2 });
+        var places = new ActorPlaces([At("main", 0, SniffEventType.InRange, 7), At("a", 0, SniffEventType.InRange, 1), At("b", 0, SniffEventType.InRange, 2),
+            At("other", SceneStart + 5000, SniffEventType.Spawn, 30)], ["main", "other", "a", "b"], objects, SceneStart);
+        Assert.That(places.StartOf(1)?.X, Is.EqualTo(7));
+        Assert.That(places.StartOf(2)?.X, Is.EqualTo(30), "it comes later");
+        Assert.That(places.StartOf(3), Is.Null, "nobody knows which one");
+    }
 }

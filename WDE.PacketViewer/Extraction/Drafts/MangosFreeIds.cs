@@ -15,16 +15,21 @@ internal sealed class MangosFreeIds(IMySqlExecutor executor, IMcpToolCaller tool
     /// <summary>Where the ids of a creature begin.</summary>
     public static long FirstOf(uint entry) => (long)entry * IdsOfCreature;
 
-    public async Task<long> FindRelay(uint entry, long from = 0)
+    public Task<long> FindRelay(uint entry, long from = 0) => FindScript(DbScriptTable.Relay, entry, from);
+
+    /// <summary>Of a script which a point of a path starts.</summary>
+    public Task<long> FindMovementScript(uint entry, long from = 0) => FindScript(DbScriptTable.CreatureMovement, entry, from);
+
+    private async Task<long> FindScript(DbScriptTable table, uint entry, long from)
     {
-        var relay = Math.Max(from, FirstOf(entry));
+        var script = Math.Max(from, FirstOf(entry));
         while (true)
         {
-            relay = await Find(DbScriptTable.Relay, relay);
+            script = await Find(table, script);
             // the scene drafted before can be open in the editor, not saved yet
-            if (!await IsOpenRelay(relay))
-                return relay;
-            relay++;
+            if (!await IsOpen(new DbScriptReference(table, script)))
+                return script;
+            script++;
         }
     }
 
@@ -44,13 +49,13 @@ internal sealed class MangosFreeIds(IMySqlExecutor executor, IMcpToolCaller tool
         return free;
     }
 
-    private async Task<bool> IsOpenRelay(long relay)
+    private async Task<bool> IsOpen(DbScriptReference script)
     {
         if (!tools.Has(ScriptTools.DbScriptGet))
             return false;
         try
         {
-            return DraftJson.Read<DbScriptContent>(await tools.Call(ScriptTools.DbScriptGet, new DbScriptReference(DbScriptTable.Relay, relay))).Rows is { Count: > 0 };
+            return DraftJson.Read<DbScriptContent>(await tools.Call(ScriptTools.DbScriptGet, script)).Rows is { Count: > 0 };
         }
         catch (McpNotFoundException) // there is no such script
         {

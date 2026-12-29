@@ -121,6 +121,30 @@ public class SmartScriptDraftWriterTests
         Assert.That($"{e["id"]} [{string.Join(" ", e["params"]!)}]: {string.Join("; ", e["actions"]!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}"))}", Is.EqualTo(expected));
     }
 
+    private static IEnumerable<TestCaseData> LongWays()
+    {
+        yield return new TestCaseData(new WrathSmartScriptDialect(), "38 1 1 9997 5 53 | 40 1 100 9997 5 | 40 3 100 9997 5 | 58 4 100 9997 5 9996 5").SetName("LongWayOnTrinity");
+        yield return new TestCaseData(new MasterSmartScriptDialect(), "38 1 1 9997 5 53 | 40 1 100 9997 5 | 40 3 100 9997 5 | 58 4 100 9997 5 9996 5").SetName("LongWayOnTrinityMaster");
+        yield return new TestCaseData(new AzerothSmartScriptDialect(), "38 1 1 9997 5 48 232 | 108 1 100 9997 5 | 108 3 100 9997 5 | 109 0 100 9997 5 9996 5 48").SetName("LongWayOnAzerothCore");
+    }
+
+    /// <summary>A fight on the way delays what comes then as well: it waits for the points, not for the time.</summary>
+    [TestCaseSource(nameof(LongWays))]
+    public async Task WhatHappensOnALongWayWaitsForItsPoints(ISmartScriptDialect dialect, string script)
+    {
+        static SceneStep Step(long time) => new() { Kind = SceneStepKind.Emote, Entry = 1, Time = time, Id = 5 };
+        // 100 yd in 20 s
+        SceneStep way = new()
+        {
+            Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 20000, Runs = true, Position = [50, 50, 0],
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(40, 0, 0), new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+        };
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), dialect);
+        var drafts = await writer.Scene(1, [Step(0), way, Step(4000), Step(10000), Step(20000), Step(23000)], null, null, []);
+        var events = Json(drafts[^1]).SelectToken("script.events")!;
+        Assert.That(string.Join(" | ", events.Select(e => $"{e["id"]} {string.Join(" ", e["params"]!.Take(2))} {string.Join(" ", e["actions"]!.Select(a => a["id"]))}")), Is.EqualTo(script));
+    }
+
     [Test]
     public async Task SummonStartsWhenItIsThere()
     {

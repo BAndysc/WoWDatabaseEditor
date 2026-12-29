@@ -103,6 +103,9 @@ public sealed record MangosWaypointRow
     public required float Y { get; init; }
     [JsonPropertyName("PositionZ")]
     public required float Z { get; init; }
+    /// <summary>In dbscripts_on_creature_movement, 0 = none.</summary>
+    [JsonPropertyName(nameof(ScriptId))]
+    public long ScriptId { get; init; }
 }
 
 /// <summary>The paths which creatures walk on their own (CMaNGOS).</summary>

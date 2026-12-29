@@ -13,7 +13,7 @@ public partial class DbScriptSceneReader
 {
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
     private sealed partial class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts,
-        ScriptDrafts allDrafts, IDbcSpellService? spells, SpellHits hits, uint mainEntry)
+        ScriptDrafts allDrafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry)
     {
         /// <summary>It is there already.</summary>
         private const float SamePlaceYards = 1;
@@ -210,7 +210,7 @@ public partial class DbScriptSceneReader
         }
 
         /// <summary>Goes along a path once, with the scripts and the pauses of its points. Speed 0 = the one of the creature.</summary>
-        public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth, float speed = 0)
+        public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth, float? splineSpeed = null)
         {
             var points = path.Read(allDrafts) is { Count: > 0 } drafted ? drafted : await path.Read(reader.executor);
             if (points.Count == 0)
@@ -222,7 +222,7 @@ public partial class DbScriptSceneReader
             var template = await reader.database.GetCreatureTemplate(actor.Entry);
             if (!places.ContainsKey(actor))
             {
-                if (await PathTravel.SpawnOf(reader.database, actor.Entry, points[0].Position) is { } spawn)
+                if ((await PathTravel.SpawnOf(reader.database, actor.Entry, points[0].Position) ?? seen?.StartOf(actor.Entry)) is { } spawn)
                     places[actor] = spawn;
                 else
                     scene.Notes.Add($"Where {actor.Entry} comes from is not known, it starts at the first point of the path");
@@ -230,6 +230,7 @@ public partial class DbScriptSceneReader
             var time = start;
             var leaves = start;
             var route = new List<ScenePosition>();
+            var speed = splineSpeed ?? 0;
             for (int i = 0; i < points.Count; ++i)
             {
                 var point = points[i];
@@ -243,8 +244,8 @@ public partial class DbScriptSceneReader
                     }
                     route.Add(point.Position);
                     time = time.Later(PathTravel.TimeOf(distance, speed > 0 ? speed : PathTravel.SpeedOf(isRunning, template)));
-                    // it goes without a stop to where it stops
-                    if (point.WaitMs != 0 || point.Script != 0 || i == points.Count - 1)
+                    // it goes without a stop to where it stops, a spline goes on while the scripts of its points run
+                    if (point.WaitMs != 0 || point.Script != 0 && splineSpeed == null || i == points.Count - 1)
                     {
                         scene.Steps.Add(new ScriptedStep
                         {

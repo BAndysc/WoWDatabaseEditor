@@ -29,14 +29,21 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private readonly Dictionary<Actor, bool> runs = new();
     /// <summary>Creatures can go the same way together.</summary>
     private readonly List<(SceneRoute Route, long Path)> routes = new();
-    private readonly List<SniffScriptDraft> paths = new(), relays = new();
+    private readonly List<SniffScriptDraft> paths = new(), scripts = new();
+    /// <summary>The last long way: what comes then is in the scripts of its points. Null = there was none.</summary>
+    private SceneWay<long>? way;
+    private bool isAtEndOfWay;
+    /// <summary>All long ways: which points have scripts is only known at the end.</summary>
+    private readonly List<SceneWay<long>> ways = [];
     private List<DbScriptRow> rows = new();
     /// <summary>The entries of which several objects appear.</summary>
     private HashSet<uint> objectsOf = [];
     /// <summary>Who the relay belongs to.</summary>
     private Actor leader = new(mainEntry, 1);
     private long time = -(trigger?.DelayMs ?? 0);
-    private long firstRelay, currentRelay, newestRelay;
+    private DbScriptReference current = new(DbScriptTable.Relay, 0);
+    private bool isFirst = true;
+    private long newestRelay, newestOfWay, lastPath;
 
     /// <summary>Where the first script is. The ones which it starts are relays.</summary>
     public DbScriptTable Table { get; init; } = DbScriptTable.Relay;
@@ -45,30 +52,36 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     /// <param name="relay">the id of the first script</param>
     public async Task<IReadOnlyList<SniffScriptDraft>> Write(IReadOnlyList<SceneStep> steps, long relay)
     {
-        firstRelay = currentRelay = relay;
+        current = new DbScriptReference(Table, relay);
         objectsOf = steps.Where(s => s.Kind == SceneStepKind.SummonObject).GroupBy(s => s.Id).Where(same => same.Skip(1).Any()).Select(same => same.Key).ToHashSet();
         newestRelay = Table == DbScriptTable.Relay ? relay : -1;
         for (int i = 0; i < steps.Count; ++i)
         {
             var step = steps[i];
-            if (step.Time > time)
-                rows.Add(DbScriptRow.Wait(step.Time - time));
+            if (IsAtNextPoint(step))
+                await GoOnAtPoint(way!, step.Time);
+            var pause = way == null ? step.Time - time : TimeRounding.Pause(step.Time - time);
+            if (pause > 0)
+                rows.Add(DbScriptRow.Wait(pause));
             time = step.Time;
             if (step.Kind == SceneStepKind.Despawn && Actor.Of(step) == leader && FindSuccessor(steps, i) is { } next)
                 await GoOnWith(next, step.Time);
+            else if (IsLongWay(steps, i))
+                await GoLongWay(step, step.Route!);
             else
                 await Write(step, RolesOf(step));
         }
-        FinishRelay();
+        FinishScript();
         NoteMissingObjects(steps);
-        return [.. paths, .. relays];
+        return [.. paths, .. ways.Select(w => DraftPath(w.Path, w.Route.Points, w.Scripts)), .. scripts];
     }
 
     /// <summary>The relay of an event has who made it happen as its source, and the creature as its target.</summary>
-    private void FinishRelay()
+    private void FinishScript()
     {
-        var isReversed = currentRelay == firstRelay && trigger?.IsPlayerTheSource(mainEntry) == true;
-        relays.Add(DbScript(currentRelay == firstRelay ? Table : DbScriptTable.Relay, currentRelay, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
+        var isReversed = isFirst && trigger?.IsPlayerTheSource(mainEntry) == true;
+        scripts.Add(DbScript(current.Type, current.Id, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
+        isFirst = false;
     }
 
     // ---- one step ----------------------------------------------------------------------------------
@@ -245,7 +258,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         {
             // a row has only one buddy: the caster gets a relay of its own, where the other one is the buddy
             var ofCaster = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
-            relays.Add(DbScript(DbScriptTable.Relay, ofCaster, [new DbScriptRow
+            scripts.Add(DbScript(DbScriptTable.Relay, ofCaster, [new DbScriptRow
             {
                 Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy,
                 Buddy = Nearest(target, step.TargetSearchDistance), Params = [new DbScriptParameter(DbScriptParameters.Spell, step.Id)]
@@ -261,20 +274,54 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private async Task FollowPath(SceneStep step, SceneRoute route, Roles roles)
     {
         var same = routes.FindIndex(p => p.Route.Points.SequenceEqual(route.Points));
-        var path = same != -1 ? routes[same].Path : await freeIds.FindPath(step.Entry, routes.Count > 0 ? routes[^1].Path + 1 : 0);
+        var path = same != -1 ? routes[same].Path : await freeIds.FindPath(step.Entry, lastPath + 1);
         if (same == -1)
         {
             routes.Add((route, path));
-            paths.Add(SniffScriptDraft.Insert(MangosWaypointRow.Table,
-                route.Points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z }).ToList()));
+            lastPath = path;
+            paths.Add(DraftPath(path, route.Points));
             notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), " +
                       $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the {MangosWaypointRow.Table} {path}{step.FacingAfterPath}");
         }
+        StartPath(step, route, path, roles);
+    }
+
+    private static SniffScriptDraft DraftPath(long path, IReadOnlyList<ScenePosition> points, IReadOnlyList<long?>? scriptsOfPoints = null) => SniffScriptDraft.Insert(MangosWaypointRow.Table,
+        points.Select((point, i) => new MangosWaypointRow { PathId = path, Point = i + 1, X = point.X, Y = point.Y, Z = point.Z, ScriptId = scriptsOfPoints?[i] ?? 0 }).ToList());
+
+    private void StartPath(SceneStep step, SceneRoute route, long path, Roles roles)
+    {
         runs[Actor.Of(step)] = step.Runs;
         AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.SplineVariant, [new(DbScriptParameters.PathId, path),
             new(DbScriptParameters.Flags, (int)DbScriptMovementFlags.WaypointPath),
             new(DbScriptParameters.ForcedMovement, (int)(step.Runs ? DbScriptForcedMovement.Run : DbScriptForcedMovement.Walk)),
             new(DbScriptParameters.Speed, route.IsSmooth ? Math.Round(route.Speed, 2) : 0)]);
+    }
+
+    private bool IsLongWay(IReadOnlyList<SceneStep> steps, int index) =>
+        Table == DbScriptTable.Relay && Actor.Of(steps[index]) == leader && (way == null || isAtEndOfWay) && SceneWay.IsLong(steps, index);
+
+    /// <summary>The next step begins at another point of the way. The others are the buddies of the leader there.</summary>
+    private bool IsAtNextPoint(SceneStep step) => way != null && !isAtEndOfWay &&
+        step.Time - time > (Actor.Of(step) == leader || way.IsAtEnd(step.Time) ? SceneWay.SamePlaceMs : SceneWay.LongPauseMs);
+
+    private async Task GoLongWay(SceneStep step, SceneRoute route)
+    {
+        var path = await freeIds.FindPath(step.Entry, lastPath + 1);
+        lastPath = path;
+        way = new SceneWay<long>(route, path, step.Time, step.Time + step.MovesMs);
+        ways.Add(way);
+        isAtEndOfWay = false;
+        notes.Add(SceneWay.Describe(step, $"{MangosWaypointRow.Table} {path}"));
+        StartPath(step, route, path, RolesOf(step));
+    }
+
+    /// <summary>The next point has a script of its own.</summary>
+    private async Task GoOnAtPoint(SceneWay<long> on, long moment)
+    {
+        FinishScript();
+        newestOfWay = await freeIds.FindMovementScript(mainEntry, newestOfWay + 1);
+        (rows, current, time, isAtEndOfWay) = ([], new DbScriptReference(DbScriptTable.CreatureMovement, newestOfWay), on.StartAt(moment, newestOfWay), on.IsAtEnd(moment));
     }
 
     private void Move(SceneStep step, float[] position, Roles roles)
@@ -307,10 +354,10 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         else
             time = next.AppearedAt!.Value;
         Despawn(new Roles(DbScriptObject.OriginalSource, DbScriptObject.OriginalTarget, null));
-        FinishRelay();
+        FinishScript();
         notes.Add($"{leader.Entry} leaves before the end and a script stops without its source: the rest is the relay {rest} of {next.Entry}, " + (isThere ? "check that it is there by then"
             : $"which comes {(time - leavesAt).Seconds()} later. Nothing in the draft starts it: do it when the creature is spawned, or draft it as a scene of its own"));
-        (rows, currentRelay, leader) = ([], rest, Actor.Of(next));
+        (rows, current, leader, way) = ([], new DbScriptReference(DbScriptTable.Relay, rest), Actor.Of(next), null);
     }
 
     /// <summary>Who goes on with the scene after the step in which its actor leaves: rather one who acted already, then one who is there.</summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -23,6 +24,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public IDbcSpellService? Spells { get; init; }
     /// <summary>For the spells which choose their targets on their own.</summary>
     public SpellHits Hits { get; init; } = SpellHits.None;
+    /// <summary>Where the actors are in the sniff, null = not known.</summary>
+    public ActorPlaces? Places { get; init; }
     /// <summary>What the players of the sniff send.</summary>
     public PlayerEvents Events { get; init; } = PlayerEvents.None;
     /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>

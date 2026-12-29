@@ -44,7 +44,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var leader in LeadersOf(scripts))
         {
             var entry = Objects[leader].Entry;
-            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent };
+            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, Places = Places, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent };
             foreach (var scene in await reader.Read(scripts, content))
                 if (scenes.All(s => s.Name != scene.Name) && leaders.TryAdd(scene, leader))
                     scenes.Add(scene);
@@ -139,7 +139,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (steps.Count > 0)
             new SceneAttacks(sniff.Events, sniff.Melee, objects).Add(steps, actors, start, toPacket);
         foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start),
-            .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket)])
+            .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket), .. SceneTurns.RemoveOnTheWay(steps)])
             notes.Add($"Left out: {left.Count} moves of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");
         SceneFights.MarkCasts(steps, sniff.Events, start, spells);
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
