@@ -145,6 +145,22 @@ public class SmartScriptDraftWriterTests
         Assert.That(string.Join(" | ", events.Select(e => $"{e["id"]} {string.Join(" ", e["params"]!.Take(2))} {string.Join(" ", e["actions"]!.Select(a => a["id"]))}")), Is.EqualTo(script));
     }
 
+    /// <summary>The events of the points have no invoker.</summary>
+    [Test]
+    public async Task TheStartOfAnEscortRemembersThePlayer([Values(SceneStepKind.CompleteQuest, SceneStepKind.Emote)] SceneStepKind atEnd)
+    {
+        SceneStep way = new()
+        {
+            Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 20000, Position = [50, 50, 0],
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+        };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.QuestAccept, Id = 12688, Entry = 1, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, [way, new SceneStep { Kind = atEnd, Entry = 1, Time = 20000, Id = 12688, TargetsPlayer = true }], null, trigger, []);
+        var actions = Json(drafts[^1]).SelectToken("script.events")!.SelectMany(e => e["actions"]!).Select(a => $"{a["id"]} {a["params"]![0]} {a.SelectToken("source.id")} {a.SelectToken("target.id")}").ToList();
+        Assert.That(actions[1], atEnd == SceneStepKind.CompleteQuest ? Is.EqualTo("64 1 1 7") : Does.StartWith("53 "));
+        Assert.That(actions[^1], Is.EqualTo(atEnd == SceneStepKind.CompleteQuest ? "15 12688 12 " : "5 12688 1 "));
+    }
+
     [Test]
     public async Task SummonStartsWhenItIsThere()
     {

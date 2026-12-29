@@ -97,6 +97,8 @@ public partial class SmartScriptSceneReader
                     return step with { Kind = SceneStepKind.Faction, Ids = [id] };
                 case SmartActionType.CallKilledMonster:
                     return step with { Kind = SceneStepKind.KillCredit, Ids = [id] };
+                case SmartActionType.CallEventHappens or SmartActionType.CallGroupEventHappens:
+                    return step with { Kind = SceneStepKind.CompleteQuest, Ids = [id] };
                 case SmartActionType.RemoveAura when id != 0:
                     return step with { Kind = SceneStepKind.RemoveAura, Ids = [id] };
                 case SmartActionType.AttackStart:

@@ -188,6 +188,9 @@ public partial class DbScriptSceneReader
                 case EventAiActionType.KillCredit:
                     scene.Steps.Add(step with { Kind = SceneStepKind.KillCredit, Ids = [(uint)action.Params[0]] });
                     break;
+                case EventAiActionType.QuestEvent or EventAiActionType.QuestEventForAll:
+                    scene.Steps.Add(step with { Kind = SceneStepKind.CompleteQuest, Ids = [(uint)action.Params[0]] });
+                    break;
                 case EventAiActionType.Despawn:
                     scene.Steps.Add(step with { Kind = SceneStepKind.Despawn, Time = step.Time.Later((int)action.Params[0]) });
                     break;
@@ -209,9 +212,10 @@ public partial class DbScriptSceneReader
             }
         }
 
-        /// <summary>Goes along a path once, with the scripts and the pauses of its points. Speed 0 = the one of the creature.</summary>
-        public async Task Follow(CreaturePath path, Actor actor, TimeRange start, bool isOptional, int depth, float? splineSpeed = null)
+        /// <summary>The source goes along a path once, with the scripts and the pauses of its points. Speed 0 = the one of the creature.</summary>
+        public async Task Follow(CreaturePath path, Actors actors, TimeRange start, bool isOptional, int depth, float? splineSpeed = null)
         {
+            var actor = actors.Source;
             var points = path.Read(allDrafts) is { Count: > 0 } drafted ? drafted : await path.Read(reader.executor);
             if (points.Count == 0)
             {
@@ -258,7 +262,7 @@ public partial class DbScriptSceneReader
                 }
                 places[actor] = point.Position;
                 if (point.Script != 0)
-                    await Add(new DbScriptReference(DbScriptTable.CreatureMovement, point.Script), Actors.Alone(actor), time, isOptional, depth + 1);
+                    await Add(new DbScriptReference(DbScriptTable.CreatureMovement, point.Script), actors, time, isOptional, depth + 1);
                 time = time.Later(point.WaitMs);
             }
         }

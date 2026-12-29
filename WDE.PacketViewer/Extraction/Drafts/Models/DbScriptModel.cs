@@ -53,6 +53,7 @@ public enum DbScriptCommand
     Talk = 0,
     Emote = 1,
     Move = 3,
+    QuestExplored = 7,
     KillCredit = 8,
     RespawnObject = 9,
     Summon = 10,
@@ -121,7 +122,7 @@ public enum DbScriptForcedMovement
 public static class DbScriptParameters
 {
     public const string Text = "Text", Emote = "Emote", Sound = "Sound", Spell = "Spell", Run = "Run", X = "X", Y = "Y", Z = "Z", O = "O", Speed = "Speed", VerticalSpeed = "Vertical speed",
-        StandState = "Stand state", NpcFlags = "NPC flags", UnitFlags = "Unit flags", Mode = "Mode", Active = "Active", Faction = "Faction", GameObject = "Gameobject", Creature = "Creature", MainHand = "Main hand", OffHand = "Off hand", Ranged = "Ranged", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
+        StandState = "Stand state", NpcFlags = "NPC flags", UnitFlags = "Unit flags", Mode = "Mode", Active = "Active", Faction = "Faction", GameObject = "Gameobject", Creature = "Creature", Quest = "Quest", MainHand = "Main hand", OffHand = "Off hand", Ranged = "Ranged", DespawnDelay = "Despawn delay", Relay = "Relay", ResetFacing = "Reset facing",
         RandomTemplate = "Random template", PathId = "Path id", Flags = "Flags", ForcedMovement = "Forced movement",
         SearchCreature = "Search creature", PoolId = "Pool id", SearchCondition = "Search condition";
 

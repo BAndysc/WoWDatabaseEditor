@@ -23,5 +23,5 @@ internal sealed record DraftedScene(SniffSceneDraftInput Input, SniffEventCollec
     /// <summary>In the time of the sniff.</summary>
     public long StartMs => Content.StartMs;
     /// <summary>Something happens to the player: a timer can't start it.</summary>
-    public bool NeedsPlayer => Steps.Any(s => s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } or { Kind: SceneStepKind.KillCredit });
+    public bool NeedsPlayer => Steps.Any(s => s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } or { Kind: SceneStepKind.KillCredit or SceneStepKind.CompleteQuest });
 }

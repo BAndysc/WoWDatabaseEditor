@@ -40,6 +40,6 @@ public class SceneFightsTests
         List<SniffEvent> events = [new() { Type = SniffEventType.QuestObjectivesComplete, Packet = 200, TimeMs = 200, Quest = Quest }];
         if (credit is { } quest)
             events.Insert(0, new SniffEvent { Type = SniffEventType.QuestKillCredit, Packet = 100, TimeMs = 100, Quest = quest });
-        Assert.That(SceneNotes.OfCompletedQuests(events, 0, 1000, 0).Count(), Is.EqualTo(notes));
+        Assert.That(SceneNotes.OfCompletedQuests(events, [], 0, 1000, 0).Count(), Is.EqualTo(notes));
     }
 }

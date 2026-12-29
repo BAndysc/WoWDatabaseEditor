@@ -387,28 +387,17 @@ public static class SceneNotes
                 "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction");
     }
 
-    /// <summary>The server sends the credits of a quest one by one. When it completes a quest without one, something else than a kill does it.</summary>
-    private const int WithCreditMs = 1000;
-
-    /// <summary>Quests which are complete in the scene, and no credit tells why.</summary>
+    /// <summary>Quests which are complete in the scene, and neither a credit nor a step of the draft tells why.</summary>
     /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene</param>
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IEnumerable<string> OfCompletedQuests(IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, long startMs)
-    {
-        SniffEvent? credit = null;
-        foreach (var e in events)
-        {
-            if (e.Packet > toPacket)
-                yield break;
-            if (e.Type == SniffEventType.QuestKillCredit)
-                credit = e;
-            else if (e is { Type: SniffEventType.QuestObjectivesComplete, Quest: { } quest } && e.Packet >= fromPacket && !(credit?.Quest == quest && e.TimeMs - credit.TimeMs <= WithCreditMs))
-                yield return DraftQuestion.Of($"the quest {quest} is complete at {e.TimeMs - startMs} ms (packet {e.Packet}), and no credit of a kill came with it. The draft does not do it: " +
-                    "when neither an item nor an area of the quest explains it, a step of the scene has to complete the quest, and its template has to allow that");
-        }
-    }
+    public static IEnumerable<string> OfCompletedQuests(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, int fromPacket, int toPacket, long startMs) =>
+        from e in QuestCompletions.WithoutCredit(events, fromPacket, toPacket)
+        where !steps.Any(s => s.Kind == SceneStepKind.CompleteQuest && s.Id == e.Quest)
+        select DraftQuestion.Of($"the quest {e.Quest} is complete at {e.TimeMs - startMs} ms (packet {e.Packet}), and no credit of a kill came with it. The draft does not do it: " +
+            "when neither an item nor an area of the quest explains it, a step of the scene has to complete the quest, and its template has to allow that");
 
     /// <summary>The actors which change how they look, e.g. to an invisible trigger: that is no step of a draft.</summary>
     /// <param name="events">of the sniff</param>

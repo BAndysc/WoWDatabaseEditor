@@ -161,6 +161,11 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                     notes.Add($"The credit {step.Id} needs the player as the target of the script: start the relay from what the player does");
                 Add(roles, DbScriptCommand.KillCredit, [new(DbScriptParameters.Creature, step.Id)]);
                 break;
+            case SceneStepKind.CompleteQuest:
+                if (!hasPlayer)
+                    notes.Add($"The quest {step.Id} needs the player as the target of the script: start the relay from what the player does");
+                Add(roles, DbScriptCommand.QuestExplored, [new(DbScriptParameters.Quest, step.Id)]);
+                break;
             case SceneStepKind.Summon when step.Position != null:
                 AddVariant(roles, DbScriptCommand.Summon, step.SummonsActive ? DbScriptParameters.ActiveSummonVariant : null, SummonParameters(step));
                 break;

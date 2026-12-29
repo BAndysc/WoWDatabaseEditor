@@ -84,6 +84,7 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
     private static SceneDeed? DeedOf(SmartAction action) => action.Id switch
     {
         SmartActionType.CallKilledMonster => new SceneDeed(SceneStepKind.KillCredit, action.Params[0]),
+        SmartActionType.CallEventHappens => new SceneDeed(SceneStepKind.CompleteQuest, action.Params[0]),
         _ when action.Source.SpeakerOf(0) != 0 => null,
         SmartActionType.Talk => new SceneDeed(SceneStepKind.Talk, action.Params[0]),
         SmartActionType.SetOrientation => new SceneDeed(SceneStepKind.Turn),

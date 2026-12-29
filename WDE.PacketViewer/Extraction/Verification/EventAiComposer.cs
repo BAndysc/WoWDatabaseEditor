@@ -44,6 +44,9 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
                 case EventAiActionType.KillCredit:
                     deeds.Add(new SceneDeed(SceneStepKind.KillCredit, action.Params[0]));
                     break;
+                case EventAiActionType.QuestEvent or EventAiActionType.QuestEventForAll:
+                    deeds.Add(new SceneDeed(SceneStepKind.CompleteQuest, action.Params[0]));
+                    break;
                 case EventAiActionType.SetFacing:
                     deeds.Add(new SceneDeed(SceneStepKind.Turn));
                     break;
@@ -91,6 +94,7 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
     {
         DbScriptCommand.Talk => DbScriptSceneReader.TextIdsOf(row).Select(text => new SceneDeed(SceneStepKind.Talk, text)),
         DbScriptCommand.KillCredit => [new SceneDeed(SceneStepKind.KillCredit, (long)row[DbScriptParameters.Creature])],
+        DbScriptCommand.QuestExplored => [new SceneDeed(SceneStepKind.CompleteQuest, (long)row[DbScriptParameters.Quest])],
         DbScriptCommand.Face => [new SceneDeed(SceneStepKind.Turn)],
         DbScriptCommand.Despawn when row.Target != DbScriptObject.Buddy => [new SceneDeed(SceneStepKind.Despawn)],
         _ => []

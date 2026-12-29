@@ -265,7 +265,7 @@ public partial class SmartScriptSceneReader
         private async Task AddStep(SmartAction action, ScriptRow place, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)
         {
             // the source is the one who gets it, or what appears
-            if (action.Id is SmartActionType.CallKilledMonster or SmartActionType.RespawnObject)
+            if (action.Id is SmartActionType.CallKilledMonster or SmartActionType.CallEventHappens or SmartActionType.CallGroupEventHappens or SmartActionType.RespawnObject)
                 actor = self;
             if (actor.Entry == 0)
                 return;

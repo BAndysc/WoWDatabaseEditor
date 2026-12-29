@@ -147,7 +147,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         var actor = otherGiver is { } giver ? new Actor(giver)
             : new Actor(reading.MainEntry, IsAnother: root.Script is { Type: DbScriptTable.Event or DbScriptTable.CreatureMovement } ? null : false);
         if (root.Path is { } path)
-            await expansion.Follow(path, actor, default, false, 0);
+            await expansion.Follow(path, Actors.Alone(actor), default, false, 0);
         else
             await expansion.Add(root.Script!, ActorsOf(root.Script!, actor, reading), default, false, 0);
         // e.g. the player talks to one of the entry, and another one is summoned for the scene

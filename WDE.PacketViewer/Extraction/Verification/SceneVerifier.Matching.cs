@@ -12,7 +12,7 @@ public sealed partial class SceneVerifier
 
     /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
     private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump
-        or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit or SceneStepKind.SummonObject;
+        or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit or SceneStepKind.CompleteQuest or SceneStepKind.SummonObject;
 
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
@@ -26,7 +26,7 @@ public sealed partial class SceneVerifier
     private static bool IsSame(ScriptedStep script, SceneStep step)
     {
         // the sniff does not tell who does it
-        if (script.Kind is SceneStepKind.KillCredit or SceneStepKind.SummonObject)
+        if (script.Kind is SceneStepKind.KillCredit or SceneStepKind.CompleteQuest or SceneStepKind.SummonObject)
             return step.Kind == script.Kind && script.Ids.Contains(step.Id);
         if (script.Entry != step.Entry && !step.IsSummonerUnknown || script.Kind != step.Kind && !(IsEmote(script.Kind) && IsEmote(step.Kind)))
             return false;

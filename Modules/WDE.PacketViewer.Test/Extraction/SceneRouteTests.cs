@@ -61,8 +61,39 @@ public class SceneRouteTests
         Assert.That(notes, Has.Some.Contains("a path of 2 points"));
         Assert.That(drafts[0].Tool, Is.EqualTo(ScriptTools.TableChange), "the path is there before the script starts it");
 
-        await Confirm(new SmartScriptSceneReader(database, new NoMcpToolCaller(), dialect), drafts);
+        await Confirm(new SmartScriptSceneReader(database, new NoMcpToolCaller(), dialect), drafts, Flight());
     }
+
+    /// <summary>The player of the quest is still the one at the end of the way.</summary>
+    [TestCaseSource(nameof(Dialects))]
+    public async Task TheEndOfAnEscortIsConfirmed(ISmartScriptDialect dialect)
+    {
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var drafts = await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), dialect).Scene(Entry, Escort(), null, QuestIsAccepted, []);
+        await Confirm(new SmartScriptSceneReader(database, new NoMcpToolCaller(), dialect), drafts, Escort());
+    }
+
+    [Test]
+    public async Task TheEndOfAnEscortOfADbScriptIsConfirmed()
+    {
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var executor = DispatchProxy.Create<IMySqlExecutor, MangosScriptDraftWriterTests.NoRows>();
+        var tools = new NoMcpToolCaller();
+        var drafts = await new MangosScriptDraftWriter(database, executor, tools).Scene(Entry, Escort(), null, QuestIsAccepted, []);
+        await Confirm(new DbScriptSceneReader(database, executor, tools, []), drafts, Escort());
+    }
+
+    private static readonly SceneTrigger QuestIsAccepted = new() { Kind = SceneTriggerKind.QuestAccept, Id = 12, Entry = Entry, TimeMs = 0, Description = "" };
+
+    private static SceneStep[] Escort() =>
+    [
+        new()
+        {
+            Kind = SceneStepKind.Move, Entry = Entry, Actor = "a", Time = 0, MovesMs = 15000, Position = [30, 0, 0], Runs = false,
+            Route = SceneRoute.Of(Move(false, 15000, [15, 12, 0], [30, 0, 0]))
+        },
+        new() { Kind = SceneStepKind.CompleteQuest, Entry = Entry, Actor = "a", Time = 17000, Id = 12, TargetsPlayer = true }
+    ];
 
     [Test]
     public async Task ADraftedPathOfADbScriptIsConfirmed()
@@ -71,14 +102,16 @@ public class SceneRouteTests
         var executor = DispatchProxy.Create<IMySqlExecutor, MangosScriptDraftWriterTests.NoRows>();
         var tools = new NoMcpToolCaller();
         var drafts = await new MangosScriptDraftWriter(database, executor, tools).Scene(Entry, [Flight()], null, null, []);
-        await Confirm(new DbScriptSceneReader(database, executor, tools, []), drafts);
+        await Confirm(new DbScriptSceneReader(database, executor, tools, []), drafts, Flight());
     }
 
-    private static async Task Confirm(ISniffSceneReader reader, IReadOnlyList<SniffScriptDraft> drafts)
+    private static async Task Confirm(ISniffSceneReader reader, IReadOnlyList<SniffScriptDraft> drafts, params SceneStep[] seen)
     {
-        var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(Entry, [Entry], []))).Single();
-        var result = SceneVerifier.Verify(scene, [], [Flight()], [Entry], Substitute.For<IDbcSpellService>());
-        Assert.That(result.Score, Is.EqualTo(100), string.Join("; ", result.Steps.Select(s => s.Why)));
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = Entry } };
+        var places = new ActorPlaces([new SniffEvent { Type = SniffEventType.InRange, Guid = "a", TimeMs = 0, Position = [0, 0, 0] }], ["a"], objects, 0);
+        var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(Entry, [Entry], []) { Places = places })).First(s => s.Steps.Count > 0);
+        var result = SceneVerifier.Verify(scene, [], seen, [Entry], Substitute.For<IDbcSpellService>());
+        Assert.That((result.Score, result.Missing.Count), Is.EqualTo((100, 0)), string.Join("; ", result.Steps.Select(s => s.Why)));
     }
 
     [Test]

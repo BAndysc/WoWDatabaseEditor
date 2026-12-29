@@ -92,13 +92,13 @@ public partial class DbScriptSceneReader
                 if ((DbScriptForcedMovement)row[DbScriptParameters.ForcedMovement] is var forced and (DbScriptForcedMovement.Walk or DbScriptForcedMovement.Run))
                     runs[source] = forced == DbScriptForcedMovement.Run;
                 var isShared = ((DbScriptMovementFlags)row[DbScriptParameters.Flags]).HasFlag(DbScriptMovementFlags.WaypointPath);
-                await Follow(new CreaturePath(isShared ? null : source.Entry, (long)row[DbScriptParameters.PathId]), source, time, isOptional, depth,
+                await Follow(new CreaturePath(isShared ? null : source.Entry, (long)row[DbScriptParameters.PathId]), new Actors(source, target, areSame), time, isOptional, depth,
                     row.Variant == DbScriptParameters.SplineVariant ? (float)row[DbScriptParameters.Speed] : null);
                 return;
             }
             // the target of the command is the one who does it
             var actor = row.Command == DbScriptCommand.Despawn ? target : source;
-            if (actor.Entry == 0 && row.Command is not (DbScriptCommand.KillCredit or DbScriptCommand.RespawnObject))
+            if (actor.Entry == 0 && row.Command is not (DbScriptCommand.KillCredit or DbScriptCommand.QuestExplored or DbScriptCommand.RespawnObject))
             {
                 // (what the player does is no step)
                 if (lost == LostReason.None && await Read(row, actor) is { Kind: SceneStepKind.Cast } cast)
@@ -115,7 +115,7 @@ public partial class DbScriptSceneReader
                 lost = LostReason.SourceIsGone;
             if (lost == LostReason.None && !await HasSpawn(row))
                 lost = LostReason.NoSuchSpawn;
-            if (lost == LostReason.None && row.Command == DbScriptCommand.KillCredit && !source.CanBePlayer && !target.CanBePlayer)
+            if (lost == LostReason.None && row.Command is DbScriptCommand.KillCredit or DbScriptCommand.QuestExplored && !source.CanBePlayer && !target.CanBePlayer)
                 lost = LostReason.NoPlayer;
             // (a buddy can be another creature of the entry)
             if (step.Kind == SceneStepKind.Despawn && !isOptional && lost == LostReason.None && row.Target != DbScriptObject.Buddy)
@@ -233,6 +233,8 @@ public partial class DbScriptSceneReader
                     return step with { Kind = SceneStepKind.Despawn };
                 case DbScriptCommand.KillCredit:
                     return step with { Kind = SceneStepKind.KillCredit, Ids = [Id(DbScriptParameters.Creature)] };
+                case DbScriptCommand.QuestExplored:
+                    return step with { Kind = SceneStepKind.CompleteQuest, Ids = [Id(DbScriptParameters.Quest)] };
                 case DbScriptCommand.Faction:
                     return step with { Kind = SceneStepKind.Faction, Ids = [Id(DbScriptParameters.Faction)] };
                 case DbScriptCommand.StandState:

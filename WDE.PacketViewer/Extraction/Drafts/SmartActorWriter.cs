@@ -28,11 +28,15 @@ internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScene
 /// <param name="toStart">the actors which it starts, as soon as they are there</param>
 internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget starter, long startsAt, Queue<SceneStep> toStart)
 {
+    /// <summary>The variable with the player, for the events of the points.</summary>
+    private const int StoredPlayer = 1;
+
     private readonly List<string> notes = scene.Notes;
     private List<SmartAction> actions = [BeginList()];
     private long time = startsAt;
     private int point = 1;
     private bool? runs;
+    private readonly SmartTarget starter = starter;
     private SmartTarget player = starter;
     /// <summary>The last long way: what comes then starts at its points. Null = there was none.</summary>
     private SceneWay<SmartPathScript>? way;
@@ -60,6 +64,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         }
         StartOthers(long.MaxValue);
         FinishWay();
+        if (OnWays.SelectMany(e => e.Actions ?? []).Any(a => a.Source?.Id == SmartTargetType.Stored || a.Target?.Id == SmartTargetType.Stored))
+            first.Insert(1, Action(SmartActionType.StoreTarget, starter, [StoredPlayer]));
         return first;
     }
 
@@ -70,11 +76,12 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         actions.Add(scene.Dialect.StartPath((uint)way.Path, step.Runs) with { Source = Self });
     }
 
-    /// <summary>The next point has an event of its own. Nobody made it happen, so the player is the one who is there.</summary>
+    /// <summary>The next point has an event of its own. Nobody made it happen, so the first event has to remember its player.</summary>
     private void GoOnAtPoint(SceneWay<SmartPathScript> on, long moment)
     {
         actions = [BeginList()];
-        player = new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch]);
+        if (starter.Id != SmartTargetType.ClosestPlayer)
+            player = new SmartTarget(SmartTargetType.Stored, [StoredPlayer]);
         (time, isAtEndOfWay) = (on.StartAt(moment, new SmartPathScript(actions)), on.IsAtEnd(moment));
     }
 
@@ -179,6 +186,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.KillCredit:
                 // the editor writes the one who gets it as the source
                 actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = player });
+                break;
+            case SceneStepKind.CompleteQuest:
+                actions.Add(new SmartAction(SmartActionType.CallEventHappens, [step.Id]) { Source = player });
                 break;
             case SceneStepKind.Summon when step.Position != null:
                 actions.Add(Summon(step));

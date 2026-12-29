@@ -100,6 +100,8 @@ public enum SceneStepKind
     Summon,
     /// <summary>The player gets the credit for a creature.</summary>
     KillCredit,
+    /// <summary>What the quest of the player waits for has happened.</summary>
+    CompleteQuest,
     /// <summary>It begins to fight with its target.</summary>
     Attack,
     /// <summary>It loses an aura which it had for as long as it wants.</summary>

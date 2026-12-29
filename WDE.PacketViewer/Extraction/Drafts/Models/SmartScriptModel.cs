@@ -62,6 +62,8 @@ public enum SmartActionType
     RandomEmote = 10,
     Cast = 11,
     Summon = 12,
+    /// <summary>The quest of the one who gets it is complete.</summary>
+    CallEventHappens = 15,
     SetEmoteState = 17,
     /// <summary>Not in all cores, see <see cref="ISmartScriptDialect.ChangeUnitFlags"/>.</summary>
     SetUnitFlags = 18,
@@ -70,6 +72,7 @@ public enum SmartActionType
     ChangePhase = 23,
     Evade = 24,
     FleeForAssist = 25,
+    CallGroupEventHappens = 26,
     RemoveAura = 28,
     RandomPhase = 30,
     RandomPhaseOfRange = 31,
