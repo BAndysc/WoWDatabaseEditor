@@ -39,6 +39,9 @@ public sealed class SeenPlayerAura(uint spell)
     public int MissedAtPacket { get; private set; }
     /// <summary>The player also got it in another zone, and no quest gave it: it is of the player, e.g. a talent, and not of the zone.</summary>
     public bool IsOfPlayer => gotElsewhere && Start == 0 && End == 0;
+    private int appliedAtExit;
+    /// <summary>The player got it mostly when leaving a vehicle: it takes the place of the aura of the ride.</summary>
+    public bool ComesAfterRide => appliedAtExit > 0 && appliedAtExit * 2 >= Applied;
     /// <summary>It went when the player left the area, and came back with them, though no quest did anything then: the area gives it.</summary>
     public bool ComesWithArea { get; private set; }
     public List<int> Packets { get; } = [];
@@ -63,11 +66,13 @@ public sealed class SeenPlayerAura(uint spell)
         Visit(place);
     }
 
-    private void Apply(SniffEvent applied, SniffEvent? step, AreaChange place, bool isFromStart)
+    private void Apply(SniffEvent applied, SniffEvent? step, AreaChange place, bool isFromStart, bool atExit)
     {
         hasAura = true;
         if (!isFromStart)
             Applied++;
+        if (!isFromStart && atExit)
+            appliedAtExit++;
         Packets.Add(applied.Packet);
         Visit(place);
         // the quest is still rewarded, so it does not end it
@@ -124,6 +129,7 @@ public sealed class SeenPlayerAura(uint spell)
         var ofItems = events.Where(e => e is { Type: SniffEventType.PlayerUseItem, Spell: not null }).Select(e => e.Spell!.Value).ToHashSet();
         var ofPlayer = events.Where(e => e.Guid == player && e is { Spell: not null, Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved }).ToList();
         var renewals = RenewalsOf(ofPlayer);
+        var exits = events.Where(e => e.Guid == player && e.Type == SniffEventType.VehicleExit).Select(e => e.TimeMs).ToList();
         int next = 0, firstAuras = 0;
         AreaChange here = default;
         foreach (var e in ofPlayer)
@@ -145,7 +151,7 @@ public sealed class SeenPlayerAura(uint spell)
             }
             var step = questSteps.Where(q => Math.Abs(q.TimeMs - e.TimeMs) <= SameMomentMs).MinBy(q => Math.Abs(q.TimeMs - e.TimeMs));
             if (e.Type == SniffEventType.AuraApplied)
-                aura.Apply(e, step, to, e.Packet == firstAuras);
+                aura.Apply(e, step, to, e.Packet == firstAuras, exits.Exists(exit => Math.Abs(e.TimeMs - exit) <= SameMomentMs));
             else
                 aura.Remove(e, step, here, to);
         }

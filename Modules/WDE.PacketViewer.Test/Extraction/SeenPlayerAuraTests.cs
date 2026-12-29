@@ -55,6 +55,11 @@ public class SeenPlayerAuraTests
     public void WhatThePlayerGetsInEachZoneIsNotOfTheZone(int next, bool isOfPlayer) =>
         Assert.That(Read([Other, Gets(9000), Loses(20000), Gets(30000)], At(9100, Zone, Area), At(30100, next, 5)).IsOfPlayer, Is.EqualTo(isOfPlayer));
 
+    [TestCase(8500, true)]
+    [TestCase(3000, false)]
+    public void AfterARideTheZoneIsNotTheReason(long exit, bool isOfRide) =>
+        Assert.That(Read([Other, Of(exit, SniffEventType.VehicleExit), Gets(9000), Loses(20000)], At(100, Zone, Area)).ComesAfterRide, Is.EqualTo(isOfRide));
+
     [Test]
     public void LeavingTheZoneSaysNothingOfTheArea() => Assert.That(Read([Other, Gets(9000), Loses(20000)], At(9100, Zone, Area), At(20100, OldZone, 5)).Areas, Is.Empty);
 
