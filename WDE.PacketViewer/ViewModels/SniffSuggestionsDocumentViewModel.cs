@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reactive.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -25,6 +26,7 @@ using WDE.Common.Types;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
 using WDE.MVVM;
+using WDE.MVVM.Observable;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -160,6 +162,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             RaiseChosenChanged();
             ShowDetails(row).ListenErrors();
         });
+        // the packets get other numbers
+        AutoDispose(parent.ToObservable(p => p.SplitUpdate).Skip(1).SubscribeAction(_ => RefreshCommand.ExecuteAsync().ListenErrors()));
         RefreshCommand.ExecuteAsync().ListenErrors();
     }
 

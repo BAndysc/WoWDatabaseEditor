@@ -645,7 +645,7 @@ namespace WDE.PacketViewer.ViewModels
         /// <param name="packetNumber">the packet</param>
         /// <param name="actor">whom to select, null = whom the packet is about</param>
         public Task ShowInReplay(int packetNumber, UniversalGuid? actor = null) =>
-            AllPackets.FirstOrDefault(p => p.Id == packetNumber) is { } packet ? ShowInReplay(packet, actor) : Task.CompletedTask;
+            CurrentPackets.FirstOrDefault(p => p.Id == packetNumber) is { } packet ? ShowInReplay(packet, actor) : Task.CompletedTask;
 
         private async Task ShowInReplay(PacketViewModel packet, UniversalGuid? chosenActor = null)
         {
@@ -776,7 +776,7 @@ namespace WDE.PacketViewer.ViewModels
 
         /// <summary>The packet, or its first part, after the splitting was turned on or off.</summary>
         private PacketViewModel? InCurrentPackets(PacketViewModel packet) =>
-            (splitUpdate && AllPacketsSplit != null ? AllPacketsSplit : AllPackets).FirstOrDefault(p => p.OriginalId == packet.OriginalId);
+            CurrentPackets.FirstOrDefault(p => p.OriginalId == packet.OriginalId);
 
         private Task? currentFiltering;
         private PacketViewModel? selectAfterFiltering;
@@ -824,19 +824,19 @@ namespace WDE.PacketViewer.ViewModels
             {
                 using var _ = memoryAllocator.Increment();
 
-                AllPacketsSplit = new();
+                var packets = new FastObservableCollection<PacketViewModel>();
                 var splitter = new SplitUpdateProcessor(new GuidExtractorProcessor(), 0, memoryAllocator);
                 splitter.Initialize(sniffGameBuild);
                 foreach (var packet in AllPackets)
                 {
                     var splitted = splitter.Process(packet.PacketPtr);
                     if (splitted == null)
-                        AllPacketsSplit.Add(packet);
+                        packets.Add(packet);
                     else
                     {
                         foreach (var split in splitted)
                         {
-                            AllPacketsSplit.Add(packetViewModelCreator.Process(split.Item1, split.Item2)!);
+                            packets.Add(packetViewModelCreator.Process(split.Item1, split.Item2)!);
                         }
                     }
                 }
@@ -845,9 +845,11 @@ namespace WDE.PacketViewer.ViewModels
                 if (finalized != null)
                     foreach (var split in finalized)
                     {
-                        AllPacketsSplit.Add(packetViewModelCreator.Process(split.Item1, split.Item2)!);
+                        packets.Add(packetViewModelCreator.Process(split.Item1, split.Item2)!);
                     }
 
+                // (only when it is complete: others look at it meanwhile)
+                AllPacketsSplit = packets;
                 UpdateHistoryViewModel.Invalidate(AllPacketsSplit);
             });
         }
@@ -1071,7 +1073,7 @@ namespace WDE.PacketViewer.ViewModels
         /// it's on), both steps for a two-step processor. For tools that index the whole sniff (MCP sniff_* tools).</summary>
         public Task RunOverAllPackets(IPacketProcessor<bool> processor, CancellationToken cancellationToken)
         {
-            var all = ((splitUpdate ? AllPacketsSplit : null) ?? AllPackets).ToList();
+            var all = CurrentPackets.ToList();
             var build = sniffGameBuild;
             return Task.Run(async () =>
             {
@@ -1456,6 +1458,10 @@ namespace WDE.PacketViewer.ViewModels
         private RefCountedArena memoryAllocator;
         private FastObservableCollection<PacketViewModel> AllPackets { get; } = new ();
         private FastObservableCollection<PacketViewModel>? AllPacketsSplit { get; set; }
+        private FastObservableCollection<PacketViewModel> CurrentPackets => IsSplit ? AllPacketsSplit! : AllPackets;
+
+        /// <summary>The updates of many objects are packets of their own: all the packets have other numbers then.</summary>
+        public bool IsSplit => splitUpdate && AllPacketsSplit != null;
         // read-only accessor for MCP tools (WDE.PacketViewer.Mcp): total loaded packet count (split packets if splitting is enabled)
         /// <summary>The error a filter would show in the "Filtering error" box, or null when it is valid. For callers
         /// that must not open a modal dialog (MCP): parses the filter and evaluates it on the first packet.</summary>
