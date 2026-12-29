@@ -112,6 +112,16 @@ public class AmbientObserverTests
     private void AddCreature(string guid, uint entry) =>
         sniff.Objects[new UniversalGuid { Entry = entry }] = new SniffObjectInfo { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature };
 
+    [TestCase(null, 1)]
+    [TestCase("a player", 0, Description = "the end of a quest, each time for another one")]
+    public void ALineToAPlayerIsNoTimer(string? target, int lines)
+    {
+        Add(SniffEventType.InRange, 0);
+        Add(SniffEventType.Chat, 30000, text: "We have a new champion!");
+        sniff.Events[^1].Target = target;
+        Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
+    }
+
     [TestCase(SniffEventType.Spawn, true)]
     [TestCase(SniffEventType.InRange, false, Description = "nobody knows when it began")]
     public void AChannelCanBeginWithTheSpawn(SniffEventType comes, bool isAtSpawn)

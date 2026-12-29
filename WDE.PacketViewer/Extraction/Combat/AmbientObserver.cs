@@ -277,7 +277,7 @@ public sealed class AmbientObserver
                     if (unit.Record.Actions.TryGetValue(AmbientKey.Of(ended), out var ofAura))
                         ofAura.AuraKept.Add((int)(e.TimeMs - castAt));
                     break;
-                case SniffEventType.Chat when IsForAll(e) && !fightsOf[unit.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= BeforeAggro):
+                case SniffEventType.Chat when IsForAll(e) && !IsToPlayer(e) && !fightsOf[unit.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= BeforeAggro):
                     if (AddSeen(unit, e, AmbientKey.Lines) is not { } said)
                         break;
                     said.AddLine(e, unit.LastLine);
@@ -287,6 +287,9 @@ public sealed class AmbientObserver
                     break;
             }
         }
+
+        /// <summary>It speaks to a player: something that one did makes it, e.g. the end of a quest.</summary>
+        private bool IsToPlayer(SniffEvent e) => e.Target is { } target && target != e.Guid && entryOf.GetValueOrDefault(target) == 0;
 
         /// <summary>The packet with the combat flag can be after the cast. (a hit makes some creatures cast, and hostile)</summary>
         private bool BeginsFight(SniffEvent e, Unit unit) =>
