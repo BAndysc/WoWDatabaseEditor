@@ -234,7 +234,7 @@
                             <Button Margin="0,0,6,4" IsVisible="{CompiledBinding CanShowInReplay}" IsEnabled="{CompiledBinding HasPackets}" Command="{CompiledBinding ShowInReplayCommand}"
                                     ToolTip.Tip="Shows in the 3D view where and when it was seen">Show in 3D replay</Button>
                             <Button Margin="0,0,0,4" IsVisible="{CompiledBinding HasDraft}" Command="{CompiledBinding OpenDraftCommand}"
-                                    ToolTip.Tip="Opens the script editor with the draft added to the script, to review and to save. A scene opens a script per actor and its texts as SQL">Open in script editor</Button>
+                                    ToolTip.Tip="Opens the script editor with the draft added to the script, to review and to save. A scene opens a script per actor and its texts as SQL" Content="{CompiledBinding OpenDraftText}" />
                         </WrapPanel>
                         <StackPanel Spacing="4" IsVisible="{CompiledBinding HasSummary}">
                             <TextBlock Classes="caption" Text="{CompiledBinding SummaryCaption}" />

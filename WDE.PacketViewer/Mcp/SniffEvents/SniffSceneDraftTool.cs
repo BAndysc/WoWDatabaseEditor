@@ -84,9 +84,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var existing = await knownScripts.FindExisting(scene);
         var written = ScriptDrafts.Of(drafts);
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
+        var random = scene.Steps.Where(s => s.Kind == SceneStepKind.Talk).GroupBy(s => s.Entry).Select(lines => RandomOrder.Find(scene.Sniff.Events, lines.Key) is { } order && order.IsIn(lines.Select(l => l.Text)) ? order : null)
+            .FirstOrDefault(order => order != null);
         return new SniffSceneDraftOutput
         {
-            DoNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : null,
+            DoNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : random != null ? RandomOrder.Warning : null,
+            RandomOrder = random,
             Existing = existing,
             Timeline = [.. seen.Select(s => s.Describe(severalActors.Contains(s.Entry), spells.Value))],
             Drafts = drafts,

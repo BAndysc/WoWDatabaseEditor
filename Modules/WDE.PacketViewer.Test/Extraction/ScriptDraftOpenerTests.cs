@@ -44,7 +44,7 @@ public class ScriptDraftOpenerTests
                 throw new McpToolException("No script");
             return Task.FromResult(tool switch
             {
-                ScriptTools.SniffSceneDraft => """{"notes": [], "drafts": [{"tool": "table_change", "arguments": {"table": "waypoints"}}, {"tool": "smart_script_update", "arguments": {"entryOrGuid": 7, "script": {"events": [{"id": 38}]}}}]}""",
+                ScriptTools.SniffSceneDraft => """{"notes": ["Check the start"], "doNotApply": "It is there already", "drafts": [{"tool": "table_change", "arguments": {"table": "waypoints"}}, {"tool": "smart_script_update", "arguments": {"entryOrGuid": 7, "script": {"events": [{"id": 38}]}}}]}""",
                 ScriptTools.TableChange => """{"sql": " INSERT ", "executed": false}""",
                 ScriptTools.SmartScriptGet => $$$"""{"script": {"events": [{"id": {{{eventId}}}}]}}""",
                 _ => "{}"
@@ -62,9 +62,10 @@ public class ScriptDraftOpenerTests
         documents.ActiveDocument.Returns(document);
         var candidate = new SniffCandidate { Id = "scene:1", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Scene = new SniffSceneRange(0, 5, 9, ["a"]) };
 
-        var sql = await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3);
+        var (sql, notes) = await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3);
 
         Assert.That(sql.Trim(), Is.EqualTo("INSERT"));
+        Assert.That(notes, Is.EqualTo(new[] { DraftQuestion.Of("It is there already"), "Check the start" }));
         Assert.That(tools.Calls, Is.EqualTo(new[]
         {
             """sniff_scene_draft {"documentIndex":3,"fromPacket":5,"toPacket":9,"actors":["a"]}""", """table_change {"table":"waypoints"}""",

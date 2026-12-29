@@ -8,6 +8,7 @@ using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
 
@@ -83,6 +84,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         }
 
         var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(scenes.SelectMany(s => s.Lines).Select(l => l.Text!).Distinct().ToList());
+        var orders = new Dictionary<(int Sniff, uint Entry), RandomOrder?>();
         foreach (var plays in ByScene(scenes))
         {
             token.ThrowIfCancellationRequested();
@@ -103,7 +105,19 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (scripted > 0)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already");
             await AddNotes(context, plays, notes);
-            result.Add(await Suggest(plays, entries, notes));
+            var ofServer = entries.Select(e => ServerScript.NoteOf(database.GetCachedCreatureTemplate(e))).OfType<string>().ToList();
+            notes.InsertRange(0, ofServer);
+            var random = entries.Select(e => OrderOf(scene, e)).FirstOrDefault(o => o != null);
+            if (random != null)
+                notes.Insert(0, RandomOrder.Warning);
+            result.Add(await Suggest(plays, entries, notes, ofServer.Count > 0, random));
+        }
+
+        RandomOrder? OrderOf(Scene scene, uint entry)
+        {
+            if (!orders.TryGetValue((scene.Sniff, entry), out var order))
+                order = orders[(scene.Sniff, entry)] = RandomOrder.Find(context.Sniffs[scene.Sniff].Events, entry);
+            return order?.IsIn(scene.Lines.Where(l => l.Entry == entry).Select(l => l.Text)) == true ? order : null;
         }
     }
 
@@ -149,7 +163,9 @@ public class SceneExtractor : ISniffCandidateExtractor
     /// <param name="plays">of the scene</param>
     /// <param name="entries">the ones who speak</param>
     /// <param name="notes">for the reader</param>
-    private async Task<SniffCandidate> Suggest(IReadOnlyList<Scene> plays, IReadOnlyList<uint> entries, List<string> notes)
+    /// <param name="hasServerScript">the server can play the scene already</param>
+    /// <param name="random">null = the lines come always in the same order</param>
+    private async Task<SniffCandidate> Suggest(IReadOnlyList<Scene> plays, IReadOnlyList<uint> entries, List<string> notes, bool hasServerScript, RandomOrder? random)
     {
         var scene = plays[0];
         var firstLine = scene.Lines[0].Text!;
@@ -157,16 +173,16 @@ public class SceneExtractor : ISniffCandidateExtractor
         var names = entries.First(ShownItems.InTitle, e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})");
         return new SniffCandidate
         {
-            Id = $"scene:{entries[0]}:{StableHash(firstLine):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = actors,
+            Id = $"scene:{entries[0]}:{StableHash(string.Join('\n', scene.Lines.Select(l => l.Text).Distinct())):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = actors,
             Packets = [scene.FromPacket, scene.ToPacket],
             Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors),
-            Confidence = plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
+            Confidence = hasServerScript || random != null ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-            Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(firstLine)}\"",
-            Summary = [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],
+            Title = $"{names}: {scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}, \"{Shorten(firstLine)}\"{(random != null ? ", in random order" : "")}{(hasServerScript ? ", there is a script of the server" : "")}",
+            Summary = random != null ? [.. random.Describe(database, spells)] : [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],
             Details = new
             {
-                sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors,
+                randomOrder = random, sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors,
                 lines = scene.Lines.Take(MaxShownLines).Select(l => $"{l.TimeMs - scene.StartMs} ms {l.Entry}: {l.Text}").ToList(),
                 plays = plays.Skip(1).Take(ShownPlays).Select(p => new { sniff = p.Sniff, fromPacket = p.FromPacket, toPacket = p.ToPacket }).ToList()
             }

@@ -342,6 +342,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         RaisePropertyChanged(nameof(PreviewCaption));
         RaisePropertyChanged(nameof(HasPackets));
         RaisePropertyChanged(nameof(HasDraft));
+        RaisePropertyChanged(nameof(OpenDraftText));
         RaisePropertyChanged(nameof(HasNotes));
         RaisePropertyChanged(nameof(Summary));
         RaisePropertyChanged(nameof(HasSummary));
@@ -368,7 +369,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public string Heading => Selected is SniffSuggestionViewModel item ? item.Subject : Selected?.Name ?? "";
     public string SubHeading => Selected == null ? "" : Selected.Category.Name + (Selected.IsGroup ? $", {Selected.CountText} suggestions" : "") +
         ", " + string.Join(" / ", new[] { Selected.HasHigh ? "sure" : null, Selected.HasMedium ? "likely" : null, Selected.HasLow ? "a guess" : null }.OfType<string>());
-    public string PreviewCaption => Selected is { HasSql: false } && !HasDraft ? "WHAT WAS SEEN" : "SQL";
+    public string PreviewCaption => Selected is { HasSql: false } && !(HasDraft && !Selected.IsGroup) ? "WHAT WAS SEEN" : "SQL";
     public bool HasPackets => Selected?.HasPackets ?? false;
     /// <summary>What the selected suggestion does, in words.</summary>
     public IReadOnlyList<string> Summary => Selected is SniffSuggestionViewModel { Candidate.Summary: { Count: > 0 } summary } ? summary : [];
@@ -390,7 +391,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         ? "Opens the proposed path in the waypoint tool of the 3D view" + (Previews.Count > 1 ? ", the other ones are only drawn" : "") + ". Change it there as you like, nothing is saved before you save it"
         : "Adds it as a new spawn in the 3D view. Move it there as you like, nothing is saved before you save it";
 
-    public bool HasDraft => Selected is SniffSuggestionViewModel { Candidate: var candidate } && draftOpener.CanOpen(candidate);
+    /// <summary>What the button opens: of a group the first one which we are the most sure of.</summary>
+    private SniffCandidate? DraftToOpen => Selected?.Items.OrderByDescending(i => i.Confidence).Select(i => i.Candidate).FirstOrDefault(draftOpener.CanOpen);
+    public bool HasDraft => DraftToOpen != null;
+    public string OpenDraftText => Selected is { IsGroup: true } group && group.Items.Count(i => draftOpener.CanOpen(i.Candidate)) is > 1 and var count ? $"Open the best of {count} in script editor" : "Open in script editor";
     public bool HasChosen => HasChecked || Selected is { HasSql: true };
     public string ApplyText => HasChecked ? $"Apply {CheckedCount} checked" : Selected is { IsGroup: true, HasSql: true } ? $"Apply {Selected.CountText} selected" : "Apply selected";
 
@@ -499,7 +503,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private async Task OpenDraft()
     {
-        if (Selected is not SniffSuggestionViewModel { Candidate: var candidate })
+        if (DraftToOpen is not { } candidate)
             return;
         // a scene is read from its sniff again
         int document = -1;
@@ -510,12 +514,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
         try
         {
-            var sql = await draftOpener.Open(candidate, document);
+            var (sql, notesOfDraft) = await draftOpener.Open(candidate, document);
             if (sql.Length > 0)
             {
                 var why = candidate.Scene != null ? "-- for the scripts of the scene, execute it before they are used" : "-- this belongs to tables and not into a script: review it and execute it";
                 documentManager.OpenDocument(textDocumentService.CreateDocument($"{candidate.Title.Split(" (")[0]} (SQL)", $"{why}\n{sql}", "sql", true));
             }
+            if (notesOfDraft.Count > 0)
+                await Message("Before you save the draft", string.Join("\n\n", notesOfDraft.First(MaxNotes, n => "• " + n)));
         }
         catch (McpToolException e)
         {

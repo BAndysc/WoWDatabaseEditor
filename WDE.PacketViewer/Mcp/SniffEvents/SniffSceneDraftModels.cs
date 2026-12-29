@@ -50,6 +50,9 @@ public sealed class SniffSceneDraftOutput
     public string? DoNotApply { get; init; }
     [Description("The script of the editor which is the most like this scene: when it does most of the steps change it, don't add the draft. Omitted = there is none")]
     public ExistingSceneScript? Existing { get; init; }
+    [Description("The lines come in another order every time: the groups of lines of which one is said at a time, what comes with each and what the player does then, the rounds and the endings, " +
+                 "of all plays in the sniff. Write the script from this and not from the drafts, they repeat one play. Omitted = the order is always the same")]
+    public RandomOrder? RandomOrder { get; init; }
     [Description("What happens, with milliseconds from the start of the scene")]
     public required List<string> Timeline { get; init; }
     [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]

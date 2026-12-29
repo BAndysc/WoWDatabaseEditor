@@ -13,15 +13,18 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 
 /// <summary>Opens the script editor of the core with a draft added to what the script has already, or instead of it when the draft has that, too. Nothing is saved, and
 /// one undo takes the draft away.</summary>
+/// <param name="Sql">of what is no script: new texts. Empty = nothing</param>
+/// <param name="Notes">what the reader of the draft has to know, the most important ones first</param>
+public readonly record struct OpenedDraft(string Sql, IReadOnlyList<string> Notes);
+
 [UniqueProvider]
 public interface IScriptDraftOpener
 {
     bool CanOpen(SniffCandidate candidate);
     /// <param name="candidate">a candidate with a draft or a scene</param>
     /// <param name="documentIndex">the document with the sniff of the scene</param>
-    /// <returns>the SQL of what is no script: new texts. Empty = nothing</returns>
     /// <exception cref="McpToolException">the editor did not take the draft</exception>
-    Task<string> Open(SniffCandidate candidate, int documentIndex);
+    Task<OpenedDraft> Open(SniffCandidate candidate, int documentIndex);
 }
 
 [AutoRegister]
@@ -31,7 +34,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
     private static readonly TimeSpan LoadingPatience = TimeSpan.FromSeconds(20), LoadingCheck = TimeSpan.FromMilliseconds(50);
 
     private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
-    private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts);
+    private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts, string? DoNotApply, IReadOnlyList<string>? Notes);
     private readonly record struct ToolCall(string Tool, JsonObject Arguments);
     private readonly record struct ChangeAnswer(string? Sql);
 
@@ -49,11 +52,18 @@ public class ScriptDraftOpener : IScriptDraftOpener
     public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(ScriptTools.SniffSceneDraft)
         : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(ScriptTools.IsUpdate(draft.Tool) ? ScriptTools.OpenOf(draft.Tool) : draft.Tool));
 
-    public async Task<string> Open(SniffCandidate candidate, int documentIndex)
+    public async Task<OpenedDraft> Open(SniffCandidate candidate, int documentIndex)
     {
         var drafts = candidate.Drafts.Select(draft => new ToolCall(draft.Tool, draft.ToJson())).ToList();
+        var notes = new List<string>();
         if (candidate.Scene is { } scene)
-            drafts.AddRange(DraftJson.Read<SceneAnswer>(await tools.Call(ScriptTools.SniffSceneDraft, new SceneRequest(documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors))).Drafts);
+        {
+            var answer = DraftJson.Read<SceneAnswer>(await tools.Call(ScriptTools.SniffSceneDraft, new SceneRequest(documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors)));
+            drafts.AddRange(answer.Drafts);
+            if (answer.DoNotApply is { } why)
+                notes.Add(DraftQuestion.Of(why));
+            notes.AddRange(answer.Notes ?? []);
+        }
         var sql = new StringBuilder();
         foreach (var (tool, arguments) in drafts)
         {
@@ -63,7 +73,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
             else // without 'execute' it only answers with the SQL
                 sql.AppendLine(DraftJson.Read<ChangeAnswer>(await tools.Call(tool, arguments)).Sql?.Trim());
         }
-        return sql.ToString();
+        return new OpenedDraft(sql.ToString(), notes);
     }
 
     private async Task Open(string tool, JsonObject arguments, bool isMerged)
