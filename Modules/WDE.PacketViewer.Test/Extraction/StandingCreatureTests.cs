@@ -14,6 +14,13 @@ public class StandingCreatureTests
     [Test]
     public void UntilItFights() => Assert.That(StoodFor((SniffEventType.CombatExit, 500, 5), (SniffEventType.StandState, 3000, 5), (SniffEventType.CombatEnter, 9000, 5)), Is.EqualTo(8000));
 
+    [Test]
+    public void ACorpseDoesNotStand() => Assert.That(StoodFor((SniffEventType.Death, 700, 4), (SniffEventType.StandState, 3000, 5), (SniffEventType.Despawn, 9000, 5)), Is.Zero);
+
+    [Test]
+    public void ARespawnedOneStands() =>
+        Assert.That(StoodFor((SniffEventType.Death, 100, 4), (SniffEventType.Spawn, 700, 4), (SniffEventType.CombatEnter, 9000, 5)), Is.EqualTo(8000));
+
     [TestCase(20000, 5, 29000u, Description = "it is still there")]
     [TestCase(20000, 50, 3000u, Description = "it was somewhere else")]
     [TestCase(90000, 5, 3000u, Description = "it can have come back")]

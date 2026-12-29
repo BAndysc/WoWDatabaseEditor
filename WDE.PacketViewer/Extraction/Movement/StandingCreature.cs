@@ -20,10 +20,17 @@ internal static class StandingCreature
     {
         var until = sinceMs;
         long? goneAt = null;
+        var isDead = false;
         foreach (var e in events)
         {
+            // (who dies on the way lies where the way was cut off: a corpse does not stop there)
             if (e.TimeMs < sinceMs)
+            {
+                isDead = e.Type == SniffEventType.Death || isDead && e.Type != SniffEventType.Spawn;
                 continue;
+            }
+            if (isDead)
+                return 0;
             switch (e.Type)
             {
                 case SniffEventType.InRange when e.Position is { Length: 3 } at && Vector3.Distance(new Vector3(at[0], at[1], at[2]), place) <= SamePlace && e.TimeMs - (goneAt ?? e.TimeMs) <= ShortlyMs:
