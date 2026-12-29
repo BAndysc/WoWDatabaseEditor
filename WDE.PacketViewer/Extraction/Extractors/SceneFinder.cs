@@ -48,7 +48,7 @@ public static class SceneFinder
         var escorts = SceneEscort.Of(events).Where(e => creatures.TryGetValue(e.Guid, out var walker) && !walker.SummonedByPlayer).ToList();
         foreach (var (lines, escort) in WithEscorts(talks, escorts))
             // the same line again and again is not a talk, one line is only a scene when it is clear what starts it
-            if (escort != null || lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events) || lines is [var one] && atPlaces.Contains(one.Packet))
+            if (escort != null || lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events) || lines is [var one] && (atPlaces.Contains(one.Packet) || VictimOf(one, events, creatures) != null))
                 result.Add(SceneOf(lines, events, creatures, related, sniff, escort));
         return result;
     }
@@ -170,6 +170,8 @@ public static class SceneFinder
         var actors = lines.Select(l => l.Guid!).ToHashSet();
         long start = lines[0].TimeMs, end = lines[^1].TimeMs;
         var listeners = ListenersOf(events, lines, creatures);
+        if (lines is [var only] && VictimOf(only, events, creatures) is { } victim && !listeners.Contains(victim))
+            listeners.Add(victim);
         actors.UnionWith(listeners);
         int from = lines[0].Packet, to = lines[^1].Packet;
         var summons = SceneSummons.Find(related, events, creatures, actors, lines[0], end + Margin);
@@ -208,6 +210,28 @@ public static class SceneFinder
             Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Escort = escort, Listeners = listeners, Summons = [.. summons.Select(s => s.Guid!)],
             Carriers = [.. SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!)]
         };
+    }
+
+    /// <summary>From the spell to the death which it causes.</summary>
+    private const int KillMs = 500;
+
+    /// <summary>It says something and kills another creature with a spell, without a fight: an execution or a sacrifice.</summary>
+    /// <returns>the guid of that creature, null = there is none</returns>
+    private static string? VictimOf(SniffEvent line, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> creatures)
+    {
+        SniffEvent? kill = null;
+        for (int i = events.FirstAt(line.TimeMs); i < events.Count && events[i].TimeMs <= line.TimeMs + Margin + KillMs; ++i)
+            switch (events[i])
+            {
+                case { Type: SniffEventType.CombatEnter } fight when fight.Guid == line.Guid:
+                    return null;
+                case { Type: SniffEventType.SpellCast, InCombat: not true } cast when cast.Guid == line.Guid && cast.TimeMs <= line.TimeMs + Margin:
+                    kill = cast;
+                    break;
+                case { Type: SniffEventType.Death, Guid: { } dead } death when dead != line.Guid && creatures.ContainsKey(dead) && death.TimeMs - kill?.TimeMs <= KillMs && kill!.IsOn(dead):
+                    return dead;
+            }
+        return null;
     }
 
     private static SniffEvent? FirstStepOf(SceneEscort escort, IReadOnlyList<SniffEvent> events)

@@ -39,6 +39,23 @@ public class SceneFinderTests
         Assert.That(SceneFinder.Find(events, [At("a", 0), At("b", 10)], 0).Single().Lines, Has.Count.EqualTo(2));
     }
 
+    [TestCase(6000, SniffEventType.Turn, 1)]
+    [TestCase(20000, SniffEventType.Turn, 0, Description = "much later")]
+    [TestCase(6000, SniffEventType.CombatEnter, 0, Description = "a fight")]
+    public void AnExecutionIsASceneWithOneLine(int castAt, SniffEventType before, int scenes)
+    {
+        var cast = Event(3, castAt, SniffEventType.SpellCast, "a");
+        cast.Targets = ["b"];
+        List<SniffEvent> events = [Event(1, 1000, SniffEventType.Chat, "a", "On second thought, I don't care."), Event(2, 5000, before, "a"), cast, Event(4, castAt + 100, SniffEventType.Death, "b")];
+        SniffObjectInfo[] objects = [At("a", 0), At("b", 3)];
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry) = (UniversalHighGuid.Creature, o.Guid[0]);
+        var found = SceneFinder.Find(events, objects, 0);
+        Assert.That(found, Has.Count.EqualTo(scenes));
+        if (scenes > 0)
+            Assert.That(found[0].Actors, Is.EqualTo(new[] { "a", "b" }));
+    }
+
     [TestCase("player 1", "player 2", 0, Description = "two shopkeepers")]
     [TestCase("player 1", "player 1", 1)]
     [TestCase("b", "player 1", 1, Description = "one speaks to the other")]
