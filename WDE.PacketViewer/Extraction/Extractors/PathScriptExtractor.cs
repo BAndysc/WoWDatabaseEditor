@@ -68,6 +68,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
                 continue;
             if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && drafts.Any(d => d.Tool == ScriptTools.SmartScriptUpdate) && context.ScriptsOf(template) is { } existing)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
+            notes.AddRange(TooShortStays(walked));
             var all = walked.SelectMany(w => w.Stops).ToList();
             result.Add(new SniffCandidate
             {
@@ -90,6 +91,15 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         where path.Path.Points.Any(p => p.Id == point && p.LacksFacing)
         select writer.FaceAt(path.Path, point, stop.Stop.Facing!.Value);
 
+    /// <summary>The creature would walk on before it did everything.</summary>
+    private static IEnumerable<string> TooShortStays(IEnumerable<PathWithStops> walked) =>
+        from path in walked
+        from stop in path.Stops
+        let waitMs = path.Path.Points.Where(p => stop.Points.Contains(p.Id)).Min(p => p.WaitMs)
+        where stop.Stop.LastStepMs > waitMs
+        select $"Point {string.Join(", ", stop.Points)} of the path {path.Path.Id}: it waits {((long)waitMs).Seconds()} there in the database, but what it does takes {stop.Stop.LastStepMs.Seconds()}. " +
+               $"Give the point a longer delay, in the sniff it stays {stop.Stop.StayMs.Seconds()}";
+
     /// <returns>only the stops at points without a script, where the path lacks something</returns>
     private static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops)
     {
@@ -97,7 +107,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         foreach (var stop in stops)
             if (path.PointsAt(stop.Position) is { Count: > 0 } points && points.All(p => !p.HasScript)
                 && (stop.Steps.Count > 0 || points.Any(p => p.LacksFacing)) && !result.Exists(other => other.Points.Contains(points[0].Id)))
-                result.Add(new StopOnPath([.. points.Select(p => p.Id)], stop));
+                result.Add(new StopOnPath([.. points.Select(p => p.Id)], stop.ForScript(points.Min(p => p.WaitMs))));
         return result;
     }
 }

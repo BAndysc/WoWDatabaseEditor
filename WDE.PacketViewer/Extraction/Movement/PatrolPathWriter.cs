@@ -225,7 +225,7 @@ public class PatrolPathWriter
         float IMangosCreatureMovement.Orientation => Orientation ?? MangosNoOrientation;
         float IMangosWaypoint.Orientation => Orientation ?? MangosNoOrientation;
         public float? Velocity { get; }
-        public uint Delay => point.WaitMs ?? 0;
+        public uint Delay => (uint)TimeRounding.Nearest(point.WaitMs ?? 0);
         public uint WaitTime => Delay;
         public bool? SmoothTransition => null;
         public int MoveType { get; }

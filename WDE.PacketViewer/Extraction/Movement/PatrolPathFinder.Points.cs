@@ -19,10 +19,10 @@ public static partial class PatrolPathFinder
         {
             bool isStop = lap[i].WaitMs is > 0;
             lap[i] = WithStop(lap[i], observations);
-            // one stop, seen from two neighbouring points: it belongs to the one where the unit really stood
-            if (i > 0 && lap[i].WaitMs is > 0 && lap[i - 1].WaitMs is > 0 && Vector3.Distance(lap[i].Position, lap[i - 1].Position) <= SameStopYards)
+            // one stop, seen from two points next to each other: it belongs to the one where the unit really stood
+            if (lap[i].WaitMs is > 0 && StopBefore(lap, i) is { } before)
             {
-                var other = isStop ? i - 1 : i;
+                var other = isStop ? before : i;
                 lap[other] = new TrackPoint(lap[other].Position);
             }
         }
@@ -38,6 +38,16 @@ public static partial class PatrolPathFinder
             for (int i = lap.Count - 2; i >= 1; --i)
                 lap.Add(lap[i]);
         return lap;
+    }
+
+    /// <summary>The point before, so close that it is of the same stop. null = there is none.</summary>
+    private static int? StopBefore(List<TrackPoint> lap, int index)
+    {
+        // (there can be points between the two where it didn't stop)
+        for (int i = index - 1; i >= 0 && Vector3.Distance(lap[i].Position, lap[index].Position) <= SameStopYards; --i)
+            if (lap[i].WaitMs is > 0)
+                return i;
+        return null;
     }
 
     /// <summary>The cut can be a bit behind the place where the unit turned: two points at one end, keep the one it stood at.</summary>

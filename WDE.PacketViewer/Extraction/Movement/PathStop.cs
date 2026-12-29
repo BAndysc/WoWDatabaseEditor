@@ -16,6 +16,24 @@ public sealed record PathStop(Vector3 Position, int Visits, IReadOnlyList<SceneS
     /// <summary>The same steps can be so much apart at two stops.</summary>
     private const int SameTimeMs = 1000;
 
+    /// <summary>How long it usually stays.</summary>
+    public long StayMs { get; init; }
+    /// <summary>When the last thing happens, since it came.</summary>
+    public long LastStepMs => Steps.Count == 0 ? 0 : Steps.Max(s => s.Time);
+
+    /// <summary>With round times, and with the end of what it does as long as it stays: it doesn't walk on kneeling or working.</summary>
+    /// <param name="waitMs">the stay at the point in the database</param>
+    internal PathStop ForScript(uint waitMs)
+    {
+        List<SceneStep> steps = [.. Steps.Select(s => s.At(TimeRounding.Pause(s.Time), s.AppearedAt))];
+        var last = steps.Count == 0 ? 0 : steps.Max(s => s.Time);
+        // when the point has no time for all of it, it needs the one of the sniff
+        var end = waitMs > last ? waitMs : System.Math.Max(TimeRounding.Nearest(StayMs), last);
+        var ends = steps.Where(s => s.Kind is SceneStepKind.StandState or SceneStepKind.EmoteState).GroupBy(s => s.Kind).Select(same => same.MaxBy(s => s.Time)!)
+            .Where(s => s.Id != 0).Select(s => new SceneStep { Kind = s.Kind, Entry = s.Entry, Actor = s.Actor, Time = end, Id = 0, Previous = s.Id });
+        return this with { Steps = [.. steps, .. ends] };
+    }
+
     /// <returns>null = nothing is left of it</returns>
     internal PathStop? Without(IReadOnlySet<StepKind> kinds)
     {

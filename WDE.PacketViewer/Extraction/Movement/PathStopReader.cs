@@ -37,8 +37,9 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     /// <param name="Position">of the stop</param>
     /// <param name="Sniff">where it was seen</param>
     /// <param name="Steps">what it did</param>
+    /// <param name="StayMs">how long it was there</param>
     /// <param name="Facing">where it looked as soon as it was there</param>
-    private sealed record Visit(Vector3 Position, int Sniff, List<SceneStep> Steps, float? Facing = null);
+    private sealed record Visit(Vector3 Position, int Sniff, List<SceneStep> Steps, long StayMs, float? Facing = null);
 
     /// <param name="Sniff">where it was seen</param>
     /// <param name="Step">what was done</param>
@@ -123,13 +124,13 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
             during.Add(e);
         }
         if (during.Count == 0)
-            return new Visit(stop.Position, sniffIndex, []);
+            return new Visit(stop.Position, sniffIndex, [], to - from);
         if (!objects.TryGetValue(sniffIndex, out var known))
             known = objects[sniffIndex] = sniff.ObjectsByGuid();
         var steps = SceneStepReader.Read(during, new HashSet<string> { unit.GuidString }, known, during[0].Packet, during[^1].Packet, spells, null, from);
         var facing = steps.Find(IsFacing)?.Orientation;
         steps.RemoveAll(s => s.Kind is SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Despawn || IsFacing(s));
-        return new Visit(stop.Position, sniffIndex, steps, facing);
+        return new Visit(stop.Position, sniffIndex, steps, to - from, facing);
 
         static bool IsFacing(SceneStep step) => step is { Kind: SceneStepKind.Turn, Time: <= FacingMs };
     }
@@ -166,7 +167,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         }
         steps.Sort((a, b) => a.Time.CompareTo(b.Time));
         var facing = FacingOf(visits);
-        return steps.Count > 0 || facing != null ? new PathStop(visits[0].Position, visits.Count, steps, packets, facing) : null;
+        return steps.Count > 0 || facing != null ? new PathStop(visits[0].Position, visits.Count, steps, packets, facing) { StayMs = visits.Select(v => v.StayMs).Order().ElementAt(visits.Count / 2) } : null;
     }
 
     /// <returns>null = it does not look to the same side each time</returns>

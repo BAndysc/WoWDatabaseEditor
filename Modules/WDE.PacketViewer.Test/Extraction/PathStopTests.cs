@@ -67,6 +67,16 @@ public class PathStopTests
         Assert.That(Read(), Is.EqualTo("3: Emote25@800 Emote1@4800"));
     }
 
+    [TestCase(0u, VisitMs, Description = "the point has no time for it: as long as in the sniff")]
+    [TestCase(20000u, 20000)]
+    public void ItGetsUpWhenItGoesOn(uint waitMs, int end)
+    {
+        const uint kneels = 8;
+        var steps = new List<SceneStep> { new() { Kind = SceneStepKind.StandState, Entry = Entry, Time = 3100, Id = kneels }, new() { Kind = SceneStepKind.Emote, Entry = Entry, Time = 4478, Id = Talk } };
+        var stop = new PathStop(default, 2, steps, []) { StayMs = VisitMs }.ForScript(waitMs);
+        Assert.That(stop.Steps.Select(s => (s.Kind, s.Id, s.Time)), Is.EqualTo(new[] { (SceneStepKind.StandState, kneels, 3000L), (SceneStepKind.Emote, Talk, 4500L), (SceneStepKind.StandState, 0u, end) }));
+    }
+
     [Test]
     public void ATimerDoesNotCareAboutTheStop()
     {
