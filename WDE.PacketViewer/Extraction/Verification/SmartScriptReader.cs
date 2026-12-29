@@ -42,6 +42,7 @@ public class SmartScriptReader : ISniffScriptReader
             await new SmartEventReader(creature, events[i], new ScriptPlace(ScriptPart.Event, i), texts, dialect, list => EventsOfList(list, drafts)).Read();
         foreach (var (index, reason) in DeadEventsOf(events, await ActionsOfLists(events, list => EventsOfList(list, drafts))))
             creature.EventsWhichNeverRun[index] = reason;
+        creature.Notes.AddRange(await UnrelatedQuests.NotesOf(events, entry, database));
         if (events.Index().Where(e => e.Item.Conditions is { Count: > 0 }).Select(e => e.Index).ToList() is { Count: > 0 } conditional)
         {
             creature.LimitedEvents.UnionWith(conditional);
