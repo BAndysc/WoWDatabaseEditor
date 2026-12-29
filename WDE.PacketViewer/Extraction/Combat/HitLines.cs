@@ -20,6 +20,9 @@ public sealed record HitLines(uint To, IReadOnlyList<uint> AllBefore, int Count,
     /// <summary>In percent of the hits.</summary>
     private const int MostlyAnswered = 50;
 
+    /// <summary>The hit starts a fight, too: they are no lines of all other fights.</summary>
+    public bool StartsFight { get; init; }
+
     /// <summary>The time from the hit to the line, zero = at once.</summary>
     public TimeRange After { get; init; }
 
@@ -40,6 +43,9 @@ internal sealed class HitLineFinder
     /// <summary>A line can come later, e.g. when the creature has stood up. Then it has to come always, and after nearly the same time.</summary>
     private const int LaterMs = 6000, LaterSpreadMs = 1500, LaterLines = 5, LaterAnswered = 80;
 
+    /// <summary>So many fights have to begin without the spell and without a line. Otherwise the player only opens them with it.</summary>
+    private const int LeastSilentFights = 5;
+
     private readonly record struct Unit(int Sniff, string Guid);
 
     private readonly IReadOnlyList<SniffEventCollector> sniffs;
@@ -56,7 +62,35 @@ internal sealed class HitLineFinder
 
     /// <param name="entry">of the creatures</param>
     /// <returns>null = not all of their lines come after the same spell</returns>
-    public HitLines? Find(uint entry)
+    public HitLines? Find(uint entry) => FindOutsideOfTurns(entry) ?? FindAtAggro(entry);
+
+    /// <summary>The spell makes it attack and speak, and in the fights which begin without it the creature says nothing.</summary>
+    private HitLines? FindAtAggro(uint entry)
+    {
+        var (lines, deeds, packets, silent) = (new SeenLines(), new List<SeenHits.Deeds>(), new List<int>(), 0);
+        foreach (var (sniff, guid) in units[entry])
+        {
+            var events = sniffs[sniff].EventsByGuid[guid].ToList();
+            var deaths = events.Where(e => e.Type == SniffEventType.Death).Select(e => e.TimeMs).ToList();
+            var said = events.Where(e => IsLine(e) && !IsAtTurn(e, deaths)).ToList();
+            foreach (var line in said)
+            {
+                lines.Add(line);
+                packets.Add(line.Packet);
+            }
+            deeds.Add(new SeenHits.Deeds(sniff, guid, [.. said.Select(l => l.TimeMs)]));
+            silent += events.Count(e => e.Type == SniffEventType.CombatEnter && !said.Exists(l => Math.Abs(l.TimeMs - e.TimeMs) <= AfterMs));
+        }
+        if (lines.Times < MinLines || silent < LeastSilentFights)
+            return null;
+        var before = hits.SpellsBeforeAll(deeds);
+        foreach (var spell in before)
+            if (deeds.Sum(d => hits.CountOf(d, spell)) is var count && Amounts.IsAtLeast(lines.Times, count, LaterAnswered))
+                return new HitLines(spell, before, Math.Min(lines.Times, count), count, StepOf(entry, lines), packets) { StartsFight = true };
+        return null;
+    }
+
+    private HitLines? FindOutsideOfTurns(uint entry)
     {
         var (lines, deeds) = (new SeenLines(), new List<SeenHits.Deeds>());
         var packets = new List<int>();
@@ -94,7 +128,10 @@ internal sealed class HitLineFinder
     private static List<SniffEvent> LinesOf(IReadOnlyList<SniffEvent> events)
     {
         var turns = events.Where(e => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction or SniffEventType.Death).Select(e => e.TimeMs).ToList();
-        return events.Where(e => e is { Type: SniffEventType.Chat, Text.Length: > 0 } && SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText
-                                 && !turns.Exists(turn => turn - e.TimeMs is >= -BeforeMs and <= AfterMs)).ToList();
+        return events.Where(e => IsLine(e) && !IsAtTurn(e, turns)).ToList();
     }
+
+    private static bool IsLine(SniffEvent e) => e is { Type: SniffEventType.Chat, Text.Length: > 0 } && SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText;
+
+    private static bool IsAtTurn(SniffEvent line, List<long> turns) => turns.Exists(turn => turn - line.TimeMs is >= -BeforeMs and <= AfterMs);
 }

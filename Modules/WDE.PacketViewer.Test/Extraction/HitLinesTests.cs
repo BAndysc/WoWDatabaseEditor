@@ -63,6 +63,16 @@ public class HitLinesTests
     public void TheLinesOfTheFightAreNoAnswers(SniffEventType type) =>
         Assert.That(Find([Hit(0), Hit(Minute), Hit(2 * Minute)], Enumerable.Range(0, 3).SelectMany(i => new[] { Line(i * Minute + 100), Event(type, i * Minute + 200) })), Is.Null);
 
+    [TestCase(6, 0, true)]
+    [TestCase(1, 0, false, Description = "it can speak in every fight")]
+    [TestCase(6, 6, false, Description = "the player only opens the fights with it")]
+    public void ASpellMakesItAttackAndSpeak(int silentFights, int silentHits, bool isFound)
+    {
+        var found = Find([.. Enumerable.Range(0, 3 + silentHits).Select(i => Hit(i * Minute))], [.. Enumerable.Range(0, 3 + silentFights).Select(i => Event(SniffEventType.CombatEnter, i * Minute + 50)),
+            .. Enumerable.Range(0, 3).Select(i => Line(i * Minute + 200))]);
+        Assert.That((found?.To, found?.StartsFight ?? false), Is.EqualTo((isFound ? Whip : (uint?)null, isFound)));
+    }
+
     [Test]
     public void TheSpellWhichComesWithoutLinesTooIsNotTheReason()
     {

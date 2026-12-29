@@ -174,7 +174,9 @@ public sealed class CombatObserver
 
     private static void FindLines(CombatRecord record, CombatTalk talk, List<string> notes)
     {
-        record.Lines = talk.LinesOf(record.Entry, notes, SpellLines.FindNearDeath(record.Fights));
+        // (a spell makes it attack and speak: in all other fights it is silent)
+        var ofSpells = record.LinesOfHits is { StartsFight: true } answers ? SpellLines.FindNearDeath(record.Fights).Concat(answers.Line.Texts).ToHashSet() : SpellLines.FindNearDeath(record.Fights);
+        record.Lines = talk.LinesOf(record.Entry, notes, ofSpells);
         record.SaidAt = talk.SaidAt(record.Entry);
         var explained = record.Lines.SelectMany(l => l.Line.Texts).Concat(record.LinesOfHits?.Line.Texts ?? []).ToHashSet();
         record.SpellLines = SpellLines.Find(record.Entry, record.Fights, record.Spells.Keys.ToList(), explained);
