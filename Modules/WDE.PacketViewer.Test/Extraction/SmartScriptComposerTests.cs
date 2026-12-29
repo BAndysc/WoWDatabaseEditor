@@ -78,6 +78,21 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
     }
 
+    [TestCase(SmartEventType.Death, (int)SmartTargetType.Self)]
+    [TestCase(SmartEventType.Aggro, 5)]
+    public async Task ADeadCreatureHasNoVictim(SmartEventType when, int target)
+    {
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate,
+            Arguments = new SmartScriptDraft(1, SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = when, Actions = [new SmartAction(SmartActionType.Cast, [Bolt]) { Target = new SmartTarget(SmartTargetType.Self) }] }]))
+        };
+
+        var e = EventsOf((await composer.Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", ScriptFaults.Moment)], []))).Single()).Single()!;
+
+        Assert.That((int)e["actions"]![0]!["target"]!["id"]!, Is.EqualTo(target));
+    }
+
     [TestCase(ScriptFaults.Repeat, 5)]
     [TestCase(ScriptFaults.Moment, 5)]
     [TestCase(ScriptFaults.Target, (int)SmartTargetType.Victim)]

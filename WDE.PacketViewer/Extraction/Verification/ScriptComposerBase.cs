@@ -198,6 +198,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         var isOnlyOtherStart = IsOnlyOtherStart(old, draft, faults) && seen?.First != null;
         if ((int)old[Id]! != (int)draft[Id]! && !isOnlyOtherStart && !CanStay(old, draft, faults))
             faults |= ScriptFaults.Moment;
+        // the dead have no victim any more, nor any other enemy
+        if ((faults & ScriptFaults.Moment) != 0 && (int)draft[Id]! == DeathEvent)
+            faults |= ScriptFaults.Target;
         var isSameMoment = (faults & ScriptFaults.Moment) == 0 && HasUsualSlots((int)old[Id]!);
         var result = old.DeepClone().AsObject();
         if (!isSameMoment)
@@ -322,6 +325,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     protected abstract int HighestHealthSlot { get; }
     /// <summary>The event of the beginning of a fight.</summary>
     protected abstract int AggroEvent { get; }
+    /// <summary>The event of the death of the creature.</summary>
+    protected abstract int DeathEvent { get; }
     /// <summary>The first time and the pauses of the event are where nearly all of them have them.</summary>
     protected abstract bool HasUsualSlots(int eventType);
 
