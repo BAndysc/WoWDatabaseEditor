@@ -130,7 +130,7 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"Not in the draft: {when}, and the creature dies in the same moment ({answer.Seen.AtOwnDeath} times). One event does it, not both: the script of the death has it");
             return;
         }
-        plan.Notes.Add($"{when}: the draft has an event of that hit");
+        plan.Notes.Add($"{when}: the draft has an event of that hit{answer.Reaction.UnexplainedNote}");
         var steps = record.StepsOfAnswers.Where(s => s.First == spell).OrderBy(s => s.After.Min).ToList();
         foreach (var step in steps)
             plan.Notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after that ({step.Count} times): the same event does both");

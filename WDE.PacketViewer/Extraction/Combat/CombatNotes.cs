@@ -48,7 +48,7 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
     {
         foreach (var reaction in record.Reactions.Values)
             notes.Add($"{spells.Named(reaction.Spell)} always comes {reaction.Describe(spells.Named(reaction.To))} ({reaction.Count} times, " +
-                $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight");
+                $"packet {record.AllCasts.Of(reaction.Spell)?[0]}): an event of that hit casts it, and not a timer of the fight{reaction.UnexplainedNote}");
         foreach (var step in record.StepsOfReactions)
             notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after it casts {spells.Named(step.First)} ({step.Count} times): the next step of that answer, and not a timer of the fight");
         foreach (var step in record.StepsOfAnyTime)

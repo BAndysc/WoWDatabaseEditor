@@ -46,6 +46,10 @@ public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After
         HitSource.Item => "the player who uses an item",
         _ => "another creature"
     };
+    /// <summary>How many casts had no such hit before.</summary>
+    public int Unexplained { get; init; }
+    /// <summary>About the casts without a hit, empty = there are none.</summary>
+    public string UnexplainedNote => Unexplained == 0 ? "" : $". No such hit was seen before {Unexplained} more of the casts: probably who does it was out of sight then";
     public bool GoesOn => Casts > Count + Count / RareAgain;
 
     /// <summary>One of so many answers can have another cast after it: a hit which was not seen.</summary>
@@ -69,6 +73,8 @@ internal sealed class SpellReactions
     private const int ManyAnswers = 10;
     /// <summary>In percent of the casts: the hit before the others was not seen.</summary>
     private const int MostAnswers = 95;
+    /// <summary>When every single hit is answered, so many casts of 100 are enough: the ones who hit it before the others were out of sight.</summary>
+    private const int MostAnswersToAllHits = 80;
     /// <summary>When the hits come more often, everything comes soon after one.</summary>
     private const int MaxHitsOfAnswer = 3;
     /// <summary>The same spell again so soon is one hit of many.</summary>
@@ -245,7 +251,7 @@ internal sealed class SpellReactions
     /// <summary>The spells which are never cast without such a hit before, and which most of these hits make it cast.</summary>
     public IEnumerable<SpellReaction> Find()
     {
-        foreach (var ofSpell in answers.Where(a => Amounts.IsAtLeast(a.Value.Casts, casts[a.Key.Spell], MostAnswers)).GroupBy(a => a.Key.Spell))
+        foreach (var ofSpell in answers.Where(a => Amounts.IsAtLeast(a.Value.Casts, casts[a.Key.Spell], IsAnswerToAll(a.Key, a.Value) ? MostAnswersToAllHits : MostAnswers)).GroupBy(a => a.Key.Spell))
         {
             SpellReaction? best = null;
             foreach (var (pair, known) in ofSpell)
@@ -264,9 +270,13 @@ internal sealed class SpellReactions
                 else if (StepOf(pair, known) is { } step && (best == null || step.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, step, casts[pair.Spell], SourceOf(pair), hits[pair.To], casts[pair.Spell]);
             if (best is { } reaction)
-                yield return reaction;
+                yield return reaction with { Unexplained = Math.Max(0, casts[reaction.Spell] - reaction.Casts) };
         }
     }
+
+    /// <summary>Many hits, and each of them had its cast soon after it: no timer does that.</summary>
+    private bool IsAnswerToAll(Pair pair, Answers known) => SourceOf(pair) == HitSource.Creature && !pair.IsSame && known.FirstMs.Count >= ManyAnswers &&
+        known.FirstMs.Count == hits[pair.To] && known.FirstMs.Max() <= ExactAnswerMs;
 
     /// <summary>What each creature casts exactly once after each of its answers, and never else.</summary>
     /// <param name="spellsOfAnswers">the answers</param>
