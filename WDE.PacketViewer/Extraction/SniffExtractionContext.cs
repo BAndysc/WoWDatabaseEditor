@@ -148,6 +148,13 @@ public sealed class SniffExtractionContext
     /// <summary>All auras which creatures had when they came into sight.</summary>
     public IReadOnlySet<uint> SeenAuras => field ??= Creatures.SelectMany(c => c.Sightings).Select(s => s.Info.State).OfType<SniffCreatureState>().SelectMany(s => s.Auras).ToHashSet();
 
+    private OccupiedSpots CreaturesOnSpots => field ??= new OccupiedSpots(Creatures, HomesOf);
+    private OccupiedSpots ObjectsOnSpots => field ??= new OccupiedSpots(GameObjects, HomesOf);
+    private IEnumerable<Vector3> HomesOf(SniffedObject item) => SpawnsOf(item).Where(spawn => spawn.Map == item.Map).Select(spawn => spawn.Position);
+
+    /// <summary>The spawn at the spot can't be the one of the object: another entry stood exactly there at the same time.</summary>
+    public bool IsSpotTakenFrom(SniffedObject item, Vector3 spot) => (item.IsGameObject ? ObjectsOnSpots : CreaturesOnSpots).IsTakenFrom(item, spot);
+
     public SeenHits Hits => field ??= new SeenHits(Sniffs.Select(s => s.Events));
 
     /// <summary>The auras of the players which change what they see, by the spell.</summary>
@@ -307,6 +314,7 @@ public sealed class SniffExtractionContext
         Func<T, int> map, Func<T, Vector3> position, Func<T, SmallReadOnlyList<int>?> phases, Action<SniffedObject, T> assign, Func<T, float> wander, Func<SniffedObject, float> away) where T : class
     {
         var pairs = new List<(float distance, SniffedObject item, T spawn)>();
+        var occupied = new OccupiedSpots(objects, item => spawnsOf(item.Entry).Where(spawn => map(spawn) == item.Map).Select(position));
         foreach (var item in objects)
         {
             if (item.IsSummon || item.IsPassenger)
@@ -328,7 +336,7 @@ public sealed class SniffExtractionContext
                 for (int i = 0; i < bounds.Count; ++i)
                     if (bounds[i].CanBeWithin(limit, at))
                         distance = Math.Min(distance, PatrolPathFinder.DistanceTo(item.Tracks[i].Points, at));
-                if (distance <= limit)
+                if (distance <= limit && (distance <= SharedSpots.SameSpot || !occupied.IsTakenFrom(item, at)))
                     pairs.Add((distance + (distance > near ? WandererPenalty : 0) + PhasePenalty(item.Sightings.Select(s => s.Info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
             }
         }

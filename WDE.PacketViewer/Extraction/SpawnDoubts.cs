@@ -163,7 +163,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         context.SpawnsOf(item).Where(s => s.Map == item.Map).Select(s => (float?)Vector3.Distance(s.Position, position)).Min();
 
     private FreeSpawn? NearestFreeSpawn(SniffedObject item, Vector3 position) =>
-        context.SpawnsOf(item).Where(s => s.Map == item.Map && item.CanBeIn(s.Phases) && !matched.Contains((item.IsGameObject, s.Guid)))
+        context.SpawnsOf(item).Where(s => s.Map == item.Map && item.CanBeIn(s.Phases) && !matched.Contains((item.IsGameObject, s.Guid)) && !context.IsSpotTakenFrom(item, s.Position))
             .Select(s => (FreeSpawn?)new FreeSpawn(s.Guid, Vector3.Distance(position, s.Position))).MinBy(s => s!.Value.Yards);
 
     /// <summary>How far away another object of the entry was, which was never there together with this one. null = there is none: so

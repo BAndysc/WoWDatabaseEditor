@@ -18,6 +18,6 @@ internal static class WalkedSpawns
     {
         var seen = context.Creatures.Where(c => c.Entry == walker.Entry).Select(c => c.DatabaseGuid).ToHashSet();
         return context.CreatureSpawns[walker.Entry].Where(s => s.Map == walker.Map && s.MovementType == MovementType.Idle && walker.CanBeIn(s.PhaseId) && !seen.Contains(s.Guid) && !walker.AlternativeSpawns.Contains(s.Guid))
-            .Select(s => (Spawn: s, Yards: path.DistanceTo(new Vector3(s.X, s.Y, s.Z)))).Where(s => s.Yards <= OnPath).OrderBy(s => s.Yards).Select(s => s.Spawn).ToList();
+            .Select(s => (Spawn: s, Yards: path.DistanceTo(new Vector3(s.X, s.Y, s.Z)))).Where(s => s.Yards <= OnPath && !context.IsSpotTakenFrom(walker, new Vector3(s.Spawn.X, s.Spawn.Y, s.Spawn.Z))).OrderBy(s => s.Yards).Select(s => s.Spawn).ToList();
     }
 }

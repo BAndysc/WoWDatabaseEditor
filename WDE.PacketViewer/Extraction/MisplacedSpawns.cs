@@ -25,6 +25,8 @@ internal sealed class MisplacedSpawns(IReadOnlyList<SniffedObject> creatures, IR
     private readonly ILookup<uint, SniffedObject> ofEntry = creatures.ToLookup(c => c.Entry);
     private readonly ILookup<uint, SeenPlace> placesOfEntry = places.Where(p => !p.Units[0].IsGameObject).ToLookup(p => p.Units[0].Entry);
 
+    private readonly OccupiedSpots occupied = new(creatures, unit => (spawnsOfEntry.GetValueOrDefault(unit.Entry) ?? []).Where(s => s.Map == unit.Map).Select(PositionOf));
+
     /// <returns>null = there is none, or another place is closer to it</returns>
     public MisplacedSpawn? Find(SeenPlace place)
     {
@@ -34,7 +36,7 @@ internal sealed class MisplacedSpawns(IReadOnlyList<SniffedObject> creatures, IR
         var spawns = spawnsOfEntry.GetValueOrDefault(item.Entry)?.Where(s => s.Map == item.Map && item.CanBeIn(s.PhaseId)).ToList() ?? [];
         // (who walks can be anywhere, one with several entries can be the other one)
         if (spawns.Where(s => !matched.Contains(s.Guid)).MinBy(s => Yards(s, place)) is not { MovementType: MovementType.Idle } spawn || spawn is ChosenCreature
-            || SniffExtractionContext.PhasePenalty(SpawnPhases.FoundFor(item), spawn.PhaseId) > 0)
+            || SniffExtractionContext.PhasePenalty(SpawnPhases.FoundFor(item), spawn.PhaseId) > 0 || occupied.IsTakenFrom(item, PositionOf(spawn)))
             return null;
         var isOnly = spawns.Count == 1 && !IsSeenTwiceAtOnce(place);
         var yards = Yards(spawn, place);
@@ -44,5 +46,7 @@ internal sealed class MisplacedSpawns(IReadOnlyList<SniffedObject> creatures, IR
 
     private bool IsSeenTwiceAtOnce(SeenPlace place) => ofEntry[place.Units[0].Entry].Any(o => !place.Units.Contains(o) && place.Units.Exists(u => SniffExtractionContext.Overlap(u, o)));
 
-    private static float Yards(ICreature spawn, SeenPlace place) => Vector3.Distance(new Vector3(spawn.X, spawn.Y, spawn.Z), place.Position);
+    private static float Yards(ICreature spawn, SeenPlace place) => Vector3.Distance(PositionOf(spawn), place.Position);
+
+    private static Vector3 PositionOf(ICreature spawn) => new(spawn.X, spawn.Y, spawn.Z);
 }

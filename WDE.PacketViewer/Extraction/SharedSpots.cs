@@ -56,8 +56,9 @@ internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IR
 /// database has another one, and never both were there.</summary>
 internal sealed class SharedSpots
 {
-    /// <summary>In yards and in radians: only rounded numbers differ.</summary>
-    private const float SameSpot = 0.3f, SameFacing = 0.05f;
+    /// <summary>In yards, and the facing in radians: only rounded numbers differ.</summary>
+    internal const float SameSpot = 0.3f;
+    private const float SameFacing = 0.05f;
     /// <summary>So close the player is in the same phases, in yards.</summary>
     private const float SamePhaseYards = 100;
     /// <summary>By chance it is not so many times the same.</summary>
@@ -66,18 +67,6 @@ internal sealed class SharedSpots
     private const int ManySights = 5;
     /// <summary>In percent of their common spots: an egg lies in a nest, also when somebody took it from some of them.</summary>
     private const int Together = 20;
-
-    private readonly record struct Cell(int Map, int X, int Y)
-    {
-        public static Cell Of(int map, Vector3 position) => new(map, (int)MathF.Floor(position.X), (int)MathF.Floor(position.Y));
-
-        public IEnumerable<Cell> Around()
-        {
-            for (int x = X - 1; x <= X + 1; ++x)
-                for (int y = Y - 1; y <= Y + 1; ++y)
-                    yield return new Cell(Map, x, y);
-        }
-    }
 
     /// <summary>Two entries, no matter which of them the database has.</summary>
     private readonly record struct Pair(uint Lower, uint Higher)
@@ -124,7 +113,7 @@ internal sealed class SharedSpots
     public void Add(IReadOnlyList<SniffedObject> units, IReadOnlyList<OwnedSpot> spawns, ILookup<uint, uint> known, Func<SniffedObject, SiblingSpawns> siblingsOf, IReadOnlyList<SeenPlace> places)
     {
         var unitsOfSpawn = units.Where(u => u.DatabaseGuid != null).ToLookup(u => u.DatabaseGuid!.Value);
-        var spawnsOfCell = spawns.ToLookup(s => Cell.Of(s.Place.Map, s.Position));
+        var spawnsOfCell = spawns.ToLookup(s => SpotCell.Of(s.Place.Map, s.Position));
         var together = FindTogether(units);
         var found = places.Select(p => (Spawn: SpawnAt(p), Place: p)).Where(f => f.Spawn != null).Select(f => (Spawn: f.Spawn!.Value, f.Place)).ToList();
         var alike = found.CountBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary();
@@ -148,10 +137,10 @@ internal sealed class SharedSpots
                 spotOfPlace[place] = spot;
         }
 
-        var earlier = new Dictionary<Cell, List<SeenPlace>>();
+        var earlier = new Dictionary<SpotCell, List<SeenPlace>>();
         foreach (var place in places.Where(p => !spotOfPlace.ContainsKey(p)))
         {
-            var cell = Cell.Of(place.Units[0].Map, place.Position);
+            var cell = SpotCell.Of(place.Units[0].Map, place.Position);
             var other = cell.Around().SelectMany(c => earlier.GetValueOrDefault(c) ?? []).FirstOrDefault(o => o.Units[0].Entry != place.Units[0].Entry
                 && Vector3.Distance(o.Position, place.Position) <= SameSpot && !WereTogether(o.Units, place.Units) && !AreTogether(Pair.Of(o.Units[0].Entry, place.Units[0].Entry), 1));
             if (other != null)
@@ -178,7 +167,7 @@ internal sealed class SharedSpots
                 return null;
             var siblings = siblingsOf(item);
             var cameWith = SpawnPhases.FoundFor(item);
-            foreach (var spawn in Cell.Of(item.Map, at).Around().SelectMany(c => spawnsOfCell[c]))
+            foreach (var spawn in SpotCell.Of(item.Map, at).Around().SelectMany(c => spawnsOfCell[c]))
                 if (Vector3.Distance(at, spawn.Position) <= SameSpot && (spawn.Facing is not { } facing || MathF.Abs(MathF.IEEERemainder(facing - item.First.FirstOrientation ?? float.NaN, MathF.Tau)) <= SameFacing)
                     && item.CanBeIn(spawn.PhaseId) && (!siblings.AreInOtherPhaseThan(spawn.PhaseMask, spawn.PhaseId) || IsPhaseSeenWith(spawn, place)) && SniffExtractionContext.PhasePenalty(cameWith, spawn.PhaseId) == 0
                     && !WereTogether(unitsOfSpawn[spawn.Guid], place.Units) && KnownOf(spawn) is { Count: > 0 } entries && !entries.Contains(item.Entry))
@@ -193,12 +182,12 @@ internal sealed class SharedSpots
     private static Dictionary<Pair, int> FindTogether(IReadOnlyList<SniffedObject> units)
     {
         var result = new Dictionary<Pair, int>();
-        var seen = new Dictionary<Cell, List<SniffedObject>>();
+        var seen = new Dictionary<SpotCell, List<SniffedObject>>();
         foreach (var unit in units)
         {
             if (unit.Moves > 0 || unit.IsSummon || unit.Position is not { } position)
                 continue;
-            var cell = Cell.Of(unit.Map, position);
+            var cell = SpotCell.Of(unit.Map, position);
             foreach (var other in cell.Around().SelectMany(c => seen.GetValueOrDefault(c) ?? []))
                 if (other.Entry != unit.Entry && Vector3.Distance(other.Position!.Value, position) <= SameSpot && SniffExtractionContext.Overlap(other, unit))
                     result[Pair.Of(other.Entry, unit.Entry)] = result.GetValueOrDefault(Pair.Of(other.Entry, unit.Entry)) + 1;
