@@ -12,7 +12,7 @@ public sealed class SeenPlayerAura(uint spell)
     private const int SameMomentMs = 1500;
 
     private readonly SortedSet<int> areas = [];
-    private bool hasAura, endedInZone;
+    private bool hasAura, endedInZone, gotElsewhere;
     /// <summary>The player got it in this sniff before any quest did something.</summary>
     private bool cameWithoutQuest;
 
@@ -33,6 +33,8 @@ public sealed class SeenPlayerAura(uint spell)
     public string? Caster { get; private set; }
     /// <summary>Where the player came into the zone and did not get it, 0 = never.</summary>
     public int MissedAtPacket { get; private set; }
+    /// <summary>The player also got it in another zone, and no quest gave it: it is of the player, e.g. a talent, and not of the zone.</summary>
+    public bool IsOfPlayer => gotElsewhere && Start == 0 && End == 0;
     public List<int> Packets { get; } = [];
 
     /// <summary>The same quest took it and gave it back, so it is not known what the aura depends on.</summary>
@@ -53,6 +55,7 @@ public sealed class SeenPlayerAura(uint spell)
             Applied++;
         Packets.Add(applied.Packet);
         Visit(place);
+        gotElsewhere |= place.Zone != 0 && place.Zone != Zone;
         if (step == null)
             cameWithoutQuest |= Start == 0;
         // it was there before the quest, so that is not what gives it

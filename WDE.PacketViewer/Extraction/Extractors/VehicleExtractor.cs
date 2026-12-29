@@ -43,6 +43,11 @@ public class VehicleExtractor : ISniffCandidateExtractor
         return vehicle.ToHexString();
     }
 
+    /// <summary>The next free seat.</summary>
+    private const int AnySeat = -1;
+
+    private static bool IsFor((int Seat, uint Rider) known, VehicleRiders.Place place) => known.Seat == place.Seat || known.Seat == AnySeat && known.Rider == place.Rider;
+
     /// <summary>It only goes a part of the way, e.g. a prey, or a soldier who is brought to a fight: most of the vehicles are without one, and it gets off again.</summary>
     private static bool IsPassenger(VehicleRiders.Place place, List<SniffObjectInfo> riders, int seen)
     {
@@ -74,7 +79,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
             var known = await accessories.GetRiders(entry);
             // (a vehicle can be known only from who sits on it, when it came in sight before the sniff began)
             var seen = Math.Max(vehicles.GetValueOrDefault(entry), riders.Select(VehicleOf).Distinct().Count());
-            var missing = places.Where(p => known.All(k => k.Seat != p.Seat) && !IsPassenger(p, riders, seen)).ToList();
+            var missing = places.Where(p => !known.Any(k => IsFor(k, p)) && !IsPassenger(p, riders, seen)).ToList();
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 

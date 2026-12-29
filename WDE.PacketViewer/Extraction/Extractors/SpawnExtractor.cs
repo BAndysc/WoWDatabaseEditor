@@ -75,10 +75,13 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
         await itemNames.LoadItemsOf(database);
+        var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
         uint previewIndex = 0;
         foreach (var place in places)
         {
             token.ThrowIfCancellationRequested();
+            if (place.Units[0].IsGameObject && linkedTraps.Contains(database.GetCachedGameObjectTemplate(place.Units[0].Entry)))
+                continue;
             var pools = place.Units[0].IsGameObject
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);

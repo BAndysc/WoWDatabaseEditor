@@ -293,7 +293,8 @@ public class GossipExtractor : ISniffCandidateExtractor
     private async Task<HashSet<uint>> ExtractCreatures(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var withMenu = new HashSet<uint>();
-        foreach (var windows in context.Sniffs.SelectMany(s => s.GossipWindows).Where(w => w is { IsFirst: true, IsCreature: true, Menu: not 0 }).GroupBy(w => (w.Entry, w.Menu)))
+        var opened = context.Sniffs.SelectMany(s => s.GossipWindows).Where(w => w is { IsFirst: true, IsCreature: true, Menu: not 0 }).ToList();
+        foreach (var windows in opened.GroupBy(w => (w.Entry, w.Menu)))
         {
             token.ThrowIfCancellationRequested();
             var (entry, menu) = windows.Key;
@@ -306,7 +307,11 @@ public class GossipExtractor : ISniffCandidateExtractor
             if (exists && !addFlag && !context.IncludeExisting)
                 continue;
             var notes = new List<string>();
-            if (!exists && known.Count > 0)
+            // the row has place for one, and that one was there as well
+            var usual = exists || creatureMenus != null ? null : opened.Find(w => w.Entry == entry && known.Contains(w.Menu));
+            if (usual != null)
+                notes.Add($"It also opened with the menu {usual.Menu} of the database (packet {usual.Packet}): that one stays, and a script or a condition shows this one, e.g. as long as the player has a quest");
+            else if (!exists && known.Count > 0)
                 notes.Add($"In the database it opens with {string.Join(", ", known)}. A script can show another menu, e.g. after a quest" + (creatureMenus == null ? "; the SQL replaces it" : ""));
             if (addFlag)
                 notes.Add("The creature has no gossip npc flag in the database: without it nobody can talk to it");
@@ -318,10 +323,10 @@ public class GossipExtractor : ISniffCandidateExtractor
                 Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Low,
                 Title = title,
                 Details = new { menu, inDatabase = known, addGossipFlag = addFlag },
-                CreateQuery = exists && !addFlag ? null : _ =>
+                CreateQuery = (exists || usual != null) && !addFlag ? null : _ =>
                 {
                     var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-                    if (!exists)
+                    if (!exists && usual == null)
                         transaction.Add(creatureGenerator.Update(new CreatureGossipUpdate { Entry = entry, GossipMenuId = menu, __comment = template.Name }));
                     if (addFlag)
                         transaction.Add(AddFlag(template));

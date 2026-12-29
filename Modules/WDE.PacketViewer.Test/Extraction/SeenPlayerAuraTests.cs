@@ -42,6 +42,11 @@ public class SeenPlayerAuraTests
         Assert.That(aura.Areas, Is.EqualTo(new[] { Area, 2620 }));
     }
 
+    [TestCase(OldZone, true)]
+    [TestCase(Zone, false)]
+    public void WhatThePlayerGetsInEachZoneIsNotOfTheZone(int next, bool isOfPlayer) =>
+        Assert.That(Read([Other, Gets(9000), Loses(20000), Gets(30000)], At(9100, Zone, Area), At(30100, next, 5)).IsOfPlayer, Is.EqualTo(isOfPlayer));
+
     [Test]
     public void LeavingTheZoneSaysNothingOfTheArea() => Assert.That(Read([Other, Gets(9000), Loses(20000)], At(9100, Zone, Area), At(20100, OldZone, 5)).Areas, Is.Empty);
 

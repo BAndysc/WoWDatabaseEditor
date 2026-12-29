@@ -55,7 +55,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
 
         var known = await ReadKnownAreas(auras.Keys);
         foreach (var aura in auras.Values)
-            if (context.IncludeExisting || !known.Contains(aura.Spell))
+            if (context.IncludeExisting || !known.Contains(aura.Spell) && !aura.IsOfPlayer)
                 result.Add(await ToCandidate(aura, known[aura.Spell].ToList()));
     }
 
