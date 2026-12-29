@@ -131,55 +131,28 @@ internal sealed class SharedSpots
     /// <param name="places">where something without a spawn was seen</param>
     public void Add(IReadOnlyList<SniffedObject> units, IReadOnlyList<OwnedSpot> spawns, ILookup<uint, uint> known, Func<SniffedObject, SiblingSpawns> siblingsOf, IReadOnlyList<SeenPlace> places)
     {
-        var unitsOfSpawn = units.Where(u => u.DatabaseGuid != null).ToLookup(u => u.DatabaseGuid!.Value);
-        var spawnsOfCell = spawns.ToLookup(s => SpotCell.Of(s.Place.Map, s.Position));
-        var together = FindTogether(units);
-        var found = places.Select(p => (Spawn: SpawnAt(p), Place: p)).Where(f => f.Spawn != null).Select(f => (Spawn: f.Spawn!.Value, f.Place)).ToList();
-        var alike = found.CountBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary();
-        found.RemoveAll(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry) is var pair && AreTogether(pair, alike[pair]));
-
+        var search = new Search(units, spawns, known, siblingsOf, places);
         var shared = places.Count > 0 && places[0].Units[0].IsGameObject ? ofObjects : ofCreatures;
-        foreach (var (pair, times) in alike)
-            if (!AreTogether(pair, times))
-                shared[pair] = times;
-        foreach (var ofSpawn in known)
+        search.CountPairs(shared);
+        foreach (var spot in search.FindSpots())
         {
-            var choices = ofSpawn.Distinct().Order().ToList();
-            for (int i = 0; i < choices.Count; ++i)
-                for (int j = i + 1; j < choices.Count; ++j)
-                    shared[Pair.Of(choices[i], choices[j])] = shared.GetValueOrDefault(Pair.Of(choices[i], choices[j])) + 1;
+            if (spot.Spot.IsReplaced)
+                shared.Remove(Pair.Of(spot.Spot.Spawn.Entry, spot.Spot.Places[0].Units[0].Entry));
+            foreach (var place in spot.Places)
+                spotOfPlace[place] = spot.Spot;
         }
+        AddTurns(search, places);
+    }
 
-        var loose = FindLoose();
-        found.AddRange(loose);
-        var looseGuids = loose.Select(f => f.Spawn.Guid).ToHashSet();
-
-        var sights = found.GroupBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary(g => g.Key, g => g.Sum(f => f.Place.Units.Count));
-        // 0 = one of several. (when each of two has spawns on which the other one was seen, both are right)
-        var seenEntries = units.Where(u => u.DatabaseGuid != null).Select(u => u.Entry).Concat(found.Select(f => f.Place.Units[0].Entry)).Append(0u).ToHashSet();
-
-        var spawnCounts = spawns.CountBy(s => s.Entry).ToDictionary();
-        foreach (var ofSpawn in found.GroupBy(f => f.Spawn.Guid))
-        {
-            var spawn = ofSpawn.First().Spawn;
-            var others = ofSpawn.Select(f => f.Place).DistinctBy(p => p.Units[0].Entry).ToList();
-            var times = others.Min(p => alike[Pair.Of(spawn.Entry, p.Units[0].Entry)]);
-            var isUnique = spawnCounts.GetValueOrDefault(spawn.Entry) == 1 && others.TrueForAll(p => spawnCounts.GetValueOrDefault(p.Units[0].Entry) <= 1);
-            var isReplaced = others is [var only] && !seenEntries.Contains(spawn.Entry) && sights[Pair.Of(spawn.Entry, only.Units[0].Entry)] >= ManySights;
-            var spot = new SharedSpot(spawn, KnownOf(spawn), others, times, IsReplaced: isReplaced, IsOnWay: looseGuids.Contains(spawn.Guid), Confidence: isReplaced ? ExtractionConfidence.Low :
-                looseGuids.Contains(spawn.Guid) ? ExtractionConfidence.Medium : times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium);
-            if (isReplaced)
-                shared.Remove(Pair.Of(spawn.Entry, others[0].Units[0].Entry));
-            foreach (var (_, place) in ofSpawn)
-                spotOfPlace[place] = spot;
-        }
-
+    /// <summary>The places without a spawn of anybody, on which two take turns.</summary>
+    private void AddTurns(Search search, IReadOnlyList<SeenPlace> places)
+    {
         var earlier = new Dictionary<SpotCell, List<SeenPlace>>();
         foreach (var place in places.Where(p => !spotOfPlace.ContainsKey(p)))
         {
             var cell = SpotCell.Of(place.Units[0].Map, place.Position);
             var other = cell.Around().SelectMany(c => earlier.GetValueOrDefault(c) ?? []).FirstOrDefault(o => o.Units[0].Entry != place.Units[0].Entry
-                && Vector3.Distance(o.Position, place.Position) <= SameSpot && !WereTogether(o.Units, place.Units) && !AreTogether(Pair.Of(o.Units[0].Entry, place.Units[0].Entry), 1));
+                && Vector3.Distance(o.Position, place.Position) <= SameSpot && !WereTogether(o.Units, place.Units) && !search.AreTogether(Pair.Of(o.Units[0].Entry, place.Units[0].Entry), 1));
             if (other != null)
                 inTurn[place] = other;
             else if (earlier.TryGetValue(cell, out var there))
@@ -187,18 +160,102 @@ internal sealed class SharedSpots
             else
                 earlier[cell] = [place];
         }
-        return;
+    }
 
-        // two which share many spots exactly share the others, too, where the moving one was not seen exactly at its home
-        List<(OwnedSpot Spawn, SeenPlace Place)> FindLoose()
+    /// <param name="Spawn">of the database</param>
+    /// <param name="Place">where another one was seen</param>
+    private readonly record struct Match(OwnedSpot Spawn, SeenPlace Place)
+    {
+        public uint Entry => Place.Units[0].Entry;
+        public Pair Pair => Pair.Of(Spawn.Entry, Entry);
+    }
+
+    /// <param name="Spot">of the database</param>
+    /// <param name="Places">all on it, also several of one entry</param>
+    private readonly record struct FoundSpot(SharedSpot Spot, IReadOnlyList<SeenPlace> Places);
+
+    /// <summary>For all creatures, or all objects.</summary>
+    private sealed class Search
+    {
+        private readonly IReadOnlyList<SniffedObject> units;
+        private readonly IReadOnlyList<OwnedSpot> spawns;
+        private readonly ILookup<uint, uint> known;
+        private readonly Func<SniffedObject, SiblingSpawns> siblingsOf;
+        private readonly IReadOnlyList<SeenPlace> places;
+        private readonly ILookup<uint, SniffedObject> unitsOfSpawn;
+        private readonly ILookup<SpotCell, OwnedSpot> spawnsOfCell;
+        private readonly Dictionary<Pair, int> together;
+        private readonly List<Match> exact;
+        /// <summary>How many spots two entries share exactly.</summary>
+        private readonly Dictionary<Pair, int> alike;
+
+        public Search(IReadOnlyList<SniffedObject> units, IReadOnlyList<OwnedSpot> spawns, ILookup<uint, uint> known, Func<SniffedObject, SiblingSpawns> siblingsOf, IReadOnlyList<SeenPlace> places)
         {
-            var result = new List<(OwnedSpot, SeenPlace)>();
-            var pairs = alike.Where(p => p.Value >= SurelyAlike && !AreTogether(p.Key, p.Value)).Select(p => p.Key).ToList();
+            this.units = units;
+            this.spawns = spawns;
+            this.known = known;
+            this.siblingsOf = siblingsOf;
+            this.places = places;
+            unitsOfSpawn = units.Where(u => u.DatabaseGuid != null).ToLookup(u => u.DatabaseGuid!.Value);
+            spawnsOfCell = spawns.ToLookup(s => SpotCell.Of(s.Place.Map, s.Position));
+            together = FindTogether(units);
+            exact = [.. places.Select(p => (Spawn: SpawnAt(p), Place: p)).Where(f => f.Spawn != null).Select(f => new Match(f.Spawn!.Value, f.Place))];
+            alike = exact.CountBy(m => m.Pair).ToDictionary();
+            exact.RemoveAll(m => AreTogether(m.Pair, alike[m.Pair]));
+        }
+
+        /// <summary>Both are on one spot at the same time.</summary>
+        /// <param name="pair">the two</param>
+        /// <param name="apart">so many times only one of them was on a spot</param>
+        public bool AreTogether(Pair pair, int apart) => together.TryGetValue(pair, out var times) && Amounts.IsAtLeast(times, times + apart, Together);
+
+        /// <summary>How many spots two entries share, in the sniffs and in the database.</summary>
+        public void CountPairs(Dictionary<Pair, int> shared)
+        {
+            foreach (var (pair, times) in alike)
+                if (!AreTogether(pair, times))
+                    shared[pair] = times;
+            foreach (var ofSpawn in known)
+            {
+                var choices = ofSpawn.Distinct().Order().ToList();
+                for (int i = 0; i < choices.Count; ++i)
+                    for (int j = i + 1; j < choices.Count; ++j)
+                        shared[Pair.Of(choices[i], choices[j])] = shared.GetValueOrDefault(Pair.Of(choices[i], choices[j])) + 1;
+            }
+        }
+
+        public IEnumerable<FoundSpot> FindSpots()
+        {
+            var loose = FindLoose();
+            var found = exact.Concat(loose).ToList();
+            var looseGuids = loose.Select(m => m.Spawn.Guid).ToHashSet();
+            var sights = found.GroupBy(m => m.Pair).ToDictionary(g => g.Key, g => g.Sum(m => m.Place.Units.Count));
+            // 0 = one of several. (when each of two has spawns on which the other one was seen, both are right)
+            var seenEntries = units.Where(u => u.DatabaseGuid != null).Select(u => u.Entry).Concat(found.Select(m => m.Entry)).Append(0u).ToHashSet();
+            var spawnCounts = spawns.CountBy(s => s.Entry).ToDictionary();
+            foreach (var ofSpawn in found.GroupBy(m => m.Spawn.Guid))
+            {
+                var spawn = ofSpawn.First().Spawn;
+                var others = ofSpawn.Select(m => m.Place).DistinctBy(p => p.Units[0].Entry).ToList();
+                var times = others.Min(p => alike[Pair.Of(spawn.Entry, p.Units[0].Entry)]);
+                var isUnique = spawnCounts.GetValueOrDefault(spawn.Entry) == 1 && others.TrueForAll(p => spawnCounts.GetValueOrDefault(p.Units[0].Entry) <= 1);
+                var isReplaced = others is [var only] && !seenEntries.Contains(spawn.Entry) && sights[Pair.Of(spawn.Entry, only.Units[0].Entry)] >= ManySights;
+                var isLoose = looseGuids.Contains(spawn.Guid);
+                var confidence = isReplaced ? ExtractionConfidence.Low : isLoose ? ExtractionConfidence.Medium : times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium;
+                yield return new FoundSpot(new SharedSpot(spawn, KnownOf(spawn), others, times, confidence, isReplaced, isLoose), [.. ofSpawn.Select(m => m.Place)]);
+            }
+        }
+
+        /// <summary>Two which share many spots exactly share the others, too, where the moving one was not seen exactly at its home.</summary>
+        private List<Match> FindLoose()
+        {
+            var result = new List<Match>();
+            var pairs = alike.Where(p => p.Value >= SurelyAlike && !AreTogether(p.Key, p.Value)).Select(p => p.Key).ToHashSet();
             if (pairs.Count == 0)
                 return result;
-            var used = found.Select(f => f.Spawn.Guid).ToHashSet();
-            var exact = found.Select(f => f.Place).ToHashSet();
-            foreach (var place in places.Where(p => p.Units[0].Moves > 0 && !exact.Contains(p)))
+            var used = exact.Select(m => m.Spawn.Guid).ToHashSet();
+            var onSpot = exact.Select(m => m.Place).ToHashSet();
+            foreach (var place in places.Where(p => p.Units[0].Moves > 0 && !onSpot.Contains(p)))
             {
                 var item = place.Units[0];
                 var siblings = siblingsOf(item);
@@ -209,20 +266,19 @@ internal sealed class SharedSpots
                     continue;
                 var spawn = close.MinBy(s => s.Yards).Spawn;
                 used.Add(spawn.Guid);
-                result.Add((spawn, place));
+                result.Add(new Match(spawn, place));
             }
             return result;
         }
 
-        bool AreTogether(Pair pair, int apart) => together.TryGetValue(pair, out var times) && Amounts.IsAtLeast(times, times + apart, Together);
+        private IReadOnlyList<uint> KnownOf(OwnedSpot spawn) => known.Contains(spawn.Guid) ? [.. known[spawn.Guid].Distinct()] : spawn.Entry != 0 ? [spawn.Entry] : [];
 
-        IReadOnlyList<uint> KnownOf(OwnedSpot spawn) => known.Contains(spawn.Guid) ? [.. known[spawn.Guid].Distinct()] : spawn.Entry != 0 ? [spawn.Entry] : [];
-
-        // whoever is in the phase of the spawn was around, too: it is no other phase then for the player
-        bool IsPhaseSeenWith(OwnedSpot spawn, SeenPlace place) => spawns.Any(other => other.Guid != spawn.Guid && other.Place.Map == spawn.Place.Map && other.PhaseMask == spawn.PhaseMask
+        /// <summary>Whoever is in the phase of the spawn was around, too: it is no other phase then for the player.</summary>
+        private bool IsPhaseSeenWith(OwnedSpot spawn, SeenPlace place) => spawns.Any(other => other.Guid != spawn.Guid && other.Place.Map == spawn.Place.Map && other.PhaseMask == spawn.PhaseMask
             && Equals(other.PhaseId, spawn.PhaseId) && Vector3.Distance(other.Position, spawn.Position) <= SamePhaseYards && WereTogether(unitsOfSpawn[other.Guid], place.Units));
 
-        OwnedSpot? SpawnAt(SeenPlace place)
+        /// <summary>The spawn of somebody else exactly there. null = there is none, or both were there at once</summary>
+        private OwnedSpot? SpawnAt(SeenPlace place)
         {
             var item = place.Units[0];
             if (item.Position is not { } at)

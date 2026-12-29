@@ -81,7 +81,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
             SpeedWalk = walk.HasValue && MathF.Abs(walk.Value - template.SpeedWalk) > SameSpeed ? walk : null,
             SpeedRun = run.HasValue && MathF.Abs(run.Value - template.SpeedRun) > SameSpeed ? run : null
         };
-        return update is { Faction: null, AddNpcFlags: null, SpeedWalk: null, SpeedRun: null } ? null : update;
+        return update.IsEmpty ? null : update;
     }
 
     /// <summary>Of every creature without a speed of its own.</summary>
@@ -100,91 +100,107 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        var factions = parameters.Factory("FactionTemplateParameter");
-        var npcFlags = parameters.Factory("NpcFlagParameter");
         foreach (var group in context.Creatures.Where(c => c.First.Look != null && !c.First.SummonedByPlayer).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            var entry = group.Key;
-            if (database.GetCachedCreatureTemplate(entry) is not { } template || context.PlayerSummons.Of(entry) != null)
+            if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.PlayerSummons.Of(group.Key) != null)
                 continue;
             var units = group.ToList();
-            var update = Compare(template, units.Select(u => u.First.Look!).ToList(), sameNpcFlags);
             var notes = new List<string>();
-            // later clients made vendors of others: without items it would be an empty shop
-            if (update?.AddNpcFlags is { } added && (added & VendorNpcFlags) != 0 && context.AgeOf(units[0]).IsNewer && !await SellsSomething(entry))
-            {
-                var others = added & ~VendorNpcFlags;
-                update = update.Value with { AddNpcFlags = others == 0 ? null : others };
-                notes.Add("The flag of vendors is left out: it sells nothing in the database, and the sniff is of a newer client");
-            }
-            // later clients have no ammunition, its vendors sell food there
-            if (update?.AddNpcFlags is { } food && (food & (uint)GameDefines.NpcFlags.VendorFood) != 0 && (template.NpcFlags & GameDefines.NpcFlags.VendorAmmo) != 0
-                && units.TrueForAll(u => (u.First.Look!.NpcFlags & (uint)GameDefines.NpcFlags.VendorAmmo) == 0) && context.AgeOf(units[0]).IsNewer)
-            {
-                var others = food & ~(uint)GameDefines.NpcFlags.VendorFood;
-                update = update.Value with { AddNpcFlags = others == 0 ? null : others };
-                notes.Add("The flag of food is left out: the newer client has no ammunition, and its vendors sell food instead");
-            }
-            // later clients made givers of quests of others
-            if (update?.AddNpcFlags is { } giver && (giver & (uint)GameDefines.NpcFlags.QuestGiver) != 0 && context.AgeOf(units[0]).IsNewer && !GivesQuests(context, entry))
-            {
-                var others = giver & ~(uint)GameDefines.NpcFlags.QuestGiver;
-                update = update.Value with { AddNpcFlags = others == 0 ? null : others };
-                notes.Add("The flag of quest givers is left out: no quest of it was seen, and the sniff is of a newer client");
-            }
-            if (update is { } speeds && context.AgeOf(units[0]).IsNewer)
-                update = WithoutUsualSpeeds(speeds);
-            // summons, e.g. totems and pets, get the one of their summoner, whatever their template says
-            if (update?.Faction is { } seenFaction && !units.Exists(u => u.First.SummonedBy == null && u.First.Look!.Faction == seenFaction))
-                update = update.Value with { Faction = null };
-            // of a newer client, this one can't show it
-            if (update is { Faction: { } sniffedFaction } && factions.Items is { Count: > 0 } known && !known.ContainsKey(sniffedFaction))
-            {
-                update = update.Value with { Faction = null };
-                notes.Add($"The faction {sniffedFaction} is left out, the editor does not have it");
-            }
-            bool changes = update is { } u2 && (u2.Faction.HasValue || u2.AddNpcFlags.HasValue || u2.SpeedWalk.HasValue || u2.SpeedRun.HasValue);
-            if (!changes && !context.IncludeExisting)
-                continue;
-
-            var parts = new List<string>();
-            bool maybeByScript = false;
-            if (changes)
-            {
-                var diff = update!.Value;
-                if (diff.Faction is { } faction)
-                {
-                    parts.Add($"faction {factions.ToString(faction)}");
-                    notes.Add($"The faction is {factions.ToString(template.FactionTemplate)} in the database");
-                    maybeByScript = units.All(u => u.First.Spawned);
-                    if (maybeByScript)
-                        notes.Add("It was only seen appearing: a script may have set the faction");
-                }
-                if (diff.AddNpcFlags is { } flags)
-                    parts.Add($"npc flags {npcFlags.ToString(flags)}");
-                if (diff.SpeedWalk is { } walk)
-                    parts.Add($"walks {Speed(walk)} (not {Speed(template.SpeedWalk)})");
-                if (diff.SpeedRun is { } run)
-                    parts.Add($"runs {Speed(run)} (not {Speed(template.SpeedRun)})");
-                if ((diff.SpeedWalk ?? diff.SpeedRun).HasValue && units.Count < ManyCreatures)
-                    notes.Add("A spell on it (a slow, a haste) can change the speed, few were seen");
-            }
-            result.Add(new SniffCandidate
-            {
-                Id = $"template:{entry}", Kind = Kind, Entry = entry, Notes = notes,
-                SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
-                Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = units.Count >= ManyCreatures && !maybeByScript ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = changes ? $"{template.Name} ({entry}): {string.Join(", ", parts)}" : $"{template.Name} ({entry}) is as in the database",
-                Details = new
-                {
-                    seen = units.Count, faction = update?.Faction, addNpcFlags = update?.AddNpcFlags, speedWalk = update?.SpeedWalk, speedRun = update?.SpeedRun,
-                    database = new { faction = template.FactionTemplate, npcFlags = (ulong)template.NpcFlags, speedWalk = template.SpeedWalk, speedRun = template.SpeedRun }
-                },
-                CreateQuery = changes ? _ => Task.FromResult<IQuery?>(templates.Update(update!.Value)) : null
-            });
+            var update = Compare(template, units.Select(u => u.First.Look!).ToList(), sameNpcFlags);
+            if (update is { } newer && context.AgeOf(units[0]).IsNewer)
+                update = await WithoutNewerClient(context, template, units, newer, notes);
+            if (update is { } seen)
+                update = WithoutForeignFaction(units, seen, notes);
+            var changes = update is { IsEmpty: false };
+            if (changes || context.IncludeExisting)
+                result.Add(Suggest(template, units, update, notes));
         }
+    }
+
+    /// <summary>Later clients changed some creatures: that is no mistake of the database.</summary>
+    private async Task<CreatureTemplateUpdate> WithoutNewerClient(SniffExtractionContext context, ICreatureTemplate template, List<SniffedObject> units, CreatureTemplateUpdate update, List<string> notes)
+    {
+        // they made vendors of others: without items it would be an empty shop
+        if (Adds(VendorNpcFlags) && !await SellsSomething(template.Entry))
+            LeaveOut(VendorNpcFlags, "The flag of vendors is left out: it sells nothing in the database, and the sniff is of a newer client");
+        // they have no ammunition, its vendors sell food there
+        if (Adds((uint)GameDefines.NpcFlags.VendorFood) && (template.NpcFlags & GameDefines.NpcFlags.VendorAmmo) != 0 && units.TrueForAll(u => (u.First.Look!.NpcFlags & (uint)GameDefines.NpcFlags.VendorAmmo) == 0))
+            LeaveOut((uint)GameDefines.NpcFlags.VendorFood, "The flag of food is left out: the newer client has no ammunition, and its vendors sell food instead");
+        // they made givers of quests of others
+        if (Adds((uint)GameDefines.NpcFlags.QuestGiver) && !GivesQuests(context, template.Entry))
+            LeaveOut((uint)GameDefines.NpcFlags.QuestGiver, "The flag of quest givers is left out: no quest of it was seen, and the sniff is of a newer client");
+        return WithoutUsualSpeeds(update);
+
+        bool Adds(uint flags) => ((update.AddNpcFlags ?? 0) & flags) != 0;
+
+        void LeaveOut(uint flags, string why)
+        {
+            var others = update.AddNpcFlags!.Value & ~flags;
+            update = update with { AddNpcFlags = others == 0 ? null : others };
+            notes.Add(why);
+        }
+    }
+
+    private CreatureTemplateUpdate WithoutForeignFaction(List<SniffedObject> units, CreatureTemplateUpdate update, List<string> notes)
+    {
+        if (update.Faction is not { } faction)
+            return update;
+        // summons, e.g. totems and pets, get the one of their summoner, whatever their template says
+        if (!units.Exists(u => u.First.SummonedBy == null && u.First.Look!.Faction == faction))
+            return update with { Faction = null };
+        // of a newer client, this one can't show it
+        if (Factions.Items is not { Count: > 0 } known || known.ContainsKey(faction))
+            return update;
+        notes.Add($"The faction {faction} is left out, the editor does not have it");
+        return update with { Faction = null };
+    }
+
+    private IParameter<long> Factions => parameters.Factory("FactionTemplateParameter");
+
+    /// <param name="template">in the database</param>
+    /// <param name="units">the ones which were seen</param>
+    /// <param name="update">null = it is as in the database</param>
+    /// <param name="notes">get more</param>
+    private SniffCandidate Suggest(ICreatureTemplate template, List<SniffedObject> units, CreatureTemplateUpdate? update, List<string> notes)
+    {
+        var changes = update is { IsEmpty: false };
+        var maybeByScript = false;
+        if (update?.Faction != null)
+        {
+            notes.Add($"The faction is {Factions.ToString(template.FactionTemplate)} in the database");
+            maybeByScript = units.TrueForAll(u => u.First.Spawned);
+            if (maybeByScript)
+                notes.Add("It was only seen appearing: a script may have set the faction");
+        }
+        if ((update?.SpeedWalk ?? update?.SpeedRun).HasValue && units.Count < ManyCreatures)
+            notes.Add("A spell on it (a slow, a haste) can change the speed, few were seen");
+        return new SniffCandidate
+        {
+            Id = $"template:{template.Entry}", Kind = Kind, Entry = template.Entry, Notes = notes,
+            SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
+            Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
+            Confidence = units.Count >= ManyCreatures && !maybeByScript ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Title = changes ? $"{template.Name} ({template.Entry}): {string.Join(", ", Describe(template, update!.Value))}" : $"{template.Name} ({template.Entry}) is as in the database",
+            Details = new
+            {
+                seen = units.Count, faction = update?.Faction, addNpcFlags = update?.AddNpcFlags, speedWalk = update?.SpeedWalk, speedRun = update?.SpeedRun,
+                database = new { faction = template.FactionTemplate, npcFlags = (ulong)template.NpcFlags, speedWalk = template.SpeedWalk, speedRun = template.SpeedRun }
+            },
+            CreateQuery = changes ? _ => Task.FromResult<IQuery?>(templates.Update(update!.Value)) : null
+        };
+    }
+
+    private IEnumerable<string> Describe(ICreatureTemplate template, CreatureTemplateUpdate update)
+    {
+        if (update.Faction is { } faction)
+            yield return $"faction {Factions.ToString(faction)}";
+        if (update.AddNpcFlags is { } flags)
+            yield return $"npc flags {parameters.Factory("NpcFlagParameter").ToString(flags)}";
+        if (update.SpeedWalk is { } walk)
+            yield return $"walks {Speed(walk)} (not {Speed(template.SpeedWalk)})";
+        if (update.SpeedRun is { } run)
+            yield return $"runs {Speed(run)} (not {Speed(template.SpeedRun)})";
     }
 
     private static string Speed(float speed) => speed.ToString("0.####", CultureInfo.InvariantCulture);

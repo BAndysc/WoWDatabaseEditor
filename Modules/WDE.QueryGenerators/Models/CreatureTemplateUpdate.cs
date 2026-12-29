@@ -12,4 +12,7 @@ public struct CreatureTemplateUpdate
     /// <summary>The seats which it has as a vehicle.</summary>
     public uint? VehicleId { get; init; }
     public string? Comment { get; init; }
+
+    /// <summary>It changes nothing.</summary>
+    public bool IsEmpty => this is { Faction: null, AddNpcFlags: null, SpeedWalk: null, SpeedRun: null, VehicleId: null };
 }
