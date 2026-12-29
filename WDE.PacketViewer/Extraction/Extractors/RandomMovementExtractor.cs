@@ -56,7 +56,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             if (WanderArea.Of(units) is not { } area)
                 continue;
             var notes = new List<string> { $"{moves} random moves" };
-            var distance = context.WanderDistances.Settle(units[0], area.Distance, notes);
+            var distance = context.WanderDistances.Settle(units[0], area.Distance, moves, notes);
             var away = Vector3.Distance(area.Home, new Vector3(spawn.X, spawn.Y, spawn.Z));
             Vector3? home = null;
             if (away > distance * OffCenter && moves >= ManyMoves)

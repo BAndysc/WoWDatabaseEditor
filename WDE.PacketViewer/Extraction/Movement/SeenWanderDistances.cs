@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -15,6 +16,9 @@ public sealed class SeenWanderDistances
     private const int MinUnitsOfFewMoves = 6;
     /// <summary>Who went only a bit further has the same distance: the measure is not that exact.</summary>
     private const float SameDistance = 1.15f;
+
+    /// <summary>What happens so rarely has a reason.</summary>
+    private const float Accident = 0.01f;
 
     /// <summary>Not the middle one: nobody gets further than allowed, but many did not get that far yet.</summary>
     private const float UsualPart = 0.75f;
@@ -66,9 +70,16 @@ public sealed class SeenWanderDistances
     }
 
     /// <summary>The distance of a creature which was seen going <paramref name="seen"/> yards far.</summary>
-    public float Settle(SniffedObject creature, float seen, List<string> notes)
+    /// <param name="creature">one of the units of the spawn</param>
+    /// <param name="seen">how far it went</param>
+    /// <param name="moves">of all its units</param>
+    /// <param name="notes">get the reason</param>
+    public float Settle(SniffedObject creature, float seen, int moves, List<string> notes)
     {
         if (Of(creature) is not { } others || seen > others * SameDistance)
+            return seen;
+        // servers choose the distance of each move evenly: so many short ones in a row are no accident
+        if (MathF.Pow(seen * SameDistance / others, moves) < Accident)
             return seen;
         if (seen * SameDistance < others)
             notes.Add($"It was seen going only {seen:0} yd far, but most others of the entry wander up to {others:0} yd");

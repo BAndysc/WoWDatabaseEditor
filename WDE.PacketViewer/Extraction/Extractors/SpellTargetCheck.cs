@@ -70,7 +70,7 @@ public class SpellTargetCheck
     }
 
     /// <summary>What the server does without the rows.</summary>
-    public static string EffectOf(SpellTargetSearch search) => search.IsNearby ? "on the server it finds nothing" : "on the server it hits everything around, or nothing";
+    public static string EffectOf(SpellTargetSearch search) => search.IsNearby ? "on the server it takes the closest one of all around, or nothing" : "on the server it hits everything around, or nothing";
 
     private bool Exists(SpellTargetEntry target) => target.Kind switch
     {

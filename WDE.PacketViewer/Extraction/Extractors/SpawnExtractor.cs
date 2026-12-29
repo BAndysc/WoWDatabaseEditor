@@ -78,6 +78,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var events = await context.SpawnEventsOf(database);
         var looks = new NewSpawnLooks(lookReader, database, context);
         var respawns = new RespawnedSpawns(context.Creatures, context.CreatureSpawns);
+        var visitors = new VisitingCreatures(context.Creatures);
         uint previewIndex = 0;
         foreach (var place in FindPlaces(context, token))
         {
@@ -86,7 +87,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, previewIndex++));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, respawns, visitors, previewIndex++));
         }
     }
 
@@ -115,7 +116,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return places;
     }
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, uint previewIndex)
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, RespawnedSpawns respawns, VisitingCreatures visitors, uint previewIndex)
     {
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
@@ -129,7 +130,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             confidence = ExtractionConfidence.Medium;
             notes.Add(area is { } wandered
                 ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
-                : "It was moving: the first seen position is not its home");
+                : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
             if (nearest is { Yards: <= WanderingDistance } free)
             {
                 confidence = ExtractionConfidence.Low;
@@ -160,6 +161,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
         {
             confidence = ExtractionConfidence.Low;
             notes.Add($"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
+        }
+        if (!item.IsGameObject && visitors.Of(item.Entry) is { } visits)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add($"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");
+        }
+        else if (!item.IsGameObject && item.Moves == 0 && !SpawnsOf(context, item).Any())
+        {
+            confidence = Lower(confidence);
+            notes.Add("The entry has no spawn at all: check that no script or event of the server summons it");
         }
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
@@ -265,7 +276,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private static float FindWanderDistance(SeenWanderDistances others, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
     {
         if (area is { } seen)
-            return others.Settle(place.Units[0], seen.Distance, notes);
+            return others.Settle(place.Units[0], seen.Distance, place.Units.Sum(u => u.Moves), notes);
         var moves = place.Units.Sum(u => u.Moves);
         // with more it walks, but not at random: a path
         if (moves >= WanderArea.MinMoves || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)

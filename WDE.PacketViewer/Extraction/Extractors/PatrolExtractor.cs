@@ -24,6 +24,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly SpawnPaths paths;
     private readonly IDbcSpellService spells;
     private readonly SpawnFormationsLoader formations;
+    private readonly ScriptedPaths scripts;
 
     public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
         IDbcSpellService spells, SpawnFormationsLoader formations)
@@ -32,6 +33,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         this.spells = spells;
         this.formations = formations;
         paths = new SpawnPaths(database, attachments.ToList());
+        scripts = new ScriptedPaths(database);
     }
 
     public string Kind => "patrol";
@@ -92,16 +94,36 @@ public class PatrolExtractor : ISniffCandidateExtractor
             notes.Add(speed);
         if (ofEntry)
             notes.Add("The entry has a single spawn: the path is added to the entry");
+        var confidence = path.Confidence;
+        if (await scripts.WalksByScript(spawn))
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add("Its script starts a path already: with this one it would walk on two at once");
+        }
+        if (await OtherWithPath(context, walker, walkTogether) is { } other)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add($"The spawn {other} at the same place has a path already: probably that one was seen");
+        }
 
         return new SniffCandidate
         {
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
-            Notes = notes, Confidence = path.Confidence, Details = Details(path, points),
+            Notes = notes, Confidence = confidence, Details = Details(path, points),
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
             CreateQuery = _ => writer.Write(spawn, path, unit.Name, ofEntry),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
+    }
+
+    /// <summary>Another spawn which the creature can be as well, and which walks. null = there is none.</summary>
+    private async Task<uint?> OtherWithPath(SniffExtractionContext context, Walker walker, SpawnFormations walkTogether)
+    {
+        foreach (var guid in walker.Unit.AlternativeSpawns)
+            if (context.CreatureSpawns[walker.Unit.Entry].FirstOrDefault(s => s.Guid == guid) is { } spawn && await paths.Of(spawn, walkTogether) is { Points.Count: > 1 })
+                return guid;
+        return null;
     }
 
     /// <summary>What was seen fits as well to one which only wanders, or which was sent somewhere once.</summary>
