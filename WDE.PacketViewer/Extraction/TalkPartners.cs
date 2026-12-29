@@ -18,13 +18,22 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
     private const int TogetherMs = 50;
     /// <summary>So often two independent ones would have met by chance: with fewer nothing is proven.</summary>
     private const double LeastMeetings = 4;
+    /// <summary>What comes later is no answer any more.</summary>
+    private const int LongestAnswerMs = 10000;
+    /// <summary>The same step of a script comes so exactly.</summary>
+    private const int SameDelayMs = 150;
+    private const int FewestAnswers = 4;
+    /// <summary>In percent, of all gestures.</summary>
+    private const int MostAnswers = 75;
+    /// <summary>In parts of one: so many of them may look like answers by chance.</summary>
+    private const double ChanceOfAnswers = 0.25;
 
     private readonly ILookup<uint, SniffedObject> ofEntry = creatures.Where(c => c is { Position: not null, IsGameObject: false }).ToLookup(c => c.Entry);
 
     /// <returns>the clearest one, null = the creatures of the entry gesture alone</returns>
     public TalkPartner? Of(uint entry)
     {
-        TalkPartner? best = null;
+        TalkPartner? best = null, answers = null;
         var bestMeetings = LeastMeetings;
         foreach (var unit in ofEntry[entry])
             foreach (var other in creatures)
@@ -32,10 +41,47 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
                 if (other == unit || other.IsGameObject || other.Map != unit.Map || other.Position is not { } at || Vector3.Distance(at, unit.Position!.Value) is not (<= TalkYards and var yards))
                     continue;
                 foreach (var sniff in unit.Sightings.Select(s => s.Sniff).Distinct())
+                {
                     if (MeetingsWhenIndependent(EmotesOf(sniff, unit), EmotesOf(sniff, other)) is { } meetings && meetings > bestMeetings)
                         (best, bestMeetings) = (new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString), meetings);
+                    if (answers == null && other.Entry != entry && AreAnswers(EmotesOf(sniff, unit), DeedsOf(sniff, other)))
+                        answers = new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString, IsAnswer: true);
+                }
             }
-        return best;
+        return answers ?? best;
+    }
+
+    /// <summary>All that it says, with and without words.</summary>
+    private List<long> DeedsOf(int sniff, SniffedObject unit) =>
+        [.. sniffs[sniff].EventsByGuid[unit.GuidString].Where(e => e.Type is SniffEventType.Emote or SniffEventType.Chat && e.InCombat != true).Select(e => e.TimeMs)];
+
+    /// <summary>Most of the gestures come exactly as long after something which the other one did as another gesture does.</summary>
+    /// <param name="gestures">times in ms, in order</param>
+    /// <param name="deeds">times of what the other one did, in order</param>
+    internal static bool AreAnswers(IReadOnlyList<long> gestures, IReadOnlyList<long> deeds)
+    {
+        if (gestures.Count < FewestAnswers || deeds.Count < 2 || deeds[^1] <= deeds[0])
+            return false;
+        // (with so many deeds any gesture comes some time after one of them)
+        var chance = (gestures.Count - 1) * 2.0 * SameDelayMs * deeds.Count / (deeds[^1] - deeds[0]);
+        if (chance > ChanceOfAnswers || IsTimer(gestures))
+            return false;
+        var delays = gestures.Select(g => deeds.Select(d => g - d).Where(delay => delay is > TogetherMs and <= LongestAnswerMs).ToList()).ToList();
+        var answers = 0;
+        for (int i = 0; i < delays.Count; ++i)
+            if (delays[i].Exists(delay => delays.Where((_, other) => other != i).Any(others => others.Exists(d => Math.Abs(d - delay) <= SameDelayMs))))
+                ++answers;
+        return Amounts.IsAtLeast(answers, gestures.Count, MostAnswers);
+    }
+
+    /// <summary>Always the same pause: two such timers keep their distance as well.</summary>
+    private static bool IsTimer(IReadOnlyList<long> times)
+    {
+        var first = times[1] - times[0];
+        for (int i = 2; i < times.Count; ++i)
+            if (Math.Abs(times[i] - times[i - 1] - first) > SameDelayMs)
+                return false;
+        return true;
     }
 
     private List<long> EmotesOf(int sniff, SniffedObject unit) =>
@@ -66,8 +112,12 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
 /// <param name="Yards">between them</param>
 /// <param name="Unit">the guid of the one in the sniff</param>
 /// <param name="Other">the guid of the other one</param>
-internal readonly record struct TalkPartner(uint Entry, string? Name, float Yards, string Unit, string Other)
+/// <param name="IsAnswer">it gestures always the same time after the other one said or did something</param>
+internal readonly record struct TalkPartner(uint Entry, string? Name, float Yards, string Unit, string Other, bool IsAnswer = false)
 {
-    public string Describe() => $"It talks by gestures with {Name} ({Entry}), {Yards:0.#} yd away ({Unit} and {Other}): they take turns, or nod in the same moment. " +
+    public string Describe() => IsAnswer
+        ? $"Its gestures are answers to {Name} ({Entry}), {Yards:0.#} yd away ({Unit} and {Other}): they always come the same time after what that one says or does. " +
+          "The script of that one has to play them, see sniff_scene_draft with both as actors: no timer of its own fits"
+        : $"It talks by gestures with {Name} ({Entry}), {Yards:0.#} yd away ({Unit} and {Other}): they take turns, or nod in the same moment. " +
                                 "One script has to play the gestures of both, e.g. a random one of several action lists: two timers of their own would not fit together";
 }

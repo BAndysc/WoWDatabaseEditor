@@ -116,6 +116,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
             if (record.LinesOfHits != null)
                 repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Lines);
+            var talk = repeated.Exists(t => t.Key == AmbientKey.Emotes) ? partners.Of(entry) : null;
+            if (talk is { IsAnswer: true })
+                repeated.RemoveAll(t => t.Key == AmbientKey.Emotes);
             var causes = CausesOf(context, entry, repeated);
             repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Spell && causes.ContainsKey(t.Key.Spell));
             var beams = record.EndlessChannels.Where(c => c is { Target: not null, After: null }).ToList();
@@ -128,7 +131,6 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
                 [.. context.Creatures.Where(c => c.Entry == entry)]).Plan();
-            var talk = things.ContainsKey(AmbientKey.Emotes) ? partners.Of(entry) : null;
             if (talk is { } partner)
                 notes.Insert(0, DraftQuestion.Of(partner.Describe()));
             else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.Sniffs.Select(s => s.Events), entry) is { } crowd)
