@@ -81,6 +81,10 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 if (context.CreatureSpawns.TryGetValue(rider, out var spawns) && spawns.Count > 0)
                     notes.Add($"{Name(rider)} has {spawns.Count} spawns of its own in the database: remove those which stand for the rider");
             var fewest = missing.Count == 0 ? 0 : missing.Min(p => p.Seen);
+            // the rows are for all vehicles of the entry
+            var usual = missing.Where(p => Amounts.IsAtLeast(p.Seen, seen, HalfPercent)).ToList();
+            if (usual.Count < missing.Count)
+                notes.Add("Nothing is written for riders which most of the vehicles don't have: every vehicle of the entry would get them");
             result.Add(new SniffCandidate
             {
                 Id = $"vehicle:{entry}", Kind = Kind, Entry = entry, Notes = notes,
@@ -92,8 +96,8 @@ public class VehicleExtractor : ISniffCandidateExtractor
                     $"{missing.First(ShownItems.InTitle, p => $"{Name(p.Rider)} on seat {p.Seat}")}",
                 Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(),
                     database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
-                CreateQuery = missing.Count == 0 ? null : async _ => await accessories.Add(entry,
-                    missing.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList())
+                CreateQuery = usual.Count == 0 ? null : async _ => await accessories.Add(entry,
+                    usual.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList())
             });
         }
     }

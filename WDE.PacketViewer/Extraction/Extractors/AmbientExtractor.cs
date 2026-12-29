@@ -110,6 +110,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 SpawnsElsewhere.Find(context.CreatureSpawns.GetValueOrDefault(entry) ?? [], [.. context.Creatures.Where(c => c.Entry == entry)],
                     drafted.Select(AmbientKey.Of).Where(things.ContainsKey).SelectMany(k => things[k].Units).ToHashSet()) is { } elsewhere)
                 notes.Add(DraftQuestion.Of(elsewhere.Describe(spells.Named(drafted))));
+            if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)
+                notes.Insert(0, DraftQuestion.Of(round.Describe()));
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
 

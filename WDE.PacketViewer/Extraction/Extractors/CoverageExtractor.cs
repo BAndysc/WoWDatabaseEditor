@@ -48,6 +48,10 @@ public class CoverageExtractor : ISniffCandidateExtractor
     private static List<UnknownObject> UnknownOf(SniffExtractionContext context, bool gameObjects) => context.UnknownEntries.Where(e => e.IsGameObject == gameObjects).Select(e => e.Entry).Order()
         .Select(entry => new UnknownObject(entry, context.Sniffs.Select(s => (gameObjects ? s.GameObjectNames : s.CreatureNames).GetValueOrDefault(entry)).FirstOrDefault(n => n != null))).ToList();
 
+    /// <summary>The clearest one of all creatures of the entry.</summary>
+    internal static RepeatedRound? RoundOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures) =>
+        creatures.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().Select(s => RepeatedRound.Find(context.Sniffs[s].EventsByGuid[c.GuidString]))).MaxBy(r => r?.Rounds * r?.Steps ?? 0);
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var deedsOf = new Dictionary<uint, SeenDeeds>();
@@ -87,6 +91,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 notes.Add(await before.Describe(database, spells));
             if (counts.ContainsKey(SniffEventType.Emote) && partners.Of(group.Key) is { } talk)
                 notes.Add(talk.Describe());
+            if (RoundOf(context, group) is { } round)
+                notes.Add(round.Describe());
             var isTooLittle = cause == null && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
             if (isTooLittle)
                 notes.Add("Seen too rarely to tell when it does that");
