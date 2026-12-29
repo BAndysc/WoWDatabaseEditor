@@ -137,6 +137,9 @@ public static partial class PatrolPathFinder
 
     private sealed class Walk
     {
+        /// <summary>So many samples the found turn can be beside the real one.</summary>
+        private const int TurnSamples = 2;
+
         public required List<TrackPoint> Points { get; init; }
         public required float[] Distances { get; init; }
         public required Vector3[] Samples { get; init; }
@@ -168,6 +171,21 @@ public static partial class PatrolPathFinder
             var t = length <= 0 ? 0 : Math.Clamp((at - distances[segment]) / length, 0, 1);
             return Vector3.Lerp(points[segment].Position, points[segment + 1].Position, t);
         }
+
+        /// <summary>The samples are equally far from each other, so the one of a turn is only near the point where the unit really turned.</summary>
+        /// <param name="sample">the index of it</param>
+        /// <returns>how far the unit walked until it turned</returns>
+        public float DistanceOfTurn(int sample)
+        {
+            var seen = sample * Step;
+            float? turn = null;
+            for (int i = 1; i < Points.Count - 1; ++i)
+                if (Math.Abs(Distances[i] - seen) <= Math.Abs((turn ?? seen + TurnSamples * Step) - seen) && IsTurn(i))
+                    turn = Distances[i];
+            return turn ?? seen;
+        }
+
+        private bool IsTurn(int i) => Vector3.Dot(Points[i].Position - Points[i - 1].Position, Points[i + 1].Position - Points[i].Position) < 0;
 
         /// <summary>The points between two distances, with new points at the cuts.</summary>
         public List<TrackPoint> Cut(float from, float to)

@@ -64,6 +64,18 @@ public class PatrolPathFinderTests
         Assert.That(ends.All(p => p.WaitMs == 5000));
     }
 
+    [Test]
+    public void TheEndsAreExactlyWhereTheUnitTurned()
+    {
+        // (the server adds points right before the ends)
+        Vector3[] there = [new(0.4f, 0, 0), new(2.3f, 0.1f, 0.2f), new(10.1f, 0.4f, 0.2f), new(12.3f, 0.5f, 0)];
+        var walk = Enumerable.Range(0, 6).SelectMany(lap => (lap % 2 == 0 ? there : there.Reverse()).Skip(lap == 0 ? 0 : 1)
+            .Select((p, i) => new TrackPoint(p, i == there.Length - (lap == 0 ? 1 : 2) ? 19000u : 0)));
+        var path = PatrolPathFinder.Find([Track(walk)])!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.BackAndForth));
+        Assert.That(path.Points.Select(p => p.Position).OrderBy(p => p.X), Is.EqualTo(new[] { there[0], there[^1] }));
+    }
+
     [TestCase(4, 70, true, Description = "criss-cross in a few yards")]
     [TestCase(4, 16, false, Description = "once around the square")]
     [TestCase(40, 700, false, Description = "the way through a large room")]

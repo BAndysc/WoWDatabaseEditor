@@ -50,12 +50,12 @@ public static partial class PatrolPathFinder
         return null;
     }
 
-    /// <summary>The cut can be a bit behind the place where the unit turned: two points at one end, keep the one it stood at.</summary>
+    /// <summary>Two points at one end: keep the one the unit stood at, else the last one.</summary>
     private static void TrimEnd(List<TrackPoint> lap, Index end, Index next)
     {
         if (lap.Count < 3 || Vector3.Distance(lap[end].Position, lap[next].Position) > Tolerance)
             return;
-        lap.RemoveAt((lap[end].WaitMs is > 0 && lap[next].WaitMs is not > 0 ? next : end).GetOffset(lap.Count));
+        lap.RemoveAt((lap[next].WaitMs is > 0 && lap[end].WaitMs is not > 0 ? end : next).GetOffset(lap.Count));
     }
 
     /// <summary>How long the unit stands at a point: the median of all its passes. A stop made in less than half of the

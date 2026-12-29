@@ -185,7 +185,8 @@ public static partial class PatrolPathFinder
             var isStart = turn.Index >= n - 1 - turn.Index;
             var seen = isStart ? samples.AsSpan(0, turn.Index + 1).ToArray() : samples.AsSpan(turn.Index).ToArray().Reverse().ToArray();
             var approach = LengthOfApproach(seen, step);
-            var there = isStart ? walk.Cut(approach, turn.Index * step) : walk.Cut(turn.Index * step, walk.Length - approach);
+            var end = walk.DistanceOfTurn(turn.Index);
+            var there = isStart ? walk.Cut(approach, end) : walk.Cut(end, walk.Length - approach);
             if (approach > 0)
                 return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, one of the ends seen once");
             return new FoundLap(PatrolShape.BackAndForth, ExtractionConfidence.Medium, there, "back and forth, only one end seen - the path can be longer");
@@ -236,7 +237,7 @@ public static partial class PatrolPathFinder
                 continue;
             if (length > bestLength)
             {
-                best = walk.Cut(turns[i - 1].Index * walk.Step, turns[i].Index * walk.Step);
+                best = walk.Cut(walk.DistanceOfTurn(turns[i - 1].Index), walk.DistanceOfTurn(turns[i].Index));
                 bestLength = length;
             }
         }
