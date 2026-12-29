@@ -9,6 +9,7 @@ using WDE.Common.Services.IdGenerator;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.GameEvents;
+using WDE.PacketViewer.Extraction.Looks;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Pools;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -46,13 +47,18 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly ICachedDatabaseProvider database;
     private readonly SpawnPoolWriter poolWriter;
     private readonly SpawnEventWriter eventWriter;
+    private readonly CreatureLookReader lookReader;
+    private readonly IQueryGenerator<CreatureAddonUpdate> addons;
 
     public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
-        IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters)
+        IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters,
+        CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons)
     {
         this.database = database;
         this.poolWriter = poolWriter;
         this.eventWriter = eventWriter;
+        this.lookReader = lookReader;
+        this.addons = addons;
         itemNames = new HeldItemNames(parameters);
         this.equipment = equipment.FirstOrDefault();
         this.ids = ids;
@@ -70,6 +76,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var shifts = context.Sniffs.Select(s => s.Events.Where(e => e.Type == SniffEventType.PhaseShift).ToList()).ToList();
         SpawnPools? creaturePools = null, gameObjectPools = null;
         var events = await context.SpawnEventsOf(database);
+        var looks = new NewSpawnLooks(lookReader, database, context);
         uint previewIndex = 0;
         foreach (var place in FindPlaces(context, token))
         {
@@ -78,7 +85,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
             // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, previewIndex++));
+            result.Add(await Suggest(context, place, matched, Phases(shifts, place.Units[0]), pools, events, looks, previewIndex++));
         }
     }
 
@@ -95,7 +102,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             if (!ofEntry.TryGetValue((item.IsGameObject, item.Entry, item.Map), out var others))
                 others = ofEntry[(item.IsGameObject, item.Entry, item.Map)] = [];
             // a respawn, or the same unit seen again with another guid
-            if (SamePlace(others, item, position) is { } same)
+            if (SamePlace(others, item, position, context.WanderDistances.CanBeAway(item) > 0) is { } same)
             {
                 same.Units.Add(item);
                 continue;
@@ -107,7 +114,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return places;
     }
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, uint previewIndex)
+    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, HashSet<(bool, uint)> matched, List<uint> phases, SpawnPools pools, SpawnEvents events, NewSpawnLooks looks, uint previewIndex)
     {
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
@@ -115,6 +122,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var notes = new List<string>();
         var confidence = ExtractionConfidence.High;
         var nearest = NearestFreeSpawn(context, item, place.Position, matched);
+        var pool = FindPool(context, item, place.Position, pools);
         if (item.Moves > 0)
         {
             confidence = ExtractionConfidence.Medium;
@@ -126,6 +134,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 confidence = ExtractionConfidence.Low;
                 notes.Add($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             }
+        }
+        else if (pool == null && InTurnWith(context, item, place.Position) is { } turn)
+        {
+            confidence = ExtractionConfidence.Medium;
+            notes.Add($"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
+        }
+        else if (pool == null && item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode)
+        {
+            confidence = ExtractionConfidence.Medium;
+            notes.Add("Gathering nodes appear at some of their places in turn: without a pool this one is always there");
         }
         else if (nearest is { Yards: <= WanderingDistance } other)
         {
@@ -154,19 +172,22 @@ public class SpawnExtractor : ISniffCandidateExtractor
         }
 
         var row = await FindRow(context, place, area, siblings, notes);
-        var pool = FindPool(context, item, place.Position, pools);
         if (pool is { } found)
             notes.Add(found.Note);
         var ofEvents = events.UsualOf(item.IsGameObject, SpawnsOf(context, item).Select(s => s.Guid));
         if (ofEvents.Count > 0)
             notes.Add(events.Describe(ofEvents));
+        var look = item.IsGameObject ? null : await looks.Of(place.Units);
+        if (look != null)
+            notes.Add(looks.NoteOf(look));
         return new SniffCandidate
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = confidence,
             Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
-            CreateQuery = execute => CreateQuery(item, position, phases, row, pool, ofEvents, execute ? null : previewIndex),
+            CreateQuery = execute => CreateQuery(item, position, phases, row, pool, ofEvents,
+                look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"), execute ? null : previewIndex),
             Preview = MakePreview(item, position, phases)
         };
     }
@@ -262,14 +283,17 @@ public class SpawnExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>The closest place whose creature this one can be. The ones of a pack stand close together, but they are
-    /// there at the same time.</summary>
-    public static SeenPlace? SamePlace(List<SeenPlace> places, SniffedObject item, Vector3 position)
+    /// there at the same time. One which wanders can come back anywhere where the other one walked.</summary>
+    public static SeenPlace? SamePlace(List<SeenPlace> places, SniffedObject item, Vector3 position, bool wanders = false)
     {
         SeenPlace? best = null;
         var bestDistance = SniffExtractionContext.MatchDistance;
         foreach (var place in places)
         {
             var distance = Vector3.Distance(place.Position, position);
+            if (wanders)
+                foreach (var track in place.Units.SelectMany(u => u.Tracks))
+                    distance = Math.Min(distance, PatrolPathFinder.DistanceTo(track.Points, position));
             if (distance > bestDistance || place.Units.Any(u => SniffExtractionContext.Overlap(u, item)))
                 continue;
             best = place;
@@ -286,6 +310,27 @@ public class SpawnExtractor : ISniffCandidateExtractor
     {
         return SpawnsOf(context, item).Where(s => s.Map == item.Map && !matched.Contains((item.IsGameObject, s.Guid)))
             .Select(s => (FreeSpawn?)new FreeSpawn(s.Guid, Vector3.Distance(position, s.Position))).MinBy(s => s!.Value.Yards);
+    }
+
+    /// <summary>How far away another object of the entry was, which was never there together with this one. null = there is none: so
+    /// close to each other both would have been seen.</summary>
+    private static float? InTurnWith(SniffExtractionContext context, SniffedObject item, Vector3 position)
+    {
+        if (!item.IsGameObject)
+            return null;
+        float? nearest = null;
+        foreach (var other in context.GameObjects)
+        {
+            if (other.Entry != item.Entry || other.Map != item.Map || other.IsSummon || other.Position is not { } at)
+                continue;
+            var distance = Vector3.Distance(at, position);
+            if (distance is <= SniffExtractionContext.MatchDistance or > WanderingDistance)
+                continue;
+            if (SniffExtractionContext.Overlap(other, item))
+                return null;
+            nearest = Math.Min(nearest ?? distance, distance);
+        }
+        return nearest;
     }
 
     private static bool HasSpawnOnTheSpot(SniffExtractionContext context, SniffedObject item, Vector3 position)
@@ -319,7 +364,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         return new SniffPreview.Spawn(item.Map, item.Entry, !item.IsGameObject, position, Orientation(item), rotation, phases.Count == 1 ? phases[0] : null);
     }
 
-    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, SpawnRow row, SpawnPoolPlan? pool, IReadOnlyList<short> events, uint? previewIndex)
+    private async Task<IQuery?> CreateQuery(SniffedObject item, Vector3 position, List<uint> phases, SpawnRow row, SpawnPoolPlan? pool, IReadOnlyList<short> events, Func<uint, CreatureAddonUpdate>? addonOf, uint? previewIndex)
     {
         var guid = PreviewGuid + previewIndex ?? (uint)await ids.GetNext(item.IsGameObject ? new GameObjectGuidIdType { Entry = item.Entry } : new CreatureGuidIdType { Entry = item.Entry });
         var phaseId = phases.Count == 1 ? new SmallReadOnlyList<uint>(phases[0]) : default;
@@ -352,6 +397,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
             query.Add(creatures.TryDelete(spawn));
             query.Add(creatures.TryInsert(spawn));
         }
+        if (addonOf != null)
+            query.Add(addons.TryUpdate(addonOf(guid)));
         if (pool is { } plan)
             await poolWriter.Write(query, plan, new NewPoolMember(guid, item.IsGameObject, item.Name ?? item.Entry.ToString()), PreviewPool + previewIndex);
         eventWriter.Write(query, events, guid, item.IsGameObject);

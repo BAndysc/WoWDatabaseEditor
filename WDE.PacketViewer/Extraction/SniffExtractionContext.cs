@@ -102,7 +102,10 @@ public sealed class SniffExtractionContext
     /// <summary>The spawns which walk together in the sniffs.</summary>
     public IReadOnlyList<SeenFormation> SeenFormations => field ??= SeenFormation.Find(this);
 
-    public SeenWanderDistances WanderDistances => field ??= new SeenWanderDistances(Creatures);
+    public required SeenWanderDistances WanderDistances { get; init; }
+
+    /// <summary>All auras which creatures had when they came into sight.</summary>
+    public IReadOnlySet<uint> SeenAuras => field ??= Creatures.SelectMany(c => c.Sightings).Select(s => s.Info.State).OfType<SniffCreatureState>().SelectMany(s => s.Auras).ToHashSet();
 
     private Task<SpawnFormations>? formations;
     /// <summary>Read once for all extractors.</summary>
@@ -133,16 +136,17 @@ public sealed class SniffExtractionContext
         var creatureSpawns = await LoadCreatureSpawns(database, creatures, token);
         var gameObjectSpawns = await Extraction.GameObjectSpawns.Load(database, gameObjects.Select(c => c.Entry).Distinct().ToList(), token);
 
+        var wanderDistances = new SeenWanderDistances(creatures);
         Match(creatures, entry => creatureSpawns[entry], s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
-            s => s.PhaseId, (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0);
+            s => s.PhaseId, (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0, wanderDistances.CanBeAway);
         Match(gameObjects, gameObjectSpawns.Of, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
-            s => s.PhaseId, (o, s) => o.DatabaseGameObject = s, _ => 0);
+            s => s.PhaseId, (o, s) => o.DatabaseGameObject = s, _ => 0, _ => 0);
 
         return new SniffExtractionContext
         {
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Spells = spells, CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
-            GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
+            GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
         };
     }
 
@@ -233,16 +237,21 @@ public sealed class SniffExtractionContext
         return 1;
     }
 
+    /// <summary>Added to the distance of the pairs which are only possible because the unit wanders: the others choose first.</summary>
+    private const float WandererPenalty = 1000;
+
     /// <summary>The closest pairs first. One spawn can be several sniffed objects only when they did not live at the same
-    /// time (a respawn).</summary>
+    /// time (a respawn). "wander" is how far the spawn wanders in the database, "away" how far from its home the unit can be by
+    /// what the sniffs show.</summary>
     private static void Match<T>(List<SniffedObject> objects, Func<uint, IReadOnlyList<T>> spawnsOf, Func<T, uint> guid,
-        Func<T, int> map, Func<T, Vector3> position, Func<T, SmallReadOnlyList<int>?> phases, Action<SniffedObject, T> assign, Func<T, float> wander) where T : class
+        Func<T, int> map, Func<T, Vector3> position, Func<T, SmallReadOnlyList<int>?> phases, Action<SniffedObject, T> assign, Func<T, float> wander, Func<SniffedObject, float> away) where T : class
     {
         var pairs = new List<(float distance, SniffedObject item, T spawn)>();
         foreach (var item in objects)
         {
             if (item.IsSummon || item.IsPassenger)
                 continue;
+            var canBeAway = MatchDistance + away(item);
             var bounds = item.Tracks.ConvertAll(t => TrackBounds.Of(t.Points));
             foreach (var spawn in spawnsOf(item.Entry))
             {
@@ -254,12 +263,13 @@ public sealed class SniffExtractionContext
                     if (info.FirstPosition is { } p)
                         distance = Math.Min(distance, Vector3.Distance(at, new Vector3(p[0], p[1], p[2])));
                 // a patrol: the spawn is somewhere on its way
-                var limit = MatchDistance + wander(spawn);
+                var near = MatchDistance + wander(spawn);
+                var limit = Math.Max(near, canBeAway);
                 for (int i = 0; i < bounds.Count; ++i)
                     if (bounds[i].CanBeWithin(limit, at))
                         distance = Math.Min(distance, PatrolPathFinder.DistanceTo(item.Tracks[i].Points, at));
                 if (distance <= limit)
-                    pairs.Add((distance + PhasePenalty(item.Sightings.Select(s => s.Info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
+                    pairs.Add((distance + (distance > near ? WandererPenalty : 0) + PhasePenalty(item.Sightings.Select(s => s.Info.Phases).FirstOrDefault(p => p != null), phases(spawn)), item, spawn));
             }
         }
 

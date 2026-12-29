@@ -1,3 +1,4 @@
+using System.Numerics;
 using WDE.Common.Database;
 
 namespace WDE.QueryGenerators.Models;
@@ -38,6 +39,8 @@ public class CreatureMovementUpdate
     public uint Guid { get; init; }
     public MovementType MovementType { get; init; }
     public float WanderDistance { get; init; }
+    /// <summary>The spawn moves there as well, null = it stays where it is.</summary>
+    public Vector3? Position { get; init; }
     public string? Comment { get; init; }
 }
 

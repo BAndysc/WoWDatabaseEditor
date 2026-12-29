@@ -12,12 +12,16 @@ internal abstract class BaseCreatureMovementQueryProvider : IUpdateQueryProvider
 
     public DatabaseTable TableName => DatabaseTable.WorldTable("creature");
 
-    public IQuery Update(CreatureMovementUpdate diff) =>
-        Queries.Table(TableName)
+    public IQuery Update(CreatureMovementUpdate diff)
+    {
+        var update = Queries.Table(TableName)
             .Where(row => row.Column<uint>("guid") == diff.Guid)
             .Set("MovementType", (int)diff.MovementType)
-            .Set(WanderDistanceColumn, diff.WanderDistance)
-            .Update(diff.Comment);
+            .Set(WanderDistanceColumn, diff.WanderDistance);
+        if (diff.Position is { } position)
+            update = update.Set("position_x", position.X).Set("position_y", position.Y).Set("position_z", position.Z);
+        return update.Update(diff.Comment);
+    }
 }
 
 [AutoRegister]

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Movement;
 using WowPacketParser.Proto;
 
@@ -63,6 +64,28 @@ public class SeenWanderDistancesTests
     [TestCase(25, false)]
     public void ItStaysWhereTheOthersWander(float distance, bool explains) =>
         Assert.That(Seen.Explains([Creature(Kobold, 1, FewMoves), Creature(Kobold, distance, FewMoves)]), Is.EqualTo(explains));
+
+    [Test]
+    public void WhoWasSeenShortlyCanBeAsFarAwayAsTheOthersGo() => Assert.That(Seen.CanBeAway(Creature(Kobold, 1, FewMoves - 1)), Is.EqualTo(10));
+
+    [Test]
+    public void WhoFollowsAPathIsNotAway()
+    {
+        var patrol = Creature(Kobold, 50, ManyMoves);
+        patrol.RandomRatio = 0;
+        Assert.That(Seen.CanBeAway(patrol), Is.Zero);
+    }
+
+    [Test]
+    public void AWandererComesBackWhereItWalked()
+    {
+        var first = Creature(Kobold, 10, ManyMoves);
+        var places = new List<SeenPlace> { new(Vector3.Zero, [first]) };
+        var again = Creature(Kobold, 1, FewMoves);
+        Assert.That(SpawnExtractor.SamePlace(places, again, new Vector3(0, 12, 0)), Is.Null);
+        Assert.That(SpawnExtractor.SamePlace(places, again, new Vector3(0, 12, 0), wanders: true), Is.EqualTo(places[0]));
+        Assert.That(SpawnExtractor.SamePlace(places, again, new Vector3(0, 30, 0), wanders: true), Is.Null);
+    }
 
     [Test]
     public void AnotherMapSaysNothing() => Assert.That(Seen.Of(Creature(Kobold, 1, FewMoves, map: 1)), Is.Null);

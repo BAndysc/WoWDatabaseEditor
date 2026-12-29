@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Looks;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -32,24 +33,24 @@ public class PackAndRespawnTests
     [Test]
     public void RandomLooksOfARespawnAreLeftOut()
     {
-        var common = CreatureAddonExtractor.Common(new(null, 1, null, null, null, 5, "10 11 12"), new(null, 1, null, null, 2, 6, "12 10"));
-        Assert.That(common, Is.EqualTo(new CreatureAddonExtractor.Difference(null, 1, null, null, null, null, "10 12")));
-        Assert.That(CreatureAddonExtractor.Common(new(null, null, null, null, null, null, "10"), new(null, null, null, null, null, null, "")).Any, Is.False);
+        var common = LookDifference.Common(new(null, 1, null, null, null, 5, "10 11 12"), new(null, 1, null, null, 2, 6, "12 10"));
+        Assert.That(common, Is.EqualTo(new LookDifference(null, 1, null, null, null, null, "10 12")));
+        Assert.That(LookDifference.Common(new(null, null, null, null, null, null, "10"), new(null, null, null, null, null, null, "")).Any, Is.False);
     }
 
     [TestCase(3, "10")]
     [TestCase(2, null, Description = "too few")]
     public void WhatAllHaveIsOfTheEntry(int count, string? auras)
     {
-        CreatureAddonExtractor.Difference[] looks = [new(null, null, null, null, null, 5, "10 11"), new(null, null, null, null, null, 6, "10"), new(null, 1, null, null, null, null, "10")];
-        Assert.That(CreatureAddonExtractor.SharedBy(looks[..count]), Is.EqualTo(auras == null ? null : new CreatureAddonExtractor.Difference(null, null, null, null, null, null, auras)));
+        LookDifference[] looks = [new(null, null, null, null, null, 5, "10 11"), new(null, null, null, null, null, 6, "10"), new(null, 1, null, null, null, null, "10")];
+        Assert.That(LookDifference.SharedBy(looks[..count]), Is.EqualTo(auras == null ? null : new LookDifference(null, null, null, null, null, null, auras)));
     }
 
     [TestCase("", "10 20")]
     [TestCase("15", "10 15 20")]
     public void AurasOfEachSpawnJoinTheOnesWhichWereSeen(string seen, string expected)
     {
-        var look = new CreatureAddonExtractor.Difference(null, null, null, null, null, null, seen);
+        var look = new LookDifference(null, null, null, null, null, null, seen);
         Assert.That(look.WithAuras([new SpawnSpell(20, 3, SpawnSpellKind.Aura), new SpawnSpell(10, 3, SpawnSpellKind.Aura)]).Auras, Is.EqualTo(expected));
         Assert.That(look.WithAuras([]), Is.EqualTo(look));
     }
