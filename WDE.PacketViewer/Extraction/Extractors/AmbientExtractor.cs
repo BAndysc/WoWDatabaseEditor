@@ -164,6 +164,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
                 [.. context.Creatures.Where(c => c.Entry == entry)]).Plan();
+            // (the auras are suggested as an addon, there is nothing to script)
+            if (context.OnlyEntry == null && actions.Count == 0 && beams.Count == 0 && causes.Count == 0 && repeated.Count > 0 && record.LinesOfHits == null
+                && repeated.TrueForAll(r => r.Key.Kind == AmbientKind.Spell && r.Value.OnSelf == r.Value.Count && spells.IsOnlyEndlessAura(r.Key.Spell)))
+                continue;
             AddNotes(context, record, actions, talk, causes, notes);
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
