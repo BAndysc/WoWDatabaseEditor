@@ -6,8 +6,8 @@ namespace WDE.PacketViewer.Utils;
 
 public static unsafe class UpdateValueExtensions
 {
-    // since 7.0 there are two values per weapon, the item and its appearance
-    private const ulong FirstBuildWithItemPairs = 22248;
+    // since 6.2.0 there are two values per weapon, the item and its appearance
+    private const ulong FirstBuildWithItemPairs = 20173;
 
     /// <summary>What a unit holds: main hand, off hand, ranged. Null = the packet says nothing of that hand.</summary>
     public static (uint? MainHand, uint? OffHand, uint? Ranged) GetVirtualItems(this UpdateValues values, ulong build)
