@@ -229,6 +229,13 @@ internal static class SpellServiceExtensions
     /// <summary>The caster has to choose the place, the spell does not find one.</summary>
     public static bool NeedsPlace(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsChosenPlace);
 
+    /// <summary>It can't be cast on anybody but an enemy.</summary>
+    public static bool NeedsEnemy(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOneEnemy);
+
+    /// <summary>It goes to where the channel of the caster is: without one the server casts nothing.</summary>
+    public static bool NeedsChannel(this IDbcSpellService spells, uint spell) =>
+        spells.AllPlaces(spell, t => t is SpellTarget.DestChannelTarget or SpellTarget.UnitChannelTarget or SpellTarget.DestChannelCaster);
+
     /// <summary>The spell has no target to choose: the creature itself, or everything around it.</summary>
     public static bool IsAroundCaster(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsCasterOrAround);
 

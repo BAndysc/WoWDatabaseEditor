@@ -138,7 +138,7 @@ internal sealed class AmbientPlanner
     {
         plan.Notes.Add($"{namer.NameOf(AmbientKey.Emotes, answer.Seen)}: played at once when {spells.Named(answer.To)} of another creature hits it " +
                        $"({answer.Count} of {answer.Hits} hits, first in packet {answer.Seen.Packets[0]}): the draft has an event of that hit");
-        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
+        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), EmoteTimes = answer.Seen.Emotes, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
     }
 
     private void AddChannel(EndlessChannel channel)
@@ -188,6 +188,9 @@ internal sealed class AmbientPlanner
         if (!record.IsOfEntry(key, seen))
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
+        if (key.Kind == AmbientKind.Spell && record.EndlessChannels.Count == 0 && spells.NeedsChannel(key.Spell))
+            return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +
+                   "and none was seen: a script would cast nothing, the server chose the place in another way";
         if (seen.Units.Count == 1 && spawnCount >= ManySpawns)
             return $"Only one creature did it, and the database has {spawnCount} spawns: with a script of the entry all of them would do it. A script of this spawn is right";
         if (seen.IsFarewell)
@@ -271,7 +274,7 @@ internal sealed class AmbientPlanner
         {
             Together = together,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
-            Emotes = MostFrequentEmotes(seen),
+            Emotes = MostFrequentEmotes(seen), EmoteTimes = seen.Emotes,
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)))],
             // (when it is later than the pauses, something else held it up)

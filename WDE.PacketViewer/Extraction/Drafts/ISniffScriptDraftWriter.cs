@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
@@ -18,6 +19,8 @@ public sealed class AmbientAction
     public uint Spell { get; init; }
     /// <summary>One of them is played, the most frequent first.</summary>
     public IReadOnlyList<uint> Emotes { get; init; } = [];
+    /// <summary>How often each emote was seen, empty = not known.</summary>
+    public IReadOnlyDictionary<uint, int> EmoteTimes { get; init; } = ReadOnlyDictionary<uint, int>.Empty;
     /// <summary>The line, with the others which are said instead of it.</summary>
     public SceneStep? Line { get; init; }
     /// <summary>null = the spell is cast on itself.</summary>

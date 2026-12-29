@@ -113,7 +113,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry),
         { Kind: AmbientKind.Lines } => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
         { Emotes: [var only] } => Action(SmartActionType.Emote, null, [only]),
-        _ => Action(SmartActionType.RandomEmote, null, [.. action.Emotes.Take(MaxRandomEmotes)])
+        _ => Action(SmartActionType.RandomEmote, null, [.. EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes)])
     };
 
     /// <summary>A random action exists only for lists.</summary>

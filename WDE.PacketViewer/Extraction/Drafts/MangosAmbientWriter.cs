@@ -60,7 +60,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
         {
             { Kind: AmbientKind.Lines } => Say(action.Line!, texts, notes) is { } line ? [line] : [],
             { Kind: AmbientKind.Emotes, Emotes: [var only] } => [new EventAiAction(EventAiActionType.Emote, [only])],
-            { Kind: AmbientKind.Emotes } => [RandomEmote(action.Emotes)],
+            { Kind: AmbientKind.Emotes } => [RandomEmote(EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes))],
             _ when NeedsRelay(spell) || action.Then.Count > 0 || action.Answers is { IsAtOnce: false } => [await StartRelay(RowsOf(action, spell))],
             _ => [CastSpell(action.Spell, action.Answers is { IsOnCaster: true } ? EventAiTarget.Invoker : EventAiTarget.Self)]
         };
