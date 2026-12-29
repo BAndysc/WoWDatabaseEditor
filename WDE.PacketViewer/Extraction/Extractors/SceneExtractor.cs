@@ -155,7 +155,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await (isSame ? first : first with { Description = first.Cause }).Describe(database, spells)}");
         }
         if (triggers.Count == 0)
-            notes.Add("What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
+            notes.Add(CreditAtStart.Find(context.Sniffs[scene.Sniff].Events, scene.StartMs) is { } credit ? await credit.Describe(database)
+                : "What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
         if (triggers.Count == 0 && context.Sniffs[scene.Sniff].PlayerGuid is { } player
             && AuraBeforeLines.Find(context.Sniffs[scene.Sniff].Events, player.ToHexString(), [.. scene.Lines.Select(l => l.TimeMs)]) is { } aura)
             notes.Add(aura.Describe(spells));
