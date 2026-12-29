@@ -128,11 +128,11 @@ public class PatrolExtractor : ISniffCandidateExtractor
             confidence = ExtractionConfidence.Low;
             notes.Add($"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
         }
-        var isRunAfterSpawn = RunsAfterSpawn.Are(walker.Units, path);
+        var isRunAfterSpawn = RunsAfterSpawn.Are(walker.Units, path, context.Creatures.Where(c => c.Entry == spawn.Entry));
         if (isRunAfterSpawn)
         {
             confidence = ExtractionConfidence.Low;
-            notes.Add($"No path is written: {walker.Units.Count} of them appeared one after another, and each one went this way once and never back. An event of the spawn sends it there, a path would bring it back again and again");
+            notes.Add($"No path is written: it appeared, went this way once and never back, like others of the entry. An event of the spawn sends it there, a path would bring it back again and again");
         }
         if (await OtherWithPath(context, walker, walkTogether) is { } other)
         {
@@ -167,7 +167,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     /// <summary>What was seen fits as well to one which only wanders, or which was sent somewhere once.</summary>
     private static bool IsProbablyNoPath(PatrolPath path, ICreature spawn) =>
         path.Confidence != ExtractionConfidence.High && spawn is { MovementType: MovementType.Random, WanderDistance: > 0 } && IsAround(path, spawn) ||
-        path.Confidence == ExtractionConfidence.Low && (path.IsWandering || spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
+        path.Confidence == ExtractionConfidence.Low && (path.IsWandering || path.IsMostlyElsewhere || spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
 
     /// <summary>In yards: the spawn is not exactly in the middle of the places it goes to.</summary>
     private const float BesideArea = 2;

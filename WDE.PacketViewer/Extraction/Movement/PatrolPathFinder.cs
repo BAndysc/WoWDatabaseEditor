@@ -141,7 +141,7 @@ public static partial class PatrolPathFinder
             {
                 IsWandering = canWander && Extent(lap.Select(p => p.Position).ToArray()) <= WanderYards,
                 Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Length = length,
-                Laps = cyclic == null ? evidence.Laps : null, IsCyclic = cyclic != null, Flies = cyclic is { Flies: true }, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
+                Laps = cyclic == null ? evidence.Laps : null, Share = cyclic == null ? (int)MathF.Round(evidence.Fit * 100) : null, IsCyclic = cyclic != null, Flies = cyclic is { Flies: true }, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
                 Reason = cyclic != null ? reason : $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked" + (canWander ? ". It turned to ever new places: it can wander around as well" : "")
             };
         }

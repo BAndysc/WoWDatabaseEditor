@@ -301,4 +301,10 @@ public class PatrolPathFinderTests
         Assert.That(points.Count, Is.EqualTo(path.Points.Count));
         Assert.That(Vector3.Distance(points[0].Position, new Vector3(40, 40, 0)), Is.LessThan(2));
     }
+
+    [TestCase(PatrolShape.BackAndForth, 40, 0.8f, true)]
+    [TestCase(PatrolShape.BackAndForth, 70, 0.8f, false)]
+    [TestCase(PatrolShape.Loop, 49, 12.4f, false, Description = "it went around many times, and fought in between")]
+    public void APathHasMostOfTheMovement(PatrolShape shape, int share, float laps, bool isElsewhere) =>
+        Assert.That(new PatrolPath { Shape = shape, Points = [], Reason = "", Confidence = ExtractionConfidence.Low, Share = share, Laps = laps }.IsMostlyElsewhere, Is.EqualTo(isElsewhere));
 }

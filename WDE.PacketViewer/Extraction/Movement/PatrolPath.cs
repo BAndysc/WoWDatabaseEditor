@@ -61,6 +61,12 @@ public sealed class PatrolPath
     public required string Reason { get; init; }
     /// <summary>So many laps were seen, null = the server sent all of it at once.</summary>
     public float? Laps { get; init; }
+    /// <summary>In percent: so much of what was seen of the unit is on the path. null = the server sent all of it at once</summary>
+    public int? Share { get; init; }
+    private const int LeastShare = 60;
+    private const float SureLaps = 2;
+    /// <summary>It was more often somewhere else than on the path, and nobody saw it go around again and again: it wanders, flees or fights.</summary>
+    public bool IsMostlyElsewhere => Share < LeastShare && !(Shape == PatrolShape.Loop && Laps >= SureLaps);
     /// <summary>A bit more than one lap is only the inexact end of it.</summary>
     private const float OneLap = 1.1f;
     /// <summary>Nobody saw it walk any of it again.</summary>
