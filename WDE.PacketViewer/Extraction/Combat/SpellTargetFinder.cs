@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -67,6 +68,7 @@ public static class SpellTargetFinder
     public static IReadOnlyCollection<SeenSpellTargets> Find(IReadOnlyList<SniffEventCollector> sniffs, IDbcSpellService spells, IReadOnlySet<uint>? wanted = null)
     {
         var searches = new Dictionary<uint, SpellTargetSearch?>();
+        var summons = new Dictionary<uint, HashSet<SpellTargetEntry>>();
         var found = new Dictionary<uint, SeenSpellTargets>();
         foreach (var sniff in sniffs)
         {
@@ -76,7 +78,10 @@ public static class SpellTargetFinder
                 if (cast is not { Type: SniffEventType.SpellCast, Spell: > 0 and var spell } || wanted?.Contains(spell) == false)
                     continue;
                 if (!searches.TryGetValue(spell, out var search))
+                {
                     search = searches[spell] = SpellTargetSearch.Of(spells, spell);
+                    summons[spell] = [.. spells.SummonedBy(spell).Select(entry => new SpellTargetEntry(SpellTargetKind.Creature, entry)), .. spells.ObjectsOf(spell).Select(entry => new SpellTargetEntry(SpellTargetKind.GameObject, entry))];
+                }
                 if (search is not { } how)
                     continue;
                 if (!found.TryGetValue(spell, out var seen))
@@ -85,13 +90,17 @@ public static class SpellTargetFinder
                 seen.Packets.Add(cast.Packet);
                 if (cast.IsOfCreature && cast.Entry is > 0 and var caster)
                     seen.Casters.Add(caster);
-                AddTargets(seen, cast, objects);
+                AddTargets(seen, cast, objects, summons[spell]);
             }
         }
         return found.Values;
     }
 
-    private static void AddTargets(SeenSpellTargets seen, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    /// <param name="seen">gets them</param>
+    /// <param name="cast">of the spell</param>
+    /// <param name="objects">all of the sniff by the guid</param>
+    /// <param name="summoned">what the spell makes appear: it stands at the place because of the cast, and was no target of it</param>
+    private static void AddTargets(SeenSpellTargets seen, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects, HashSet<SpellTargetEntry> summoned)
     {
         var hits = new HashSet<SpellTargetEntry>();
         foreach (var guid in cast.Targets ?? [])
@@ -102,21 +111,21 @@ public static class SpellTargetFinder
                 if (seen.Search.IsNearby && cast.Guid is { } caster)
                     seen.HitUnits.Add(new SpellHit(caster, guid, entry));
             }
-        if (hits.Count > 0 || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects) is not { } there)
+        if (hits.Count > 0 || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects, summoned) is not { } there)
             return;
         seen.Hits[there] = seen.Hits.GetValueOrDefault(there) + 1;
         seen.IsFoundByPlace = true;
     }
 
     /// <returns>null = nothing, or something which moves</returns>
-    private static SpellTargetEntry? StandsAt(float[] place, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    private static SpellTargetEntry? StandsAt(float[] place, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects, HashSet<SpellTargetEntry> summoned)
     {
         SpellTargetEntry? closest = null;
         var distance = SamePlace;
         foreach (var item in objects.Values)
             if (item.FirstPosition is { } at && item.Map == cast.Map && item.Guid != cast.Guid && item.FirstPacket <= cast.Packet && (item.DespawnPacket ?? item.LastPacket) >= cast.Packet &&
                 MathF.Sqrt((at[0] - place[0]) * (at[0] - place[0]) + (at[1] - place[1]) * (at[1] - place[1]) + (at[2] - place[2]) * (at[2] - place[2])) is var away && away < distance &&
-                EntryOf(item) is { Kind: not SpellTargetKind.Player } entry)
+                EntryOf(item) is { Kind: not SpellTargetKind.Player } entry && !summoned.Contains(entry))
                 (closest, distance) = (entry, away);
         return closest;
     }
