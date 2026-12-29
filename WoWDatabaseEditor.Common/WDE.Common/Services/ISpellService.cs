@@ -906,6 +906,8 @@ namespace WDE.Common.Services
         SpellRange? GetSpellRange(uint spellId) => null;
         /// <summary>Of its missile, in yards per second. 0 = it hits at once, null = not known, like the range.</summary>
         float? GetMissileSpeed(uint spellId) => null;
+        /// <summary>Whose spell it is. Like the range, the service itself reads it.</summary>
+        SpellFamily GetSpellFamily(uint spellId) => SpellFamily.Generic;
         TimeSpan? GetSpellCategoryRecoveryTime(uint spellId);
         string? GetDescription(uint spellId);
         uint GetSpellEffectMiscValueA(uint spellId, int index);

@@ -57,7 +57,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
 
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
-            if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null)
+            if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null || context.HasNothingToScript(group.Key))
                 continue;
             // the core resurrects the players
             if (template.NpcFlags.HasFlagFast(GameDefines.NpcFlags.SpiritHealer))
@@ -69,13 +69,13 @@ public class CoverageExtractor : ISniffCandidateExtractor
             if (counts.Count == 0)
                 continue;
             var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
-            var summon = context.PlayerSummons.NoteOf(group.Key, out var ofClass);
+            var summon = context.PlayerSummons.Of(group.Key);
             result.Add(new SniffCandidate
             {
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = group.Select(c => c.GuidString).Distinct().Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
                 Packets = [.. deeds.Packets],
-                Notes = summon == null ? [.. deeds.Describe(spells, parameters)] : [.. deeds.Describe(spells, parameters), summon],
-                Confidence = ofClass ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Notes = summon is { } ofPlayer ? [.. deeds.Describe(spells, parameters), ofPlayer.Note] : [.. deeds.Describe(spells, parameters)],
+                Confidence = summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
         }

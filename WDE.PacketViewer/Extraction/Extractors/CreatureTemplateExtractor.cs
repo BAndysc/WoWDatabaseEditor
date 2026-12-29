@@ -88,7 +88,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             var entry = group.Key;
-            if (database.GetCachedCreatureTemplate(entry) is not { } template || context.PlayerSummons.NoteOf(entry, out _) != null)
+            if (database.GetCachedCreatureTemplate(entry) is not { } template || context.PlayerSummons.Of(entry) != null)
                 continue;
             var units = group.ToList();
             var update = Compare(template, units.Select(u => u.First.Look!).ToList(), sameNpcFlags);

@@ -314,7 +314,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         foreach (var units in context.Creatures.Where(c => !c.First.SummonedByPlayer && ((c.First.Look?.NpcFlags ?? 0) & (uint)GameDefines.NpcFlags.Gossip) != 0).GroupBy(c => c.Entry))
         {
             var entry = units.Key;
-            if (withMenu.Contains(entry) || database.GetCachedCreatureTemplate(entry) is not { } template || HasFlag(template) || context.PlayerSummons.NoteOf(entry, out _) != null)
+            if (withMenu.Contains(entry) || database.GetCachedCreatureTemplate(entry) is not { } template || HasFlag(template) || context.PlayerSummons.Of(entry) != null)
                 continue;
             var menus = await GetMenus(template);
             var hasMenu = menus.Count > 0;

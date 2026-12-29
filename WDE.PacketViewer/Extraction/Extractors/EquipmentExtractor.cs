@@ -40,7 +40,7 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             var units = group.ToList();
-            if (units.All(u => u.First.Look!.Equipment.IsEmpty) || context.PlayerSummons.NoteOf(group.Key, out _) != null)
+            if (units.All(u => u.First.Look!.Equipment.IsEmpty) || context.PlayerSummons.Of(group.Key) != null)
                 continue;
             if (await Suggest(context, group.Key, units, equipment) is { } candidate)
                 result.Add(candidate);

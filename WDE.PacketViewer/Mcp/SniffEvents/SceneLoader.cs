@@ -93,7 +93,7 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
     {
         foreach (var actors in sameEntry.GroupBy(s => s.Entry))
         {
-            var context = await SniffExtractionContext.Create([scene.Sniff], database, null, actors.Key, false, token);
+            var context = await SniffExtractionContext.Create([scene.Sniff], database, spells, null, actors.Key, false, token);
             var spawns = context.Creatures.Where(c => c.DatabaseGuid.HasValue).ToDictionary(c => c.GuidString, c => c.DatabaseGuid!.Value);
             // (a line of another play has only the number)
             foreach (var actor in actors)

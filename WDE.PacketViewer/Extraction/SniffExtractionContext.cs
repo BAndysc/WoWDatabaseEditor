@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Formations;
@@ -68,6 +69,7 @@ public sealed class SniffExtractionContext
     public required GameObjectSpawns GameObjectSpawns { get; init; }
     /// <summary>Scripts which make creatures act though they have no script of their own.</summary>
     public required CreatureScriptUses OtherScripts { get; init; }
+    public required IDbcSpellService Spells { get; init; }
     /// <summary>0 = not known.</summary>
     public required uint CoreMajorVersion { get; init; }
     /// <summary>Also report what the database has already, to compare.</summary>
@@ -92,7 +94,10 @@ public sealed class SniffExtractionContext
     public SniffAge AgeOf(SniffedObject item) => new(Sniffs[item.Sightings[0].Sniff].ClientMajorVersion, CoreMajorVersion);
 
     private PlayerSummons? playerSummons;
-    public PlayerSummons PlayerSummons => playerSummons ??= new PlayerSummons(Sniffs);
+    public PlayerSummons PlayerSummons => playerSummons ??= new PlayerSummons(Sniffs, Spells);
+
+    /// <summary>A class brings it along, and nobody asked for just this one.</summary>
+    public bool HasNothingToScript(uint entry) => OnlyEntry == null && PlayerSummons.Of(entry) is { Kind: PlayerSummonKind.OfClass };
 
     /// <summary>The spawns which walk together in the sniffs.</summary>
     public IReadOnlyList<SeenFormation> SeenFormations => field ??= SeenFormation.Find(this);
@@ -116,7 +121,7 @@ public sealed class SniffExtractionContext
     }
 
     public static async Task<SniffExtractionContext> Create(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database,
-        ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token, uint coreMajorVersion = 0)
+        IDbcSpellService spells, ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token, uint coreMajorVersion = 0)
     {
         // right after the start the templates are still loading: every creature would look like it has none
         await database.WaitForCache();
@@ -136,7 +141,7 @@ public sealed class SniffExtractionContext
         return new SniffExtractionContext
         {
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
-            CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
+            Spells = spells, CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
         };
     }

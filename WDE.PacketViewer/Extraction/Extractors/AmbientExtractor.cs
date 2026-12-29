@@ -94,7 +94,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
-            if (existing != null && !context.IncludeExisting)
+            if (existing != null && !context.IncludeExisting || context.HasNothingToScript(entry))
                 continue;
 
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
@@ -104,15 +104,16 @@ public class AmbientExtractor : ISniffCandidateExtractor
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
 
-            if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
-                notes.Insert(0, summon);
+            var summon = context.PlayerSummons.Of(entry);
+            if (summon is { } ofPlayer)
+                notes.Insert(0, ofPlayer.Note);
 
             result.Add(new SniffCandidate
             {
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !ofClass && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
+                Confidence = summon is not { IsOfClass: true } && repeated.Count + beams.Count > 0 && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),

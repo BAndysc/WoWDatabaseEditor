@@ -66,6 +66,8 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var record in records)
         {
             token.ThrowIfCancellationRequested();
+            if (context.HasNothingToScript(record.Entry))
+                continue;
             var moments = await MomentsOf(record, precedents);
             if (record.Spells.Count == 0 && moments.IsEmpty && record.Lines.Count == 0 || database.GetCachedCreatureTemplate(record.Entry) is not { } template)
                 continue;
@@ -96,14 +98,15 @@ public class CombatExtractor : ISniffCandidateExtractor
         AddNotes(record, moments, notes);
         if (hasScript)
             notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
-        if (context.PlayerSummons.NoteOf(entry, out var ofClass) is { } summon)
-            notes.Insert(0, summon);
+        var summon = context.PlayerSummons.Of(entry);
+        if (summon is { } ofPlayer)
+            notes.Insert(0, ofPlayer.Note);
 
         return new SniffCandidate
         {
             Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(SniffCandidate.MaxGuids).ToList(), Notes = notes,
             Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(moments.Deaths.SelectMany(d => d.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = !ofClass && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+            Confidence = summon is not { IsOfClass: true } && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, moments.Spawns))}",
             Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
             SpellsOnCreatures = casts.Values.Where(s => s.OnCreatures > 0).Select(s => s.Spell).ToHashSet(),

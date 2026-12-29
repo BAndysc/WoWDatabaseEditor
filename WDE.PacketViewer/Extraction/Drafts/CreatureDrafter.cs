@@ -62,10 +62,10 @@ public class CreatureDrafter
         var candidates = await Task.Run(() => extraction.ExtractToMerge(sniffs, Kinds, only, true, token), token);
         var checker = await CreatureChecker.Create(sniffs, only, database, spells, emotes, reader, token);
 
-        var summons = new PlayerSummons(sniffs);
+        var summons = new PlayerSummons(sniffs, spells);
         var creatures = new List<CreatureDraft>();
         foreach (var candidate in candidates.Where(c => c.Drafts.Count > 0 && c.Confidence >= request.MinConfidence && (entries == null || entries.Contains(c.Entry!.Value))).GroupBy(c => c.Entry!.Value)
-                     .OrderBy(c => summons.IsOfClass(c.Key)).ThenBy(c => c.Key))
+                     .OrderBy(c => summons.Of(c.Key) is { IsOfClass: true }).ThenBy(c => c.Key))
         {
             token.ThrowIfCancellationRequested();
             if (await Draft(candidate.Key, [.. candidate, .. candidates.Where(c => c.Entry == candidate.Key && c.Drafts.Count == 0)], checker, sniffs, request.IgnoreExisting) is { } creature)
@@ -73,12 +73,14 @@ public class CreatureDrafter
         }
         var without = new List<CreatureWithoutDraft>();
         foreach (var entry in entries?.Except(creatures.Select(c => c.Entry)).Order() ?? Enumerable.Empty<uint>())
-            without.Add(await WhyWithout(entry, [.. candidates.Where(c => c.Entry == entry)], checker));
+            without.Add(await WhyWithout(entry, [.. candidates.Where(c => c.Entry == entry)], summons.Of(entry), checker));
         return new CreatureDrafts(creatures, without);
     }
 
-    private static async Task<CreatureWithoutDraft> WhyWithout(uint entry, IReadOnlyList<SniffCandidate> candidates, CreatureChecker checker)
+    private static async Task<CreatureWithoutDraft> WhyWithout(uint entry, IReadOnlyList<SniffCandidate> candidates, PlayerSummon? summon, CreatureChecker checker)
     {
+        if (summon is { Kind: PlayerSummonKind.OfClass } ofClass)
+            return new CreatureWithoutDraft(entry, "It belongs to a class of players, a draft has to be asked for this entry alone", [ofClass.Note]);
         var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
         var notes = candidates.SelectMany(c => c.Notes).Concat(checkedNotes).Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
         var why = candidates.Count == 0 && notes.Count == 0 ? "The sniffs show no spells or lines of fights, and nothing which it repeats"

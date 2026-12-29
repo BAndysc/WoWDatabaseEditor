@@ -56,7 +56,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var riders = group.Where(r => database.GetCachedCreatureTemplate(r.Entry) != null).ToList();
-            if (riders.Count == 0 || context.OnlyEntry is { } only && entry != only && riders.All(r => r.Entry != only) || context.PlayerSummons.NoteOf(entry, out _) != null)
+            if (riders.Count == 0 || context.OnlyEntry is { } only && entry != only && riders.All(r => r.Entry != only) || context.PlayerSummons.Of(entry) != null)
                 continue;
             var places = VehicleRiders.Find(riders.Select(r => (VehicleOf(r), r.RideSeat, r.Entry)));
             var known = await accessories.GetRiders(entry);

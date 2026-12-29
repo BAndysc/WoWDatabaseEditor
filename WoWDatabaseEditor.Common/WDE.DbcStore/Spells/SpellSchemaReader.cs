@@ -25,6 +25,8 @@ public class SpellSchemaReader
 
     public float? MissileSpeedOf(uint spellId) => (float?)schema.Value?.GetDouble((int)spellId, SpellFields.Speed);
 
+    public SpellFamily FamilyOf(uint spellId) => (SpellFamily)(schema.Value?.GetLong((int)spellId, SpellFields.SpellClassSet) ?? 0);
+
     /// <summary>The numbers of its dummy and script effects which are ids of spells.</summary>
     public IReadOnlyList<uint> SpellsOfScriptEffects(uint spellId)
     {
