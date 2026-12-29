@@ -39,7 +39,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
 
     public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        foreach (var group in context.Creatures.Where(c => c.DatabaseCreature != null && c.Moves > 0)
+        // (without a track it only ran after somebody)
+        foreach (var group in context.Creatures.Where(c => c.DatabaseCreature != null && c.Tracks.Count > 0)
                      .GroupBy(c => c.DatabaseCreature!.Guid))
         {
             var all = group.ToList();

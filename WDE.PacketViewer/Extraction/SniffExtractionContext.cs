@@ -145,6 +145,11 @@ public sealed class SniffExtractionContext
     /// <summary>Creatures which went a long way because the player took their quest or selected their gossip: they do that with other players, too.</summary>
     public IReadOnlySet<uint> EscortedEntries => field ??= Sniffs.SelectMany(s => SceneEscort.Of(s.Events)).Select(e => e.Entry).ToHashSet();
 
+    private IReadOnlySet<uint> SentAwayEntries => field ??= SentAway.FindEntries(Sniffs, Creatures);
+
+    /// <summary>The player makes creatures of the entry go somewhere: their way is a part of a quest.</summary>
+    public bool WalksForPlayer(uint entry) => EscortedEntries.Contains(entry) || SentAwayEntries.Contains(entry);
+
     public required SeenWanderDistances WanderDistances { get; init; }
 
     /// <summary>All auras which creatures had when they came into sight.</summary>

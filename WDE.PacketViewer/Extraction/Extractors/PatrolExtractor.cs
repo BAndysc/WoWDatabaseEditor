@@ -65,7 +65,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 continue;
 
             // it walks because of a player, a scene does that; or its script lets it run away and removes it; or it goes home from where a vehicle brought it, or brings its rider away
-            if (path.Shape == PatrolShape.Partial && (context.EscortedEntries.Contains(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left) || units.TrueForAll(GotOffVehicle) || units.TrueForAll(u => boarded.Contains(u.GuidString))))
+            if (path.Shape == PatrolShape.Partial && (context.WalksForPlayer(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left) || units.TrueForAll(GotOffVehicle) || units.TrueForAll(u => boarded.Contains(u.GuidString))))
                 continue;
 
             var walker = new Walker(units, path);
@@ -166,7 +166,19 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     /// <summary>What was seen fits as well to one which only wanders, or which was sent somewhere once.</summary>
     private static bool IsProbablyNoPath(PatrolPath path, ICreature spawn) =>
+        path.Confidence != ExtractionConfidence.High && spawn is { MovementType: MovementType.Random, WanderDistance: > 0 } && IsAround(path, spawn) ||
         path.Confidence == ExtractionConfidence.Low && (path.IsWandering || spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
+
+    /// <summary>In yards: the spawn is not exactly in the middle of the places it goes to.</summary>
+    private const float BesideArea = 2;
+
+    /// <summary>All of the path is where the spawn wanders in the database.</summary>
+    private static bool IsAround(PatrolPath path, ICreature spawn)
+    {
+        var middle = path.Points.Aggregate(Vector3.Zero, (sum, p) => sum + p.Position) / path.Points.Count;
+        var radius = spawn.WanderDistance + BesideArea;
+        return Vector3.Distance(middle, new Vector3(spawn.X, spawn.Y, spawn.Z)) <= radius && path.Points.TrueForAll(p => Vector3.Distance(p.Position, middle) <= radius);
+    }
 
     /// <param name="walker">with a spawn in the database</param>
     /// <param name="points">the new path</param>
