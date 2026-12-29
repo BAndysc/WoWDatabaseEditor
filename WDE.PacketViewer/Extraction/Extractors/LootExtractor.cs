@@ -99,7 +99,7 @@ public class LootExtractor : ISniffCandidateExtractor
                 seen.MaxCount = Math.Max(seen.MaxCount, count);
             }
             money.Add(opening.Max(l => l.Coins));
-            result.Packets.Add(opening[0].Packet);
+            result.Packets.Add((opening.Find(l => l.Items.Count > 0 || l.Coins > 0) ?? opening[0]).Packet);
         }
         result.Openings = openings.Count;
         result.Money = money;

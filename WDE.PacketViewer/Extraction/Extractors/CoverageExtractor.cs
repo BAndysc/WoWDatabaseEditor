@@ -25,7 +25,11 @@ public class CoverageExtractor : ISniffCandidateExtractor
 
     private static readonly SniffEventType[] Gestures = [SniffEventType.Emote, SniffEventType.AnimKitOneshot, SniffEventType.ObjectSound];
     /// <summary>With fewer nobody can tell when they come.</summary>
-    private const int LeastGestures = 3;
+    private const int LeastGestures = 5;
+    /// <summary>The core puts it on who is hit from behind.</summary>
+    private const uint Dazed = 1604;
+    /// <summary>So few of all do it that it belongs to some spawns, in percent.</summary>
+    private const int FewCreatures = 50;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
@@ -63,6 +67,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             (deeds ??= new SeenDeeds()).Add(e);
         }
 
+        var stops = new PathStopReader(context.Sniffs, spells);
         var partners = new TalkPartners(context.Sniffs, context.Creatures);
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
@@ -78,6 +83,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
             // the core casts the auras of the database
             var ofOthers = (await database.GetCreatureTemplateAddon(group.Key)).AuraSpells().ToHashSet();
+            ofOthers.Add(Dazed);
             // and the spells of a vehicle are the ones of its driver
             ofOthers.UnionWith(deeds.SpellsOfPlayer.SelectMany(s => spells.TriggeredSpells(s).Append(s)));
             if (deeds.RemoveCasts(ofOthers) is > 0 and var left && (counts[SniffEventType.SpellCast] -= left) <= 0)
@@ -93,14 +99,25 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 notes.Add(talk.Describe());
             if (RoundOf(context, group) is { } round)
                 notes.Add(round.Describe());
+            var active = group.Count(c => c.Sightings.Exists(s => s.Info.EventCounts.Keys.Any(Interesting.Contains)));
+            if (counts.Keys.All(Gestures.Contains) && !Amounts.IsAtLeast(active, group.Count(), FewCreatures))
+                notes.Add($"Only {active} of the {group.Count()} seen creatures did it: rather scripts of their spawns, not one of the entry");
+            var packetsAtStops = stops.PacketsOf(group);
+            var atStops = packetsAtStops.Count == 0 ? 0 : group.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().SelectMany(s => context.Sniffs[s].EventsByGuid[c.GuidString].Where(e => packetsAtStops.Contains(new SniffPacket(s, e.Packet)))))
+                .Count(e => Interesting.Contains(e.Type) && !(e is { Type: SniffEventType.SpellCast, Spell: { } spell } && ofOthers.Contains(spell)));
+            if (atStops > 0)
+                notes.Add($"It does {atStops} of these things at stops of its path, each time the same: scripts of the points do that, and no script of the creature");
             var isTooLittle = cause == null && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
             if (isTooLittle)
                 notes.Add("Seen too rarely to tell when it does that");
             var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.Sniffs.Select(s => s.Events), group.Key, HasCoreScript) : null;
             if (partner is { } other && database.GetCachedCreatureTemplate(other.Entry) is { } speaker)
                 notes.Insert(0, $"{other.Lines} of its {other.All} lines come together with lines of {speaker.Name} ({speaker.Entry}), whose script {speaker.ScriptName} is in the code of the core: probably that one speaks for both");
-            if (summon == null && ShortVisits.Find(context, group.Key, [.. group.Where(c => c.Sightings.Exists(s => s.Info.EventCounts.Keys.Any(Interesting.Contains)))]) is { } visits)
-                notes.Add(visits.Describe(database));
+            var visits = summon == null ? ShortVisits.Find(context, group.Key, [.. group.Where(c => c.Sightings.Exists(s => s.Info.EventCounts.Keys.Any(Interesting.Contains)))]) : null;
+            if (visits is { } shortOnes)
+                notes.Add(shortOnes.Describe(database));
+            else if (summon == null && SummonerOf(context, group) is { } summoner)
+                notes.Add($"Summoned by {database.GetCachedCreatureTemplate(summoner)?.Name ?? "creature"} ({summoner}): what it does can be a part of that script");
             if (summon is { } ofPlayer)
                 notes.Add(ofPlayer.Note);
             result.Add(new SniffCandidate
@@ -112,6 +129,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
             });
         }
+        static uint? SummonerOf(SniffExtractionContext context, IGrouping<uint, SniffedObject> creatures) => !creatures.All(c => c.IsSummon) ? null
+            : creatures.SelectMany(c => c.Sightings).Select(s => s.Sniff).Distinct().Select(i => context.Sniffs[i].ObjectsByGuid().SummonerOf(creatures.Key)).FirstOrDefault(s => s != null);
         bool HasCoreScript(uint entry) => !string.IsNullOrEmpty(database.GetCachedCreatureTemplate(entry)?.ScriptName);
 
         if (context.UnknownEntries.Count > 0)

@@ -93,6 +93,9 @@ public class VendorExtractor : ISniffCandidateExtractor
                 notes.Add("It sells ammunition in the database, which the newer client does not have any more: probably these items only took its place");
             // the whole list was made again
             var isOtherList = isNewer && known.Count > 0 && notSeen * 2 > known.Count;
+            // there is nothing to decide
+            if ((soldAmmo || isOtherList) && !context.IncludeExisting)
+                continue;
             if (isOtherList)
                 notes.Add($"Most of what it sells in the database is not in the sniff ({notSeen} of {known.Count}): probably the newer client gave it another list");
             if (unknown > 0)

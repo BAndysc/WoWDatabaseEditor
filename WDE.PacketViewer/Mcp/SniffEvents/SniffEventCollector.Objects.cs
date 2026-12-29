@@ -136,6 +136,8 @@ public unsafe partial class SniffEventCollector
         if (created.Guid.Type == UniversalHighGuid.GameObject)
             TakeGameObject(in created, info);
         TakeRide(in created, info);
+        if (created.Vehicle != null && created.Vehicle->VehicleId > 0)
+            info.VehicleId = (uint)created.Vehicle->VehicleId;
         if (IsCreature(created.Guid))
         {
             TakeInitialState(basePacket, in created, info, spawned);

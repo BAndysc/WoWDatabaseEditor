@@ -47,12 +47,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly SpawnFormationsLoader formations;
     private readonly IQueryGenerator<CreatureMovementUpdate> movement;
     private readonly IPhaseStore phaseStore;
+    private readonly InvisibilityDetection invisibility;
+    private readonly IScriptedSummonsProvider? summons;
 
     public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters,
         CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations,
-        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore)
+        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore, InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons)
     {
+        this.invisibility = invisibility;
+        this.summons = summons.FirstOrDefault();
         this.phaseStore = phaseStore;
         this.movement = movement;
         this.database = database;
@@ -78,7 +82,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, database, paths, await context.FormationsOf(formations));
         var places = FindPlaces(context, token);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
-        var knowledge = new Knowledge(new SpawnDoubts(context, database, known), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
+        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced);
         await itemNames.LoadItemsOf(database);
         uint previewIndex = 0;

@@ -446,6 +446,8 @@ public class QueryGeneratorTester
                 return riders.Add(0xFFFFFF - 1, new[] { (0, 1u, "it's"), (3, 2u, "b") }).GetAwaiter().GetResult();
             };
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
+        if (vehicleRiders.Any())
+            yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, VehicleId = 221 });
         foreach (var attachment in pathAttachments)
         {
             yield return () => attachment.Attach(0xFFFFFF - 1, attachment.PathIdsOf(0xFFFFFF - 1).First);

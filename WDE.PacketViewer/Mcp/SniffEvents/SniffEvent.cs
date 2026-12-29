@@ -194,6 +194,8 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public int RideSeat { get; set; }
+    /// <summary>The seats which it has as a vehicle, null = it is none.</summary>
+    public uint? VehicleId { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>
     public int TimesInRange { get; set; }
     /// <summary>How far from the player (along the ground) it was each time it came in sight so, with the map; only

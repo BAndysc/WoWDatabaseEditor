@@ -98,6 +98,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     private static uint? FactionOfSummoner(SniffExtractionContext context, SniffedObject summon) => summon.First.SummonedBy is { } summoner
         ? context.Creatures.Find(c => c.GuidString == summoner)?.First.Look?.Faction : null;
 
+    private static bool GivesQuests(SniffExtractionContext context, uint entry) => context.Sniffs.Any(s => s.Events.Any(e => e.Entry == entry && e.Type.IsQuest()));
+
     private async Task<bool> SellsSomething(uint entry) => vendors != null && (await vendors.GetItems(entry)).Count > 0;
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -127,6 +129,13 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 var others = food & ~(uint)GameDefines.NpcFlags.VendorFood;
                 update = update.Value with { AddNpcFlags = others == 0 ? null : others };
                 notes.Add("The flag of food is left out: the newer client has no ammunition, and its vendors sell food instead");
+            }
+            // later clients made givers of quests of others
+            if (update?.AddNpcFlags is { } giver && (giver & (uint)GameDefines.NpcFlags.QuestGiver) != 0 && context.AgeOf(units[0]).IsNewer && !GivesQuests(context, entry))
+            {
+                var others = giver & ~(uint)GameDefines.NpcFlags.QuestGiver;
+                update = update.Value with { AddNpcFlags = others == 0 ? null : others };
+                notes.Add("The flag of quest givers is left out: no quest of it was seen, and the sniff is of a newer client");
             }
             if (update is { } speeds && context.AgeOf(units[0]).IsNewer)
                 update = WithoutUsualSpeeds(speeds);

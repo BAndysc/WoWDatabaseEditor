@@ -61,7 +61,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
-                Notes = [.. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn), .. NotesOfCasters(context, seen.Casters)], Confidence = ConfidenceOf(compared, scripts.Count > 0),
+                Notes = [.. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn), .. NotesOfCasters(context, seen.Casters)], Confidence = ConfidenceOf(compared, scripts.Count > 0, spells.IsOnlyForScripts(seen.Spell)),
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
                 Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
                     hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
@@ -81,7 +81,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             yield return $"{string.Join(", ", templates.Take(SpellTargetCheck.MaxShown).Select(t => $"{t!.Name} ({t.Entry})"))} cast it in the sniff and {(templates.Count == 1 ? "has" : "have")} no script in the database: the rows help only when something casts the spell";
     }
 
-    private static ExtractionConfidence ConfidenceOf(CheckedSpellTargets compared, bool hasServerScript)
+    private static ExtractionConfidence ConfidenceOf(CheckedSpellTargets compared, bool hasServerScript, bool isOnlyForScripts)
     {
         var seen = compared.Seen;
         if (compared.HitsAll || !compared.Known.IsEmpty || seen.Search.HasOtherTargets || hasServerScript)
@@ -89,7 +89,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         // (what hits all around can have hit the only creature there)
         if (!seen.Search.IsNearby && compared.Hits.Sum(h => h.Times) < EnoughCasts)
             return ExtractionConfidence.Low;
-        return seen.Search.IsNearby && !seen.IsFoundByPlace && seen.Casts >= EnoughCasts ? ExtractionConfidence.High : ExtractionConfidence.Medium;
+        return !isOnlyForScripts && seen.Search.IsNearby && !seen.IsFoundByPlace && seen.Casts >= EnoughCasts ? ExtractionConfidence.High : ExtractionConfidence.Medium;
     }
 
     private IEnumerable<string> NotesOf(CheckedSpellTargets compared, IReadOnlyList<ISpellScriptName> scripts)
@@ -110,6 +110,10 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
         if (!seen.Search.IsNearby && hits.Sum(h => h.Times) < EnoughCasts)
             yield return "The spell hits all of the entry around, and it was seen too rarely to tell whether it hits others as well";
+        else if (hits.Sum(h => h.Times) < EnoughCasts)
+            yield return "It was seen too rarely to tell whether it can hit others as well: they need rows, too";
+        if (scripts.Count == 0 && spells.IsOnlyForScripts(seen.Spell))
+            yield return "The spell leaves all it does to a script of the server, and there is none: the rows only help when a script of its target waits for the hit";
         if (compared.HitsAll)
             yield return $"It hit {(compared.HitsCritters ? "even critters" : "players and creatures alike")}: rather it hits everybody and needs no rows";
         if (scripts.Count > 0)

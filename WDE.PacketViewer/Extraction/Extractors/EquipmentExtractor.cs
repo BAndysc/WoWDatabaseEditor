@@ -80,6 +80,9 @@ public class EquipmentExtractor : ISniffCandidateExtractor
             notes.Insert(0, Amounts.IsAtLeast(plan.Missing.Where(m => given!.Contains(m.Items)).Sum(m => m.Count), plan.Missing.Sum(m => m.Count), MostHands) ? "Its script gives it these sets when it spawns"
                 : $"When it spawns, its script lets it hold {given!.First(ShownItems.InNote, names.Describe, " or ")}: change the script instead, it replaces what the database gives");
         var wasTaken = changes && context.HasNewerClient && plan.OnlyTakesItems(known);
+        // there is nothing to decide
+        if (wasTaken && !context.IncludeExisting)
+            return null;
         if (wasTaken)
             notes.Insert(0, "They only lack items of the set in the database, and the sniff is of a newer client than the core: probably it took them away");
         var held = units.Where(u => !u.First.Look!.Equipment.IsEmpty).ToList();

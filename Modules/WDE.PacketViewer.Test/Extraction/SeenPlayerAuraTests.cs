@@ -53,6 +53,13 @@ public class SeenPlayerAuraTests
         Assert.That(aura.End, Is.EqualTo(77));
     }
 
+    [Test]
+    public void AQuestDoesNotGiveWhatWasThereBefore()
+    {
+        var aura = Read([Other, Gets(9000), Loses(20000), Of(30000, SniffEventType.QuestAccept, 77), Gets(30010)], At(9100, Zone, Area), At(20100, OldZone, 0), At(25000, Zone, Area));
+        Assert.That(aura.Start, Is.Zero);
+    }
+
     [TestCase(Zone, 60000)]
     [TestCase(OldZone, 0)]
     public void ComingBackWithoutGettingItIsNoticed(int zone, int missedAt)

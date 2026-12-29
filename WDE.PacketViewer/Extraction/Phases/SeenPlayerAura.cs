@@ -13,6 +13,8 @@ public sealed class SeenPlayerAura(uint spell)
 
     private readonly SortedSet<int> areas = [];
     private bool hasAura, endedInZone;
+    /// <summary>The player got it in this sniff before any quest did something.</summary>
+    private bool cameWithoutQuest;
 
     public uint Spell => spell;
     /// <summary>The first one, 0 = not known.</summary>
@@ -51,7 +53,10 @@ public sealed class SeenPlayerAura(uint spell)
             Applied++;
         Packets.Add(applied.Packet);
         Visit(place);
-        if (step != null && Start == 0)
+        if (step == null)
+            cameWithoutQuest |= Start == 0;
+        // it was there before the quest, so that is not what gives it
+        else if (Start == 0 && !cameWithoutQuest)
             (Start, StartActive) = (step.Quest!.Value, step.Type == SniffEventType.QuestAccept);
         if (applied.Target != null && applied.Target != applied.Guid)
             Caster ??= applied.Target;
@@ -91,7 +96,7 @@ public sealed class SeenPlayerAura(uint spell)
     public static void Read(IReadOnlyList<SniffEvent> events, IReadOnlyList<AreaChange> places, string player, Predicate<uint> isMeant, Dictionary<uint, SeenPlayerAura> auras)
     {
         foreach (var aura in auras.Values)
-            aura.hasAura = false;
+            aura.hasAura = aura.cameWithoutQuest = false;
         var questSteps = events.Where(e => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward && e.Quest.HasValue).ToList();
         int next = 0, firstAuras = 0;
         AreaChange here = default;

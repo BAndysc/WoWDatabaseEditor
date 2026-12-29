@@ -9,5 +9,7 @@ public struct CreatureTemplateUpdate
     public uint? AddNpcFlags { get; init; }
     public float? SpeedWalk { get; init; }
     public float? SpeedRun { get; init; }
+    /// <summary>The seats which it has as a vehicle.</summary>
+    public uint? VehicleId { get; init; }
     public string? Comment { get; init; }
 }

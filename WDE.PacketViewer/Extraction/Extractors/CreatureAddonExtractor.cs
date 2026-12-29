@@ -26,14 +26,16 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
     private readonly CombatObserver observer;
     private readonly CreatureLookReader lookReader;
+    private readonly InvisibilityDetection invisibility;
 
-    public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IQueryGenerator<CreatureAddonUpdate> addons, CreatureLookReader lookReader)
+    public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IQueryGenerator<CreatureAddonUpdate> addons, CreatureLookReader lookReader, InvisibilityDetection invisibility)
     {
         this.database = database;
         this.spells = spells;
         this.addons = addons;
         observer = new CombatObserver(database, spells);
         this.lookReader = lookReader;
+        this.invisibility = invisibility;
     }
 
     public string Kind => "addon";
@@ -45,8 +47,9 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         foreach (var ofEntry in context.Creatures.GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
+            var first = result.Count;
             var template = await database.GetCreatureTemplateAddon(ofEntry.Key);
-            var looks = await lookReader.LooksOf(ofEntry.Where(c => !c.IsSummon && !c.IsPassenger), template);
+            var looks = await lookReader.LooksOf(ofEntry.Where(c => !c.IsSummon && !c.IsPassenger), template, context.SwitchedAuras);
             var spawns = context.CreatureSpawns[ofEntry.Key];
             var spawnCount = spawns.Count;
             var common = lookReader.CommonOfEntry(looks, spawns);
@@ -75,8 +78,17 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                 if (castAlways.Count > 0)
                     result.Add(OfSpawns([.. ofEntry], template, castAlways));
             }
+            for (int i = first; i < result.Count; ++i)
+                if (result[i].Details is AddonDetails { Auras.Length: > 0 } details && await invisibility.DoubtOf(context.Sniffs, ofEntry, CreatureAddonExtensions.AuraSpells(details.Auras)) is { } doubt)
+                {
+                    result[i].Confidence = ExtractionConfidence.Low;
+                    result[i].Notes.Insert(0, doubt);
+                }
         }
     }
+
+    /// <summary>For the reader of the suggestion.</summary>
+    public sealed record AddonDetails(uint? Mount, byte? StandState, byte? AnimTier, byte? VisFlags, byte? Sheath, uint? Emote, string Auras);
 
     /// <summary>What creatures always cast on themselves when they spawn, and neither the database nor their common look has.</summary>
     private static IReadOnlyList<SpawnSpell> MissingOf(List<SpawnSpell>? castAtSpawn, IBaseCreatureAddon? template, LookDifference? common)
@@ -197,7 +209,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             Id = row.IsTemplate ? $"addon:entry:{row.Key}" : $"addon:{row.Key}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = row.IsTemplate ? null : row.Key,
             SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = [state.Packet], Notes = notes, Confidence = confidence,
             Title = $"{unit.Name} ({unit.Entry}){(row.IsTemplate ? "" : $" guid {row.Key}")}: {lookReader.Describe(difference)}",
-            Details = new { difference.Mount, difference.StandState, difference.AnimTier, difference.VisFlags, difference.Sheath, difference.Emote, auras = difference.Auras },
+            Details = new AddonDetails(difference.Mount, difference.StandState, difference.AnimTier, difference.VisFlags, difference.Sheath, difference.Emote, difference.Auras),
             CreateQuery = _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
         };
     }

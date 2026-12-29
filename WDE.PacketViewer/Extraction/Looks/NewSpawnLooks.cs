@@ -25,7 +25,7 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
     {
         var entry = units[0].Entry;
         var template = await database.GetCreatureTemplateAddon(entry);
-        var own = await reader.LooksOf(units, template);
+        var own = await reader.LooksOf(units, template, context.SwitchedAuras);
         if (own.Count == 0)
             return null;
         var difference = own.Select(l => l.Difference).Aggregate(LookDifference.Common);
@@ -34,7 +34,7 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
             return null;
 
         if (!ofEntries.TryGetValue(entry, out var all))
-            all = ofEntries[entry] = await reader.LooksOf(context.Creatures.Where(c => c.Entry == entry && !c.IsSummon && !c.IsPassenger), template);
+            all = ofEntries[entry] = await reader.LooksOf(context.Creatures.Where(c => c.Entry == entry && !c.IsSummon && !c.IsPassenger), template, context.SwitchedAuras);
         // the entry gets what they have in common, with the suggestion for its own row
         if (leftOut.Count == 0 && difference == (reader.CommonOfEntry(all, context.CreatureSpawns[entry]) ?? reader.SharedOfEntry(all, context.CreatureSpawns[entry])))
             return null;

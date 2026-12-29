@@ -6,11 +6,12 @@ using WDE.Common.Database;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction;
 
 /// <summary>Tells what speaks against a new spawn: something seen can be a known spawn which walked away, a respawn, a summon...</summary>
-internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabaseProvider database, KnownElsewhere known)
+internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabaseProvider database, KnownElsewhere known, InvisibilityDetection invisibility, ScriptedSummons summons)
 {
     /// <summary>A moving creature this close to a spawn of its entry nobody was matched to is probably that spawn.</summary>
     private const float WanderingDistance = 60;
@@ -20,6 +21,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private const float ZoneYards = 1000;
     /// <summary>Two on the same spot are this close, only the numbers are rounded.</summary>
     public const float SameSpot = 0.1f;
+
+    private readonly IReadOnlyDictionary<string, InvisibilityDetection.Revealed> revealed = invisibility.FindRevealed(context.Sniffs);
 
     /// <param name="Guid">of a spawn which was not seen</param>
     /// <param name="Yards">from what was seen</param>
@@ -42,6 +45,10 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         JudgePlace(place, area, hasPool, verdict);
         if (!hasPool)
             JudgeRespawn(place, verdict);
+        if (revealed.TryGetValue(place.Units[0].GuidString, out var how))
+            verdict.AtMost(ExtractionConfidence.Medium, invisibility.Describe(how));
+        if (summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry))
+            verdict.AtMost(context.SpawnsOf(place.Units[0]).Any() ? ExtractionConfidence.Medium : ExtractionConfidence.Low, "A script of the database summons creatures or objects of the entry: check that this one is not from there");
         if (!place.Units[0].IsGameObject)
             await JudgeCreature(place, verdict);
         else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
@@ -101,8 +108,20 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (visitors.Of(item.Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");
+        else if (SpawnOfSameOne(place) is { Yards: > WanderingDistance } home)
+            verdict.AtMost(place.Units.Exists(u => u.Sightings.Exists(s => s.Info.EventCounts.ContainsKey(SniffEventType.Chat))) ? ExtractionConfidence.Low : ExtractionConfidence.Medium,
+                $"The entry has a single spawn, {home.Yards:0} yd away, and never two were seen at once: probably it is the same one, which a script or an event brought here");
         else if (item.Moves == 0 && !context.SpawnsOf(item).Any())
             verdict.Lower("The entry has no spawn at all: check that no script or event of the server summons it");
+    }
+
+    /// <returns>null = there are several of the entry</returns>
+    private FreeSpawn? SpawnOfSameOne(SeenPlace place)
+    {
+        var item = place.Units[0];
+        return context.SpawnsOf(item).ToList() is [var only] && only.Map == item.Map
+               && !context.Creatures.Exists(c => c.Entry == item.Entry && !place.Units.Contains(c) && place.Units.Exists(u => SniffExtractionContext.Overlap(u, c)))
+            ? new FreeSpawn(only.Guid, Vector3.Distance(only.Position, place.Position)) : null;
     }
 
     /// <summary>Whether something of the entry is on the same spot already, or only very far away.</summary>

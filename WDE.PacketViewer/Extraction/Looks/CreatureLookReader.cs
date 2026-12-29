@@ -42,7 +42,7 @@ public class CreatureLookReader
 
     public bool HasScript(uint entry) => database.GetCachedCreatureTemplate(entry) is { } creature && (!string.IsNullOrEmpty(creature.AIName) || !string.IsNullOrEmpty(creature.ScriptName));
 
-    public async Task<List<CreatureLook>> LooksOf(IEnumerable<SniffedObject> units, IBaseCreatureAddon? template)
+    public async Task<List<CreatureLook>> LooksOf(IEnumerable<SniffedObject> units, IBaseCreatureAddon? template, SwitchedAuras switchedAuras)
     {
         var looks = new List<CreatureLook>();
         IReadOnlySet<uint>? ofScript = null;
@@ -50,13 +50,14 @@ public class CreatureLookReader
         foreach (var unit in units)
             if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is { StandState: not StandStateDead } state)
                 seen.Add((unit, state));
+        var switched = switchedAuras.Of(seen.Select(s => s.Unit));
         var shared = new Pose(SharedBy(seen, s => s.StandStates), SharedBy(seen, s => s.Emotes));
         foreach (var (unit, state) in seen)
         {
             var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(unit.Entry, spawn.Guid) : null;
             if (state.Auras.Count > 0)
                 ofScript ??= await CastsOfScript(unit.Entry);
-            looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript, WalksAround(unit) ? shared : null)));
+            looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript, switched, WalksAround(unit) ? shared : null)));
         }
         return looks;
     }
@@ -127,15 +128,16 @@ public class CreatureLookReader
     /// <param name="state">as it was seen</param>
     /// <param name="addon">of the database</param>
     /// <param name="ofScript">the spells which its script casts</param>
+    /// <param name="switched">the auras which it loses and gets again</param>
     /// <param name="onlyPose">other poses do not count, null = all do</param>
-    private LookDifference Compare(SniffCreatureState state, IBaseCreatureAddon? addon, IReadOnlySet<uint>? ofScript, Pose? onlyPose)
+    private LookDifference Compare(SniffCreatureState state, IBaseCreatureAddon? addon, IReadOnlySet<uint>? ofScript, IReadOnlySet<uint> switched, Pose? onlyPose)
     {
         // what a walking creature does is of the places on its way, unless the others of the entry do the same
         bool IsOfPlace(uint? value, uint? shared) => onlyPose != null && value != shared;
         T? Changed<T>(T sniffed, T? current) where T : struct, IEquatable<T> => sniffed.Equals(current ?? default) ? null : sniffed;
 
         var known = addon.AuraSpells();
-        var missing = state.Auras.Where(a => !known.Contains(a) && ofScript?.Contains(a) != true && spells.Exists(a) && !IsTemporary(a)).Order();
+        var missing = state.Auras.Where(a => !known.Contains(a) && ofScript?.Contains(a) != true && !switched.Contains(a) && spells.Exists(a) && !IsTemporary(a)).Order();
         var ofAuras = VisFlagsOfAuras(known.Union(state.Auras));
         return new LookDifference(
             Changed(state.Mount, addon?.Mount),

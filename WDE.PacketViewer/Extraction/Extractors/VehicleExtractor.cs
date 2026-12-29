@@ -9,6 +9,7 @@ using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
 using WowPacketParser.Proto;
 
@@ -21,13 +22,15 @@ public class VehicleExtractor : ISniffCandidateExtractor
 {
     private readonly ICachedDatabaseProvider database;
     private readonly IVehicleAccessoryProvider? accessories;
+    private readonly IQueryGenerator<CreatureTemplateUpdate> templates;
 
     /// <summary>A rider which is there less often can come from a script.</summary>
     private const int UsualPercent = 75, HalfPercent = 50;
 
-    public VehicleExtractor(ICachedDatabaseProvider database, IEnumerable<IVehicleAccessoryProvider> accessories)
+    public VehicleExtractor(ICachedDatabaseProvider database, IEnumerable<IVehicleAccessoryProvider> accessories, IQueryGenerator<CreatureTemplateUpdate> templates)
     {
         this.database = database;
+        this.templates = templates;
         this.accessories = accessories.FirstOrDefault();
     }
 
@@ -85,6 +88,10 @@ public class VehicleExtractor : ISniffCandidateExtractor
             var usual = missing.Where(p => Amounts.IsAtLeast(p.Seen, seen, HalfPercent)).ToList();
             if (usual.Count < missing.Count)
                 notes.Add("Nothing is written for riders which most of the vehicles don't have: every vehicle of the entry would get them");
+            uint? vehicleId = template.VehicleId != 0 ? null : context.Sniffs.SelectMany(s => s.Objects.Values).Where(o => o.Entry == entry).Select(o => o.VehicleId).FirstOrDefault(id => id != null);
+            if (missing.Count > 0 && template.VehicleId == 0)
+                notes.Add(vehicleId is { } id ? $"The creature has no seats in the database: it gets the ones of the vehicle {id} as well"
+                    : "The creature has no seats in the database (it is no vehicle there), and the sniff does not tell which: nobody can sit on it before it has them");
             result.Add(new SniffCandidate
             {
                 Id = $"vehicle:{entry}", Kind = Kind, Entry = entry, Notes = notes,
@@ -96,8 +103,14 @@ public class VehicleExtractor : ISniffCandidateExtractor
                     $"{missing.First(ShownItems.InTitle, p => $"{Name(p.Rider)} on seat {p.Seat}")}",
                 Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(),
                     database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
-                CreateQuery = usual.Count == 0 ? null : async _ => await accessories.Add(entry,
-                    usual.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList())
+                CreateQuery = usual.Count == 0 ? null : async _ =>
+                {
+                    var query = Queries.BeginTransaction(DataDatabaseType.World);
+                    if (vehicleId != null)
+                        query.Add(templates.Update(new CreatureTemplateUpdate { Entry = entry, VehicleId = vehicleId, Comment = template.Name }));
+                    query.Add(await accessories.Add(entry, usual.Select(p => (p.Seat, p.Rider, $"{template.Name} - {database.GetCachedCreatureTemplate(p.Rider)?.Name}")).ToList()));
+                    return query.Close();
+                }
             });
         }
     }

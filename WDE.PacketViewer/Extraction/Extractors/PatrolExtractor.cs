@@ -93,7 +93,9 @@ public class PatrolExtractor : ISniffCandidateExtractor
             return null;
 
         var points = writer.PointsOf(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
-        var ofEntry = await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
+        // others which were seen get spawns of their own
+        var ofEntry = !context.Creatures.Exists(c => c.Entry == spawn.Entry && c is { DatabaseGuid: null, IsSummon: false, IsPassenger: false, WasAlreadyThere: true })
+                      && await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var notes = NotesOf(walker, points, existing, stops);
         // it says how fast it goes, too
         var speedNote = writer.SpeedNote(path, spawn.Entry, scriptUsage == null ? null : await scriptUsage.RunsFromSpawn(spawn.Entry, spawn.Guid));
@@ -182,8 +184,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private SniffCandidate WithoutSpawn(Walker walker) => new()
     {
         Id = $"patrol:{walker.Unit.GuidString}", Kind = Kind, Entry = walker.Unit.Entry, SniffGuids = walker.Guids, Packets = walker.Packets,
-        Notes = [walker.Path.Reason, "The creature has no spawn in the database: add the spawn first (kind 'spawn')"],
-        Title = $"{walker.Name}: a path, but no spawn", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
+        Notes = [walker.Path.Reason, "The database has no spawn at its place: add the spawn first (kind 'spawn')"],
+        Title = $"{walker.Name}: a path, but no spawn there", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
     };
 
     /// <summary>One line per entry: a walker without a spawn has nothing to apply yet.</summary>
@@ -191,11 +193,10 @@ public class PatrolExtractor : ISniffCandidateExtractor
     {
         Id = $"patrol:entry{walkers[0].Unit.Entry}", Kind = Kind, Entry = walkers[0].Unit.Entry, Confidence = ExtractionConfidence.Low,
         SniffGuids = walkers.Select(w => w.Unit.GuidString).Take(SniffCandidate.MaxGuids).ToList(), Packets = walkers.SelectMany(w => w.Packets).Order().Take(SniffCandidate.MaxPackets).ToList(),
-        Title = $"{walkers[0].Name}: {(walkers.Count == 1 ? "a path" : $"{walkers.Count} paths")}, but no spawn",
+        Title = $"{walkers[0].Name}: {(walkers.Count == 1 ? "a path" : $"{walkers.Count} paths")}, but no spawn there",
         Notes =
         [
-            "The creatures have no spawn in the database: add the spawns first (kind 'spawn'), then look for the paths again",
-            "The points of the paths are listed when only this entry is asked for"
+            "The database has no spawns at their places: add them first (kind 'spawn'), then look for the paths again"
         ],
         Details = walkers.Take(SniffCandidate.MaxGuids).Select(w => new
         {
