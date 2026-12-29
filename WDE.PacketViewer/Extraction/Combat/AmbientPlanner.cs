@@ -199,7 +199,7 @@ internal sealed class AmbientPlanner
             return $"Only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
         if (key.Kind == AmbientKind.Spell && record.EndlessChannels.Count == 0 && spells.NeedsChannel(key.Spell))
-            return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +
+            return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +
                    "and none was seen: a script would cast nothing, the server chose the place in another way";
         if (seen.Units.Count == 1 && spawnCount >= ManySpawns)
             return $"Only one creature did it, and the database has {spawnCount} spawns: with a script of the entry all of them would do it. A script of this spawn is right";
@@ -216,7 +216,7 @@ internal sealed class AmbientPlanner
             return $"It comes only in the same moment as {spells.Named(part.First)} ({part.Times} of {seen.Count} times), which is cast alone, too: " +
                    "the event of that one casts both now and then, a timer of its own would tear them apart";
         if (ChoiceOf(key) == null && !others.Contains(key) && seen.Stops)
-            return $"{seen.Count} times by {seen.Units.Count} creature(s) with pauses of {TimeRange.Of(seen.Intervals)}, " +
+            return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}, " +
                    $"but then nothing for up to {seen.LongestSilence.Seconds()}: something starts it, and no timer. See sniff_events for what comes before";
         return null;
     }
@@ -232,7 +232,7 @@ internal sealed class AmbientPlanner
             Kind = key.Kind, Spell = key.Spell, First = Rounded(afterSpawn), RepeatMin = 0, RepeatMax = 0,
             TargetEntry = seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(key.Spell), Then = FollowersOf(key)
         });
-        plan.Notes.Add($"{namer.NameOf(key, seen)}: once {afterSpawn} after the spawn, {seen.Count} times by {seen.Units.Count} creature(s)" +
+        plan.Notes.Add($"{namer.NameOf(key, seen)}: once {afterSpawn} after the spawn, {seen.Count} times by {seen.Units.Count.Creatures()}" +
                        (seen.MostFrequentTarget is { } on ? $", on {CreatureNamed(on)}" : ""));
     }
 
@@ -321,7 +321,7 @@ internal sealed class AmbientPlanner
             plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.Units.Count} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
                                             (spawns.Count > 0 ? $": give it only to the spawns which did it (guid {spawns.First(ShownItems.InNote)}), when they have something in common" : "")));
         }
-        plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count} creature(s), every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
+        plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count.Creatures()}, every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
         if (seen.TimesOfAll is { } always)
             plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min().Seconds()}. " +
                            $"The timer of the draft never stops: a list of {always} steps which begins at the spawn is closer to it");

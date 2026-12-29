@@ -60,7 +60,7 @@ internal sealed record SceneTriggerMisses(SceneTriggerKind Kind, IReadOnlyList<i
     {
         var quest = Step is { } step ? $"{await database.NamedQuest(step.Quest!.Value)} was {VerbOf(step.Type)} (packet {step.Packet})" : null;
         if (Before.Count > 0)
-            return $"The player did the same {Before.Count} time(s) before, and nothing came (packets {Before.First(ShownItems.InNote, p => p.ToString())}): the start needs a condition. " +
+            return $"The player did the same {Before.Count.Times()} before, and nothing came (packets {Before.First(ShownItems.InNote, p => p.ToString())}): the start needs a condition. " +
                    (quest != null ? $"Since then {quest}, so probably that is it" : "What changed since then is not known");
         if (quest == null && After.Count == 0)
             return null;

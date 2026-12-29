@@ -27,7 +27,7 @@ public static partial class PatrolPathFinder
         for (int i = 0; i < lap.Count; ++i)
         {
             bool isStop = lap[i].WaitMs is > 0;
-            lap[i] = hasWayBack ? WithStopOfEitherWay(lap, i, observations) : WithStop(lap[i], observations);
+            lap[i] = hasWayBack ? WithStopOfEitherWay(lap, i, observations) : WithStop(lap[i], observations, shape == PatrolShape.Loop ? HeadingOfVisit(lap, i) : null);
             // one stop, seen from two points next to each other: it belongs to the one where the unit really stood
             if (lap[i].WaitMs is > 0 && StopBefore(lap, i) is { } before)
             {
@@ -65,6 +65,22 @@ public static partial class PatrolPathFinder
             lap.Add(WithStop(there[i], observations, -heading));
         }
         return lap;
+    }
+
+    /// <summary>A loop can come twice to one place, and stop there only one time: where the unit comes from tells the two apart.</summary>
+    /// <returns>the direction which only this visit has, null = the loop is there once</returns>
+    private static Vector3? HeadingOfVisit(List<TrackPoint> lap, int i)
+    {
+        for (int j = 0; j < lap.Count; ++j)
+            if (j != i && Vector3.Distance(lap[i].Position, lap[j].Position) <= AtStopYards && ArrivalAt(i) is { } here && ArrivalAt(j) is { } there && Vector3.Distance(here, there) > SameFacing)
+                return here - there;
+        return null;
+
+        Vector3? ArrivalAt(int index)
+        {
+            var way = lap[index].Position - lap[(index + lap.Count - 1) % lap.Count].Position;
+            return way.Length() > AtStopYards ? Vector3.Normalize(way) : null;
+        }
     }
 
     private static Vector3 HeadingAt(List<TrackPoint> lap, int i) => lap[i + 1].Position - lap[i - 1].Position;

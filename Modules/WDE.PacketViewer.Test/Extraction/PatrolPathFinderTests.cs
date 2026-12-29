@@ -63,6 +63,19 @@ public class PatrolPathFinderTests
     }
 
     [Test]
+    public void ALoopWhichComesTwiceToOnePlaceCanStopThereOnce()
+    {
+        // from the second corner to a place aside and back
+        Vector3[] corners = [Square[0], Square[1], new(60, -20, 0), Square[1], Square[2], Square[3]];
+        var walk = Walk(corners, 20).Select((p, i) => i % corners.Length == 3 ? p with { WaitMs = 18000 } : p);
+        var path = PatrolPathFinder.Find([Track(walk)])!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.Loop));
+        var stops = path.Points.Where(p => p.WaitMs is > 0).ToList();
+        Assert.That(stops, Has.Count.EqualTo(1), string.Join("; ", path.Points));
+        Assert.That(stops[0].WaitMs, Is.EqualTo(18000));
+    }
+
+    [Test]
     public void FindsBackAndForthWithStops()
     {
         var path = PatrolPathFinder.Find(new[] { Track(Bounce(5)) });

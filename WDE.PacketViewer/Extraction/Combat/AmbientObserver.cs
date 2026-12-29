@@ -269,7 +269,7 @@ public sealed class AmbientObserver
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
                     break;
                 case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs)
-                                                   && e.Triggered != true && e.ByPlayer != true && !spells.IsNoTimerSpell(spell) && !BeginsFight(e, unit):
+                                                   && e is { Triggered: not true, ByPlayer: not true, WhileControlled: not true } && !spells.IsNoTimerSpell(spell) && !BeginsFight(e, unit):
                     if (AddSeen(unit, e, AmbientKey.Of(spell)) is { } cast)
                         AddCast(e, spell, unit, cast);
                     break;

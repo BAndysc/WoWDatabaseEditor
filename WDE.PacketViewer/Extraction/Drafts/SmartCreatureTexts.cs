@@ -44,7 +44,7 @@ internal sealed class SmartCreatureTexts
         return group;
 
         // (the text of the database can have a typo which the broadcast text does not have)
-        bool IsSame(ICreatureText text, string line) => SceneText.Same(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.Of(line)?.Id == text.BroadcastTextId;
+        bool IsSame(ICreatureText text, string line) => SceneText.IsSameLine(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.Of(line)?.Id == text.BroadcastTextId;
     }
 
     private long? GroupOfAny(List<SpokenLine> variants)

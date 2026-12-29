@@ -34,8 +34,29 @@ public static class SceneText
         }
     }
 
+    /// <summary>In a shorter text one word can change the meaning.</summary>
+    private const int LongTextWords = 8;
+
+    /// <summary>A long text of an older or a newer client can have one word more, e.g. "from down there" and "from there".</summary>
+    private static bool HasOneWordMore(string longer, string shorter)
+    {
+        var (all, less) = (longer.Split(' '), shorter.Split(' '));
+        if (all.Length != less.Length + 1 || less.Length < LongTextWords)
+            return false;
+        var same = 0;
+        while (same < less.Length && all[same].Equals(less[same], StringComparison.OrdinalIgnoreCase))
+            same++;
+        return !IsNegation(all[same]) && SameWords(string.Join(' ', all[(same + 1)..]), string.Join(' ', less[same..]));
+    }
+
+    private static bool IsNegation(string word) => word.ToLowerInvariant() is "not" or "no" or "never" or "don't" or "can't" or "won't";
+
     /// <summary>The line has something of the player to whom it is said: the name, the race, the class or the gender.</summary>
     public static bool HasPlayerVariable(string text) => PlayerVariable.IsMatch(text);
+
+    /// <summary>The creature says the same, though a client of another time can have one word more or less.</summary>
+    public static bool IsSameLine(string? database, string? sniffed) => Same(database, sniffed) || database != null && sniffed != null &&
+        Normalize(database) is var known && Normalize(sniffed) is var said && (HasOneWordMore(known, said) || HasOneWordMore(said, known));
 
     /// <summary>The database text can have variables ($n, $c...) where the sniff has the name of the player.</summary>
     public static bool Same(string? database, string? sniffed)

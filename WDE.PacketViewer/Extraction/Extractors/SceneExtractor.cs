@@ -162,7 +162,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     /// <summary>Without usages (nothing knows which scripts say a text) the texts of the creature tell it.</summary>
     private async Task<bool> IsScripted(SniffExtractionContext context, LineOfCreature line, TextUsages? usages) => usages != null
         ? usages.Of(line.Text) is { Scripts.Count: > 0 }
-        : context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null && (await database.GetCreatureTextsByEntryAsync(line.Entry)).Any(t => SceneText.Same(t.Text, line.Text));
+        : context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null && (await database.GetCreatureTextsByEntryAsync(line.Entry)).Any(t => SceneText.IsSameLine(t.Text, line.Text));
 
     /// <summary>A speaker can be silent for a while after its spawn.</summary>
     private static string WhenBefore(Scene scene) =>

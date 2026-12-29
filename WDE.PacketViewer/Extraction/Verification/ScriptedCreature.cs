@@ -178,7 +178,7 @@ public sealed class ScriptedCreature
     /// <summary>Neither events nor a spell list.</summary>
     public bool IsEmpty => Events == 0 && Casts.Count == 0;
     /// <summary>The script, or one which it starts, says the line of a sniff at some time.</summary>
-    public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(Started.Values.SelectMany(s => s.Lines)).Any(text => SceneText.Same(text, sniffed));
+    public bool Says(string sniffed) => Lines.SelectMany(l => l.Texts).Concat(Started.Values.SelectMany(s => s.Lines)).Any(text => SceneText.IsSameLine(text, sniffed));
     /// <summary>All events with the spell cast it on the creature itself, when it is hurt.</summary>
     public bool HealsOnlyItself(uint spell) => !CastsElsewhere.Contains(spell) && Casts.Where(c => c.Spell == spell).ToList() is { Count: > 0 } casts &&
                                                casts.All(c => c.How is { Cast: CombatCast.LowHealth, Target: CombatTarget.Self });

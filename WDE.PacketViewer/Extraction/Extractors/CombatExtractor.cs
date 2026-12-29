@@ -106,7 +106,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         {
             Id = $"combat:{entry}", Kind = Kind, Entry = entry, SniffGuids = record.Units.Take(SniffCandidate.MaxGuids).ToList(), Notes = notes,
             Packets = casts.Keys.SelectMany(record.PacketsOf).Concat(moments.Deaths.SelectMany(d => d.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = summon is not { IsOfClass: true } && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+            Confidence = summon is not { IsOfClass: true } && casts.Count > 0 && casts.Values.All(s => s.First.Count >= GoodSampleCount) && !casts.Keys.Any(s => IsForSomeWithoutEnd(record, s)) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, moments.Spawns))}",
             Details = casts.Select(c => SeenSpell.Of(c.Value, spells.GetName(c.Key))).ToList(),
             SpellsOnCreatures = casts.Values.Where(s => s.OnCreatures > 0).Select(s => s.Spell).ToHashSet(),
@@ -184,6 +184,9 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     private const int ShownLines = 3;
 
+    /// <summary>What it does to others lasts until a script ends it, and only the database knows who they are.</summary>
+    private bool IsForSomeWithoutEnd(CombatRecord record, uint spell) => spells.NeedsConditions(spell) && record.Spells[spell] is { IsEndlessAura: true } seen && seen.OnOthers > seen.OnSelf;
+
     private static int TimesOf(CombatObservation seen) => seen.First.Count + seen.Repeat.Count;
 
     private void AddNotes(CombatRecord record, IReadOnlyList<CombatSpell> combat, List<string> notes)
@@ -198,6 +201,10 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Left out, cast by the player who controls it: {spells.Named(record.CastByPlayer)}");
         foreach (var (spell, creatures) in record.TargetEntries.Where(c => record.Spells.ContainsKey(c.Key)))
             notes.Add($"{spells.Named(spell)}: cast on {creatures.First(ShownItems.InNote, c => $"{database.GetCachedCreatureTemplate(c)!.Name} ({c})")}");
+        foreach (var spell in record.Spells.Keys.Where(spells.NeedsConditions))
+            notes.Add(IsForSomeWithoutEnd(record, spell) ? DraftQuestion.Of($"{spells.Named(spell)}: conditions of the database choose whom it hits, and its aura never ends on its own. Without the conditions it can hit everybody around, " +
+                    "and something has to remove the aura: rather a step of a scene than a spell of the fight")
+                : $"{spells.Named(spell)}: conditions of the database choose whom it hits, check that they are there");
         if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}"
             : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");

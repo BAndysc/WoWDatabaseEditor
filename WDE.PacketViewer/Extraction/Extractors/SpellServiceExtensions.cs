@@ -294,6 +294,9 @@ internal static class SpellServiceExtensions
     internal static bool IsOfEntry(this SpellTarget target) => target.IsNearbyEntry() || target is SpellTarget.UnitSrcAreaEntry or SpellTarget.UnitDestAreaEntry
         or SpellTarget.UnitConeEntry or SpellTarget.UnitConeEntry110;
 
+    /// <summary>Conditions of the database (on CMaNGOS spell_script_target) choose whom it hits.</summary>
+    public static bool NeedsConditions(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOfEntry);
+
     /// <summary>The closest one of an entry.</summary>
     internal static bool IsNearbyEntry(this SpellTarget target) => target is SpellTarget.UnitNearbyEntry or SpellTarget.GameobjectNearbyEntry
         or SpellTarget.DestNearbyEntry or SpellTarget.DestNearbyEntryOrSelfPos;

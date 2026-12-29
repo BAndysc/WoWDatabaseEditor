@@ -34,7 +34,7 @@ public sealed partial class SceneVerifier
             return false;
         return script.Kind switch
         {
-            SceneStepKind.Talk => script.Texts.Any(t => SceneText.Same(t, step.Text) || step.OtherTexts.Any(other => SceneText.Same(t, other))),
+            SceneStepKind.Talk => script.Texts.Any(t => SceneText.IsSameLine(t, step.Text) || step.OtherTexts.Any(other => SceneText.IsSameLine(t, other))),
             SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
             _ when IsOfFlags(script.Kind) => script.Ids.Any(id => (id & step.Id) != 0),
             SceneStepKind.Turn or SceneStepKind.Despawn => true,

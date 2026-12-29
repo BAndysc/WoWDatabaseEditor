@@ -351,7 +351,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     {
         null => "Not seen, and nothing tells if it had to be",
         { Cast: CombatCast.LowHealth } when fights.Deaths > 0 => $"Not seen in {fights.Deaths} fights to the death: it had so little health then, but the last hit can have taken a lot",
-        _ when occasions > 0 => $"Not seen. The timers wanted it at least {(occasions == 1 ? "once" : $"{occasions} times")}, " +
+        _ when occasions > 0 => $"Not seen. The timers wanted it at least {occasions.Times()}, " +
             $"but {(cast.Chance != Always ? "it has a chance" : "that is too few to tell")}",
         _ => "Not seen, the fights were too short or too few for it"
     };

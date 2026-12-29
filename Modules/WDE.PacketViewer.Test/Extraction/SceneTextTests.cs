@@ -25,5 +25,17 @@ public class SceneTextTests
     public void Same(string? database, string? sniffed, bool expected)
     {
         Assert.That(SceneText.Same(database, sniffed), Is.EqualTo(expected));
+        Assert.That(SceneText.IsSameLine(database, sniffed), Is.EqualTo(expected));
+    }
+
+    [TestCase("It looks like they made quite a mess down there.", "It looks like they made quite a mess from down there.", true)]
+    [TestCase("It looks like they made quite a mess from down there.", "It looks like they made quite a mess down there.", true)]
+    [TestCase("We will leave you alone here when you do it.", "We will not leave you alone here when you do it.", false)]
+    [TestCase("I have seen two of them go to the river.", "I have seen three of them go to the river.", false)]
+    [TestCase("Come here!", "Come over here!", false)]
+    public void ALongLineCanHaveOneWordMore(string database, string sniffed, bool expected)
+    {
+        Assert.That(SceneText.IsSameLine(database, sniffed), Is.EqualTo(expected));
+        Assert.That(SceneText.Same(database, sniffed), Is.False, "a text of a quest is corrected");
     }
 }

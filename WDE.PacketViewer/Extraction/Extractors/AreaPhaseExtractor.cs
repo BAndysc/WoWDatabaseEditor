@@ -144,9 +144,9 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
         if (phase.End == null)
             notes.Add("What ends it was not seen");
         if (phase.Unexplained > 0)
-            notes.Add($"It changed {phase.Unexplained} time(s) without a quest: the player walked into or out of a smaller area, or a script or an aura switches it");
+            notes.Add($"It changed {phase.Unexplained.Times()} without a quest: the player walked into or out of a smaller area, or a script or an aura switches it");
         if (phase.Contradictions > 0)
-            notes.Add($"It was active {phase.Contradictions} time(s) when these conditions were not met: there is another reason for it, e.g. another quest");
+            notes.Add($"It was active {phase.Contradictions.Times()} when these conditions were not met: there is another reason for it, e.g. another quest");
         notes.Add("The area is the whole zone: check whether it should be a smaller area");
     }
 

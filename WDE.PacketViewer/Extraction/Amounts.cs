@@ -14,6 +14,12 @@ public static class Amounts
     /// <returns>e.g. "3.5 s"</returns>
     public static string Seconds(this long milliseconds) => $"{milliseconds / (float)MsPerSecond:0.#} s";
 
+    /// <returns>e.g. "once" or "3 times"</returns>
+    public static string Times(this int count) => count == 1 ? "once" : $"{count} times";
+
+    /// <returns>e.g. "1 creature" or "3 creatures"</returns>
+    public static string Creatures(this int count) => count == 1 ? "1 creature" : $"{count} creatures";
+
     /// <summary>Exact, without a division: 2 of 3 are at least 66 percent, but not 67.</summary>
     public static bool IsAtLeast(long part, long all, int percent) => part * Hundred >= all * percent;
 

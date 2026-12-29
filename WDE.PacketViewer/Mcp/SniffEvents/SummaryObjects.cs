@@ -84,7 +84,7 @@ internal sealed class SummaryObjects(IReadOnlyList<SniffEvent> window, ICachedDa
         return new SummaryLine
         {
             Text = same.Key, ChatType = first.ChatType, Emote = first.Emote, Count = same.Count(),
-            InDatabase = usages != null ? usage?.Scripts.Count > 0 : texts.Any(t => SceneText.Same(t.Text, same.Key)),
+            InDatabase = usages != null ? usage?.Scripts.Count > 0 : texts.Any(t => SceneText.IsSameLine(t.Text, same.Key)),
             BroadcastTextId = usage?.BroadcastTextId, SaidBy = usage?.Scripts is { Count: > 0 } saying ? [.. saying.Select(s => s.ToString())] : null
         };
     })];

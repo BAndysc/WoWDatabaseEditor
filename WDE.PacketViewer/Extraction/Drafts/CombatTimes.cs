@@ -113,7 +113,7 @@ public static class CombatTimes
     }
 
     private static void AddFewSamples(string name, CombatObservation seen, List<string> notes) =>
-        notes.Add($"{name}: it was cast again in a fight only {seen.Repeat.Count} time(s), after {string.Join(" and ", seen.Repeat.Order().Select(r => r.Seconds()))}: the repeat time is not sure");
+        notes.Add($"{name}: it was cast again in a fight only {seen.Repeat.Count.Times()}, after {string.Join(" and ", seen.Repeat.Order().Select(r => r.Seconds()))}: the repeat time is not sure");
 
     /// <summary>One or two samples: the real times go on by a quarter to both sides.</summary>
     private static TimeRange Wider(int min, int max) => new(Round(min * 3 / 4, false), Round(max * 5 / 4, true));

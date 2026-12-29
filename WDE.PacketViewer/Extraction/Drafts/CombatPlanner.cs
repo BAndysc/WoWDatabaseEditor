@@ -88,7 +88,7 @@ public static class CombatPlanner
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
         else if (cast == CombatCast.LowHealth && !seen.IsHeal && seen.Health.Count < CombatTimes.EnoughSamples)
-            notes.Add($"{name}: a guess, it was seen only {seen.Health.Count} time(s) with a known health, at {seen.Health.Max():0}%: a timer which came late looks the same");
+            notes.Add($"{name}: a guess, it was seen only {seen.Health.Count.Times()} with a known health, at {seen.Health.Max():0}%: a timer which came late looks the same");
         if (cast == CombatCast.LowHealth && seen.FightsWithLessHealthBefore(healthPct) is > 0 and var waited)
             notes.Add(DraftQuestion.Of($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. " +
                 "So the health alone does not start it: rather it is a step which comes some time after (the creature is defeated, then it heals), " +

@@ -256,7 +256,7 @@ public class LootExtractor : ISniffCandidateExtractor
             notes.Add($"{loot.LeftOut.Currencies} currencies left out, this core has none in loot");
         if (loot.Type == LootSourceType.Creature && seen.Money is { Corpses: > 0 } money)
             notes.Add($"Money: {(money.Min == money.Max ? money.Min : $"{money.Min} - {money.Max}")} copper{(loot.SetMoney ? ", none in the database. A group shares it" : "")}" +
-                      (loot.SetMoney && money.IsRangeGuessed ? $". Seen only {(money.Corpses == 1 ? "once" : $"{money.Corpses} times")}: the usual range around it is set" : ""));
+                      (loot.SetMoney && money.IsRangeGuessed ? $". Seen only {money.Corpses.Times()}: the usual range around it is set" : ""));
         if (loot.IsGameObject && loot.LootIds.Count == 0)
             notes.Add("The template has no loot id: nothing to add the rows to");
         // the entry is the usual id, unless another creature has it already

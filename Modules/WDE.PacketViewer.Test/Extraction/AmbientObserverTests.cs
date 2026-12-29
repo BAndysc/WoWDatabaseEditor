@@ -53,6 +53,18 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Of(Butchering))?.Count ?? 0, Is.EqualTo(casts));
     }
 
+    [Test]
+    public void WhatItCastsWhileAPlayerControlsItIsNoTimer()
+    {
+        Add(SniffEventType.InRange, 0);
+        for (int i = 1; i < 6; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 20000, spell: Butchering);
+            sniff.Events[^1].WhileControlled = true;
+        }
+        Assert.That(Observe().Actions, Does.Not.ContainKey(AmbientKey.Of(Butchering)));
+    }
+
     [TestCase(700, 1, true)]
     [TestCase(30000, 1, false)]
     [TestCase(700, 3, false, Description = "the last one of a timer")]
