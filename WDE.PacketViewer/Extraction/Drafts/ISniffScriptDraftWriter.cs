@@ -30,7 +30,7 @@ public sealed class AmbientAction
     public uint? TargetEntry { get; init; }
     /// <summary>How far away the target was at most, null = not known.</summary>
     public float? TargetYards { get; init; }
-    public int SearchDistance => SceneStep.SearchFor(TargetYards);
+    public int SearchDistance => SceneStep.SearchForPartner(TargetYards);
     /// <summary>A random one of the entry, and not the closest.</summary>
     public bool TakesAnyTarget { get; init; }
     /// <summary>The spell does not find the target on its own.</summary>
@@ -78,7 +78,7 @@ public readonly record struct AmbientSpell(uint Spell, uint? TargetEntry, bool N
 {
     /// <summary>How far away the target was at most, null = not known.</summary>
     public float? TargetYards { get; init; }
-    public int SearchDistance => SceneStep.SearchFor(TargetYards);
+    public int SearchDistance => SceneStep.SearchForPartner(TargetYards);
 }
 
 /// <summary>A spell, an emote or the end of an aura which comes some time after another action.</summary>
@@ -90,7 +90,7 @@ public readonly record struct AmbientFollower(uint Spell, int DelayMs, uint? Tar
 {
     /// <summary>How far away the target was at most, null = not known.</summary>
     public float? TargetYards { get; init; }
-    public int SearchDistance => SceneStep.SearchFor(TargetYards);
+    public int SearchDistance => SceneStep.SearchForPartner(TargetYards);
     /// <summary>null = it is a spell</summary>
     public uint? Emote { get; private init; }
     /// <summary>The creature loses the aura of the spell.</summary>
@@ -277,6 +277,9 @@ public sealed class SceneStep
     /// <summary>In which a script looks for a target.</summary>
     /// <param name="distance">null = not known</param>
     internal static int SearchFor(float? distance) => distance is { } yards ? Math.Max(UsualSearch, (int)MathF.Ceiling(yards / SearchStep + 1) * SearchStep) : UsualSearch;
+    /// <summary>The same, for what is done again and again: who only has a partner a few yards away has to leave the ones farther away alone.</summary>
+    internal static int SearchForPartner(float? distance) => distance <= PartnerYards ? PartnerSearch : SearchFor(distance);
+    private const int PartnerYards = 8, PartnerSearch = 10;
     public const int UsualSearch = 50;
     private const int SearchStep = 10;
 }
