@@ -307,4 +307,16 @@ public class PatrolPathFinderTests
     [TestCase(PatrolShape.Loop, 49, 12.4f, false, Description = "it went around many times, and fought in between")]
     public void APathHasMostOfTheMovement(PatrolShape shape, int share, float laps, bool isElsewhere) =>
         Assert.That(new PatrolPath { Shape = shape, Points = [], Reason = "", Confidence = ExtractionConfidence.Low, Share = share, Laps = laps }.IsMostlyElsewhere, Is.EqualTo(isElsewhere));
+
+    [TestCase(2.5f, 0u, false, Description = "the joint of two splines")]
+    [TestCase(2.5f, 6000u, true, Description = "it stood there")]
+    [TestCase(12, 0u, true, Description = "a way of its own")]
+    public void AFewStepsBackAndForthAreNotOnThePath(float back, uint waitMs, bool stays)
+    {
+        Vector3[] corners = [new(0, 0, 0), new(40, 0, 0), new(40 - back, 0, 0), new(40, 0, 0), new(40, 40, 0), new(0, 40, 0)];
+        var path = PatrolPathFinder.Find([Track(Walk(corners, 19).Select((p, i) => i % corners.Length == 2 ? p with { WaitMs = waitMs } : p))])!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.Loop));
+        Assert.That(path.Points.Any(p => Vector3.Distance(p.Position, corners[2]) < 0.5f), Is.EqualTo(stays), string.Join("; ", path.Points));
+        AssertCorners(path, Square);
+    }
 }

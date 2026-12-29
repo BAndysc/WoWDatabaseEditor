@@ -10,6 +10,8 @@ public static partial class PatrolPathFinder
     private const float SameStopYards = 3;
     /// <summary>A unit this close to a point is there.</summary>
     private const float AtStopYards = 1.5f;
+    /// <summary>So far a spline can begin behind the end of the one before it.</summary>
+    private const float LongestKink = 3;
     /// <summary>In radians: it looks to the same side.</summary>
     private const float SameFacing = 0.1f;
     /// <summary>It is no stop when it was only seen there for less, the server tells a move a bit too late.</summary>
@@ -42,6 +44,8 @@ public static partial class PatrolPathFinder
             TrimEnd(lap, ^1, ^2);
         }
         lap = Simplify(lap, SimplifyTolerance);
+        if (!hasWayBack)
+            DropKinks(lap);
         // the lap began in the middle of a stop: it is at the end once more
         if (shape == PatrolShape.Loop && lap.Count > 2 && Vector3.Distance(lap[0].Position, lap[^1].Position) <= SimplifyTolerance)
             lap.RemoveAt(lap[^1].WaitMs is > 0 && lap[0].WaitMs is not > 0 ? 0 : lap.Count - 1);
@@ -119,6 +123,20 @@ public static partial class PatrolPathFinder
             if (lap[i].WaitMs is > 0)
                 return i;
         return null;
+    }
+
+    /// <summary>A few steps back and forth again are no way of the unit: two splines were joined there. Stops stay.</summary>
+    private static void DropKinks(List<TrackPoint> lap)
+    {
+        for (int i = lap.Count - 2; i >= 1; --i)
+        {
+            if (i + 1 >= lap.Count || lap[i].WaitMs is > 0 || Vector3.Distance(lap[i - 1].Position, lap[i + 1].Position) > SimplifyTolerance ||
+                Vector3.Distance(lap[i - 1].Position, lap[i].Position) > LongestKink)
+                continue;
+            var again = lap[i - 1].WaitMs is > 0 ? i + 1 : i - 1;
+            lap.RemoveAt(Math.Max(i, again));
+            lap.RemoveAt(Math.Min(i, again));
+        }
     }
 
     /// <summary>Two points at one end: keep the one the unit stood at, else the last one.</summary>
