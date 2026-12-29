@@ -29,8 +29,13 @@ public sealed record RandomOrder(int Plays, LineRange Rounds, IReadOnlyList<Line
 
     public const string Warning = "The lines come in another order every time: do not script one play. Choose a line of each group at random, wait for what the player does, and count the rounds";
 
-    /// <returns>whether the lines of a scene are chosen at random, one of them can also be said somewhere else</returns>
-    public bool IsIn(IEnumerable<string?> lines) => lines.Distinct().Count(text => Choices.Any(c => c.Lines.Any(l => l.Text == text))) >= 2;
+    /// <summary>Whether the lines of a scene are chosen at random. One of them can also be said somewhere else, unless the rest is of a play, too: that one ended early.</summary>
+    public bool IsIn(IEnumerable<string?> lines)
+    {
+        var said = lines.OfType<string>().Distinct().ToList();
+        var chosen = said.Count(text => Choices.Any(c => c.Lines.Any(l => l.Text == text)));
+        return chosen >= 2 || chosen == 1 && said.Count > 1 && said.All(text => Beginnings.Contains(text) || Endings.Contains(text) || Choices.Any(c => c.Lines.Any(l => l.Text == text)));
+    }
 
     /// <param name="events">of the sniff</param>
     /// <param name="entry">of the creature which speaks</param>

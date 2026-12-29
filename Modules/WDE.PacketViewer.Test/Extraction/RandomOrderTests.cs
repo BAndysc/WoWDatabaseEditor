@@ -59,6 +59,7 @@ public class RandomOrderTests
         Assert.That(order.Choices[0].Lines.Single(l => l.Text == "b"), Is.EqualTo(new RandomLine("b", 5, Helper, Barrel, Toss)));
         Assert.That(order.Choices[0].Lines.Single(l => l.Text == "a"), Is.EqualTo(new RandomLine("a", 4, null, null, null)));
         Assert.That(order.IsIn(["a", "b"]), Is.True);
-        Assert.That(order.IsIn(["s", "a"]), Is.False);
+        Assert.That(order.IsIn(["s", "a", "e"]), Is.True, "it ended in the first round");
+        Assert.That(order.IsIn(["other", "a"]), Is.False);
     }
 }
