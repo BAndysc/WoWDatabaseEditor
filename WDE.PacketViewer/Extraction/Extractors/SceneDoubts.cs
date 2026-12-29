@@ -15,7 +15,7 @@ internal static class SceneDoubts
     /// <param name="plays">of one scene</param>
     /// <param name="sniffs">the events</param>
     /// <returns>why it is none, null = it looks like one</returns>
-    public static string? Find(IReadOnlyList<SceneExtractor.Scene> plays, IReadOnlyList<SniffEventCollector> sniffs)
+    public static string? Find(IReadOnlyList<SeenScene> plays, IReadOnlyList<SniffEventCollector> sniffs)
     {
         var scene = plays[0];
         if (scene.Escort != null || scene.Lines.Count < 2)
@@ -31,7 +31,7 @@ internal static class SceneDoubts
     }
 
     /// <summary>It has other lines, or the same ones in another order.</summary>
-    private static bool IsAnother(SceneExtractor.Scene scene, SceneExtractor.Scene other)
+    private static bool IsAnother(SeenScene scene, SeenScene other)
     {
         var texts = scene.Lines.Select(l => l.Text).ToList();
         var last = -1;

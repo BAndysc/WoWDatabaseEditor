@@ -21,7 +21,7 @@ internal sealed record SceneTriggerMisses(SceneTriggerKind Kind, IReadOnlyList<i
     /// <param name="events">of the sniff</param>
     /// <param name="plays">of one scene, only the ones in the sniff</param>
     /// <returns>null = the trigger is of another kind, which happens only once or has its own conditions</returns>
-    public static SceneTriggerMisses? Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneExtractor.Scene> plays)
+    public static SceneTriggerMisses? Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<SeenScene> plays)
     {
         if (plays.Where(p => p.Trigger != null).MinBy(p => p.StartMs) is not { } first || CauseOf(first.Trigger!) is not { } trigger)
             return null;

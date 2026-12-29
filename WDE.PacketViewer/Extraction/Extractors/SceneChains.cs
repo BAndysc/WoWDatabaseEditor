@@ -13,7 +13,7 @@ internal static class SceneChains
     /// <param name="plays">of the scene</param>
     /// <param name="all">the scenes of the sniffs</param>
     /// <returns>the scene which goes on with this one, null = there is none</returns>
-    public static SceneExtractor.Scene? Before(IReadOnlyList<SceneExtractor.Scene> plays, IReadOnlyList<SceneExtractor.Scene> all)
+    public static SeenScene? Before(IReadOnlyList<SeenScene> plays, IReadOnlyList<SeenScene> all)
     {
         var scene = plays[0];
         // (with another start it is a scene of its own)

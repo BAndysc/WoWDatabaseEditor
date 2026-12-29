@@ -40,7 +40,7 @@ public class SceneEscortTests
         Assert.That((escort.StartPacket, escort.EndPacket, escort.Yards), Is.EqualTo((10, 15, 430f)));
 
         // the silence on the way does not end the scene
-        var scene = SceneExtractor.Find(events, [new SniffObjectInfo { Guid = Miner, Entry = 29434, ObjectType = UniversalHighGuid.Creature, FirstPosition = [0, 0, 0] }], 0).Single();
+        var scene = SceneFinder.Find(events, [new SniffObjectInfo { Guid = Miner, Entry = 29434, ObjectType = UniversalHighGuid.Creature, FirstPosition = [0, 0, 0] }], 0).Single();
         Assert.That(scene.Lines.Select(l => l.Packet), Is.EqualTo(new[] { 11, 13 }));
         Assert.That((scene.ToPacket, scene.Escort), Is.EqualTo((15, escort)));
     }
@@ -49,7 +49,7 @@ public class SceneEscortTests
     public void ItSetsOffWithoutAWord()
     {
         var events = Comes(Asks, Move(12, 201000, 400, 60000), Event(13, 262000, SniffEventType.Chat, "I'm going to bring it to Ricket"));
-        var scene = SceneExtractor.Find(events, [new SniffObjectInfo { Guid = Miner, Entry = 29434, ObjectType = UniversalHighGuid.Creature, FirstPosition = [0, 0, 0] }], 0).Single();
+        var scene = SceneFinder.Find(events, [new SniffObjectInfo { Guid = Miner, Entry = 29434, ObjectType = UniversalHighGuid.Creature, FirstPosition = [0, 0, 0] }], 0).Single();
         Assert.That((scene.FromPacket, scene.ToPacket, scene.StartMs, scene.Trigger?.Kind), Is.EqualTo((12, 13, 201000L, SceneTriggerKind.GossipSelect)));
     }
 

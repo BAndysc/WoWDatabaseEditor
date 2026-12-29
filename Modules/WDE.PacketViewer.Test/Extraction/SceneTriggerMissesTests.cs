@@ -12,7 +12,7 @@ public class SceneTriggerMissesTests
     private static SniffEvent Accept(int second, uint quest) => new() { Packet = second, TimeMs = second * 1000, Type = SniffEventType.QuestAccept, Quest = quest };
 
     private static SceneTriggerMisses? Find(List<SniffEvent> events, SniffEvent trigger) => SceneTriggerMisses.Find(events,
-        [new SceneExtractor.Scene { Sniff = 0, Lines = [], FromPacket = trigger.Packet, ToPacket = trigger.Packet + 1, StartMs = trigger.TimeMs + 500, Trigger = SceneTrigger.Of(trigger) }]);
+        [new SeenScene { Sniff = 0, Lines = [], FromPacket = trigger.Packet, ToPacket = trigger.Packet + 1, StartMs = trigger.TimeMs + 500, Trigger = SceneTrigger.Of(trigger) }]);
 
     [Test]
     public void WhatChangedSinceTheLastMissIsTheCondition()
