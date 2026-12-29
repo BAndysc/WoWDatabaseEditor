@@ -251,6 +251,17 @@ public class SceneExtractorTests
     }
 
     [Test]
+    public void WhoWasOutOfSightBeforeStillHasOneTalk()
+    {
+        var events = new List<SniffEvent>
+        {
+            Event(1, 1000, SniffEventType.Despawn, "a"), Event(2, 5000, SniffEventType.InRange, "a"),
+            Event(3, 8000, SniffEventType.Chat, "a", "Hello"), Event(4, 9000, SniffEventType.Chat, "a", "How are you?"), Event(5, 10000, SniffEventType.Chat, "a", "Bye")
+        };
+        Assert.That(SceneExtractor.Find(events, [At("a", 0)], 0).Single().Lines, Has.Count.EqualTo(3));
+    }
+
+    [Test]
     public void ATalkWhichBeginsAgainIsPlayedTwice()
     {
         var events = new List<SniffEvent>

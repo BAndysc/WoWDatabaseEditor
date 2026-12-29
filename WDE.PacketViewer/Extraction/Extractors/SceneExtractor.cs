@@ -317,7 +317,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                     positions[e.Guid] = new Whereabouts(e.From is { } start ? ToVector(start) : ToVector(position), ToVector(position), e.TimeMs, e.DurationMs ?? 0);
                 else if (e.Type == SniffEventType.Despawn)
                     gone.Add(e.Guid);
-                else if (e.Type == SniffEventType.Spawn)
+                else if (e.Type is SniffEventType.Spawn or SniffEventType.InRange)
                     gone.Remove(e.Guid);
                 continue;
             }

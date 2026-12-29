@@ -82,6 +82,8 @@ internal sealed class SceneStepReader
         {
             if (e.Guid == null || !reader.actors.TryGetValue(e.Guid, out var actor))
                 continue;
+            if (e.Type is SniffEventType.Spawn or SniffEventType.InRange)
+                actor.IsGone = false;
             if (e.Type == SniffEventType.Spawn)
                 actor.SpawnedAt = e.TimeMs;
             else if (e is { Type: SniffEventType.AuraApplied, Spell: { } applied })
