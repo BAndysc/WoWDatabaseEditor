@@ -256,7 +256,9 @@ internal sealed class AmbientPlanner
                 : $"It casts it on itself again, {seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}, but the aura has no end: the server only renews it. " +
                    "It belongs to the auras of the creature (addon), and no timer casts it";
         if (!record.IsOfEntry(key, seen))
-            return $"Only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
+            return record.CauseOfFew(key, seen) is { } cause
+                ? $"It comes {(cause.DelayMs == 0 ? "with" : $"about {cause.DelayMs.Seconds()} after")} {spells.Named(cause.First)} ({cause.Times} times), and only those which cast that do it: a step of what starts that spell"
+                : $"Only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
                    "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
         if (key.Kind == AmbientKind.Spell && record.EndlessChannels.Count == 0 && spells.NeedsChannel(key.Spell))
             return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +

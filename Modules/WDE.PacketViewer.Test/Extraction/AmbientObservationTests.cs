@@ -116,6 +116,18 @@ public class AmbientObservationTests
         Assert.That(record.Follows, Is.Empty);
     }
 
+    [TestCase(3, true)]
+    [TestCase(12, false, Description = "others cast it without the emote")]
+    public void WhoCastsTheSpellPlaysTheEmote(int casts, bool isCause)
+    {
+        var record = new AmbientRecord { Entry = 7 };
+        record.Actions[AmbientKey.Of(1)] = new AmbientObservation { Count = casts };
+        var seen = record.Actions[AmbientKey.Emotes] = new AmbientObservation { Count = 6 };
+        seen.Units.UnionWith(["a", "b", "c"]);
+        record.Pauses[(1, AmbientKey.Emotes)] = [0, 3300, 30, 3350, 0, 3300]; // (twice after each cast)
+        Assert.That(record.CauseOfFew(AmbientKey.Emotes, seen), Is.EqualTo(isCause ? new AmbientFollow(1, 0, 3) : (AmbientFollow?)null));
+    }
+
     /// <summary>With several emotes nobody knows which one comes then.</summary>
     [TestCase(1, true)]
     [TestCase(2, false)]

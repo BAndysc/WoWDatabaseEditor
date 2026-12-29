@@ -304,6 +304,25 @@ public sealed class AmbientRecord
         return best;
     }
 
+    /// <summary>Only some creatures did it, but those which cast this spell: who did not cast it had no reason for it.</summary>
+    /// <returns>null = there is no such spell</returns>
+    public AmbientFollow? CauseOfFew(AmbientKey key, AmbientObservation seen)
+    {
+        AmbientFollow? best = null;
+        foreach (var ((first, then), pauses) in Pauses)
+        {
+            if (then != key || pauses.Count < MinFollows)
+                continue;
+            // (it can do it more than once after the spell)
+            var earliest = pauses.Min();
+            List<int> next = [.. pauses.Where(p => p - earliest <= NearPause)];
+            if (next.Count >= MinFollows && next.Count > (best?.Times ?? 0) && Amounts.IsAtLeast(next.Count, seen.Units.Count, MostlyFollows) &&
+                (!Actions.TryGetValue(AmbientKey.Of(first), out var cause) || Amounts.IsAtLeast(next.Count, cause.Count, MostlyFollows)))
+                best = new AmbientFollow(first, CombatTimes.Median(next), next.Count);
+        }
+        return best;
+    }
+
     /// <summary>A buff which each casts on itself. The most creatures which could do it in the time of the buff did.</summary>
     private bool IsOwnBuff(AmbientObservation seen, int durationMs) =>
         seen.IsOwnBuff(durationMs) && seen.SeenFor.Count(ms => ms > durationMs) is var with && SeenFor.Count(ms => ms > durationMs) <= with * 2;
