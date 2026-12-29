@@ -5,7 +5,7 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
-public class VisitingCreaturesTests
+public class VisitorsTests
 {
     private static SniffedObject Creature(int? despawn, bool died = false)
     {
@@ -23,6 +23,6 @@ public class VisitingCreaturesTests
     {
         var all = Enumerable.Repeat(0, left).Select(_ => Creature(5)).Concat(Enumerable.Repeat(0, stay).Select(_ => Creature(null)))
             .Concat(Enumerable.Repeat(0, corpses).Select(_ => Creature(5, died: true)));
-        Assert.That(new VisitingCreatures(all).Of(0), visit ? Is.EqualTo(new Visits(left, left + stay)) : Is.Null);
+        Assert.That(new Visitors(all).Of(0), visit ? Is.EqualTo(new Visits(left, left + stay)) : Is.Null);
     }
 }

@@ -20,6 +20,7 @@ public class KnownElsewhereTests
 
     private readonly IDatabaseProvider database = Substitute.For<IDatabaseProvider>();
     private readonly List<SniffedObject> seen = [];
+    private readonly Dictionary<uint, IReadOnlyList<ICreature>> spawns = new();
 
     private static SniffedObject Unit(uint entry, float x, int first, int last, bool fought = false) => new()
     {
@@ -34,10 +35,11 @@ public class KnownElsewhereTests
         spawn.Entry.Returns(spawnEntry);
         spawn.X.Returns(spawnX);
         spawn.O.Returns(1);
+        spawn.PhaseMask.Returns(1u);
         foreach (var known in seen)
             known.DatabaseCreature = spawn;
         database.GetCreaturesByMapAsync(0).Returns([spawn]);
-        var elsewhere = new KnownElsewhere([.. seen, unit], new Dictionary<uint, IReadOnlyList<ICreature>>(), database, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
+        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, database, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
         return elsewhere.Find(new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]));
     }
 
@@ -52,6 +54,17 @@ public class KnownElsewhereTests
     {
         seen.Add(Unit(OtherEntry, 10, 0, 100));
         Assert.That(await Find(OtherEntry, 10, Unit(Entry, 10, first, 300)) != null, Is.EqualTo(isKnown));
+    }
+
+    [TestCase(1u, true)]
+    [TestCase(2u, false, Description = "the entry is of the phase after a quest: both have a spawn there")]
+    [TestCase(3u, true, Description = "of both phases")]
+    public async Task OtherPhasesHaveTheirOwnSpawns(uint mask, bool isKnown)
+    {
+        var sibling = Substitute.For<ICreature>();
+        sibling.PhaseMask.Returns(mask);
+        spawns[Entry] = [sibling];
+        Assert.That(await Find(OtherEntry, 10, Unit(Entry, 10, 0, 100)) != null, Is.EqualTo(isKnown));
     }
 
     [Test]

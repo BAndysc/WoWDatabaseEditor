@@ -28,6 +28,11 @@ public readonly record struct SiblingSpawns(RespawnTime? Respawn, uint? SpawnMas
             Usual(there.Select(s => s.PhaseMask)), Usual(there.Select(s => OnlyPhase(s.PhaseId))));
     }
 
+    /// <summary>Nobody sees both: each has a spawn of its own, also when they stand on the same spot.</summary>
+    public bool AreInOtherPhaseThan(ICreature spawn) => PhaseMask is { } mask && spawn.PhaseMask is { } other
+        ? (mask & other) == 0
+        : PhaseId is { } phase && OnlyPhase(spawn.PhaseId) is { } otherPhase && phase != otherPhase;
+
     /// <returns>0 = none, null = several</returns>
     private static uint? OnlyPhase(SmallReadOnlyList<int>? phases) => phases is { Count: > 0 } some ? some.Count == 1 ? (uint)some[0] : null : 0;
 

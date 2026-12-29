@@ -49,7 +49,7 @@ internal sealed class PassersBy
     }
 
     // (what a player attacked can be taken away by a quest)
-    private static bool FoughtAndVanished(SniffedObject creature) => VisitingCreatures.Left(creature) && creature.First.FoughtAtFirst;
+    private static bool FoughtAndVanished(SniffedObject creature) => Visitors.Left(creature) && creature.First.FoughtAtFirst;
 
     private int TogetherWith(SniffedObject creature) => runnerOf(creature) is not { } one ? 0
         : runners[creature.Entry].Count(o => o.Sniff == one.Sniff && o.Map == one.Map && Math.Abs(o.TimeMs - one.TimeMs) <= SameTimeMs && Vector3.Distance(o.Position, one.Position) <= NextToEachOther);

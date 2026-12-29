@@ -76,12 +76,14 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
             return null;
         if (!spawnsOfMap.TryGetValue(item.Map, out var spawns))
             spawnsOfMap[item.Map] = spawns = (await database.GetCreaturesByMapAsync(item.Map)).ToLookup(s => Cell.Of(s.X, s.Y));
+        var siblings = SiblingSpawns.Of(spawnsOfEntry.GetValueOrDefault(item.Entry) ?? [], item.Map);
         var (x, y) = Cell.Of(at.X, at.Y);
         for (int i = x - 1; i <= x + 1; ++i)
             for (int j = y - 1; j <= y + 1; ++j)
                 foreach (var spawn in spawns[new Cell(i, j)])
                     if (spawn.Entry != item.Entry && spawn.Entry != 0 && Vector3.Distance(at, new Vector3(spawn.X, spawn.Y, spawn.Z)) <= SameSpot
-                        && MathF.Abs(MathF.IEEERemainder(spawn.O - facing, MathF.Tau)) <= SameFacing && !WasThere(spawn.Guid, place))
+                        && MathF.Abs(MathF.IEEERemainder(spawn.O - facing, MathF.Tau)) <= SameFacing && !WasThere(spawn.Guid, place)
+                        && !siblings.AreInOtherPhaseThan(spawn))
                         return spawn;
         return null;
     }

@@ -29,7 +29,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
     private readonly RespawnedSpawns respawns = new(context.Creatures, context.CreatureSpawns);
     private readonly CrowdedPlaces crowds = new(context.Sniffs.Select(s => s.Events), context.Creatures, context.CreatureSpawns);
-    private readonly VisitingCreatures visitors = new(context.Creatures);
+    private readonly Visitors visitors = new(context.Creatures);
+    private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
 
     /// <param name="place">what was seen</param>
@@ -43,8 +44,13 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             JudgeRespawn(place, verdict);
         if (!place.Units[0].IsGameObject)
             await JudgeCreature(place, verdict);
+        else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
+            verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones vanished in sight, and nobody can take them: rather a script or an event brings them, a spawn would stay");
         return verdict;
     }
+
+    /// <summary>Who takes it makes it vanish.</summary>
+    private static bool IsUsedUp(GameobjectType? type) => type is null or GameobjectType.Chest or GameobjectType.Goober or GameobjectType.GatheringNode or GameobjectType.FishingHole;
 
     private void JudgePlace(SeenPlace place, WanderArea? area, bool hasPool, SpawnVerdict verdict)
     {
