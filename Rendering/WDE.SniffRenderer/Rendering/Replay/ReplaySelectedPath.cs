@@ -4,7 +4,8 @@ using WDE.MapSpawns.Models.Waypoints;
 namespace WDE.SniffRenderer.Rendering;
 
 /// <summary>Draws the way which the selected object goes in the sniff: where it came from in the last minutes and
-/// where it is going to in the next ones (all the ways of a long sniff are a knot nobody can read).</summary>
+/// where it is going to in the next ones (all the ways of a long sniff are a knot nobody can read). Where a creature goes in a
+/// fight is left out, unless it does nothing else.</summary>
 public sealed class ReplaySelectedPath
 {
     // the places of a way are not nearer to each other than this, and there are not more of them than that
@@ -43,7 +44,7 @@ public sealed class ReplaySelectedPath
             shownIndex = selected;
             shownMap = scene.MapId;
             shownTime = time;
-            if (selected >= 0 && Collect(scene.GetObject(selected), time - ShownMs, time + ShownMs))
+            if (selected >= 0 && (Collect(selected, time, ReplayScene.IsPlayer(scene.GetGuid(selected))) || Collect(selected, time, true)))
                 shown = new WaypointPreviewPath { Points = points.ToArray(), Color = PathColor };
         }
         // others who draw ways empty the list of them when they change theirs
@@ -60,8 +61,10 @@ public sealed class ReplaySelectedPath
     }
 
     /// <returns>false when the object doesn't go anywhere</returns>
-    private bool Collect(SniffObject obj, long from, long to)
+    private bool Collect(int index, long now, bool withFights)
     {
+        var obj = scene.GetObject(index);
+        long from = now - ShownMs, to = now + ShownMs;
         float step = MinStep;
         do
         {
@@ -72,6 +75,8 @@ public sealed class ReplaySelectedPath
                 long time = obj.Position.GetEntry(i).Time;
                 if (time > to)
                     break;
+                if (!withFights && obj.IsInCombat.GetValueAt(time))
+                    continue;
                 // only where it was on the map which is shown, and not while it was gone
                 if (!obj.ExistsAt(time) || scene.Replay.HasMapInfo && scene.Replay.MapId.GetValueAt(time) != scene.MapId ||
                     !scene.IsPlaced(obj, time))

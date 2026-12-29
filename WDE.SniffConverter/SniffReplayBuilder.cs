@@ -181,7 +181,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var transport = onTransport ? packet.TransportGuid : default;
         bool changedTransport = obj.Transport.LastValue != transport;
         obj.SetTransport(time, transport);
-        obj.AddMove(time, newPos, GetFacing(place), !changedTransport);
+        if (changedTransport || !obj.IsOnItsWayAt(time, newPos))
+            obj.AddMove(time, newPos, GetFacing(place), !changedTransport);
         // (the parsers of some clients don't tell the flags: then what was known stays)
         if (packet.Flying.HasValue)
             obj.IsFlying.Add(time, packet.Flying.Value);

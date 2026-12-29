@@ -95,6 +95,12 @@ public class SniffObject
         return size <= FarthestPlace && (size == 0 || size >= SmallestCoordinate); // false for NaN too
     }
 
+    private const float SameWay = 5;
+
+    /// <summary>The server sent it on a way which is not over, and the place is on it: who tells the place then only confirms
+    /// that. As a move of its own it would end the way there.</summary>
+    public bool IsOnItsWayAt(long time, Vector3 place) => Position.LastTimestamp > time && Vector3.Distance(Position.GetValueAt(time), place) <= SameWay;
+
     /// <summary>Records where the object is, unless it is no place at all (then it stays where it was).</summary>
     public void AddPosition(long time, Vector3 position)
     {

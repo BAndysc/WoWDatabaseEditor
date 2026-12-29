@@ -81,6 +81,31 @@ public class MoveDirectionTests
         Assert.AreEqual(MoveDirection.Backward, obj.MoveDirection.GetValueAt(1250));
     }
 
+    // a passenger's client confirms the way of its vehicle: it flew straight to the end then, and sideways
+    [Test]
+    public void WhoConfirmsTheWayOfTheServerDoesNotEndIt()
+    {
+        var player = SniffPackets.Player(1);
+        var machine = SniffPackets.Creature(28710, 1);
+        var way = new Written.PacketMonsterMove { Mover = machine, Position = SniffPackets.Point(0, 0, 0), MoveTime = 20000 };
+        way.PackedPoints.Add(SniffPackets.Point(100, 0, 0));
+        way.Points.Add(SniffPackets.Point(100, 100, 0));
+        var replay = new SniffPackets()
+            .Create(0, machine, 0, 0, 0)
+            .Add(0, p => p.ClientMove = new Written.PacketClientMove { Mover = player, Position = SniffPackets.Place(1, 0, 0) })
+            .Add(1000, p => p.MonsterMove = way)
+            .Add(1001, p => p.ClientMove = new Written.PacketClientMove { Mover = machine, Position = SniffPackets.Place(1, 0, 0, 3) })
+            .Build();
+
+        var obj = replay.AllObjects.Single(o => o.Key.Entry == 28710).Value;
+        Assert.AreEqual(100, obj.Position.GetValueAt(11000).X, 1f);
+        Assert.AreEqual(0, obj.Position.GetValueAt(11000).Y, 1f);
+        Assert.AreEqual(MoveDirection.Forward, obj.MoveDirection.GetValueAt(11000));
+
+        // it does go another way
+        Assert.IsFalse(obj.IsOnItsWayAt(11000, new Vector3(50, 50, 0)));
+    }
+
     [Test]
     public void WithoutAFacingThePlayerLooksWhereItGoes()
     {
