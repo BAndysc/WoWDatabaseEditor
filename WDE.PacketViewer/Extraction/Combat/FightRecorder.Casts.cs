@@ -78,7 +78,7 @@ internal sealed partial class FightRecorder
     {
         for (int i = 0; i < fight.Casts.Count; ++i)
             if (fight.Casts[i] is { OnSelf: false, Target: { } target, TimeMs: var time } cast && sniff.Melee.VictimAt(fight.Guid, time) is { } victim)
-                fight.Casts[i] = cast with { Aim = target != victim ? CastAim.SomebodyElse : sniff.Melee.HasSeveralEnemies(fight.Guid, time) ? CastAim.VictimOfSeveral : CastAim.Victim };
+                fight.Casts[i] = cast with { Aim = target != victim && !sniff.Melee.TurnsTo(fight.Guid, target, time) ? CastAim.SomebodyElse : sniff.Melee.HasSeveralEnemies(fight.Guid, time) ? CastAim.VictimOfSeveral : CastAim.Victim };
     }
 
     /// <summary>What hits the caster, too, is no attack.</summary>

@@ -251,6 +251,9 @@ public unsafe partial class SniffEventCollector
                 : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitMaxHealth, 0));
         }
 
+        if (IsCreature(guid) && updated.Values.TryGetGuid(UpdateFields.UnitTarget, out var target) && startTime is { } start)
+            Melee.AddTarget(GetObject(guid, basePacket).Guid, Guid(target), (long)(basePacket.Time.ToDateTime() - start).TotalMilliseconds);
+
         if (updated.Values.TryGetInt(UpdateFields.UnitFlags, out var flags))
         {
             updateObjectFollower.TryGetIntOrDefault(guid, UpdateFields.UnitFlags, out long old);

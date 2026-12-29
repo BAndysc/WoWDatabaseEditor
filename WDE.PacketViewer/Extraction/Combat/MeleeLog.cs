@@ -18,6 +18,34 @@ public sealed class MeleeLog
 
     private readonly Dictionary<string, List<Swing>> swings = new();
 
+    /// <summary>The server tells the new target of a unit in the update after what it did.</summary>
+    private const int SameUpdateMs = 300;
+    /// <summary>A unit looks at the target of its spell for a moment, also when that is not its victim.</summary>
+    private const int LooksAtTargetMs = 2000;
+
+    /// <param name="TimeMs">since the beginning of the sniff</param>
+    /// <param name="Target">null = nobody</param>
+    private readonly record struct TargetChange(long TimeMs, string? Target);
+
+    private readonly Dictionary<string, List<TargetChange>> targets = new();
+
+    /// <param name="unit">which has a new target</param>
+    /// <param name="target">null = none</param>
+    /// <param name="timeMs">since the beginning of the sniff</param>
+    public void AddTarget(string unit, string? target, long timeMs) =>
+        (targets.TryGetValue(unit, out var list) ? list : targets[unit] = []).Add(new TargetChange(timeMs, target));
+
+    /// <summary>The unit begins to attack another one in this moment, and goes on with it.</summary>
+    public bool TurnsTo(string unit, string target, long timeMs)
+    {
+        if (!targets.TryGetValue(unit, out var list))
+            return false;
+        var index = list.LastUntil(timeMs + SameUpdateMs, static change => change.TimeMs);
+        return index >= 0 && list[index].Target == target && list[index].TimeMs >= timeMs - SameUpdateMs && (index == 0 || list[index - 1].Target != target) &&
+               // (without a target it is dead or left the fight: that is no way back to its victim)
+               (index + 1 == list.Count || list[index + 1].Target == null || list[index + 1].TimeMs - timeMs >= LooksAtTargetMs);
+    }
+
     public void Add(string attacker, string victim, long timeMs)
     {
         ListOf(attacker).Add(new Swing(timeMs, victim, true));

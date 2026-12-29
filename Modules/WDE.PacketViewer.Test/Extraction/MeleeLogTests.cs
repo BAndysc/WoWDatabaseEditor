@@ -22,6 +22,29 @@ public class MeleeLogTests
     [TestCase(70000, null, TestName = "It is over")]
     public void TheVictimIsTheOneBeforeAndAfter(long time, string? victim) => Assert.That(log.VictimAt("boss", time), Is.EqualTo(victim));
 
+    [Test]
+    public void WhoDiesRightAfterTheCastDidNotTurnBack()
+    {
+        log.AddTarget("boss", "tank", 0);
+        log.AddTarget("boss", "mage", 10000);
+        log.AddTarget("boss", null, 11200);
+        Assert.That(log.TurnsTo("boss", "mage", 10000), Is.True);
+    }
+
+    [TestCase(5000, true, TestName = "It attacks the target of its spell from then on")]
+    [TestCase(1000, false, TestName = "It looked at the target only for the cast")]
+    [TestCase(null, true, TestName = "Until the end")]
+    public void TheTargetOfASpellCanBeTheNewVictim(int? turnsBackAfter, bool isNewVictim)
+    {
+        log.AddTarget("boss", "tank", 0);
+        log.AddTarget("boss", "mage", 10010);
+        if (turnsBackAfter is { } after)
+            log.AddTarget("boss", "tank", 10000 + after);
+        Assert.That(log.TurnsTo("boss", "mage", 10000), Is.EqualTo(isNewVictim));
+        Assert.That(log.TurnsTo("boss", "tank", 10000), Is.False);
+        Assert.That(log.TurnsTo("boss", "mage", 20000), Is.False);
+    }
+
     [TestCase(1000, true)]
     [TestCase(60000, false)]
     public void TheOnesWhoHitItAreEnemiesToo(long time, bool several) => Assert.That(log.HasSeveralEnemies("boss", time), Is.EqualTo(several));
