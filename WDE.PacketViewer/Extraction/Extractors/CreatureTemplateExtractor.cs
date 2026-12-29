@@ -94,10 +94,6 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         SpeedRun = update.SpeedRun is { } run && MathF.Abs(run - UsualRun) <= SameSpeed ? null : update.SpeedRun
     };
 
-    /// <summary>The faction of the one who summoned it, null = not known.</summary>
-    private static uint? FactionOfSummoner(SniffExtractionContext context, SniffedObject summon) => summon.First.SummonedBy is { } summoner
-        ? context.Creatures.Find(c => c.GuidString == summoner)?.First.Look?.Faction : null;
-
     private static bool GivesQuests(SniffExtractionContext context, uint entry) => context.Sniffs.Any(s => s.Events.Any(e => e.Entry == entry && e.Type.IsQuest()));
 
     private async Task<bool> SellsSomething(uint entry) => vendors != null && (await vendors.GetItems(entry)).Count > 0;
@@ -139,8 +135,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
             }
             if (update is { } speeds && context.AgeOf(units[0]).IsNewer)
                 update = WithoutUsualSpeeds(speeds);
-            // summons, e.g. totems, get the one of their summoner, whatever their template says
-            if (update?.Faction is { } summoned && units.Exists(u => FactionOfSummoner(context, u) == summoned))
+            // summons, e.g. totems and pets, get the one of their summoner, whatever their template says
+            if (update?.Faction is { } seenFaction && !units.Exists(u => u.First.SummonedBy == null && u.First.Look!.Faction == seenFaction))
                 update = update.Value with { Faction = null };
             // of a newer client, this one can't show it
             if (update is { Faction: { } sniffedFaction } && factions.Items is { Count: > 0 } known && !known.ContainsKey(sniffedFaction))

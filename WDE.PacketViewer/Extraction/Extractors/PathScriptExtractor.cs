@@ -89,9 +89,12 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         from stop in path.Stops
         from point in path.Path.Points
         where stop.Points.Contains(point.Id)
-        let change = new PathPointChange(point.LacksFacing ? stop.Stop.Facing : null, IsTooShort(point, stop.Stop) ? (uint)NeededStay(stop.Stop) : null)
+        let change = new PathPointChange(point.LacksFacing && !IsTurnedByAnother(path, stop) ? stop.Stop.Facing : null, IsTooShort(point, stop.Stop) ? (uint)NeededStay(stop.Stop) : null)
         where change != default
         select writer.ChangePoint(path.Path, point.Id, change);
+
+    /// <summary>The path has several points on the spot, and one of them turns the creature.</summary>
+    private static bool IsTurnedByAnother(PathWithStops path, StopOnPath stop) => path.Path.Points.Any(p => p.HasFacing && stop.Points.Contains(p.Id));
 
     /// <summary>The creature would walk on before it did everything.</summary>
     private static bool IsTooShort(SpawnPathPoint point, PathStop stop) => stop.LastStepMs > point.WaitMs;
@@ -112,7 +115,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         var result = new List<StopOnPath>();
         foreach (var stop in stops)
             if (path.PointsAt(stop.Position) is { Count: > 0 } points && points.All(p => !p.HasScript)
-                && (stop.Steps.Count > 0 || points.Any(p => p.LacksFacing)) && !result.Exists(other => other.Points.Contains(points[0].Id)))
+                && (stop.Steps.Count > 0 || points.Any(p => p.LacksFacing) && !points.Any(p => p.HasFacing)) && !result.Exists(other => other.Points.Contains(points[0].Id)))
                 result.Add(new StopOnPath([.. points.Select(p => p.Id)], stop.ForScript(points.Min(p => p.WaitMs))));
         return result;
     }

@@ -132,11 +132,18 @@ public class SceneExtractor : ISniffCandidateExtractor
     private static string WhenBefore(SeenScene scene) =>
         scene.StartMs - scene.Trigger!.TimeMs is > SceneTrigger.MaxDelay and var silence ? $"{silence.Seconds()} before its first line" : "Right before it";
 
+    /// <summary>What was seen right before the plays, the most frequent one first.</summary>
+    private static List<IGrouping<string, SeenScene>> TriggersOf(IReadOnlyList<SeenScene> plays) =>
+        [.. plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Cause).OrderByDescending(g => g.Count())];
+
+    /// <summary>It is played as often without what was seen before it.</summary>
+    private static bool IsStartedByChance(IReadOnlyList<SeenScene> plays) => TriggersOf(plays) is [var most, ..] && most.Count() * 2 <= plays.Count;
+
     /// <summary>What starts the scene, and how often.</summary>
     private async Task AddNotes(SniffExtractionContext context, IReadOnlyList<SeenScene> plays, List<string> notes)
     {
         var scene = plays[0];
-        var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Cause).OrderByDescending(g => g.Count()).ToList();
+        var triggers = TriggersOf(plays);
         foreach (var trigger in triggers.Take(ShownTriggers))
         {
             // what the player did before a spawn is told only when it was the same every time
@@ -151,7 +158,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             notes.Add(aura.Describe(spells));
         if ((triggers.Count == 0 || SceneDoubts.IsOfOneEntry(scene) && scene.Lines.Select(l => l.Guid).Distinct().Count() > 1) && context.Hits.SpellBeforeAll([.. scene.Lines.Select(l => new SeenHits.Deeds(scene.Sniff, l.Guid!, [l.TimeMs]))]) is { } hit)
             notes.Add($"Right before every line {spells.Named(hit)} hit the speaker: the event for the hit of that spell says it, rather a random line than a scene");
-        if (triggers.Count > 0 && triggers[0].Count() * 2 <= plays.Count)
+        if (IsStartedByChance(plays))
             notes.Add("It is played without that as well: probably that was only chance, and a timer or something else starts it");
         var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
         // two spawns can play it, each at its own times
@@ -178,7 +185,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             Id = $"scene:{entries[0]}:{StableHash(string.Join('\n', scene.Lines.Select(l => l.Text).Distinct())):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = actors,
             Packets = [scene.FromPacket, scene.ToPacket],
             Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors),
-            Confidence = hasServerScript || random.Count > 0 ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
+            Confidence = hasServerScript || random.Count > 0 || IsStartedByChance(plays) ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{names}: {(hasServerScript ? "has a script of the server, " : "")}{(scene.Escort is { } way ? $"escort of {way.Yards:0} yd, " : "")}{scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}{(random.Count > 0 ? " in random order" : "")}, \"{Shorten(firstLine)}\"",
             Summary = random.Count > 0 ? [.. random.SelectMany(DescribeOrder)] : [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],

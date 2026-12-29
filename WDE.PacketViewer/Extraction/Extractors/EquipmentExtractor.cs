@@ -60,7 +60,9 @@ public class EquipmentExtractor : ISniffCandidateExtractor
     private async Task<SniffCandidate?> Suggest(SniffExtractionContext context, uint entry, List<SniffedObject> units, ICreatureEquipmentProvider provider)
     {
         var known = await provider.GetSets(entry);
-        var seen = units.Select(u => new SeenHands(SpawnOf(u), u.First.Look!.Equipment)).ToList();
+        // (a script gives it to them, the next one on the spot holds something else)
+        var isRandom = RandomStates.AreRandom(units, u => u, u => u.First.Look!.Equipment);
+        var seen = units.Select(u => new SeenHands(isRandom ? null : SpawnOf(u), u.First.Look!.Equipment)).ToList();
         var unknown = seen.Where(s => !names.Exist(s.Items)).Select(s => s.Items).Distinct().Count();
         seen.RemoveAll(s => !names.Exist(s.Items));
         // what another creature of the same spawn holds is not changed
@@ -81,6 +83,8 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         if (givesThese && !context.IncludeExisting)
             return null;
         var notes = Notes(plan, known, units.Count, emptyHands, unknown, changes, provider.Rules);
+        if (isRandom && changes)
+            notes.Insert(0, "The next ones on the same spots held something else: a script draws it at each spawn, so no spawn gets a set");
         if (ofScript)
             notes.Insert(0, givesThese ? "Its script gives it these sets when it spawns"
                 : $"When it spawns, its script lets it hold {given!.First(ShownItems.InNote, names.Describe, " or ")}: change the script instead, it replaces what the database gives");

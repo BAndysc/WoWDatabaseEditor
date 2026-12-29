@@ -15,6 +15,11 @@ internal static class SceneDoubts
     /// <summary>What a creature says so soon after its spawn is of its spawn.</summary>
     private const int AfterSpawnMs = 5000;
 
+    /// <summary>With fewer speakers a scene can have the same line twice.</summary>
+    private const int Crowd = 4;
+    /// <summary>In percent, of the lines of a scene.</summary>
+    private const int ManyRepeats = 50;
+
     /// <param name="plays">of one scene</param>
     /// <param name="sniffs">the events</param>
     /// <returns>why it is none, null = it looks like one</returns>
@@ -27,6 +32,9 @@ internal static class SceneDoubts
         var isOfOneEntry = speakers > 1 && IsOfOneEntry(scene);
         if (isOfOneEntry && speakers == scene.Lines.Count && sniffs.ElementAtOrDefault(scene.Sniff) is { } own && scene.Lines.TrueForAll(l => HasJustSpawned(own, l)))
             return $"{speakers} creatures of the same entry say one line each, right after their own spawn: an event of the spawn says one of the lines, and no scene";
+        var repeats = scene.Lines.Count - scene.Lines.DistinctBy(l => (l.Entry, l.Text)).Count();
+        if (speakers >= Crowd && Amounts.IsAtLeast(repeats, scene.Lines.Count, ManyRepeats))
+            return $"{speakers} creatures say {scene.Lines.Count} lines, and {repeats} of them are repeats of others: rather each one speaks at times of its own";
         if (isOfOneEntry && plays.Skip(1).Any(p => IsAnother(scene, p)))
             return $"{speakers} creatures of the same entry say the lines, and other times they say others: rather each one speaks on its own";
 

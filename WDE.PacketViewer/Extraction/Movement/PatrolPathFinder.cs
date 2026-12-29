@@ -170,7 +170,8 @@ public static partial class PatrolPathFinder
         void Consider(FoundLap found)
         {
             var path = Result(found.Shape, found.Confidence, found.Points, found.Reason);
-            if (path.Points.Count >= 2 && !IsShuffling(path) && (best == null || path.Confidence > best.Confidence ||
+            // (one which can't get to its goal is set back again and again)
+            if (path.Points.Count >= 2 && Extent([.. path.Points.Select(p => p.Position)]) >= MinExtent && !IsShuffling(path) && (best == null || path.Confidence > best.Confidence ||
                                           path.Confidence == best.Confidence && path.Length > best.Length))
                 best = path;
         }
