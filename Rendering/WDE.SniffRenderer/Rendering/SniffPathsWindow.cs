@@ -28,7 +28,10 @@ public class SniffPathsWindow
     private bool isOpen;
     private bool showInWorld = true;
     private int hoveredGroup = -1;
-    private bool previewsPublished;
+    /// <summary>The ribbons of this window: others show paths, too.</summary>
+    private readonly List<WaypointPreviewPath> published = new();
+    private int publishedHover;
+    private UniversalGuid publishedFor;
 
     // two same-shape paths still count as one when every point is within this distance
     private const float GroupToleranceSq = 1.5f * 1.5f;
@@ -113,24 +116,30 @@ public class SniffPathsWindow
     {
         if (!isOpen || !showInWorld)
         {
-            if (previewsPublished)
-            {
-                waypointService.PreviewPaths.Clear();
-                previewsPublished = false;
-            }
+            Withdraw();
             return;
         }
 
-        waypointService.PreviewPaths.Clear();
+        if (published.Count == groups.Count && publishedHover == hoveredGroup && publishedFor == guid)
+            return;
+        Withdraw();
         for (int i = 0; i < groups.Count; ++i)
         {
-            waypointService.PreviewPaths.Add(new WaypointPreviewPath
+            published.Add(new WaypointPreviewPath
             {
                 Points = groups[i].FlatPoints,
                 Color = i == hoveredGroup ? HighlightColor : Palette[i % Palette.Length],
             });
         }
-        previewsPublished = true;
+        waypointService.PreviewPaths.AddRange(published);
+        (publishedHover, publishedFor) = (hoveredGroup, guid);
+    }
+
+    private void Withdraw()
+    {
+        foreach (var path in published)
+            waypointService.PreviewPaths.Remove(path);
+        published.Clear();
     }
 
     public void RenderGUI()
