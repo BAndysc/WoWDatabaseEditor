@@ -161,6 +161,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             {
                 Id = $"coverage:{group.Key}", Kind = Kind, Entry = group.Key, SniffGuids = group.Select(c => c.GuidString).Distinct().Take(SniffCandidate.MaxGuids).ToList(), Details = counts,
                 Packets = [.. deeds.Packets],
+                IsSingleDeed = counts.Count == 1 && !deeds.HasSeveralSpells,
                 Notes = notes,
                 Confidence = partner != null || isTooLittle || summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{template.Name} ({group.Key}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"

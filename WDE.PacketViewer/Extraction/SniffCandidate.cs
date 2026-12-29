@@ -45,6 +45,8 @@ public sealed class SniffCandidate
     public bool HasWholeScripts { get; init; }
     /// <summary>The spells of the drafts which hit creatures: what chooses only players would never cast them.</summary>
     public IReadOnlySet<uint> SpellsOnCreatures { get; init; } = ImmutableHashSet<uint>.Empty;
+    /// <summary>For a creature without a script: one script which is suggested does all of it.</summary>
+    public bool IsSingleDeed { get; init; }
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
     public SniffSceneRange? Scene { get; init; }
     /// <summary>What the 3D view can show and edit before it is saved.</summary>

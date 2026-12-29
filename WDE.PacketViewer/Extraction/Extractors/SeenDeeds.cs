@@ -25,6 +25,9 @@ internal sealed class SeenDeeds
     /// <summary>The first ones.</summary>
     public IReadOnlyList<int> Packets => packets;
 
+    /// <summary>A script which casts one of them can miss the others.</summary>
+    public bool HasSeveralSpells => spells.Count > 1;
+
     public void Add(SniffEvent e)
     {
         if (packets.Count < ShownPackets)

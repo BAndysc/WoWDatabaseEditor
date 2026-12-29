@@ -77,8 +77,8 @@ public class SniffExtractionService
     internal static void DoubtSuggestedScripts(List<SniffCandidate> candidates)
     {
         var scripted = candidates.Where(c => c.Kind != CoverageExtractor.CoverageKind && c.Drafts.Count > 0 && c.Confidence > ExtractionConfidence.Low).Select(c => c.Entry).ToHashSet();
-        // (the script does the only thing which it does, but of several things some can be missing)
-        candidates.RemoveAll(c => IsScripted(c) && c.Details is SniffEventCounts { Count: 1 });
+        // (of several things some can be missing)
+        candidates.RemoveAll(c => IsScripted(c) && c.IsSingleDeed);
         foreach (var candidate in candidates.Where(IsScripted))
         {
             candidate.Confidence = ExtractionConfidence.Low;
