@@ -25,10 +25,12 @@ public class CombatExtractor : ISniffCandidateExtractor
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly CombatObserver observer;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly SpellsWithoutScript withoutScript;
 
     public CombatExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, SpellsWithoutScript withoutScript)
     {
+        this.withoutScript = withoutScript;
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
@@ -102,6 +104,8 @@ public class CombatExtractor : ISniffCandidateExtractor
         AddNotes(record, combat, notes);
         AddNotes(record, moments, notes);
         await AddQuestsOfDeaths(context, record, notes);
+        if (await withoutScript.NoteOf(combat.Select(s => s.Spell)) is { } idle)
+            notes.Add(idle);
         var lines = others.Without(entry, record.Lines, notes);
         if (hasScript)
             notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");

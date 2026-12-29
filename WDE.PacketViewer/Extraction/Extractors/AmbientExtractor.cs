@@ -27,10 +27,12 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private readonly IReadOnlyList<ISniffScriptDraftWriter> writers;
     private readonly AmbientObserver observer;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly SpellsWithoutScript withoutScript;
 
     public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, SpellsWithoutScript withoutScript)
     {
+        this.withoutScript = withoutScript;
         namer = new AmbientNamer(spells, emotes);
         this.emotes = emotes;
         this.database = database;
@@ -169,6 +171,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 && repeated.TrueForAll(r => r.Key.Kind == AmbientKind.Spell && r.Value.OnSelf == r.Value.Count && spells.IsOnlyEndlessAura(r.Key.Spell)))
                 continue;
             AddNotes(context, record, actions, talk, causes, notes);
+            if (await withoutScript.NoteOf(actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell)) is { } idle)
+                notes.Add(idle);
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
             var summon = context.PlayerSummons.Of(entry);

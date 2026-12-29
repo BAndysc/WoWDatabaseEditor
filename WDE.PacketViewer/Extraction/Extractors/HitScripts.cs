@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
@@ -14,6 +15,9 @@ public interface IHitScriptsProvider
 {
     /// <returns>their entries</returns>
     Task<IReadOnlySet<uint>> WaitingFor(uint spell);
+
+    /// <summary>The spell itself has a script in the database, beside the ones of <see cref="IDatabaseProvider.GetSpellScriptNames"/>.</summary>
+    Task<bool> HasOwnScript(uint spell);
 }
 
 [AutoRegister]
@@ -29,6 +33,8 @@ internal class SmartHitScriptsProvider(IMySqlExecutor executor) : IHitScriptsPro
             $"SELECT `c`.`id` FROM `smart_scripts` JOIN `creature` AS `c` ON `c`.`guid` = -`entryorguid` WHERE {ofCreature} AND `entryorguid` < 0");
         return rows.Select(row => Convert.ToUInt32(rows.Value(row, 0))).ToHashSet();
     }
+
+    public Task<bool> HasOwnScript(uint spell) => Task.FromResult(false);
 }
 
 [AutoRegister]
@@ -40,5 +46,28 @@ internal class MangosHitScriptsProvider(IMySqlExecutor executor) : IHitScriptsPr
     {
         var rows = await executor.ExecuteSelectSql($"SELECT `creature_id` FROM `creature_ai_scripts` WHERE `event_type` = {(int)EventAiEventType.SpellHit} AND `event_param1` = {spell} AND `creature_id` > 0");
         return rows.Select(row => Convert.ToUInt32(rows.Value(row, 0))).ToHashSet();
+    }
+
+    public async Task<bool> HasOwnScript(uint spell) =>
+        (await executor.ExecuteSelectSql($"SELECT 1 FROM `spell_scripts` WHERE `Id` = {spell} UNION SELECT 1 FROM `{DbScriptTable.Spell.TableName()}` WHERE `id` = {spell}")).Rows > 0;
+}
+
+/// <summary>Tells which casts of a draft do nothing.</summary>
+[AutoRegister]
+[SingleInstance]
+public class SpellsWithoutScript(IDatabaseProvider database, IDbcSpellService spells, IEnumerable<IHitScriptsProvider> providers)
+{
+    private readonly IHitScriptsProvider? hitScripts = providers.FirstOrDefault();
+
+    /// <param name="casts">new ones</param>
+    /// <returns>null = all of them do something</returns>
+    public async Task<string?> NoteOf(IEnumerable<uint> casts)
+    {
+        var idle = new List<uint>();
+        foreach (var spell in casts.Distinct().Where(s => spells.IsOnlyForScripts(s)))
+            if (hitScripts != null && (await database.GetSpellScriptNames((int)spell)).Count == 0 && !await hitScripts.HasOwnScript(spell) && (await hitScripts.WaitingFor(spell)).Count == 0)
+                idle.Add(spell);
+        return idle.Count == 0 ? null
+            : $"{spells.Named(idle)}: what {(idle.Count == 1 ? "it does is" : "they do is")} left to a script of the server, and the database has none, nor a creature which answers the hit. The cast is right, but it only shows until one is written";
     }
 }
