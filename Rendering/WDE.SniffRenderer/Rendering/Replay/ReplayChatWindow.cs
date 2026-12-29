@@ -57,6 +57,7 @@ public sealed class ReplayChatWindow
         if (ImGui.Begin("Chat"u8))
         {
             ImGui.Checkbox("Spells which creatures cast"u8, ref ShowCasts);
+            RenderClearButton();
             ImGui.BeginChild("ScrollRegion"u8, new System.Numerics.Vector2(0, 0), ImGuiChildFlags.None, ImGuiWindowFlags.AlwaysVerticalScrollbar);
             ImGui.PushTextWrapPos(0);
             foreach (var (color, text, spell) in messages)
@@ -85,5 +86,20 @@ public sealed class ReplayChatWindow
             ImGui.EndChild();
         }
         ImGui.End();
+    }
+
+    /// <summary>At the right edge of the line of the checkbox, next to it when the window is narrow.</summary>
+    private void RenderClearButton()
+    {
+        var label = "Clear"u8;
+        ImGui.SameLine();
+        float width = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+        float free = ImGui.GetContentRegionAvail().X - width;
+        if (free > 0)
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + free);
+        ImGui.BeginDisabled(messages.Count == 0);
+        if (ImGui.Button(label))
+            Clear();
+        ImGui.EndDisabled();
     }
 }
