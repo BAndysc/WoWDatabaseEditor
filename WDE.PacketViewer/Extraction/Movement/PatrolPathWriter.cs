@@ -57,7 +57,7 @@ public class PatrolPathWriter
     /// <summary>How a creature walks the path on the current core.</summary>
     public MovementType MovementOf(PatrolPath path) =>
         attachment == null ? MovementType.Waypoint : path.IsCyclic ? attachment.ClosedSpline(path.Flies)
-            : path.Shape == PatrolShape.BackAndForth ? attachment.BackAndForth : MovementType.Waypoint;
+            : path.Shape == PatrolShape.BackAndForth && path.StopsAreSameBothWays ? attachment.BackAndForth : MovementType.Waypoint;
 
     /// <summary>A quarter of the speed.</summary>
     private const float SpeedTolerance = 0.25f;

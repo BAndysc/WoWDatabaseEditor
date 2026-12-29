@@ -8,6 +8,8 @@ public static partial class PatrolPathFinder
 {
     /// <summary>One stop can be seen from two points so far from each other.</summary>
     private const float SameStopYards = 3;
+    /// <summary>A unit this close to a point is there.</summary>
+    private const float AtStopYards = 1.5f;
 
     private static List<TrackPoint> Finalize(List<TrackPoint> lap, PatrolShape shape, List<Observation> observations)
     {
@@ -15,10 +17,13 @@ public static partial class PatrolPathFinder
         if (shape == PatrolShape.Loop && lap.Count > 2 && Vector3.Distance(lap[0].Position, lap[^1].Position) <= Tolerance)
             lap.RemoveAt(lap.Count - 1);
 
+        bool hasWayBack = shape == PatrolShape.BackAndForth;
+        if (hasWayBack)
+            AddStopsOfOtherPasses(lap, observations);
         for (int i = 0; i < lap.Count; ++i)
         {
             bool isStop = lap[i].WaitMs is > 0;
-            lap[i] = WithStop(lap[i], observations);
+            lap[i] = hasWayBack ? WithStopOfEitherWay(lap, i, observations) : WithStop(lap[i], observations);
             // one stop, seen from two points next to each other: it belongs to the one where the unit really stood
             if (lap[i].WaitMs is > 0 && StopBefore(lap, i) is { } before)
             {
@@ -27,17 +32,60 @@ public static partial class PatrolPathFinder
             }
         }
 
-        if (shape == PatrolShape.BackAndForth)
+        if (hasWayBack)
         {
             TrimEnd(lap, 0, 1);
             TrimEnd(lap, ^1, ^2);
         }
         lap = Simplify(lap, SimplifyTolerance);
 
-        if (shape == PatrolShape.BackAndForth)
-            for (int i = lap.Count - 2; i >= 1; --i)
-                lap.Add(lap[i]);
+        return hasWayBack ? WithWayBack(lap, observations) : lap;
+    }
+
+    /// <summary>The unit can stop at a place only on its way there, or only on its way back.</summary>
+    private static List<TrackPoint> WithWayBack(List<TrackPoint> there, List<Observation> observations)
+    {
+        var lap = new List<TrackPoint>(there);
+        for (int i = there.Count - 2; i >= 1; --i)
+        {
+            if (there[i].WaitMs is not > 0)
+            {
+                lap.Add(there[i]);
+                continue;
+            }
+            var heading = HeadingAt(there, i);
+            lap[i] = WithStop(there[i], observations, heading);
+            lap.Add(WithStop(there[i], observations, -heading));
+        }
         return lap;
+    }
+
+    private static Vector3 HeadingAt(List<TrackPoint> lap, int i) => lap[i + 1].Position - lap[i - 1].Position;
+
+    private static TrackPoint WithStopOfEitherWay(List<TrackPoint> lap, int i, List<Observation> observations)
+    {
+        if (i == 0 || i == lap.Count - 1)
+            return WithStop(lap[i], observations);
+        var heading = HeadingAt(lap, i);
+        var there = WithStop(lap[i], observations, heading);
+        return there.WaitMs is > 0 ? there : WithStop(lap[i], observations, -heading);
+    }
+
+    /// <summary>The lap is one pass of the way: where the unit stood in the others can be a place without a point.</summary>
+    private static void AddStopsOfOtherPasses(List<TrackPoint> lap, List<Observation> observations)
+    {
+        foreach (var stop in observations.SelectMany(o => o.Track.Points).Where(p => p.WaitMs is > 0))
+        {
+            if (lap.Exists(p => Vector3.Distance(p.Position, stop.Position) <= AtStopYards))
+                continue;
+            for (int i = 1; i < lap.Count; ++i)
+            {
+                if (DistanceToSegment(stop.Position, lap[i - 1].Position, lap[i].Position) > SimplifyTolerance)
+                    continue;
+                lap.Insert(i, new TrackPoint(stop.Position));
+                break;
+            }
+        }
     }
 
     /// <summary>The point before, so close that it is of the same stop. null = there is none.</summary>
@@ -58,57 +106,62 @@ public static partial class PatrolPathFinder
         lap.RemoveAt((lap[next].WaitMs is > 0 && lap[end].WaitMs is not > 0 ? end : next).GetOffset(lap.Count));
     }
 
+    /// <summary>The unit was at a point once.</summary>
+    /// <param name="WaitMs">how long it stood there</param>
+    /// <param name="Orientation">when it stood there</param>
+    /// <param name="Heading">where it came from there, or went to when it was seen there first</param>
+    private readonly record struct Pass(uint WaitMs, float? Orientation, Vector3 Heading);
+
     /// <summary>How long the unit stands at a point: the median of all its passes. A stop made in less than half of the
     /// passes is not a part of the path.</summary>
-    private static TrackPoint WithStop(TrackPoint point, List<Observation> observations)
+    /// <param name="point">of the path</param>
+    /// <param name="observations">of the unit</param>
+    /// <param name="heading">only the passes in this direction count, when there are some; null = all of them</param>
+    private static TrackPoint WithStop(TrackPoint point, List<Observation> observations, Vector3? heading = null)
     {
-        const float near = 1.5f;
-        var waits = new List<uint>();
-        float? orientation = null;
+        var passes = new List<Pass>();
         foreach (var observation in observations)
+            if (observation.Bounds.CanBeWithin(AtStopYards, point.Position))
+                AddPasses(passes, point.Position, observation.Track.Points);
+        if (heading is { } way && passes.Exists(p => Vector3.Dot(p.Heading, way) > 0))
+            passes.RemoveAll(p => Vector3.Dot(p.Heading, way) <= 0);
+        if (passes.Count == 0)
+            return new TrackPoint(point.Position);
+        var orientation = passes.Find(p => p.Orientation != null).Orientation;
+        passes.Sort((a, b) => a.WaitMs.CompareTo(b.WaitMs));
+        var median = passes[passes.Count / 2].WaitMs;
+        return new TrackPoint(point.Position, median, median > 0 ? orientation : null);
+    }
+
+    /// <summary>Only the ones whose wait is known: seen from the beginning to the end.</summary>
+    private static void AddPasses(List<Pass> passes, Vector3 position, List<TrackPoint> track)
+    {
+        for (int i = 0; i < track.Count; ++i)
         {
-            if (!observation.Bounds.CanBeWithin(near, point.Position))
-                continue;
-            var track = observation.Track;
-            bool inside = false;
-            uint wait = 0;
-            bool known = true;
-            void Leave()
+            if (!IsThere(i))
             {
-                if (inside && known)
-                    waits.Add(wait);
-                inside = false;
-                wait = 0;
-                known = true;
+                // passed between two points
+                if (i + 1 < track.Count && !IsThere(i + 1) && DistanceToSegment(position, track[i].Position, track[i + 1].Position) <= AtStopYards)
+                    passes.Add(new Pass(0, null, track[i + 1].Position - track[i].Position));
+                continue;
             }
 
-            for (int i = 0; i < track.Points.Count; ++i)
+            int first = i;
+            uint? wait = 0;
+            float? orientation = null;
+            for (; i < track.Count && IsThere(i); ++i)
             {
-                var p = track.Points[i];
-                if (Vector3.Distance(p.Position, point.Position) <= near)
-                {
-                    inside = true;
-                    if (p.WaitMs is { } ms)
-                        wait = Math.Max(wait, ms);
-                    else
-                        known = false;
-                    if (p.WaitMs is > 0)
-                        orientation ??= p.Orientation;
-                    continue;
-                }
-                Leave();
-                // passed between two points
-                if (i + 1 < track.Points.Count && Vector3.Distance(track.Points[i + 1].Position, point.Position) > near &&
-                    DistanceToSegment(point.Position, p.Position, track.Points[i + 1].Position) <= near)
-                    waits.Add(0);
+                wait = track[i].WaitMs is { } ms && wait is { } longest ? Math.Max(longest, ms) : null;
+                if (track[i].WaitMs is > 0)
+                    orientation ??= track[i].Orientation;
             }
-            Leave();
+            --i;
+            if (wait is { } known)
+                passes.Add(new Pass(known, orientation, first > 0 ? track[first].Position - track[first - 1].Position
+                    : i + 1 < track.Count ? track[i + 1].Position - track[i].Position : default));
         }
-        if (waits.Count == 0)
-            return new TrackPoint(point.Position);
-        waits.Sort();
-        var median = waits[waits.Count / 2];
-        return new TrackPoint(point.Position, median, median > 0 ? orientation : null);
+
+        bool IsThere(int i) => Vector3.Distance(track[i].Position, position) <= AtStopYards;
     }
 
     /// <summary>Drops the points which change nothing: closer to the line between their neighbours than the tolerance.

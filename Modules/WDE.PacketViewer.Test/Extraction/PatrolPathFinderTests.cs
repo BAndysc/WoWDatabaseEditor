@@ -76,6 +76,19 @@ public class PatrolPathFinderTests
         Assert.That(path.Points.Select(p => p.Position).OrderBy(p => p.X), Is.EqualTo(new[] { there[0], there[^1] }));
     }
 
+    [Test]
+    public void AStopOnlyOnTheWayBackStaysThere()
+    {
+        // no point of the way there is at the stop
+        TrackPoint[] there = [new(new(0, 0, 0), 9000), new(new(5, 0, 0)), new(new(25, 0, 0))];
+        TrackPoint[] back = [new(new(30, 0, 0), 7000), new(new(15, 0, 0), 4000), new(new(5, 0, 0))];
+        var path = PatrolPathFinder.Find([Track(Enumerable.Range(0, 3).SelectMany(_ => there.Concat(back)).Append(there[0]))])!;
+        Assert.That(path.Shape, Is.EqualTo(PatrolShape.BackAndForth));
+        Assert.That(path.StopsAreSameBothWays, Is.False);
+        var points = PatrolPathFinder.StartAt(path, there[0].Position);
+        Assert.That(points.Select(p => (p.Position.X, p.WaitMs ?? 0)), Is.EquivalentTo(new[] { (0f, 9000u), (15f, 0u), (30f, 7000u), (15f, 4000u) }));
+    }
+
     [TestCase(4, 70, true, Description = "criss-cross in a few yards")]
     [TestCase(4, 16, false, Description = "once around the square")]
     [TestCase(40, 700, false, Description = "the way through a large room")]

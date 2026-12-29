@@ -62,6 +62,18 @@ public sealed class PatrolPath
     public bool Flies { get; init; }
     /// <summary>What the server sent as one spline has a speed of its own, null = it goes as fast as the creature usually does.</summary>
     public float? OwnSpeed => IsCyclic && Speed > 0 ? MathF.Round(Speed, 2) : null;
+    /// <summary>Of one which goes back and forth: it stands at the same places on its way there and on its way back.</summary>
+    public bool StopsAreSameBothWays
+    {
+        get
+        {
+            for (int i = 1; i < Points.Count / 2; ++i)
+                if (Points[i].WaitMs != Points[^i].WaitMs)
+                    return false;
+            return true;
+        }
+    }
+
     /// <summary>The points of a circle are that close to it, in yards.</summary>
     private const float CircleTolerance = 0.5f;
     /// <summary>Fewer points can be any shape.</summary>
