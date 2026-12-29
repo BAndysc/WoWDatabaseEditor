@@ -261,6 +261,18 @@ public class CombatPlannerTests
         Assert.That(plan.RepeatMax, Is.EqualTo(repeatMax));
     }
 
+    /// <summary>The scripts of the others cast it every 10 - 14 s.</summary>
+    [TestCase(18_000, 10_000, 18_000, Description = "the creature can have been busy")]
+    [TestCase(40_000, 30_000, 50_000, Description = "their timer would have come twice until then")]
+    public void OnePauseFarLongerThanTheOnesOfOthersIsAnotherTimer(int pause, int min, int max)
+    {
+        var seen = new CombatObservation { Spell = 1, NeedsEnemy = true, OnVictim = 2, FightsWith = 3 };
+        seen.First.AddRange([1000, 2000, 3000]);
+        seen.Repeat.Add(pause);
+        var plan = Plan(seen, Other(5, CombatCast.Timed));
+        Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((min, max)));
+    }
+
     [Test]
     public void SeenOnceRepeatsWithAGuess()
     {

@@ -81,7 +81,8 @@ public static class CombatTimes
             if (seen.Repeat.Count > 0)
             {
                 AddFewSamples(name, seen, notes);
-                return new TimeRange(Math.Min(min, likeMin), Math.Max(max, likeMax));
+                // (their timer would have come at least twice in the shortest pause: it is another one)
+                return TimerComparison.IsNeverRepeated(min, likeMax) ? UntilSilence(Wider(min, max), seen) : new TimeRange(Math.Min(min, likeMin), Math.Max(max, likeMax));
             }
             // the others cast it more often than this creature, which had time for it before its first one
             var isRarer = cast is CombatCast.Timed or CombatCast.Range && seen.First.Count > 0 && seen.First.Min() > MuchLater * likeMax;
