@@ -143,7 +143,7 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{spells.Named(step.Spell)} always comes {step.After} after that ({step.Count} times): the same event does both");
         plan.Actions.Add(new AmbientAction
         {
-            Kind = AmbientKind.Spell, Spell = spell, TargetEntry = answer.Seen.MostFrequentTarget, NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
+            Kind = AmbientKind.Spell, Spell = spell, TargetEntry = AimOf(spell, answer.Seen), NeedsTarget = spells.NeedsTarget(spell), RepeatMin = 0, RepeatMax = 0,
             Answers = new SpellAnswer(to, new TimeRange(TimeRounding.Down(after.Min), TimeRounding.Up(after.Max)), answer.IsOnCaster),
             Then = [.. steps.Select(s => new AmbientFollower(s.Spell, (s.After.Min + s.After.Max) / 2, null, false))]
         });
@@ -196,17 +196,18 @@ internal sealed class AmbientPlanner
         }
         if (channel.Others > 0)
             plan.Notes.Add($"{channel.Others} creature(s) of the entry were seen without {spells.Named(channel.Spell)}: look at them, they can need a script of their own");
-        if (channel.Farther.Count > 0)
+        var findsTarget = spells.IsAroundCaster(channel.Spell);
+        if (channel.Farther.Count > 0 && !findsTarget)
             plan.Notes.Add($"The draft takes the closest target, but {channel.Farther.Count} of {channel.Units.Count} creatures channel on one farther away: " +
                            $"{string.Join(", ", channel.Farther.Take(MaxTargetsTold).Select(f => $"{f.Unit} on {f.Target} ({f.Yards:0} yd, the closest is {f.ClosestYards:0} yd away)"))}. Their spawns need the guid of the target");
-        if (channel.TargetYards == null)
+        if (channel.TargetYards == null && !findsTarget)
             plan.Notes.Add("How far away the target is was not seen: the draft looks for it near, check the distance to the spawn of the target");
         var walks = creatures.Any(c => channel.Units.Contains(c.GuidString) && (c.DatabaseCreature?.MovementType.HasPath() ?? false));
         if (walks)
             plan.Notes.Add("It walks a path while it channels: the channel must not stop it");
         plan.Actions.Add(new AmbientAction
         {
-            WhileWalking = walks, Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = channel.Target, TargetYards = channel.TargetYards, NeedsTarget = spells.NeedsTarget(channel.Spell),
+            WhileWalking = walks, Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = findsTarget ? null : channel.Target, TargetYards = channel.TargetYards, NeedsTarget = spells.NeedsTarget(channel.Spell),
             RepeatMin = TimeRounding.Down(channel.Repeat?.Min ?? 0), RepeatMax = TimeRounding.Up(channel.Repeat?.Max ?? 0)
         });
     }
@@ -273,7 +274,7 @@ internal sealed class AmbientPlanner
         plan.Actions.Add(new AmbientAction
         {
             Kind = key.Kind, Spell = key.Spell, First = Rounded(afterSpawn), RepeatMin = 0, RepeatMax = 0,
-            TargetEntry = seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = spells.NeedsTarget(key.Spell), Then = FollowersOf(key)
+            TargetEntry = AimOf(key.Spell, seen), TargetYards = seen.TargetYards, NeedsTarget = spells.NeedsTarget(key.Spell), Then = FollowersOf(key)
         });
         plan.Notes.Add($"{namer.NameOf(key, seen)}: once {afterSpawn} after the spawn, {seen.Count} times by {seen.Units.Count.Creatures()}" +
                        (seen.MostFrequentTarget is { } on ? $", on {CreatureNamed(on)}" : ""));
@@ -337,7 +338,7 @@ internal sealed class AmbientPlanner
             Together = together, TakesAnyTarget = takesAny,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
             Emotes = MostFrequentEmotes(seen), EmoteTimes = seen.Emotes, Sound = seen.Sound,
-            TargetEntry = seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
+            TargetEntry = key.Kind == AmbientKind.Spell ? AimOf(key.Spell, seen) : seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)) { TargetYards = YardsOf(s) })],
             // (when it is later than the pauses, something else held it up)
             First = seen.FirstAfterSpawn is { } first && first.Max <= max ? Rounded(first) : null,
@@ -351,18 +352,24 @@ internal sealed class AmbientPlanner
         // a timer is not that irregular: something else starts the action
         if (max > min * AmbientObservation.MaxSpread && choice == null)
             plan.Notes.Add(DraftQuestion.Of("The pauses are too different for a timer: rather a scene (sniff_scene_draft), or a reaction to something"));
-        TellWho(namer.NameOf(key, seen), seen);
+        TellWho(namer.NameOf(key, seen), seen, key.Kind == AmbientKind.Spell && spells.IsAroundCaster(key.Spell));
     }
 
     private float? YardsOf(uint spell) => isDrafted[AmbientKey.Of(spell)].TargetYards;
 
-    private uint? TargetOf(uint spell) => isDrafted[AmbientKey.Of(spell)].MostFrequentTarget;
+    private uint? TargetOf(uint spell) => AimOf(spell, isDrafted[AmbientKey.Of(spell)]);
+
+    /// <summary>A creature which the script names, but none is near, prevents the cast. So it is only named when the spell does not find it.</summary>
+    private uint? AimOf(uint spell, AmbientObservation seen) => spells.IsAroundCaster(spell) ? null : seen.MostFrequentTarget;
 
     /// <summary>The most frequent line, with the others.</summary>
     private SceneStep LineOf(AmbientObservation seen) => SceneStep.Saying(record.Entry, seen.Lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
 
     /// <summary>Tells how often it was seen, of which creatures and on which targets.</summary>
-    private void TellWho(string what, AmbientObservation seen)
+    /// <param name="what">its name</param>
+    /// <param name="seen">the action</param>
+    /// <param name="findsTarget">the spell chooses its targets, and not the script</param>
+    private void TellWho(string what, AmbientObservation seen, bool findsTarget)
     {
         var target = seen.MostFrequentTarget;
         // (one which was not seen doing it can have waited just then)
@@ -384,7 +391,7 @@ internal sealed class AmbientPlanner
         else if (seen.TargetEntries.Count > 1)
         {
             var targets = seen.TargetEntries.OrderByDescending(t => t.Value).Take(MaxTargetsTold).Select(t => $"{CreatureNamed(t.Key)} ({t.Value} times)");
-            plan.Notes.Add($"{what}: the draft casts it on {target?.ToString() ?? "itself"}, but the targets were {string.Join(", ", targets)}");
+            plan.Notes.Add($"{what}: {(findsTarget ? "the spell finds its targets, in the sniff they" : $"the draft casts it on {target?.ToString() ?? "itself"}, but the targets")} were {string.Join(", ", targets)}");
         }
     }
 
