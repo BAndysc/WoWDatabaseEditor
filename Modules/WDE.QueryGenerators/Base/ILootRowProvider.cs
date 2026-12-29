@@ -28,6 +28,8 @@ public interface ILootRowProvider
     bool ReferencesTakeItemNumbers { get; }
     /// <summary>Which of the items are dropped only for those who have the quest. How others drop them tells more.</summary>
     Task<IReadOnlySet<int>> GetQuestItems(IReadOnlyCollection<int> items);
+    /// <summary>The items which a creature or an object has only for those with the quest: the client was told so. Empty when the core has no list of them.</summary>
+    Task<IReadOnlySet<int>> GetQuestItemsOf(LootSourceType type, uint entry);
     /// <summary>How others drop the items, without the ones nobody drops.</summary>
     Task<IReadOnlyList<UsualDrop>> GetUsualDrops(LootSourceType type, IReadOnlyCollection<int> items);
     /// <summary>Adds rows, the same ones are replaced. Only for creature, skinning, pickpocketing and gameobject.</summary>

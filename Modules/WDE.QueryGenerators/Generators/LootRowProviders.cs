@@ -40,10 +40,22 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
 
     public async Task<IReadOnlySet<int>> GetQuestItems(IReadOnlyCollection<int> items)
     {
+        return items.Count == 0 ? new HashSet<int>() : await SelectItems(QuestItemsQuery(string.Join(", ", items)));
+    }
+
+    protected virtual bool HasQuestItemLists => true;
+
+    public async Task<IReadOnlySet<int>> GetQuestItemsOf(LootSourceType type, uint entry) => (HasQuestItemLists, type) switch
+    {
+        (true, LootSourceType.Creature) => await SelectItems($"SELECT `ItemId` FROM `creature_questitem` WHERE `CreatureEntry` = {entry}"),
+        (true, LootSourceType.GameObject) => await SelectItems($"SELECT `ItemId` FROM `gameobject_questitem` WHERE `GameObjectEntry` = {entry}"),
+        _ => new HashSet<int>()
+    };
+
+    private async Task<IReadOnlySet<int>> SelectItems(string query)
+    {
         var result = new HashSet<int>();
-        if (items.Count == 0)
-            return result;
-        var rows = await executor.ExecuteSelectSql(QuestItemsQuery(string.Join(", ", items)));
+        var rows = await executor.ExecuteSelectSql(query);
         foreach (var row in rows)
             result.Add(System.Convert.ToInt32(rows.Value(row, 0)));
         return result;
@@ -229,6 +241,7 @@ internal class MangosLootRowProvider : BaseLootRowProvider
     protected override string[] RowKey => ["entry", "item"];
     protected override DropColumns Drops => new("item", "ChanceOrQuestChance", "`mincountOrRef` > 0", "`ChanceOrQuestChance` < 0");
     public override bool ReferencesTakeItemNumbers => true;
+    protected override bool HasQuestItemLists => false;
 
     protected override string LootIdColumn(LootSourceType type) => type switch
     {

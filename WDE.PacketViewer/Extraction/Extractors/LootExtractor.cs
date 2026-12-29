@@ -192,11 +192,12 @@ public class LootExtractor : ISniffCandidateExtractor
             .Where(u => u is { Reference: not null, Sources: <= FewSources }).ToList();
         missing.RemoveAll(i => !i.Key.IsCurrency && everywhere.Any(u => u.Item == i.Key.Id));
         var items = missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList();
-        var wanted = (await rows.GetQuestItems(items)).Where(i => !usual.ContainsKey(i)).ToList();
+        var ofQuests = items.Count == 0 ? new HashSet<int>() : await rows.GetQuestItemsOf(type, entry);
+        var wanted = (await rows.GetQuestItems(items)).Where(i => !usual.ContainsKey(i) && !ofQuests.Contains(i)).ToList();
         return new Findings(entry, type, name, seen)
         {
             LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies, everywhere), Usual = usual,
-            QuestItems = items.Where(i => usual.GetValueOrDefault(i).ForQuest || rows.KnowsQuestItems && wanted.Contains(i)).ToHashSet(),
+            QuestItems = items.Where(i => ofQuests.Contains(i) || usual.GetValueOrDefault(i).ForQuest || rows.KnowsQuestItems && wanted.Contains(i)).ToHashSet(),
             WantedItems = rows.KnowsQuestItems ? [] : wanted,
             SetMoney = type == LootSourceType.Creature && seen.Money.Corpses > 0 && await rows.GetMaxMoney(entry) == 0
         };
@@ -218,7 +219,7 @@ public class LootExtractor : ISniffCandidateExtractor
         if (loot.WantedItems.Count > 0)
             notes.Add($"Quests want {NamesOf(loot.WantedItems)}: set QuestRequired when only those who have the quest get it");
         if (loot.LootIds.Count > 1)
-            notes.Add($"The difficulties have loot of their own ({string.Join(", ", loot.LootIds)}) and the sniff does not tell which one it is: the rows go to {loot.LootId}");
+            notes.Add($"{(loot.IsGameObject ? "The chest has several kinds of loot" : "The difficulties have loot of their own")} ({string.Join(", ", loot.LootIds)}) and the sniff does not tell which one it is: the rows go to {loot.LootId}");
         if (loot.LeftOut.Unknown > 0)
             notes.Add($"{loot.LeftOut.Unknown} items left out, the editor does not have them");
         if (loot.LeftOut.Taken > 0)
@@ -290,7 +291,7 @@ public class LootExtractor : ISniffCandidateExtractor
     private async Task<List<uint>?> GetLootIds(uint entry, LootSourceType type)
     {
         if (type == LootSourceType.GameObject)
-            return database.GetCachedGameObjectTemplate(entry)?.GetLootId() is { } id ? id == 0 ? new List<uint>() : new List<uint> { id } : null;
+            return database.GetCachedGameObjectTemplate(entry) is { } chest && chest.GetLootId() != null ? chest.GetLootIds().ToList() : null;
 
         var template = database.GetCachedCreatureTemplate(entry)!;
         var ids = new List<uint>();
