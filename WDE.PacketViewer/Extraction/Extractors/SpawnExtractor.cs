@@ -119,7 +119,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var shared = FindSpot(place, pools, knowledge);
         var spot = shared?.Places[0] == place && pools.Of(shared.Spawn.Guid) == null ? shared : null;
         if (spot != null)
-            pool = SpawnPoolPlan.ForSpotOf(spot.Spawn.Place, sharedSpots.NamesOf(spot));
+            pool = SpawnPoolPlan.ForSpotOf([spot.Spawn.Place, .. spot.AlsoThere.Select(s => s.Place).Where(s => pools.Of(s.Guid) == null)], sharedSpots.NamesOf(spot));
         var walkedBefore = newPaths.SameWalker(place);
         var path = newPaths.Of(place, area);
         var verdict = await doubts.Judge(place, area, pool, path?.Path);

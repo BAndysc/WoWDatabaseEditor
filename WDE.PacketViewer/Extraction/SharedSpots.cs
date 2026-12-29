@@ -40,8 +40,11 @@ internal readonly record struct OwnedSpot(PlacedSpawn Place, uint Entry, float? 
 /// <param name="IsOnWay">the seen one moves around the spawn, and was not seen exactly there</param>
 internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IReadOnlyList<SeenPlace> Places, int Alike, ExtractionConfidence Confidence, bool IsReplaced = false, bool IsOnWay = false)
 {
+    /// <summary>More spawns of the database on the very spot, of entries which take turns with these on others.</summary>
+    public IReadOnlyList<OwnedSpot> AlsoThere { get; init; } = [];
+
     /// <summary>First the ones of the database.</summary>
-    public List<uint> Entries => [.. Known, .. Places.Select(p => p.Units[0].Entry)];
+    public List<uint> Entries => [.. Known, .. AlsoThere.Select(s => s.Entry), .. Places.Select(p => p.Units[0].Entry)];
 
     public bool IsGameObject => Places[0].Units[0].IsGameObject;
 
@@ -95,11 +98,13 @@ internal sealed class SharedSpots
     /// <summary>The ones which share many other spots with each of these: probably they appear here as well.</summary>
     /// <param name="isGameObject">false = creatures</param>
     /// <param name="entries">of one spot</param>
-    public IReadOnlyList<uint> PartnersOf(bool isGameObject, IReadOnlyList<uint> entries)
+    /// <param name="areAlike">two entries for the same thing: then one common spot is enough</param>
+    public IReadOnlyList<uint> PartnersOf(bool isGameObject, IReadOnlyList<uint> entries, Func<uint, uint, bool> areAlike) => PartnersOf(isGameObject ? ofObjects : ofCreatures, entries, areAlike);
+
+    private static IReadOnlyList<uint> PartnersOf(Dictionary<Pair, int> shared, IReadOnlyList<uint> entries, Func<uint, uint, bool>? areAlike = null)
     {
-        var shared = isGameObject ? ofObjects : ofCreatures;
         return [.. shared.Keys.SelectMany(pair => new[] { pair.Lower, pair.Higher }).Distinct().Where(other => !entries.Contains(other)
-            && entries.All(entry => shared.GetValueOrDefault(Pair.Of(entry, other)) >= SurelyAlike)).Order()];
+            && entries.All(entry => shared.GetValueOrDefault(Pair.Of(entry, other)) is > 0 and var spots && (spots >= SurelyAlike || areAlike?.Invoke(entry, other) == true))).Order()];
     }
 
     /// <param name="context">the sniffs</param>
@@ -138,14 +143,15 @@ internal sealed class SharedSpots
         {
             if (spot.Spot.IsReplaced)
                 shared.Remove(Pair.Of(spot.Spot.Spawn.Entry, spot.Spot.Places[0].Units[0].Entry));
+            var complete = spot.Spot.IsNoChoice ? spot.Spot : spot.Spot with { AlsoThere = search.SpawnsWith(spot.Spot.Spawn, PartnersOf(shared, spot.Spot.Entries)) };
             foreach (var place in spot.Places)
-                spotOfPlace[place] = spot.Spot;
+                spotOfPlace[place] = complete;
         }
-        AddTurns(search, places);
+        AddTurns(search, places, shared);
     }
 
     /// <summary>The places without a spawn of anybody, on which two take turns.</summary>
-    private void AddTurns(Search search, IReadOnlyList<SeenPlace> places)
+    private void AddTurns(Search search, IReadOnlyList<SeenPlace> places, Dictionary<Pair, int> shared)
     {
         var earlier = new Dictionary<SpotCell, List<SeenPlace>>();
         foreach (var place in places.Where(p => !spotOfPlace.ContainsKey(p)))
@@ -154,7 +160,11 @@ internal sealed class SharedSpots
             var other = cell.Around().SelectMany(c => earlier.GetValueOrDefault(c) ?? []).FirstOrDefault(o => o.Units[0].Entry != place.Units[0].Entry
                 && Vector3.Distance(o.Position, place.Position) <= SameSpot && !WereTogether(o.Units, place.Units) && !search.AreTogether(Pair.Of(o.Units[0].Entry, place.Units[0].Entry), 1));
             if (other != null)
+            {
                 inTurn[place] = other;
+                var pair = Pair.Of(other.Units[0].Entry, place.Units[0].Entry);
+                shared[pair] = shared.GetValueOrDefault(pair) + 1;
+            }
             else if (earlier.TryGetValue(cell, out var there))
                 there.Add(place);
             else
@@ -223,6 +233,11 @@ internal sealed class SharedSpots
                         shared[Pair.Of(choices[i], choices[j])] = shared.GetValueOrDefault(Pair.Of(choices[i], choices[j])) + 1;
             }
         }
+
+        /// <summary>The spawns of these entries which stand exactly where this one does.</summary>
+        public IReadOnlyList<OwnedSpot> SpawnsWith(OwnedSpot spawn, IReadOnlyList<uint> entries) => entries.Count == 0 ? []
+            : [.. SpotCell.Of(spawn.Place.Map, spawn.Position).Around().SelectMany(c => spawnsOfCell[c]).Where(s => s.Guid != spawn.Guid && entries.Contains(s.Entry) && s.PhaseMask == spawn.PhaseMask
+                && Equals(s.PhaseId, spawn.PhaseId) && Vector3.Distance(s.Position, spawn.Position) <= SameSpot).DistinctBy(s => s.Entry).OrderBy(s => s.Guid)];
 
         public IEnumerable<FoundSpot> FindSpots()
         {

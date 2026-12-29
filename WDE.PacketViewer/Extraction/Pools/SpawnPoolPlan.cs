@@ -50,12 +50,13 @@ public readonly record struct SpawnPoolPlan(SpawnPoolStep Step, SpawnPool Pool, 
         return new SpawnPoolPlan(near.IsOnePlace ? SpawnPoolStep.JoinWithOwnPlace : SpawnPoolStep.Join, pool, distance);
     }
 
-    /// <param name="other">the spawn which is there in the database</param>
+    /// <param name="others">the spawns which are there in the database</param>
     /// <param name="name">of the new pool</param>
-    public static SpawnPoolPlan ForSpotOf(PlacedSpawn other, string name)
+    public static SpawnPoolPlan ForSpotOf(IEnumerable<PlacedSpawn> others, string name)
     {
         var place = new SpawnPool(SpawnPoolKind.Pool, 0, 1, name);
-        place.Add(other);
+        foreach (var other in others)
+            place.Add(other);
         return new SpawnPoolPlan(SpawnPoolStep.ShareSpot, place, 0);
     }
 
@@ -72,7 +73,7 @@ public readonly record struct SpawnPoolPlan(SpawnPoolStep Step, SpawnPool Pool, 
             {
                 SpawnPoolStep.IsFull => $"The spawns of the entry nearby are in the {name}, but {Pool.Limit} or more of them were there together with this one: " +
                                         "either it is always there, or the limit is too low",
-                SpawnPoolStep.ShareSpot => $"A new pool chooses if it is there, or the spawn {Pool.Spawns[0].Guid} on the same spot",
+                SpawnPoolStep.ShareSpot => $"A new pool chooses if it is there, or the {(Pool.Spawns.Count == 1 ? "spawn" : "spawns")} {string.Join(", ", Pool.Spawns.Select(s => s.Guid))} on the same spot",
                 _ when IsOfSpot => $"Something else can be on the same spot: it becomes a member of its {name}",
                 _ => $"It is put into the {name}{limit} like the spawn of the entry {Distance:0} yd away"
             };

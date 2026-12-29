@@ -38,12 +38,18 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
     private string NameOf(SharedSpot spot, uint entry) => NameOf(spot.IsGameObject, entry);
 
     private string NameOf(bool isGameObject, uint entry) =>
-        $"{(isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name)} ({entry})";
+        $"{TemplateName(isGameObject, entry)} ({entry})";
+
+    private string? TemplateName(bool isGameObject, uint entry) => isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name;
+
+    /// <summary>They are there next to the shared spawn.</summary>
+    private string? NoteOfDoubles(SharedSpot spot) => spot.AlsoThere.Count == 0 ? null
+        : $"{string.Join(", ", spot.AlsoThere.Select(s => $"The spawn {s.Guid} of {NameOf(spot, s.Entry)}"))} stands on the same spot: delete it, the shared one has its entry then";
 
     internal string NamesOf(SharedSpot spot) => string.Join(" / ", spot.Entries.Select(e => NameOf(spot, e)));
 
     /// <returns>null = nobody else is known to appear on such spots</returns>
-    internal string? NoteOfPartners(SharedSpots spots, bool isGameObject, IReadOnlyList<uint> entries) => spots.PartnersOf(isGameObject, entries) is not { Count: > 0 } partners ? null
+    internal string? NoteOfPartners(SharedSpots spots, bool isGameObject, IReadOnlyList<uint> entries) => spots.PartnersOf(isGameObject, entries, (one, other) => TemplateName(isGameObject, one) is { } name && name == TemplateName(isGameObject, other)) is not { Count: > 0 } partners ? null
         : $"{partners.First(ShownItems.InNote, e => NameOf(isGameObject, e), ", ")} {(partners.Count == 1 ? "takes" : "take")} turns with {(entries.Count == 1 ? "it" : "all of them")} on other spots: probably here as well, though nobody saw it";
 
     internal string TitleOf(SharedSpot spot, IEnumerable<SniffedObject> added)
@@ -60,6 +66,8 @@ public class SharedSpotSuggestions(ICachedDatabaseProvider database, IEnumerable
         var notes = new List<string> { spot.Note };
         if (!spot.IsReplaced && NoteOfPartners(spots, spot.IsGameObject, spot.Entries) is { } partners)
             notes.Add(partners);
+        if (NoteOfDoubles(spot) is { } doubles)
+            notes.Add(doubles);
         // (the number of the set counts for all of them)
         if (!spot.IsGameObject && spawn.EquipmentId > 0 && equipment is { Rules.HasManySets: true })
             foreach (var unit in units)

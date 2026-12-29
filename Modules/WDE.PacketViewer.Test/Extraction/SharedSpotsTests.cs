@@ -115,8 +115,32 @@ public class SharedSpotsTests
         var places = Enumerable.Range(0, 3).SelectMany(i => new[] { Seen(Woman, i * 50), Seen(Child, i * 50, 20, 30) }).Concat(Enumerable.Range(0, spots).Select(i => Seen(Child, 1000 + i * 50)));
         var found = Find([.. places]);
 
-        Assert.That(found.PartnersOf(false, [Man, Woman]), Is.EqualTo(partners));
-        Assert.That(found.PartnersOf(true, [Man, Woman]), Is.Empty);
+        Assert.That(found.PartnersOf(false, [Man, Woman], (_, _) => false), Is.EqualTo(partners));
+        Assert.That(found.PartnersOf(true, [Man, Woman], (_, _) => false), Is.Empty);
+    }
+
+    [TestCase(true, new[] { Woman })]
+    [TestCase(false, new uint[0])]
+    public void OneSpotIsEnoughForTheSameThing(bool isSameThing, uint[] partners)
+    {
+        var found = Find(Seen(Man, 0), Seen(Woman, 0, 20, 30));
+        Assert.That(found.PartnersOf(false, [Man], (_, _) => isSameThing), Is.EqualTo(partners));
+    }
+
+    [Test]
+    public void AnotherSpawnOfTheGroupOnTheSpotIsAPartOfIt()
+    {
+        for (uint i = 0; i < 4; ++i)
+        {
+            AddSpawn(100 + i, Man, i * 50);
+            AddSpawn(200 + i, Woman, 1000 + i * 50);
+        }
+        AddSpawn(300, Child, 0);
+        SeenPlace[] places = [.. Enumerable.Range(1, 3).SelectMany(i => new[] { Seen(Woman, i * 50), Seen(Child, i * 50, 20, 30) }), .. Enumerable.Range(0, 4).Select(i => Seen(Child, 1000 + i * 50)), Seen(Woman, 0)];
+        var spot = Find(places).Of(places[^1])!;
+        Assert.That(spot.Spawn.Guid, Is.EqualTo(100));
+        Assert.That(spot.AlsoThere.Select(s => s.Guid), Is.EqualTo(new[] { 300u }));
+        Assert.That(spot.Entries, Is.EqualTo(new[] { Man, Child, Woman }));
     }
 
     [Test]
@@ -177,7 +201,7 @@ public class SharedSpotsTests
     [Test]
     public void ANewPoolChoosesWhatIsThere()
     {
-        var plan = SpawnPoolPlan.ForSpotOf(new PlacedSpawn(100, 0, Vector3.Zero), "Man / Woman");
+        var plan = SpawnPoolPlan.ForSpotOf([new PlacedSpawn(100, 0, Vector3.Zero)], "Man / Woman");
         Assert.That(plan, Has.Property(nameof(plan.IsOfSpot)).True);
         Assert.That((plan.Step, plan.Pool.Limit, plan.Pool.Spawns.Single().Guid), Is.EqualTo((SpawnPoolStep.ShareSpot, 1u, 100u)));
     }
