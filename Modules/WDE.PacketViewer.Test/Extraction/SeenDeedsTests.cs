@@ -55,9 +55,10 @@ public class SeenDeedsTests
         Assert.That(deeds.DescribeAuras(spells, [aura]).Count(), Is.EqualTo(isNamed ? 1 : 0));
     }
 
-    [TestCase("a", "a", true)]
-    [TestCase("a", "b", false, Description = "each of them cast it once")]
-    public void AnEndlessAuraWhichIsCastAgainIsRenewed(string first, string second, bool isRenewed)
+    [TestCase("a", "a", false, true)]
+    [TestCase("a", "b", false, false, Description = "each of them cast it once")]
+    [TestCase("a", "a", true, false, Description = "it had lost the aura")]
+    public void AnEndlessAuraWhichIsCastAgainIsRenewed(string first, string second, bool isRemoved, bool isRenewed)
     {
         const uint aura = 7;
         var spells = Substitute.For<IDbcSpellService>();
@@ -67,7 +68,11 @@ public class SeenDeedsTests
         spells.GetSpellDuration(aura).Returns(TimeSpan.MaxValue);
         var deeds = new SeenDeeds();
         foreach (var unit in new[] { first, second })
+        {
             deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = aura, Guid = unit });
+            if (isRemoved)
+                deeds.Add(new SniffEvent { Type = SniffEventType.AuraRemoved, Spell = aura, Guid = unit });
+        }
         Assert.That(deeds.RenewedAuras(spells).Any(), Is.EqualTo(isRenewed));
     }
 }

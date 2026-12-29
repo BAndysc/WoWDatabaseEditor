@@ -36,6 +36,13 @@ internal sealed class SeenDeeds
 
     public void Add(SniffEvent e)
     {
+        // (something took it away: the next cast is a new one)
+        if (e.Type == SniffEventType.AuraRemoved)
+        {
+            if (e is { Guid: { } owner, Spell: { } gone })
+                castOnSelf.Remove((owner, gone));
+            return;
+        }
         if (packets.Count < ShownPackets)
             packets.Add(e.Packet);
         if (e is { Type: SniffEventType.SpellCast, Spell: { } spell })

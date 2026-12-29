@@ -56,4 +56,9 @@ public class WanderAreaTests
         Assert.That((area.IsTooWide, area.Seen), Is.EqualTo((isTooWide, yards)));
         Assert.That(area.Distance < yards, Is.EqualTo(isTooWide));
     }
+
+    [TestCase(8, true)]
+    [TestCase(8.7f, false, Description = "close to it, but a new place")]
+    public void WhoGoesBetweenTwoPlacesHasAPath(float again, bool isPath) =>
+        Assert.That(WanderArea.ComesBackToPlaces([Creature(0, (8, 0), (20, 0), (again, 0), (again * 2.5f, 0))], Vector3.Zero), Is.EqualTo(isPath));
 }

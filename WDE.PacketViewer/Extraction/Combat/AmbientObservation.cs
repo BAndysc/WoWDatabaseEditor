@@ -84,6 +84,33 @@ public sealed class AmbientObservation
         if (!emotesOf.TryGetValue(unit, out var own))
             own = emotesOf[unit] = [];
         own[emote] = own.GetValueOrDefault(emote) + 1;
+        if (lastEmotes.TryGetValue(unit, out var before))
+        {
+            followingEmotes++;
+            if (before != emote)
+                changedEmotes++;
+        }
+        lastEmotes[unit] = emote;
+    }
+
+    private readonly Dictionary<string, uint> lastEmotes = [];
+    /// <summary>How many came after another one of the same creature, and how many of them were not the same again.</summary>
+    private int followingEmotes, changedEmotes;
+    /// <summary>With fewer it can be chance.</summary>
+    private const int LeastFollowing = 20;
+    /// <summary>A random choice changes the emote so many times more often.</summary>
+    private const int RarerChanges = 3;
+    /// <summary>The same emote comes many times in a row before another one does: nobody chooses one by chance each time.</summary>
+    public bool HasRunsOfEmotes
+    {
+        get
+        {
+            if (Emotes.Count < 2 || followingEmotes < LeastFollowing)
+                return false;
+            double all = Emotes.Values.Sum();
+            var changesByChance = followingEmotes * (1 - Emotes.Values.Sum(times => times / all * (times / all)));
+            return changedEmotes * RarerChanges < changesByChance;
+        }
     }
 
     /// <summary>How many creatures do the same as the busiest one. One which only kneels does something else than one which talks.</summary>

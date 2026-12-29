@@ -232,7 +232,9 @@ internal sealed class AmbientPlanner
         if (record.OnceAfterSpawn(key, seen, spells) != null)
             return null;
         if (key.Kind == AmbientKind.Spell && seen.OnSelf == seen.Count && seen.Intervals.Count > 0 && seen.AuraEnds == null && spells.IsOnlyEndlessAura(key.Spell))
-            return $"It casts it on itself again, {seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}, but the aura has no end: the server only renews it. " +
+            return seen.AuraKept.Count > 1
+                ? $"It casts it on itself again and again after something took the aura away ({seen.AuraKept.Count} times): a step of what it does then, and no timer. See sniff_events for the whole order"
+                : $"It casts it on itself again, {seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}, but the aura has no end: the server only renews it. " +
                    "It belongs to the auras of the creature (addon), and no timer casts it";
         if (!record.IsOfEntry(key, seen))
             return $"Only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
@@ -251,6 +253,9 @@ internal sealed class AmbientPlanner
         if (key.Kind == AmbientKind.Spell && seen.AnswersPlayers)
             return $"{seen.AtHitsOfPlayers} of {seen.Count} casts came in the moment in which a spell of a player hit it: {spells.Named(seen.HitsOfPlayers.Keys)}. " +
                    "Events of these hits cast it, and no timer";
+        if (key.Kind == AmbientKind.Emotes && seen.HasRunsOfEmotes)
+            return $"Each one comes many times in a row before a creature plays another one, {seen.Count} times by {seen.Units.Count.Creatures()}: a random choice each time would mix them. " +
+                   "Rather a timer for each, one at a time: look what makes them change, e.g. a stop of the path";
         if (key.Kind == AmbientKind.Emotes && seen.IsNoTimerOfEmotes)
             return $"{seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}: rather gestures of a talk (sniff_scene_draft) or a reaction to something, no timer";
         if (key.Kind == AmbientKind.Spell && record.Parts.TryGetValue(key.Spell, out var part))

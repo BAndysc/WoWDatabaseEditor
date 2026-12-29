@@ -26,12 +26,14 @@ public class SceneExtractor : ISniffCandidateExtractor
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly ILinesOfOthersProvider? linesOfOthers;
 
-    public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
+    public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers)
     {
         this.spells = spells;
         this.database = database;
         this.scriptUsage = scriptUsage.FirstOrDefault();
+        this.linesOfOthers = linesOfOthers.FirstOrDefault();
     }
 
     public const string KindName = "scene";
@@ -127,9 +129,16 @@ public class SceneExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>Without usages (nothing knows which scripts say a text) the texts of the creature tell it.</summary>
-    private async Task<bool> IsScripted(SniffExtractionContext context, LineOfCreature line, TextUsages? usages) => usages != null
-        ? usages.Of(line.Text) is { Scripts.Count: > 0 }
-        : context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null && (await database.GetCreatureTextsByEntryAsync(line.Entry)).Any(t => SceneText.IsSameLine(t.Text, line.Text));
+    private async Task<bool> IsScripted(SniffExtractionContext context, LineOfCreature line, TextUsages? usages)
+    {
+        if (usages != null)
+            return usages.Of(line.Text) is { Scripts.Count: > 0 };
+        var groups = (await database.GetCreatureTextsByEntryAsync(line.Entry)).Where(t => SceneText.IsSameLine(t.Text, line.Text)).Select(t => (long)t.GroupId).ToHashSet();
+        if (groups.Count == 0)
+            return false;
+        return context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null ||
+               linesOfOthers != null && (await linesOfOthers.Of(line.Entry)).Any(other => groups.Contains(other.Group));
+    }
 
     /// <summary>A speaker can be silent for a while after its spawn.</summary>
     private static string WhenBefore(SeenScene scene) =>

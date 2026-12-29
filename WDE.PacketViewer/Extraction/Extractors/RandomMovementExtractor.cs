@@ -52,7 +52,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             if (moves < WanderArea.MinMoves)
             {
                 var allMoves = all.Sum(u => u.Moves);
-                if (allMoves < WanderArea.MinMoves && context.WanderDistances.Explains(all))
+                if (allMoves < WanderArea.MinMoves && !WanderArea.ComesBackToPlaces(all, PositionOf(spawn)) && context.WanderDistances.Explains(all))
                     result.Add(OfFewMoves(all, allMoves, context.WanderDistances.Of(all[0])!.Value));
                 continue;
             }

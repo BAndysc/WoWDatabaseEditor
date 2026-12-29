@@ -55,6 +55,37 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
     private const float SamePlaceYards = 0.5f;
     private const int HomeVisits = 2;
 
+    /// <summary>In yards, only the numbers are rounded.</summary>
+    private const float ExactlyThereYards = 0.1f;
+    private const int LeastReturns = 2;
+    /// <summary>One of so many points.</summary>
+    private const int UsualReturns = 3;
+
+    /// <summary>It comes back to exactly the same places again and again: a path which goes there, and no random movement.</summary>
+    /// <param name="units">which moved a few times</param>
+    /// <param name="spawn">of the database, everybody comes back there after a fight</param>
+    public static bool ComesBackToPlaces(IReadOnlyList<SniffedObject> units, Vector3 spawn)
+    {
+        var places = new List<Vector3>();
+        var (points, returns) = (0, 0);
+        foreach (var track in units.SelectMany(u => u.Tracks))
+        {
+            Vector3? before = null;
+            foreach (var point in track.Points.Select(p => p.Position).Where(p => Vector3.Distance(p, spawn) > SamePlaceYards))
+            {
+                if (before is { } last && Vector3.Distance(last, point) <= ExactlyThereYards)
+                    continue;
+                points++;
+                if (places.Exists(p => Vector3.Distance(p, point) <= ExactlyThereYards))
+                    returns++;
+                else
+                    places.Add(point);
+                before = point;
+            }
+        }
+        return returns >= LeastReturns && returns * UsualReturns >= points;
+    }
+
     /// <param name="units">which wander</param>
     /// <param name="spawn">of the database</param>
     /// <returns>how far they go from the spawn, null = they did not come back to it</returns>

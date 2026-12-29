@@ -91,7 +91,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
         var deedsOf = new Dictionary<uint, SeenDeeds>();
         foreach (var e in context.Sniffs.SelectMany(s => s.Events))
         {
-            if (e is not { Entry: { } entry, IsOfCreature: true } || !Interesting.Contains(e.Type))
+            if (e is not { Entry: { } entry, IsOfCreature: true } || e.Type != SniffEventType.AuraRemoved && !Interesting.Contains(e.Type))
                 continue;
             ref var deeds = ref CollectionsMarshal.GetValueRefOrAddDefault(deedsOf, entry, out _);
             (deeds ??= new SeenDeeds()).Add(e);

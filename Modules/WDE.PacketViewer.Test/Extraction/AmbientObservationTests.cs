@@ -263,4 +263,14 @@ public class AmbientObservationTests
         }
         Assert.That(seen.FindDifferentTimers() != null, Is.EqualTo(areDifferent));
     }
+
+    [TestCase(1, false, Description = "a random choice")]
+    [TestCase(15, true)]
+    public void TheSameEmoteManyTimesInARowIsNoRandomChoice(int inARow, bool isRun)
+    {
+        var seen = new AmbientObservation();
+        for (int i = 0; i < 60; ++i)
+            seen.AddEmote("a", i / inARow % 2 == 0 ? 35u : 7);
+        Assert.That(seen.HasRunsOfEmotes, Is.EqualTo(isRun));
+    }
 }
