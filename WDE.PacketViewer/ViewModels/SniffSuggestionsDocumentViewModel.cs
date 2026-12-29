@@ -4,9 +4,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reactive.Linq;
-using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -49,13 +46,12 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 {
     private const int MaxPackets = 8;
     private const int MaxNotes = 20;
-    private const int MaxPreviews = 40;
-    private static readonly JsonSerializerOptions DraftFormat = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly WeakReference<PacketDocumentViewModel> parent;
     private readonly SniffEventIndexService index;
     private readonly SniffExtractionService extraction;
     private readonly ScriptSuggestions scripts;
+    private readonly SniffSuggestionTexts texts;
     private readonly IDocumentManager documentManager;
     private readonly ITextDocumentService textDocumentService;
     private readonly IMessageBoxService messageBoxService;
@@ -67,7 +63,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private readonly CancellationTokenSource closed = new();
 
     private List<SniffSuggestionViewModel> all = new();
-    private List<(WeakReference<PacketDocumentViewModel> Document, SniffEventCollector Sniff)> compared = new();
+    private ComparedSniffs compared = ComparedSniffs.None;
     private int previewVersion;
     private bool isBulkCheck;
     private bool isCompared;
@@ -119,6 +115,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         this.index = index;
         this.extraction = extraction;
         this.scripts = scripts;
+        texts = new SniffSuggestionTexts(scripts);
         this.documentManager = documentManager;
         this.textDocumentService = textDocumentService;
         this.messageBoxService = messageBoxService;
@@ -186,7 +183,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             var found = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
             var candidates = await scripts.Join(sniffs, found, closed.Token);
             Warning = extraction.WarningOf(sniffs);
-            compared = documents.Zip(sniffs, (d, s) => (new WeakReference<PacketDocumentViewModel>(d), s)).ToList();
+            compared = new ComparedSniffs(documents, sniffs);
             var wasChecked = all.Where(a => a.IsChecked == true).Select(a => a.Candidate.Id).ToHashSet();
             var kinds = candidates.Select(ScriptSuggestions.KindOf).Distinct().Select(k => new SniffSuggestionCategory(k, extraction.Extractors.FirstOrDefault(e => e.Kind == k)?.Description))
                 .OrderBy(c => c.Order).ToDictionary(c => c.Kind!);
@@ -420,31 +417,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     {
         var version = ++previewVersion;
         ShowNotes(row);
-        var text = new StringBuilder();
-        foreach (var item in row?.Items.Take(MaxPreviews) ?? Array.Empty<SniffSuggestionViewModel>())
-        {
-            if (text.Length > 0)
-                text.Append("\n\n");
-            text.Append(await Describe(item.Candidate));
-            if (version != previewVersion)
-                return;
-        }
-        if (row?.Items.Count > MaxPreviews)
-            text.Append($"\n\n-- and {row.Items.Count - MaxPreviews} more");
-        Preview.FromString(text.ToString());
+        if (await texts.Preview(row?.Items ?? [], () => version == previewVersion) is not { } text)
+            return;
+        Preview.FromString(text);
         HasPreview = text.Length > 0;
-    }
-
-    private async Task<string> Describe(SniffCandidate candidate)
-    {
-        if (candidate.CreateQuery is { } create)
-            return (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
-        if (await scripts.SqlOfDrafts(candidate) is { } sql)
-            return $"-- a draft: the script editor adds it to the script which is there\n{sql}";
-        if (candidate.Drafts.Count > 0)
-            return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + draft.ToReadableText()));
-        // (the summary and the notes tell it in words)
-        return candidate is { Summary.Count: 0, Notes.Count: 0 } && candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
     }
 
     /// <returns>null = there is none, the user was told why</returns>
@@ -455,24 +431,15 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             await Message("Nothing is chosen", "Check or select suggestions which have SQL first.");
             return null;
         }
-        var sql = new StringBuilder();
         try
         {
-            foreach (var item in chosen)
-            {
-                // true: the document can be executed, so new spawns and paths get ids of the user
-                var query = await item.Candidate.CreateQuery!(true);
-                if (query == null || string.IsNullOrWhiteSpace(query.QueryString))
-                    continue;
-                sql.Append("-- ").Append(item.Candidate.Title.Replace('\n', ' ')).Append('\n').Append(query.QueryString.Trim()).Append("\n\n");
-            }
+            return await SniffSuggestionTexts.Sql(chosen);
         }
         catch (Exception e) when (e is IdSourceNotConfiguredException or NoMoreIdsException or IMySqlExecutor.DatabaseExecutorException or McpToolException)
         {
             await Message("Can't make the SQL", e.Message);
             return null;
         }
-        return sql.ToString();
     }
 
     private async Task OpenSql()
@@ -513,7 +480,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             return;
         // a scene is read from its sniff again
         int document = -1;
-        if (candidate.Scene is { } scene && (!compared[scene.Sniff].Document.TryGetTarget(out var sniff) || (document = documentManager.OpenedDocuments.IndexOf(sniff)) < 0))
+        if (candidate.Scene is { } scene && (compared.DocumentOf(scene.Sniff) is not { } sniff || (document = documentManager.OpenedDocuments.IndexOf(sniff)) < 0))
         {
             Status = "The sniff is closed";
             return;
@@ -544,7 +511,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     /// <param name="chosen">one of its packets, null = the best one</param>
     private void GoToPacket(SniffSuggestionRow? row, int? chosen = null)
     {
-        if (!TryFindPacket(row, chosen, out var document, out var packet))
+        if (!TryFindPacket(row, chosen, out var document, out var packet, out _))
             return;
         if (!document.SelectPacket(packet))
         {
@@ -557,35 +524,25 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private async Task ShowInReplay(SniffSuggestionRow? row)
     {
-        if (!TryFindPacket(row, null, out var document, out var packet))
-            return;
-        // a packet can have many objects: the one which the suggestion is about is selected
-        UniversalGuid? actor = null;
-        if (row!.Items.First(i => i.HasPackets).Candidate is var candidate && compared.FirstOrDefault(c => c.Document.TryGetTarget(out var d) && d == document).Sniff is { } sniff &&
-            SniffCandidatePackets.FindGuid(sniff.Events, candidate, packet) is { } guid)
-            foreach (var known in sniff.Objects.Keys)
-                if (known.Entry != 0 && known.ToHexString() == guid)
-                    actor = known;
-        await document.ShowInReplay(packet, actor);
+        if (TryFindPacket(row, null, out var document, out var packet, out var actor))
+            await document.ShowInReplay(packet, actor);
     }
 
-    private bool TryFindPacket(SniffSuggestionRow? row, int? chosen, [NotNullWhen(true)] out PacketDocumentViewModel? document, out int packet)
+    private bool TryFindPacket(SniffSuggestionRow? row, int? chosen, [NotNullWhen(true)] out PacketDocumentViewModel? document, out int packet, out UniversalGuid? actor)
     {
         document = null;
         packet = 0;
+        actor = null;
         if (row?.Items.FirstOrDefault(i => i.HasPackets)?.Candidate is not { } candidate)
             return false;
-        (var source, packet) = FindPacket(candidate, chosen);
-        if (source != null && source.TryGetTarget(out document) && documentManager.OpenedDocuments.Contains(document))
+        (var sniff, packet) = compared.Find(candidate, chosen);
+        if (sniff is { } found && (document = compared.DocumentOf(found)) != null && documentManager.OpenedDocuments.Contains(document))
+        {
+            actor = compared.ActorIn(found, candidate, packet);
             return true;
-        Status = source == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
+        }
+        Status = sniff == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
         return false;
-    }
-
-    private (WeakReference<PacketDocumentViewModel>? Document, int Packet) FindPacket(SniffCandidate candidate, int? chosen)
-    {
-        var (sniff, packet) = SniffCandidatePackets.Find(compared.Select(c => c.Sniff.Events).ToList(), candidate, chosen is { } one ? new[] { one } : candidate.Packets);
-        return (sniff is { } i ? compared[i].Document : null, packet);
     }
 
     public override void Dispose()
