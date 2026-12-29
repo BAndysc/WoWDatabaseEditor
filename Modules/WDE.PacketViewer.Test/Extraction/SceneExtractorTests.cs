@@ -204,6 +204,7 @@ public class SceneExtractorTests
         var trigger = SceneTrigger.Find(events, "a", new HashSet<string> { "a", "c" }, 3000)!;
         Assert.That((trigger.Kind, trigger.Entry), Is.EqualTo((SceneTriggerKind.Spawn, (uint?)'a')));
         Assert.That(trigger.Description, Does.Contain("quest 77 is accepted"));
+        Assert.That(trigger.Cause, Does.Not.Contain("quest"), "another quest can bring it the next time");
         // another actor: the quest is what matters
         trigger = SceneTrigger.Find(events, "x", new HashSet<string> { "x", "c" }, 3000)!;
         Assert.That((trigger.Kind, trigger.Id, trigger.Entry), Is.EqualTo((SceneTriggerKind.QuestAccept, 77u, (uint?)'b')));

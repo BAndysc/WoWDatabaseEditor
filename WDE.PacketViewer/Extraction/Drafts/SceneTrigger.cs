@@ -56,6 +56,9 @@ public sealed record SceneTrigger
     public bool ClosesGossip { get; init; }
     public required long TimeMs { get; init; }
     public required string Description { get; init; }
+    /// <summary>The description without what happened before a spawn.</summary>
+    public string Cause => Kind == SceneTriggerKind.Spawn && Entry is { } entry ? DescribeSpawn(entry) : Description;
+    private static string DescribeSpawn(uint? entry) => $"{entry} is spawned";
     /// <summary>From it to the first step of the scene. Negative = something else happened before it.</summary>
     public long DelayMs { get; init; }
     /// <summary>The spell of the item was cast on the main actor.</summary>
@@ -369,7 +372,7 @@ public sealed record SceneTrigger
             SniffEventType.PlayerUseGameobject => (SceneTriggerKind.UseGameObject, 0, $"the player uses gameobject {e.Entry}"),
             SniffEventType.PlayerSpellClick => (SceneTriggerKind.SpellClick, 0, $"the player clicks {e.Entry}"),
             SniffEventType.PlayerEnterAreatrigger => (SceneTriggerKind.AreaTrigger, e.Id ?? 0, $"the player enters areatrigger {e.Id}"),
-            SniffEventType.Spawn => (SceneTriggerKind.Spawn, 0, $"{e.Entry} is spawned"),
+            SniffEventType.Spawn => (SceneTriggerKind.Spawn, 0, DescribeSpawn(e.Entry)),
             _ => null
         };
         if (found is not { } f)

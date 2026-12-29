@@ -172,9 +172,14 @@ public class SceneExtractor : ISniffCandidateExtractor
     private async Task AddNotes(SniffExtractionContext context, IReadOnlyList<Scene> plays, List<string> notes)
     {
         var scene = plays[0];
-        var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
+        var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Cause).OrderByDescending(g => g.Count()).ToList();
         foreach (var trigger in triggers.Take(ShownTriggers))
-            notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
+        {
+            // what the player did before a spawn is told only when it was the same every time
+            var first = trigger.First().Trigger!;
+            var isSame = trigger.All(p => p.Trigger!.Description == first.Description);
+            notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await (isSame ? first : first with { Description = first.Cause }).Describe(database, spells)}");
+        }
         if (triggers.Count == 0)
             notes.Add("What starts it is not known: neither a quest, a gossip, an area trigger nor a spell of the player on the first speaker came right before it");
         if (triggers.Count == 0 && context.Sniffs[scene.Sniff].PlayerGuid is { } player
