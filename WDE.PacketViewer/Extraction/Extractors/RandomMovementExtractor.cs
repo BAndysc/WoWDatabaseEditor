@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -21,6 +22,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
 
     /// <summary>A home so far from the middle, in parts of the distance, lets the creature go where it never was.</summary>
     private const float OffCenter = 0.5f;
+    /// <summary>Closer to the middle nobody sees a difference.</summary>
+    private const float LeastMove = 3;
 
     private readonly IQueryGenerator<CreatureMovementUpdate> movement;
 
@@ -59,7 +62,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var distance = context.WanderDistances.Settle(units[0], area.Distance, moves, notes);
             var away = Vector3.Distance(area.Home, new Vector3(spawn.X, spawn.Y, spawn.Z));
             Vector3? home = null;
-            if (away > distance * OffCenter && moves >= ManyMoves)
+            if (away > Math.Max(distance * OffCenter, LeastMove) && moves >= ManyMoves)
             {
                 home = area.Home;
                 notes.Add($"The spawn is {away:0} yd away from the middle of the places it went to: it is moved there, or it would wander somewhere else");

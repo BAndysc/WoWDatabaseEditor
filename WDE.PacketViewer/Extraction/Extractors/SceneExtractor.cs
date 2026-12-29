@@ -211,7 +211,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         var creatures = all.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid);
         related ??= new RelatedSceneFinder(events, all, null);
         var result = new List<Scene>();
-        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).ToList();
+        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(talk => SplitAnswers(talk, creatures)).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).ToList();
         // (a companion of the player goes with it all the time)
         var escorts = SceneEscort.Of(events).Where(e => creatures.TryGetValue(e.Guid, out var walker) && !walker.SummonedByPlayer).ToList();
         foreach (var (lines, escort) in WithEscorts(talks, escorts))
@@ -437,6 +437,14 @@ public class SceneExtractor : ISniffCandidateExtractor
         yield return lines[first..];
     }
 
+    /// <summary>Shopkeepers next to each other, each speaks to another player: that is no talk of theirs.</summary>
+    private static IEnumerable<List<SniffEvent>> SplitAnswers(List<SniffEvent> lines, IReadOnlyDictionary<string, SniffObjectInfo> creatures)
+    {
+        var speakers = lines.GroupBy(l => l.Guid).Select(l => l.ToList()).ToList();
+        var players = speakers.Where(own => own[0].Target is { } player && !creatures.ContainsKey(player) && own.TrueForAll(l => l.Target == player)).Select(own => own[0].Target).Distinct();
+        return speakers.Count > 1 && players.Count() == speakers.Count ? speakers : [lines];
+    }
+
     /// <summary>The talk begins again with its first two lines: for the next player, or somebody came back.</summary>
     private static IEnumerable<List<SniffEvent>> SplitPlays(List<SniffEvent> lines)
     {
@@ -490,7 +498,8 @@ public class SceneExtractor : ISniffCandidateExtractor
     /// <summary>The creature says it every time right after the player took or finished its quest, or selected an option, and at no other time.</summary>
     private static bool IsOneAnswer(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events) =>
         lines is [var line] && IsAnswer(line, events, OfQuestOrGossip) &&
-        events.All(e => e.Type != SniffEventType.Chat || e.Entry != line.Entry || e.Text != line.Text || e.Target != line.Target || IsAnswer(e, events, OfQuestOrGossip));
+        // (words which others say as well are no answer to what the player did)
+        events.All(e => e.Type != SniffEventType.Chat || e.Text != line.Text || e.Entry == line.Entry && (e.Target != line.Target || IsAnswer(e, events, OfQuestOrGossip)));
 
     /// <summary>One of several random lines, to the same thing which the player does.</summary>
     private static bool IsOtherAnswer(Scene one, Scene other) => one.Lines is [var a] && other.Lines is [var b] && a.Entry == b.Entry && one.Trigger != null &&

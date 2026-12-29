@@ -30,6 +30,19 @@ public class SceneExtractorTests
         Assert.That(scene.Trigger?.Description, Is.EqualTo("quest 77 is accepted"));
     }
 
+    [TestCase("player 1", "player 2", 0, Description = "two shopkeepers")]
+    [TestCase("player 1", "player 1", 1)]
+    [TestCase("b", "player 1", 1, Description = "one speaks to the other")]
+    public void WhoSpeaksToAnotherPlayerIsNotOfTheTalk(string first, string second, int scenes)
+    {
+        SniffEvent one = Event(1, 3000, SniffEventType.Chat, "a", "Welcome."), other = Event(2, 8000, SniffEventType.Chat, "b", "Greetings.");
+        (one.Target, other.Target) = (first, second);
+        SniffObjectInfo[] objects = [At("a", 0), At("b", 10)];
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry) = (UniversalHighGuid.Creature, o.Guid[0]);
+        Assert.That(SceneExtractor.Find([one, other], objects, 0), Has.Count.EqualTo(scenes));
+    }
+
     [TestCase(4000, true)]
     [TestCase(500, false, Description = "it was on its way before the scene, too")]
     public void WhatCarriesAnActorBelongsToTheSceneWhenItSetsOff(long firstMove, bool isActor)
