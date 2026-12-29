@@ -11,14 +11,18 @@ internal sealed class DropLevels(ICachedDatabaseProvider database)
 {
     /// <summary>One or two rows can be mistakes.</summary>
     private const int EnoughSources = 5;
+    /// <summary>So many levels are no mistake: it is of other zones.</summary>
+    private const int FarHigher = 15;
 
     private Dictionary<uint, short>? levelOfLoot;
 
-    /// <returns>of the lowest creature which drops it, null = too few drop it, or their levels are not known</returns>
-    public short? LowestOf(UsualDrop drop)
+    /// <summary>Only creatures of higher levels drop it.</summary>
+    public bool IsOnlyOfHigher(UsualDrop drop, short level) => drop.LootIds is { Count: > 0 } ids && LowestOf(ids) is { } lowest &&
+        lowest > (ids.Count >= EnoughSources ? level : level + FarHigher);
+
+    /// <returns>of the lowest creature with one of these loots, null = their levels are not known</returns>
+    private short? LowestOf(IEnumerable<uint> ids)
     {
-        if (drop.LootIds is not { Count: >= EnoughSources } ids)
-            return null;
         levelOfLoot ??= Load();
         short lowest = short.MaxValue;
         foreach (var id in ids)

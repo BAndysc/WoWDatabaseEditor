@@ -168,7 +168,7 @@ public class LootExtractor : ISniffCandidateExtractor
         missing.RemoveAll(i => !i.Key.IsCurrency && everywhere.Any(u => u.Item == i.Key.Id));
         List<int> ofHigherLevels = [];
         if (type == LootSourceType.Creature && levelsOfNewer != null && database.GetCachedCreatureTemplate(entry) is { MaxLevel: > 0 and var level })
-            ofHigherLevels = [.. missing.Select(i => i.Key).Where(i => !i.IsCurrency && levelsOfNewer.LowestOf(usual.GetValueOrDefault(i.Id)) > level).Select(i => i.Id)];
+            ofHigherLevels = [.. missing.Select(i => i.Key).Where(i => !i.IsCurrency && levelsOfNewer.IsOnlyOfHigher(usual.GetValueOrDefault(i.Id), level)).Select(i => i.Id)];
         missing.RemoveAll(i => !i.Key.IsCurrency && ofHigherLevels.Contains(i.Key.Id));
         List<int> replaced = levelsOfNewer == null || missing.Count == 0 || ids.Count != 1 ? []
             : [.. (await database.GetLoot(type, ids[0])).Where(l => !l.IsReference() && l.Reference == 0 && !l.IsCurrency() && !l.QuestRequired && IsGone(l.Chance, seen.Openings)
