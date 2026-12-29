@@ -25,8 +25,6 @@ internal static class SpellListSpells
     private const int UpdateMs = 1200;
     /// <summary>The pauses of what is cast all the time differ by at most this: more is a timer.</summary>
     private const int ChainSpreadMs = 2 * UpdateMs;
-    /// <summary>Whoever is farther away is not in melee.</summary>
-    private const int MeleeRange = 5;
     /// <summary>The targets of the lists know only a few amounts of lost health. So much more or less is the same.</summary>
     private const int SameHealthPct = 5;
 
@@ -73,7 +71,7 @@ internal static class SpellListSpells
     {
         var ownMin = spells.Exists(cast.Spell) ? spells.GetSpellRange(cast.Spell)?.Min ?? 0 : 0;
         return cast.RangeMin <= MathF.Ceiling(ownMin) ? SpellListTarget.Victim
-            : cast.RangeMin <= MeleeRange ? SpellListTarget.VictimNotInMelee : null;
+            : cast.RangeMin <= CombatPlanner.MeleeRange ? SpellListTarget.VictimNotInMelee : null;
     }
 
     private static SpellListTarget? FriendWhoLost(int pct) => pct switch
@@ -126,7 +124,7 @@ internal static class SpellListSpells
         {
             SpellListTarget.Self => cast with { Target = CombatTarget.Self },
             SpellListTarget.VictimWithoutAura => cast with { NeedsNoAura = true },
-            SpellListTarget.VictimNotInMelee => cast with { Cast = CombatCast.Range, RangeMin = MeleeRange, RangeMax = SceneStep.UsualSearch },
+            SpellListTarget.VictimNotInMelee => cast with { Cast = CombatCast.Range, RangeMin = CombatPlanner.MeleeRange, RangeMax = SceneStep.UsualSearch },
             SpellListTarget.RandomPlayer => cast with { Target = CombatTarget.RandomEnemy },
             SpellListTarget.RandomPlayerWithoutAura => cast with { Target = CombatTarget.RandomEnemy, NeedsNoAura = true },
             SpellListTarget.RandomPlayerNotTop => cast with { Target = CombatTarget.RandomEnemyButVictim },

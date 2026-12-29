@@ -258,6 +258,18 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
+    [TestCase(5, 4, VerificationResult.Differs)]
+    [TestCase(5, 1, VerificationResult.Confirmed)]
+    [TestCase(0, 4, VerificationResult.Confirmed)]
+    public void ACastInMeleeWaitsForNoDistance(int rangeMin, int inMelee, VerificationResult result)
+    {
+        Fought(Bolt, [1000, 11000], [1000, 11000], [1000, 11000], [1000, 11000]);
+        fights.Spells[Bolt].OnOthers = 4;
+        fights.Spells[Bolt].InMelee = inMelee;
+        Casts(new CombatSpell { Spell = Bolt, Cast = CombatCast.Range, Target = CombatTarget.Victim, RangeMin = rangeMin, RangeMax = 30, RepeatMin = 10000, RepeatMax = 11000 });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
+    }
+
     /// <summary>The event tells no moment, but the sniff does.</summary>
     [TestCase(1, VerificationResult.CantTell)]
     [TestCase(5, VerificationResult.Differs)]

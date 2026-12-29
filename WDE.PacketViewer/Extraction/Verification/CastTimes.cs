@@ -15,7 +15,6 @@ internal sealed class CastTimes(CreatureComparison comparison)
     private const int MaxOccasionsInFight = EnoughOccasions - 1;
     /// <summary>A creature which casts from there is always in the range.</summary>
     private const int LongRange = 30;
-    private const int MeleeRange = 5;
     /// <summary>What a creature does when it gets an enemy is seen even in a fight which is that short.</summary>
     private const int OpeningMs = 500;
     /// <summary>One hit rarely takes so much, in percent.</summary>
@@ -114,6 +113,8 @@ internal sealed class CastTimes(CreatureComparison comparison)
     /// <summary>Without a first time the event comes as soon as the enemy is in the range.</summary>
     private static IEnumerable<CastProblem> RangeProblems(ScriptedCast cast, CombatSpell how, CombatObservation seen)
     {
+        if (how.RangeMin >= CombatPlanner.MeleeRange && seen.IsCastInMelee)
+            yield return new CastProblem(ScriptFaults.Moment, $"{seen.InMelee} of {seen.OnOthers} casts came while it hit its victim with its weapon, and the event waits until that one is {how.RangeMin} yd away: rather a timer");
         if (cast.Chance == Always && how.RangeMin == 0 && seen.First.Count >= EnoughOccasions && seen.First.Min() > TimerComparison.LateMs)
             yield return new CastProblem(ScriptFaults.Moment, $"No fight began with it, the first casts came after {TimeRange.Of(seen.First)} ({seen.First.Count} seen), and an event of the range casts it as soon as the enemy is close: rather a timer");
     }
@@ -161,7 +162,7 @@ internal sealed class CastTimes(CreatureComparison comparison)
         // the victim can be too close for the next one, nothing tells where it was
         var isAlwaysDue = cast.Chance == Always && how is not { Cast: CombatCast.Range, RangeMin: > 0 };
         // (a shooter whose enemy came to it stops)
-        if ((how.IsMainSpell || how.RepeatMin <= CombatPlanner.MainSpellMs && seen.Range is { Max: > MeleeRange }) && seen.FightsWith < FightsOfShooter && seen.Repeat.Count < FightsOfShooter)
+        if ((how.IsMainSpell || how.RepeatMin <= CombatPlanner.MainSpellMs && seen.Range is { Max: > CombatPlanner.MeleeRange }) && seen.FightsWith < FightsOfShooter && seen.Repeat.Count < FightsOfShooter)
             isAlwaysDue = false;
         var timer = new TimeRange(how.RepeatMin, how.RepeatMax);
         if (Compare(seen.Repeat, timer) is { } repeat)

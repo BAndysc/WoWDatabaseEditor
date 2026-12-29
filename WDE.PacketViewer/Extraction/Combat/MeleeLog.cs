@@ -68,6 +68,22 @@ public sealed class MeleeLog
             ? list[before].Other : null;
     }
 
+    /// <summary>A usual pause between two blows, and as much for the bar of a cast between them.</summary>
+    private const int InReachMs = 4000;
+
+    /// <summary>It hits this one with its weapon right before and right after this time: the two are next to each other.</summary>
+    public bool IsNextTo(string attacker, string victim, long timeMs) =>
+        FirstVictimOf(attacker, timeMs, timeMs + InReachMs) == victim && LastVictimOf(attacker, timeMs - InReachMs, timeMs - 1) == victim;
+
+    private string? LastVictimOf(string attacker, long fromMs, long untilMs)
+    {
+        if (swings.TryGetValue(attacker, out var list))
+            for (int i = list.LastUntil(untilMs, static swing => swing.TimeMs); i >= 0 && list[i].TimeMs >= fromMs; --i)
+                if (list[i].IsAttack)
+                    return list[i].Other;
+        return null;
+    }
+
     /// <summary>More than one fights with it around this time.</summary>
     public bool HasSeveralEnemies(string unit, long timeMs)
     {

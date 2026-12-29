@@ -52,6 +52,10 @@ public sealed class CombatObservation
     /// <summary>The ones of them when others fought with it, too.</summary>
     public int OnVictimOfSeveral { get; set; }
     public int OnOtherEnemy { get; set; }
+    /// <summary>The ones on a victim next to the creature.</summary>
+    public int InMelee { get; set; }
+    /// <summary>Most casts are on somebody next to the creature: an event which waits for a distance would never cast it.</summary>
+    public bool IsCastInMelee => InMelee >= EnoughAims && InMelee * 2 > OnOthers;
     /// <summary>The casts which came twice in the same moment.</summary>
     public int Twice { get; set; }
     /// <summary>Most casts come in pairs: two events do it.</summary>
@@ -97,6 +101,8 @@ public sealed class CombatObservation
             OnCreatures++;
         if (cast.HasBar)
             WithBar++;
+        if (cast.InMelee)
+            InMelee++;
         switch (cast.Aim)
         {
             case CastAim.Victim:

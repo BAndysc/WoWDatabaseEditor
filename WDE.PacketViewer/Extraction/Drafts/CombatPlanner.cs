@@ -33,7 +33,8 @@ public static class CombatPlanner
     private const int NotAtOnceMs = 2000;
     /// <summary>An enemy is in melee range by then.</summary>
     private const int ReachesEnemyMs = 6000;
-    private const int MeleeRange = 5;
+    /// <summary>Whoever is farther away is not in melee.</summary>
+    internal const int MeleeRange = 5;
     private const int BowRange = 30;
 
     /// <returns>one event, or two for a heal of itself and of friends</returns>
@@ -190,6 +191,7 @@ public static class CombatPlanner
         // it would cast as soon as the enemy is there, not only later
         // each of many fights begins with it, no matter how far away the enemy is
         CombatCast.Range when seen.First.Count >= CombatTimes.ManySamples && seen.FightsWithout == 0 && seen.BeginsFights(AggroMs) => false,
+        CombatCast.Range when seen.IsCastInMelee && CombatTimes.Median(precedents.Select(p => p.Cast.RangeMin)) >= MeleeRange => false,
         CombatCast.Range => seen.First.Count < 2 || seen.First.Min() <= ReachesEnemyMs || CombatTimes.Median(precedents.Select(p => p.Cast.RangeMin)) > MeleeRange,
         _ => !IsFromAfar(seen) && !IsOfLowHealth(seen)
     };

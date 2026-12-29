@@ -22,6 +22,11 @@ public class MeleeLogTests
     [TestCase(70000, null, TestName = "It is over")]
     public void TheVictimIsTheOneBeforeAndAfter(long time, string? victim) => Assert.That(log.VictimAt("boss", time), Is.EqualTo(victim));
 
+    [TestCase("tank", 1500, true)]
+    [TestCase("mage", 1500, false)]
+    [TestCase("mage", 30000, false, Description = "too far from both blows")]
+    public void WhoIsHitBeforeAndAfterIsNextToIt(string victim, long time, bool isNext) => Assert.That(log.IsNextTo("boss", victim, time), Is.EqualTo(isNext));
+
     [Test]
     public void WhoDiesRightAfterTheCastDidNotTurnBack()
     {
