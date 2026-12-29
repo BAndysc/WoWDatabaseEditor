@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -17,6 +18,18 @@ public class VendorAndQuestTextExtractorTests
         var sniffed = new[] { Item(1, 0), Item(3, 2), Item(2, cost: 6), Item(4, 0), Item(4) };
         Assert.That(VendorExtractor.Missing(sniffed, known, true), Is.EqualTo(new[] { Item(3, 2), Item(2, cost: 6), Item(4) }));
         Assert.That(VendorExtractor.Missing(sniffed, known, false).Select(i => i.Item), Is.EqualTo(new[] { 3, 4 }));
+    }
+
+    [Test]
+    public void OldRewardsForGoldAreLeftOut()
+    {
+        VendorItemRow[] tokens = [Item(1, cost: 5), Item(2, cost: 5), Item(3)], gold = [Item(1, cost: 5), Item(2), Item(3)];
+        List<VendorItemRow> sniffed = [Item(1), Item(4), Item(5, cost: 7)];
+        List<VendorItemRow> ofTokens = [.. sniffed], ofGold = [.. sniffed];
+        Assert.That(VendorExtractor.RemoveRepriced(ofTokens, tokens), Is.EqualTo(2));
+        Assert.That(ofTokens, Is.EqualTo(new[] { Item(5, cost: 7) }));
+        Assert.That(VendorExtractor.RemoveRepriced(ofGold, gold), Is.EqualTo(1), "only the one with a price of its own");
+        Assert.That(ofGold, Is.EqualTo(new[] { Item(4), Item(5, cost: 7) }));
     }
 
     [Test]

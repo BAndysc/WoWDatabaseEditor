@@ -26,19 +26,23 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     private const uint TemplateNpcFlags = 0x7FFFFFF & ~(uint)(GameDefines.NpcFlags.Unk1 | GameDefines.NpcFlags.Unk2 |
                                                               GameDefines.NpcFlags.SpellClick | GameDefines.NpcFlags.PlayerVehicle |
                                                               GameDefines.NpcFlags.Gossip);
+    private const uint VendorNpcFlags = (uint)(GameDefines.NpcFlags.Vendor | GameDefines.NpcFlags.VendorAmmo | GameDefines.NpcFlags.VendorFood |
+                                               GameDefines.NpcFlags.VendorPoison | GameDefines.NpcFlags.VendorReagent);
     private const float SameSpeed = 0.01f;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IParameterFactory parameters;
     private readonly IQueryGenerator<CreatureTemplateUpdate> templates;
+    private readonly IVendorItemProvider? vendors;
     private readonly bool sameNpcFlags;
 
     public CreatureTemplateExtractor(ICachedDatabaseProvider database, IParameterFactory parameters,
-        IQueryGenerator<CreatureTemplateUpdate> templates, ICurrentCoreVersion core)
+        IQueryGenerator<CreatureTemplateUpdate> templates, ICurrentCoreVersion core, IEnumerable<IVendorItemProvider> vendors)
     {
         this.database = database;
         this.parameters = parameters;
         this.templates = templates;
+        this.vendors = vendors.FirstOrDefault();
         // the first client had other numbers, no client which is sniffed today has them
         sameNpcFlags = core.Current.Version.Major > 1;
     }
@@ -80,7 +84,9 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         return update is { Faction: null, AddNpcFlags: null, SpeedWalk: null, SpeedRun: null } ? null : update;
     }
 
-    public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    private async Task<bool> SellsSomething(uint entry) => vendors != null && (await vendors.GetItems(entry)).Count > 0;
+
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var factions = parameters.Factory("FactionTemplateParameter");
         var npcFlags = parameters.Factory("NpcFlagParameter");
@@ -93,6 +99,13 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
             var units = group.ToList();
             var update = Compare(template, units.Select(u => u.First.Look!).ToList(), sameNpcFlags);
             var notes = new List<string>();
+            // later clients made vendors of others: without items it would be an empty shop
+            if (update?.AddNpcFlags is { } added && (added & VendorNpcFlags) != 0 && context.AgeOf(units[0]).IsNewer && !await SellsSomething(entry))
+            {
+                var others = added & ~VendorNpcFlags;
+                update = update.Value with { AddNpcFlags = others == 0 ? null : others };
+                notes.Add("The flag of vendors is left out: it sells nothing in the database, and the sniff is of a newer client");
+            }
             // of a newer client, this one can't show it
             if (update is { Faction: { } sniffedFaction } && factions.Items is { Count: > 0 } known && !known.ContainsKey(sniffedFaction))
             {
@@ -140,7 +153,6 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 CreateQuery = changes ? _ => Task.FromResult<IQuery?>(templates.Update(update!.Value)) : null
             });
         }
-        return Task.CompletedTask;
     }
 
     private static string Speed(float speed) => speed.ToString("0.####", CultureInfo.InvariantCulture);

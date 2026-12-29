@@ -41,6 +41,16 @@ public class VendorExtractor : ISniffCandidateExtractor
         return sniffed.Where(s => taken.Add((s.Item, TypeOf(s.Type), compareCost ? s.ExtendedCost : 0))).Select(s => s with { Type = TypeOf(s.Type) }).ToList();
     }
 
+    /// <summary>Old rewards were bought with tokens and badges, later clients sell many of them for gold: then an old item has no
+    /// price in gold, and would be free.</summary>
+    /// <returns>how many were taken out of <paramref name="missing"/></returns>
+    public static int RemoveRepriced(List<VendorItemRow> missing, IReadOnlyList<VendorItemRow> known)
+    {
+        var withCost = known.Where(k => k.ExtendedCost != 0).Select(k => k.Item).ToHashSet();
+        var takesTokens = withCost.Count * 2 > known.Count;
+        return missing.RemoveAll(m => m.ExtendedCost == 0 && (takesTokens || withCost.Contains(m.Item)));
+    }
+
     private Dictionary<long, SelectOption>? OptionsOf(VendorItemRow item) =>
         parameters.Factory(item.Type == TypeCurrency ? "CurrencyTypeParameter" : "ItemParameter").Items;
 
@@ -63,10 +73,14 @@ public class VendorExtractor : ISniffCandidateExtractor
             var known = await vendors.GetItems(entry);
             var missing = Missing(sniffed, known, vendors.HasExtendedCost);
             var unknown = missing.RemoveAll(i => !Exists(i));
+            var isNewer = context.Sniffs.Any(s => new SniffAge(s.ClientMajorVersion, context.CoreMajorVersion).IsNewer && s.VendorLists.Exists(l => l.Entry == entry));
+            var repriced = isNewer && vendors.HasExtendedCost ? RemoveRepriced(missing, known) : 0;
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
             var notes = new List<string>();
+            if (repriced > 0)
+                notes.Add($"Left out: {repriced} items for gold, because the vendor takes something else in the database. The newer client changed the prices");
             if (known.Count == 0)
                 notes.Add("The vendor sells nothing in the database");
             var notSeen = Missing(known, sniffed, vendors.HasExtendedCost).Count;
@@ -84,7 +98,7 @@ public class VendorExtractor : ISniffCandidateExtractor
             {
                 Id = $"vendor:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 Packets = lists.Select(l => l.Packet).Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = limited > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+                Confidence = limited > 0 || isNewer ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) sells the same as in the database"
                     : $"{template.Name} ({entry}) sells {missing.Count} more {(missing.Count == 1 ? "item" : "items")}",
                 Details = new
