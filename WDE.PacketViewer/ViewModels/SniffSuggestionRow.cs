@@ -68,7 +68,7 @@ public class SniffSuggestionViewModel : SniffSuggestionRow
     public SniffCandidate Candidate { get; }
     /// <summary>What is known about its draft since that was opened.</summary>
     public IReadOnlyList<string> NotesOfDraft { get; set; } = [];
-    public IEnumerable<string> Notes => NotesOfDraft.Concat(Candidate.Notes);
+    public IEnumerable<string> Notes => NotesOfDraft.Concat(Candidate.Notes).Select(NoteForPeople.Of);
     public override ImageUri Icon => Candidate.Title.StartsWith(GameObjectPrefix, StringComparison.Ordinal) ? GameObjectIcon : base.Icon;
     /// <summary>The creature, object or quest it is about.</summary>
     public string Subject { get; }

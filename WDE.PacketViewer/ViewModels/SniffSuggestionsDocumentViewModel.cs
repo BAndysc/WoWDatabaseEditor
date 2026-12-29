@@ -529,7 +529,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             ShowNotes(Selected);
             // the user is in the script editor now and does not see the notes
             if (DraftQuestion.In(suggestion.NotesOfDraft) is { Count: > 0 } questions)
-                await Message("Decide before you save the draft", string.Join("\n\n", questions) + (suggestion.NotesOfDraft.Count > questions.Count ? "\n\nWhat else there is to know about the draft is shown with the suggestion." : ""));
+                await Message("Decide before you save the draft", string.Join("\n\n", questions.Select(NoteForPeople.Of)) + (suggestion.NotesOfDraft.Count > questions.Count ? "\n\nWhat else there is to know about the draft is shown with the suggestion." : ""));
         }
         catch (McpToolException e)
         {
