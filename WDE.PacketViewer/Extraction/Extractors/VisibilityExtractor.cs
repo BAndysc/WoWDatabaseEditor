@@ -26,6 +26,8 @@ public class VisibilityExtractor : ISniffCandidateExtractor
     // a few sightings can be a chance (the server moved the player and told of all around its new place)
     private const int FewestSightings = 3;
     private const int SightingsToBeSure = 8;
+    /// <summary>Each one is a query.</summary>
+    private const int MostSpawnsToLook = 50;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
@@ -57,8 +59,21 @@ public class VisibilityExtractor : ISniffCandidateExtractor
                 continue;
             var current = await database.GetCreatureTemplateAddon(creatures.Key);
             if (!IsEnough(current, distance) || context.IncludeExisting)
-                result.Add(Suggest([.. creatures], distance, seen, told != null, current));
+                result.Add(Suggest([.. creatures], distance, seen, told != null, current, await FindOwnRows(context.CreatureSpawns.GetValueOrDefault(creatures.Key) ?? [])));
         }
+    }
+
+    /// <summary>The rows of single spawns, for which the one of the entry does not count.</summary>
+    /// <returns>null = there are too many spawns to look</returns>
+    private async Task<IReadOnlyList<ICreatureAddon>?> FindOwnRows(IReadOnlyList<ICreature> spawns)
+    {
+        if (spawns.Count > MostSpawnsToLook)
+            return null;
+        var rows = new List<ICreatureAddon>();
+        foreach (var spawn in spawns)
+            if (await database.GetCreatureAddon(spawn.Entry, spawn.Guid) is { } row)
+                rows.Add(row);
+        return rows;
     }
 
     /// <summary>How far the player sees on each map, from all the sniffs together.</summary>
@@ -92,16 +107,17 @@ public class VisibilityExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>(seen from 180 yards says nothing against a range which is longer than that)</summary>
-    private static bool IsEnough(ICreatureTemplateAddon? current, VisibilityDistance seen) => Reach(DistanceOf(current)) >= Reach(seen);
+    private static bool IsEnough(IBaseCreatureAddon? current, VisibilityDistance seen) => Reach(DistanceOf(current)) >= Reach(seen);
 
-    private static VisibilityDistance DistanceOf(ICreatureTemplateAddon? addon) => (VisibilityDistance)(addon?.VisibilityDistanceType ?? 0);
+    private static VisibilityDistance DistanceOf(IBaseCreatureAddon? addon) => (VisibilityDistance)(addon?.VisibilityDistanceType ?? 0);
 
     /// <param name="units">of the entry</param>
     /// <param name="sniffed">what it should have</param>
     /// <param name="seen">null = the player did not see it from far away</param>
     /// <param name="isTold">by the server, the distance is no guess then</param>
     /// <param name="template">of the database</param>
-    private SniffCandidate Suggest(IReadOnlyList<SniffedObject> units, VisibilityDistance sniffed, FarSightings? seen, bool isTold, ICreatureTemplateAddon? template)
+    /// <param name="ownRows">of the spawns, null = not known</param>
+    private SniffCandidate Suggest(IReadOnlyList<SniffedObject> units, VisibilityDistance sniffed, FarSightings? seen, bool isTold, ICreatureTemplateAddon? template, IReadOnlyList<ICreatureAddon>? ownRows)
     {
         var (unit, current) = (units[0], DistanceOf(template));
         bool isEnough = IsEnough(template, sniffed);
@@ -111,7 +127,10 @@ public class VisibilityExtractor : ISniffCandidateExtractor
         if (seen is { } far)
             notes.Add($"Came into the range of the player from {far.Usual:0} yards, {far.Far} of {far.All} times from further away than the rest");
         notes.Add($"The database has {Name(current)}");
-        if (!isEnough)
+        List<ICreatureAddon> shorter = isEnough ? [] : [.. (ownRows ?? []).Where(row => !IsEnough(row, sniffed))];
+        if (shorter.Count > 0)
+            notes.Add($"{shorter.Count} spawn(s) have a creature_addon row of their own, which counts instead of the one of the entry: they get it, too");
+        else if (!isEnough && ownRows == null)
             notes.Add("Spawns with a creature_addon row of their own keep what that row says");
         if (sniffed == VisibilityDistance.Infinite && !isTold)
             notes.Add("Further than any range of the cores: it may also be shown by a script, or be part of a scene");
@@ -129,8 +148,22 @@ public class VisibilityExtractor : ISniffCandidateExtractor
             Title = $"{unit.Name} ({unit.Entry}): {(isTold ? "" : $"seen from {seen?.Usual:0} yards, ")}visibility distance {Name(sniffed)}",
             Details = new { seenFrom = seen?.Usual is { } yards ? MathF.Round(yards) : (float?)null, farSightings = seen?.Far, sightings = seen?.All, visibilityDistanceType = (uint)sniffed, current = (uint)current },
             // nothing to change where the database lets it be seen from as far already, or further
-            CreateQuery = isEnough ? null : _ => Task.FromResult<IQuery?>(addons.TryUpdate(update))
+            CreateQuery = isEnough ? null : _ => Task.FromResult(QueryOf(update, shorter))
         };
+    }
+
+    /// <param name="ofEntry">for the row of the entry</param>
+    /// <param name="ownRows">rows of spawns which get the same</param>
+    private IQuery? QueryOf(CreatureAddonUpdate ofEntry, IReadOnlyList<ICreatureAddon> ownRows)
+    {
+        if (ownRows.Count == 0 || addons.TryUpdate(ofEntry) is not { } first)
+            return addons.TryUpdate(ofEntry);
+        var query = Queries.BeginTransaction(DataDatabaseType.World);
+        query.Add(first);
+        foreach (var row in ownRows)
+            if (addons.TryUpdate(new CreatureAddonUpdate { Key = row.Guid, IsTemplate = false, RowExists = true, Current = row, VisibilityDistanceType = ofEntry.VisibilityDistanceType, Comment = ofEntry.Comment }) is { } ofSpawn)
+                query.Add(ofSpawn);
+        return query.Close();
     }
 
     /// <summary>How far each of the ranges reaches, to tell which of two is the longer one.</summary>
