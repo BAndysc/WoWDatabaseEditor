@@ -4,6 +4,7 @@ using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
@@ -43,4 +44,14 @@ public class SpellTargetSpawnsTests
 
     [Test]
     public void SeveralOnesAreOfTheEntry() => Assert.That(Find("far", "near"), Is.Null);
+
+    [TestCase(6u, false, true, Description = "a condition for another creature")]
+    [TestCase(5u, false, false)]
+    [TestCase(6u, true, false, Description = "by an aura: who knows")]
+    public void TheDatabaseCanLetItHitOnlyOthers(uint known, bool hasOther, bool missesAll)
+    {
+        var other = new SpellTargetEntry(SpellTargetKind.Creature, known);
+        var check = new CheckedSpellTargets(null!, [(Bunny, 3)], new KnownSpellTargets([other], hasOther), other == Bunny ? [] : [Bunny]);
+        Assert.That(check.MissesAll, Is.EqualTo(missesAll));
+    }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
@@ -34,17 +35,19 @@ public class CreatureDrafter
     private readonly IDbcSpellService spells;
     private readonly EmoteNames emotes;
     private readonly SpellTargetCheck spellTargets;
+    private readonly ICurrentCoreVersion core;
     private readonly ISniffScriptReader? reader;
     private readonly ISniffScriptComposer? composer;
 
     public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, EmoteNames emotes, SpellTargetCheck spellTargets,
-        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers)
+        IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core)
     {
         this.database = database;
         this.extraction = extraction;
         this.spells = spells;
         this.emotes = emotes;
         this.spellTargets = spellTargets;
+        this.core = core;
         reader = readers.FirstOrDefault();
         composer = composers.FirstOrDefault();
     }
@@ -138,7 +141,9 @@ public class CreatureDrafter
         var final = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
         var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
         var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !existing.IsEmpty);
-        IReadOnlyList<string> notes = [.. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
+        var swapped = ignoreExisting ? null
+            : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
+        IReadOnlyList<string> notes = [.. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
             .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
         var questions = DraftQuestion.In(notes);
         return new CreatureDraft

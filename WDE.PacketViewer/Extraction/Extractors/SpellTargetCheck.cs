@@ -24,6 +24,9 @@ public sealed record CheckedSpellTargets(SeenSpellTargets Seen, IReadOnlyList<(S
     /// <summary>Players and creatures alike: it works without any rows.</summary>
     public bool HitsAll => !Seen.Search.IsNearby && Known.IsEmpty && (HitsCritters || Seen.Hits.Keys.Select(h => h.Kind).Distinct().Count() > 1);
 
+    /// <summary>The database only lets it hit others than the seen ones.</summary>
+    public bool MissesAll => Known is { HasOther: false, Targets.Count: > 0 } && Missing.Count == Hits.Count;
+
     public string Id => $"{SpellTargetExtractor.CandidateKind}:{Seen.Spell}";
 }
 
@@ -71,8 +74,10 @@ public class SpellTargetCheck
         if (targets == null || casts.Where(s => SpellTargetSearch.Of(spells, s) != null).ToHashSet() is not { Count: > 0 } wanted)
             return notes;
         foreach (var seen in SpellTargetFinder.Find(sniffs, spells, wanted))
-            if (await Compare(seen) is { Known.IsEmpty: true, HitsAll: false } check)
-                notes.Add($"{spells.Named(seen.Spell)} looks for its targets by their entry, but the database does not say which one: {EffectOf(seen.Search)}. " +
+            if (await Compare(seen) is { HitsAll: false } check && (check.Known.IsEmpty || check.MissesAll))
+                notes.Add((check.MissesAll
+                              ? $"The database only lets {spells.Named(seen.Spell)} hit {string.Join(", ", check.Known.Targets.Take(MaxShown).Select(Describe))}: none of them was hit here. "
+                              : $"{spells.Named(seen.Spell)} looks for its targets by their entry, but the database does not say which one: {EffectOf(seen.Search)}. ") +
                           $"In the sniff it hit {string.Join(", ", check.Hits.Take(MaxShown).Select(h => Describe(h.Target)))}: sniff_apply_candidates with '{check.Id}' adds that");
         return notes;
     }
