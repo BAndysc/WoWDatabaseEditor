@@ -85,6 +85,10 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var inFights = fights.Fights.SelectMany(f => f.Casts).Where(c => c.Spell == spell).Select(c => c.Packet).ToHashSet();
         if (casts.Where(packet => !inFights.Contains(packet)).ToList() is { Count: > 0 } inPeace)
             part.Plausible($"Cast {inPeace.Count} times, the pauses are not compared", inPeace);
+        else if (fights.SpellsBetweenFights.Contains(spell))
+            part.Confirm("When a fight is over, or right before one begins without an enemy in sight", casts);
+        else if (fights.CommonSpells.Contains(spell))
+            part.CantTell("Several creatures cast it in the same moment, again and again: one signal makes all of them cast it", casts);
         else
             part.Differ($"It was cast {casts.Count} times, but only in fights", casts);
     }

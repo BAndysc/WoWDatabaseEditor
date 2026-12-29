@@ -338,6 +338,11 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
 
     private void SeeEnemy(Unit unit, uint entry, SniffEvent e)
     {
+        // (the client was not told that the last fight was over)
+        if (unit.Fight != null && !(e.TimeMs - unit.ReactedAt <= SameUpdateMs))
+            foreach (var cast in unit.LastCasts)
+                if (cast.IsOnSelf && e.TimeMs - cast.TimeMs <= SameUpdateMs)
+                    RecordOf(entry).Moments[cast.Spell].AtEnter++;
         unit.ReactedAt = e.TimeMs;
         if (unit.Fight != null && e.TimeMs - unit.WentOnAt <= OpeningMs)
             Begin(unit, entry, e, e.TimeMs);

@@ -30,12 +30,18 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
 
     private readonly ILookup<uint, SniffedObject> ofEntry = creatures.Where(c => c is { Position: not null, IsGameObject: false }).ToLookup(c => c.Entry);
 
+    /// <summary>In percent, of the creatures of an entry: with many of them a pair fits by chance.</summary>
+    private const int MostAnswer = 50;
+
     /// <returns>the clearest one, null = the creatures of the entry gesture alone</returns>
     public TalkPartner? Of(uint entry)
     {
         TalkPartner? best = null, answers = null;
         var bestMeetings = LeastMeetings;
+        var (gesturing, answering) = (0, 0);
         foreach (var unit in ofEntry[entry])
+        {
+            var isAnswering = false;
             foreach (var other in creatures)
             {
                 if (other == unit || other.IsGameObject || other.Map != unit.Map || other.Position is not { } at || Vector3.Distance(at, unit.Position!.Value) is not (<= TalkYards and var yards))
@@ -44,11 +50,19 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
                 {
                     if (MeetingsWhenIndependent(EmotesOf(sniff, unit), EmotesOf(sniff, other)) is { } meetings && meetings > bestMeetings)
                         (best, bestMeetings) = (new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString), meetings);
-                    if (answers == null && other.Entry != entry && AreAnswers(EmotesOf(sniff, unit), DeedsOf(sniff, other)))
-                        answers = new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString, IsAnswer: true);
+                    if (!isAnswering && other.Entry != entry && AreAnswers(EmotesOf(sniff, unit), DeedsOf(sniff, other)))
+                    {
+                        isAnswering = true;
+                        answers ??= new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString, IsAnswer: true);
+                    }
                 }
             }
-        return answers ?? best;
+            if (isAnswering)
+                ++answering;
+            if (isAnswering || unit.Sightings.Exists(s => EmotesOf(s.Sniff, unit).Count >= FewestAnswers))
+                ++gesturing;
+        }
+        return answering > 0 && Amounts.IsAtLeast(answering, gesturing, MostAnswer) ? answers : best;
     }
 
     /// <summary>All that it says, with and without words.</summary>
@@ -62,8 +76,11 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
     {
         if (gestures.Count < FewestAnswers || deeds.Count < 2 || deeds[^1] <= deeds[0])
             return false;
-        // (with so many deeds any gesture comes some time after one of them)
-        var chance = (gestures.Count - 1) * 2.0 * SameDelayMs * deeds.Count / (deeds[^1] - deeds[0]);
+        // (with so many deeds any gesture comes some time after one of them, and each of the deeds before it can be the one)
+        // (the usual pause: for a part of the time they were out of sight)
+        var pauses = deeds.Zip(deeds.Skip(1), (one, next) => next - one).Order().ToList();
+        var frequency = 1.0 / Math.Max(1, pauses[pauses.Count / 2]);
+        var chance = (gestures.Count - 1) * 2.0 * SameDelayMs * frequency * Math.Max(1, LongestAnswerMs * frequency);
         if (chance > ChanceOfAnswers || IsTimer(gestures))
             return false;
         var delays = gestures.Select(g => deeds.Select(d => g - d).Where(delay => delay is > TogetherMs and <= LongestAnswerMs).ToList()).ToList();

@@ -27,6 +27,13 @@ public class TalkPartnersTests
         Assert.That(TalkPartners.AreAnswers(gestures, [0, 14500, 20656, 200_000, 214_500, 220_656]), Is.EqualTo(isAnswer));
 
     [Test]
+    public void WhoWasOutOfSightForLongDoesNotGestureSeldom()
+    {
+        long[] gestures = [4000, 10000, 18000, 24000, 31000, 37000], deeds = [0, 6000, 14000, 20000, 29000, 34000];
+        Assert.That(TalkPartners.AreAnswers([.. gestures, .. gestures.Select(g => g * 11 / 10 + 5_000_000)], [.. deeds, .. deeds.Select(d => d + 5_000_000)]), Is.False);
+    }
+
+    [Test]
     public void TwoEqualTimersKeepTheirDistance() => Assert.That(TalkPartners.AreAnswers(Times(20, 60000, 3000), Times(20, 60000)), Is.False);
 
     [Test]

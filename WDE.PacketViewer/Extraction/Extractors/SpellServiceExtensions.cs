@@ -186,9 +186,11 @@ internal static class SpellServiceExtensions
 
     /// <summary>It does nothing but to mark the caster for a script, and the player sees neither its aura nor a line in the combat log.</summary>
     private static bool IsHiddenMark(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.IsOnCaster(spell) &&
-        !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.ApplyAura)) &&
+        !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.ApplyAura or SpellEffectType.ScriptEffect)) &&
+        !spells.GetSpellsOfScriptEffects(spell).Any() &&
         !spells.HasAura(spell, a => a is not (SpellAuraType.None or SpellAuraType.Dummy)) &&
-        spells.GetAttributes<SpellAttr0>(spell).HasFlag(SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog);
+        spells.GetAttributes<SpellAttr0>(spell) is var attributes && (attributes.HasFlag(SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog) ||
+            attributes.HasFlag(SpellAttr0.DoNotLog) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.ScriptEffect)));
 
     private static bool IsOnCaster(this IDbcSpellService spells, uint spell) => !spells.HasTarget(spell, t => t is not (SpellTarget.UnitCaster or SpellTarget.NoTarget));
 
