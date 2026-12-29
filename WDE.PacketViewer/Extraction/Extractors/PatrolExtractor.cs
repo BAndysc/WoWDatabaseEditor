@@ -50,7 +50,9 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        var walkers = context.Creatures.Where(c => !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
+        // somebody else led them, also on a move which goes on after it
+        var charmed = context.Sniffs.SelectMany(s => s.Events).Where(e => e is { Type: SniffEventType.AuraApplied, IsOfCreature: true, Guid: not null, Spell: { } aura } && spells.IsCharm(aura)).Select(e => e.Guid!).ToHashSet();
+        var walkers = context.Creatures.Where(c => !charmed.Contains(c.GuidString) && !c.IsSummon && c.WasAlreadyThere && c.Tracks.Count > 0 && c.RandomRatio <= RandomMovementRatio);
         var stops = new PathStopReader(context.Sniffs, spells, context.StopHabitsOf);
         var walkTogether = await context.FormationsOf(formations);
         // they get one path for all of them

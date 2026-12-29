@@ -210,6 +210,9 @@ internal static class SpellServiceExtensions
     public static bool IsNoTimerSpell(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         (spells.HasEffect(spell, e => e is SpellEffectType.KillCredit or SpellEffectType.KillCredit2 or SpellEffectType.QuestComplete or SpellEffectType.Spawn) || spells.IsBoarding(spell));
 
+    /// <summary>The target goes where the caster wants.</summary>
+    public static bool IsCharm(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a is SpellAuraType.ModCharm or SpellAuraType.ModPossess or SpellAuraType.AoeCharm);
+
     /// <summary>The target runs around on its own.</summary>
     public static bool IsFear(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a is SpellAuraType.ModFear or SpellAuraType.ModFear2 or SpellAuraType.ModConfuse);
 
