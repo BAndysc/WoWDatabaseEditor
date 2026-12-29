@@ -49,6 +49,17 @@ internal abstract class BaseVendorItemProvider : IVendorItemProvider
         return result;
     }
 
+    public async Task<IReadOnlyList<VendorStock>> GetStocks(IReadOnlyCollection<int> items)
+    {
+        if (items.Count == 0)
+            return [];
+        var rows = await executor.ExecuteSelectSql($"SELECT `item`, `maxcount`, `incrtime`, COUNT(*) FROM `{Table.Table}` WHERE `item` IN ({string.Join(", ", items)}) AND `maxcount` > 0 AND `incrtime` > 0 GROUP BY `item`, `maxcount`, `incrtime`");
+        var result = new List<VendorStock>(rows.Rows);
+        foreach (var row in rows)
+            result.Add(new VendorStock(System.Convert.ToInt32(rows.Value(row, 0)), System.Convert.ToUInt32(rows.Value(row, 1)), System.Convert.ToUInt32(rows.Value(row, 2)), System.Convert.ToInt32(rows.Value(row, 3))));
+        return result;
+    }
+
     protected async Task<uint> SelectId(string query)
     {
         var rows = await executor.ExecuteSelectSql(query);

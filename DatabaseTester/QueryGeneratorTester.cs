@@ -387,6 +387,7 @@ public class QueryGeneratorTester
             yield return () =>
             {
                 vendor.GetItems(1).GetAwaiter().GetResult();
+                vendor.GetStocks([1, 2]).GetAwaiter().GetResult();
                 return vendor.Insert(0xFFFFFF - 1, new[] { new VendorItemRow(1, 1, 2, 3, 4, 5, true, "it's"), new VendorItemRow(2, 1, 0, 0, 0, 0, false) });
             };
         }

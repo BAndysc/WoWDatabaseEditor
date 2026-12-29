@@ -10,6 +10,17 @@ public class VendorAndQuestTextExtractorTests
 {
     private static VendorItemRow Item(int item, uint type = 1, uint cost = 0) => new(item, type, cost, 0, 0, 0, false);
 
+    [TestCase(1u, 3u, 3600u, Description = "most vendors have three of them")]
+    [TestCase(4u, 5u, 7200u, Description = "more was left than most have")]
+    [TestCase(9u, 9u, 9000u, Description = "nobody has so many")]
+    [TestCase(0u, 0u, 0u, Description = "it never runs out")]
+    public void ALimitedItemGetsTheStockOfOtherVendors(uint left, uint most, uint restock)
+    {
+        VendorStock[] stocks = [new(1, 3, 3600, 6), new(1, 5, 7200, 2), new(2, 9, 1, 50)];
+        var item = VendorExtractor.WithUsualStock(new VendorItemRow(1, 1, 0, 0, left, 0, false), stocks);
+        Assert.That((item.MaxCount, item.RestockSeconds), Is.EqualTo((most, restock)));
+    }
+
     [Test]
     public void OnlyItemsTheDatabaseDoesNotHaveOnce()
     {
