@@ -32,7 +32,7 @@ public unsafe partial class SniffEventCollector
         if (created.Values.TryGetInt(UpdateFields.UnitCreatedBySpell, out var spell) && spell > 0)
             info.CreatedBySpell = (uint)spell;
 
-        if (info.State != null || spawned)
+        if (spawned)
             return;
         // absent = 0 in a create packet, but a creature without health is a corpse
         if (created.Values.GetIntOrDefault(UpdateFields.UnitHealth) <= 0 ||
@@ -40,7 +40,7 @@ public unsafe partial class SniffEventCollector
             return;
         var bytes1 = created.Values.GetIntOrDefault(UpdateFields.UnitBytes1);
         var bytes2 = created.Values.GetIntOrDefault(UpdateFields.UnitBytes2);
-        info.State = new SniffCreatureState
+        info.State ??= new SniffCreatureState
         {
             Time = basePacket.Time.ToDateTime(),
             Packet = basePacket.Number,
@@ -52,6 +52,9 @@ public unsafe partial class SniffEventCollector
             Sheath = (byte)(bytes2 & 0xFF),
             PvP = (byte)((bytes2 >> 8) & 0xFF)
         };
+        var now = basePacket.Time.ToDateTime();
+        info.State.Emotes.See((uint)created.Values.GetIntOrDefault(UpdateFields.UnitNpcEmoteState), now);
+        info.State.StandStates.See(StandStateOf(bytes1), now);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
@@ -137,9 +140,13 @@ public unsafe partial class SniffEventCollector
         {
             TakeInitialState(basePacket, in created, info, spawned);
             e.Channels = ChannelOf(in created);
-            // its script lets it attack in the moment of its spawn
-            if (spawned && (created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
-                Add(basePacket, SniffEventType.CombatEnter, created.Guid);
+            if ((created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
+            {
+                info.FoughtAtFirst |= !spawned && info.TimesInRange == 1;
+                // its script lets it attack in the moment of its spawn
+                if (spawned)
+                    Add(basePacket, SniffEventType.CombatEnter, created.Guid);
+            }
             // its script lets it go in the moment of its spawn
             if (spawned && created.Movement != null && created.Movement->SplineData != null && created.Movement->SplineData->MoveData != null)
                 AddMove(basePacket, created.Guid);
@@ -208,7 +215,8 @@ public unsafe partial class SniffEventCollector
             return;
         var (mainHand, offHand, ranged) = created.Values.GetVirtualItems((ulong)gameBuild);
         info.Look ??= new SniffCreatureLook((uint)created.Values.GetIntOrDefault(UpdateFields.UnitFaction), (uint)created.Values.GetIntOrDefault(UpdateFields.UnitNpcFlags),
-            new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed);
+            new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed,
+            created.Values.GetIntOrDefault(UpdateFields.UnitMountDisplayId) != 0);
     }
 
     // ---- changes -----------------------------------------------------------------------------------
@@ -261,14 +269,26 @@ public unsafe partial class SniffEventCollector
         var guid = updated.Guid;
         if (updated.Values.TryGetInt(UpdateFields.UnitNpcEmoteState, out var emote) &&
             updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitNpcEmoteState, 0) is var oldEmote && oldEmote != emote)
+        {
             AddChange(basePacket, SniffEventType.EmoteState, guid, emote, oldEmote);
+            if (CalmStateOf(guid) is { } calm)
+                calm.Emotes.Change((uint)emote, basePacket.Time.ToDateTime());
+        }
 
         if (updated.Values.TryGetInt(UpdateFields.UnitBytes1, out var bytes1) &&
             StandStateOf(updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitBytes1, 0)) is var oldStandState && oldStandState != StandStateOf(bytes1) &&
             // the dead lie down
             (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) ? health : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitHealth, 1)) != 0)
+        {
             AddChange(basePacket, SniffEventType.StandState, guid, StandStateOf(bytes1), oldStandState);
+            if (CalmStateOf(guid) is { } calm)
+                calm.StandStates.Change(StandStateOf(bytes1), basePacket.Time.ToDateTime());
+        }
     }
+
+    /// <returns>null = it fights, or it was never seen alive and out of combat</returns>
+    private SniffCreatureState? CalmStateOf(UniversalGuid guid) =>
+        (updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitFlags, 0) & (long)GameDefines.UnitFlags.InCombat) != 0 ? null : Objects.GetValueOrDefault(guid)?.State;
 
     private void EquipmentUpdated(PacketBase basePacket, ref readonly UpdateObject updated)
     {

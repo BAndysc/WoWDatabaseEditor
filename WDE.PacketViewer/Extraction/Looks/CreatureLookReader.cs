@@ -46,14 +46,17 @@ public class CreatureLookReader
     {
         var looks = new List<CreatureLook>();
         IReadOnlySet<uint>? ofScript = null;
+        var seen = new List<(SniffedObject Unit, SniffCreatureState State)>();
         foreach (var unit in units)
+            if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is { StandState: not StandStateDead } state)
+                seen.Add((unit, state));
+        var shared = new Pose(SharedBy(seen, s => s.StandStates), SharedBy(seen, s => s.Emotes));
+        foreach (var (unit, state) in seen)
         {
-            if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is not { StandState: not StandStateDead } state)
-                continue;
             var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(unit.Entry, spawn.Guid) : null;
             if (state.Auras.Count > 0)
                 ofScript ??= await CastsOfScript(unit.Entry);
-            looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript)));
+            looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript, WalksAround(unit) ? shared : null)));
         }
         return looks;
     }
@@ -102,8 +105,33 @@ public class CreatureLookReader
 
     private bool IsInvisibility(uint aura) => spells.HasAura(aura, type => type == SpellAuraType.ModInvisibility);
 
-    private LookDifference Compare(SniffCreatureState state, IBaseCreatureAddon? addon, IReadOnlySet<uint>? ofScript)
+    /// <param name="StandState">null = they differ</param>
+    /// <param name="Emote">null = they differ</param>
+    private readonly record struct Pose(uint? StandState, uint? Emote);
+
+    private const int EnoughCreatures = 3;
+    /// <summary>In percent.</summary>
+    private const int NearlyAll = 75;
+
+    /// <returns>what nearly all creatures of the entry do, null = they differ, or too few were seen</returns>
+    private static uint? SharedBy(List<(SniffedObject Unit, SniffCreatureState State)> seen, Func<SniffCreatureState, UsualValue> value)
     {
+        if (seen.Count < EnoughCreatures)
+            return null;
+        var most = seen.GroupBy(s => value(s.State).Usual).MaxBy(same => same.Count())!;
+        return Amounts.IsAtLeast(most.Count(), seen.Count, NearlyAll) ? most.Key : null;
+    }
+
+    private static bool WalksAround(SniffedObject unit) => unit.Moves > 0 || unit.DatabaseCreature?.MovementType.HasPath() == true;
+
+    /// <param name="state">as it was seen</param>
+    /// <param name="addon">of the database</param>
+    /// <param name="ofScript">the spells which its script casts</param>
+    /// <param name="onlyPose">other poses do not count, null = all do</param>
+    private LookDifference Compare(SniffCreatureState state, IBaseCreatureAddon? addon, IReadOnlySet<uint>? ofScript, Pose? onlyPose)
+    {
+        // what a walking creature does is of the places on its way, unless the others of the entry do the same
+        bool IsOfPlace(uint? value, uint? shared) => onlyPose != null && value != shared;
         T? Changed<T>(T sniffed, T? current) where T : struct, IEquatable<T> => sniffed.Equals(current ?? default) ? null : sniffed;
 
         var known = addon.AuraSpells();
@@ -111,12 +139,12 @@ public class CreatureLookReader
         var ofAuras = VisFlagsOfAuras(known.Union(state.Auras));
         return new LookDifference(
             Changed(state.Mount, addon?.Mount),
-            Changed(state.StandState, addon?.StandState),
+            state.StandStates.Usual is not { } stands || IsOfPlace(stands, onlyPose?.StandState) ? null : Changed((byte)stands, addon?.StandState),
             (columns & CreatureAddonColumns.AnimTier) != 0 ? Changed(state.AnimTier, addon?.AnimTier) : null,
             (columns & CreatureAddonColumns.VisFlags) != 0 ? Changed((byte)(state.VisFlags & ~ofAuras), (byte)((addon?.VisFlags ?? 0) & ~ofAuras)) : null,
             // melee is what the core sets without an addon
             state.Sheath == SheathMelee ? null : Changed(state.Sheath, addon?.Sheath),
-            Changed(state.Emote, addon?.Emote),
+            state.Emotes.Usual is not { } emote || IsOfPlace(emote, onlyPose?.Emote) ? null : Changed(emote, addon?.Emote),
             string.Join(' ', missing));
     }
 

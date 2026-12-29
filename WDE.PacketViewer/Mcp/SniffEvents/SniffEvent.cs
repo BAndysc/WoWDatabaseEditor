@@ -18,6 +18,14 @@ public sealed class SniffCreatureState
     public byte Sheath { get; init; }
     public byte PvP { get; init; }
     public List<uint> Auras { get; } = new();
+
+    /// <summary>What it did each time when it came into sight. The first time can be only a moment, e.g. a step of its path.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public UsualValue Emotes { get; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public UsualValue StandStates { get; } = new();
 }
 
 /// <summary>One thing that happened in the sniff. Only the fields that matter for the event type are set.</summary>
@@ -119,7 +127,8 @@ public readonly record struct SniffChannelling(uint Spell, uint? Target, string?
 /// <param name="Equipment">what it holds</param>
 /// <param name="SpeedWalk">1 = 2.5 yards per second, 0 = the sniff doesn't tell</param>
 /// <param name="SpeedRun">1 = 7 yards per second, 0 = the sniff doesn't tell</param>
-public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun);
+/// <param name="IsMounted">the speeds are the ones of its mount</param>
+public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun, bool IsMounted = false);
 
 /// <summary>An object came into sight.</summary>
 /// <param name="Map">the id</param>
@@ -153,6 +162,8 @@ public sealed class SniffObjectInfo
     public int? DespawnPacket { get; set; }
     /// <summary>true = created by a spawn (summon, respawn) while in sight, false = was already there (came in range)</summary>
     public bool Spawned { get; set; }
+    /// <summary>It fought already when it came into sight the first time: it can be far from its home.</summary>
+    public bool FoughtAtFirst { get; set; }
     public float[]? FirstPosition { get; set; }
     public float? FirstOrientation { get; set; }
     public long? Faction { get; set; }
