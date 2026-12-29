@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class OtherScriptsTests
+{
+    private const uint Beam = 52681;
+
+    [TestCase(2, true)]
+    [TestCase(3, false, Description = "one of them has no script which casts it")]
+    public void ScriptsOfSpawnsHaveToBeThereForAllWhoCast(int creatures, bool isThere)
+    {
+        var scripts = new OtherScripts(new HashSet<uint> { 1, 2 }, [new CastOfOther(Beam, "a", 1), new CastOfOther(Beam, "b", 2)]);
+        Assert.That(scripts.Cast([Beam], creatures), Is.EqualTo(isThere));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void OnlyAScriptWhichSurelyCastsItCounts(bool isSure) =>
+        Assert.That(new OtherScripts(new HashSet<uint>(), [new CastOfOther(Beam, "a list", null, isSure)]).Cast([Beam], 5), Is.EqualTo(isSure));
+
+    [Test]
+    public void SaysThatTheScriptOfTheEntryDoesNotRun()
+    {
+        Assert.That(new OtherScripts(new HashSet<uint> { 7 }, []).Describe(3, Substitute.For<IDbcSpellService>()), Does.StartWith("1 of the 3 spawns has a script of its own (7)"));
+        Assert.That(OtherScripts.None.Describe(3, Substitute.For<IDbcSpellService>()), Is.Null);
+    }
+}

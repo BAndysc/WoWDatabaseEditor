@@ -40,10 +40,11 @@ public class CreatureDrafter
     private readonly ISniffScriptComposer? composer;
     private readonly ILinesOfOthersProvider? linesOfOthers;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly ICastsOfOtherScriptsProvider? castsOfOthers;
 
     public CreatureDrafter(ICachedDatabaseProvider database, SniffExtractionService extraction, IDbcSpellService spells, EmoteNames emotes, SpellTargetCheck spellTargets,
         IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffScriptComposer> composers, IEnumerable<ILinesOfOthersProvider> linesOfOthers, IEnumerable<ISniffScriptUsageProvider> scriptUsage,
-        ICurrentCoreVersion core)
+        IEnumerable<ICastsOfOtherScriptsProvider> castsOfOthers, ICurrentCoreVersion core)
     {
         this.database = database;
         this.extraction = extraction;
@@ -51,6 +52,7 @@ public class CreatureDrafter
         this.emotes = emotes;
         this.spellTargets = spellTargets;
         this.core = core;
+        this.castsOfOthers = castsOfOthers.FirstOrDefault();
         this.scriptUsage = scriptUsage.FirstOrDefault();
         reader = readers.FirstOrDefault();
         composer = composers.FirstOrDefault();
@@ -85,18 +87,38 @@ public class CreatureDrafter
         return new CreatureDrafts(creatures, without);
     }
 
-    private static async Task<CreatureWithoutDraft> WhyWithout(uint entry, IReadOnlyList<SniffCandidate> candidates, PlayerSummon? summon, CreatureChecker checker)
+    private async Task<CreatureWithoutDraft> WhyWithout(uint entry, IReadOnlyList<SniffCandidate> candidates, PlayerSummon? summon, CreatureChecker checker)
     {
         if (summon is { Kind: PlayerSummonKind.OfClass } ofClass)
             return new CreatureWithoutDraft(entry, "It belongs to a class of players, a draft has to be asked for this entry alone", [ofClass.Note]);
         var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
         var notes = candidates.SelectMany(c => c.Notes).Concat(checkedNotes).Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
+        var drafted = candidates.Any(c => c.Drafts.Count > 0) ? (await checker.Read(entry, null, ScriptDrafts.Of(composer!.Join([.. candidates.SelectMany(c => c.Drafts)])))).AllCasts.ToList() : [];
+        if (await OthersOf(entry, drafted) is { Text: { } others })
+            notes.Insert(0, others);
         var why = candidates.Count == 0 && notes.Count == 0 ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
             : candidates.Any(c => c.Drafts.Count > 0)
                 ? "The sniffs show nothing which its script does in another way, or only with less confidence"
                 : "It does something, but nothing which can be drafted: the notes tell why";
         return new CreatureWithoutDraft(entry, why, notes.Count > 0 ? notes : null);
     }
+
+    /// <param name="Scripts">of the spawns of the entry, and of others which make it cast</param>
+    /// <param name="Text">null = there is nothing to tell</param>
+    private readonly record struct ScriptsBeside(OtherScripts Scripts, string? Text);
+
+    private async Task<ScriptsBeside> OthersOf(uint entry, IReadOnlyCollection<uint> newSpells)
+    {
+        if (castsOfOthers == null)
+            return new ScriptsBeside(OtherScripts.None, null);
+        var spawns = (await database.GetCreaturesByEntryAsync(entry)).Select(s => s.Guid).ToList();
+        var scripts = await castsOfOthers.Of(entry, spawns, newSpells);
+        return new ScriptsBeside(scripts, scripts.Describe(spawns.Count, spells));
+    }
+
+    /// <summary>It only adds casts to the script which is there.</summary>
+    private static bool OnlyAddsCasts(ScriptedCreature before, ScriptedCreature after, bool corrects) =>
+        !corrects && after.Lines.Count == before.Lines.Count && !after.Ambient.Exists(a => a.Action.Kind != AmbientKind.Spell && !before.Ambient.Contains(a));
 
     /// <param name="entry">of the creature</param>
     /// <param name="candidates">also the ones without a draft: their notes tell why</param>
@@ -111,6 +133,7 @@ public class CreatureDrafter
         var existing = await checker.Read(entry, null, ScriptDrafts.None);
         var before = checker.Verify(entry, existing);
         IReadOnlyList<string> changes, shortChanges, planNotes = [];
+        var corrects = false;
         NativeDrafts native;
         // null = all are drafted
         HashSet<ScriptPlace>? draftedPlaces = null;
@@ -136,6 +159,7 @@ public class CreatureDrafter
                 .Select(c => $"{(c.Key ? "corrects" : "adds")} {string.Join(", ", c.SelectMany(e => e.Taken.Subjects).Select(NameOf).Distinct())}"),
                 .. kept.NewTexts.Count + plan.Lines.Count > 0 ? ["adds texts"] : Array.Empty<string>()];
             planNotes = plan.Notes;
+            corrects = changed.Exists(c => c.Taken.IsCorrection);
         }
         else
         {
@@ -147,13 +171,17 @@ public class CreatureDrafter
         }
         drafts = native.Drafts;
         var final = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
+        List<uint> newSpells = [.. final.AllCasts.Except(existing.AllCasts)];
+        var others = await OthersOf(entry, newSpells);
+        if (!ignoreExisting && others.Scripts.Cast(newSpells, candidates.SelectMany(c => c.SniffGuids).Distinct().Count()) && OnlyAddsCasts(existing, final, corrects))
+            return null;
         var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
         var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !existing.IsEmpty);
         var swapped = ignoreExisting ? null
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
         var saidTwice = linesOfOthers == null ? null : LineOfOther.NoteOf(ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Where(d => d.EntryOrGuid == entry && d.ScriptType == SmartScriptType.Creature)
             .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), await linesOfOthers.Of(entry));
-        IReadOnlyList<string> notes = [.. saidTwice != null ? [saidTwice] : Array.Empty<string>(), .. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
+        IReadOnlyList<string> notes = [.. others.Text is { } beside && !ignoreExisting ? [others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(beside) : beside] : Array.Empty<string>(), .. saidTwice != null ? [saidTwice] : Array.Empty<string>(), .. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
             .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
         var verification = checker.Verify(entry, final);
         IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
