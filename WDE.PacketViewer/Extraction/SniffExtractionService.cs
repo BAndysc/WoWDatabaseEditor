@@ -9,9 +9,11 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction;
 
@@ -25,10 +27,15 @@ public class SniffExtractionService
     private readonly ICurrentCoreVersion core;
     private readonly IDbcSpellService spells;
     private readonly IMapAreaStore maps;
+    private readonly SpawnPaths paths;
+    private readonly SpawnFormationsLoader formations;
 
     public SniffExtractionService(ICachedDatabaseProvider database, IEnumerable<ISniffCandidateExtractor> extractors,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core, IDbcSpellService spells, IMapAreaStore maps)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core, IDbcSpellService spells, IMapAreaStore maps,
+        IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations)
     {
+        this.formations = formations;
+        paths = new SpawnPaths(database, attachments.ToList());
         this.maps = maps;
         this.spells = spells;
         this.core = core;
@@ -68,6 +75,7 @@ public class SniffExtractionService
         await database.GetGameObjectTemplatesAsync();
         var context = await SniffExtractionContext.Create(sniffs, database, spells, scriptUsage, entry, includeExisting, token, (uint)core.Current.Version.Major,
             await MissingMaps.Find(sniffs, maps, database));
+        await new PatrolsOnTheirWay(context, paths, await context.FormationsOf(formations)).Assign(token);
         var result = new List<SniffCandidate>();
         foreach (var extractor in Extractors)
             if (kinds == null || kinds.Contains(extractor.Kind, StringComparer.OrdinalIgnoreCase))
