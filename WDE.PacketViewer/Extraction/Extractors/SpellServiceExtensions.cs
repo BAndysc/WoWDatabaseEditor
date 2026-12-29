@@ -326,7 +326,10 @@ internal static class SpellServiceExtensions
 
     private static bool IsCasterOrAround(SpellTarget target) => target is SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster
         or SpellTarget.UnitSrcAreaEnemy or SpellTarget.UnitSrcAreaAlly or SpellTarget.UnitSrcAreaParty or SpellTarget.UnitSrcAreaEntry
-        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon || target.IsNearbyEntry() || IsCone(target) || IsPlaceNextToCaster(target);
+        or SpellTarget.UnitCasterAreaParty or SpellTarget.UnitCasterAreaRaid or SpellTarget.DestCasterSummon || IsOwn(target) || target.IsNearbyEntry() || IsCone(target) || IsPlaceNextToCaster(target);
+
+    /// <summary>Whoever summoned the caster, or its pet: they are found, no matter how far away.</summary>
+    private static bool IsOwn(SpellTarget target) => target is SpellTarget.UnitMaster or SpellTarget.UnitSummoner or SpellTarget.UnitPet;
 
     /// <summary>In front of the caster, wherever it looks.</summary>
     private static bool IsCone(SpellTarget target) => target is SpellTarget.UnitConeEnemy24 or SpellTarget.UnitConeEnemy54 or SpellTarget.UnitConeEnemy104

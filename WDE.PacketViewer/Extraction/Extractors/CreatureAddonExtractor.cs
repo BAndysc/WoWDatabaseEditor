@@ -99,6 +99,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                 candidate.Confidence = ExtractionConfidence.Medium;
             candidate.Notes.InsertRange(0, withoutTargets);
         }
+        if (auras.Where(a => spells.HasAura(a, type => type == SpellAuraType.PeriodicDummy)).ToList() is { Count: > 0 } forScripts)
+            candidate.Notes.Add($"{spells.Named(forScripts)} does something again and again which only a script of the core knows: without one it is only to be seen, and what the creature casts because of it needs a timer");
         if (await invisibility.DoubtOf(context.Sniffs, ofEntry, auras) is { } doubt)
         {
             candidate.Confidence = ExtractionConfidence.Low;

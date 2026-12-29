@@ -59,8 +59,6 @@ public class QuestTextExtractor : ISniffCandidateExtractor
             var notes = new List<string>();
             if (replaces)
                 notes.Add($"In the database: {known!.Text}");
-            if (text != null)
-                notes.Add("Check that the text has no name, class or race of the player: $n, $c and $r stand for them");
             if (emotes != null && known is { Emotes.Count: > 0 })
                 notes.Add($"Emotes in the database: {string.Join(", ", known.Emotes.Select(e => e.Emote))}");
             var changes = replaces || emotes != null && known is { Emotes.Count: > 0 };

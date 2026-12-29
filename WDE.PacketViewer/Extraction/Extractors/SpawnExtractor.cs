@@ -270,12 +270,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
             return phases;
         if (!context.HasPhaseMasks && (!cameWithPhase || seenPhases.UsualAround(item, place.Position) == 0) && !phases.Exists(p => seenPhases.IsUsed(p, item.Map)))
         {
-            notes.Add($"The player was in phase {string.Join(", ", phases)}, which the database does not have on this map. {(cameWithPhase ? "The seen spawns around it have none" : "It did not come or go with it")}, so it gets none");
+            notes.Add($"The player was in phase {phases.First(ShownItems.InNote)}, which the database does not have on this map. {(cameWithPhase ? "The seen spawns around it have none" : "It did not come or go with it")}, so it gets none");
             return [];
         }
         var seen = cameWithPhase
-            ? $"It appeared or disappeared together with phase {string.Join(", ", phases)}"
-            : $"The player was in phase {string.Join(", ", phases)}";
+            ? $"It appeared or disappeared together with phase {phases.First(ShownItems.InNote)}"
+            : $"The player was in phase {phases.First(ShownItems.InNote)}";
         if (context.HasPhaseMasks)
         {
             // most of a zone is in the phase which the player has there: that alone tells nothing
