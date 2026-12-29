@@ -57,7 +57,11 @@ internal class TrinityVehicleAccessoryProvider : IVehicleAccessoryProvider
         // the core takes the spell with which they get on it from there, without one it skips them
         var spells = await executor.ExecuteSelectSql($"SELECT 1 FROM `npc_spellclick_spells` WHERE `npc_entry` = {vehicle} LIMIT 1");
         if (spells.Rows == 0)
-            transaction.Table(DatabaseTable.WorldTable("npc_spellclick_spells")).Insert(new { npc_entry = vehicle, spell_id = RideVehicle, cast_flags = (uint)NpcSpellClickFlags.CasterClicker });
+        {
+            var clicks = DatabaseTable.WorldTable("npc_spellclick_spells");
+            transaction.Table(clicks).Where(row => row.Column<uint>("npc_entry") == vehicle && row.Column<uint>("spell_id") == RideVehicle).Delete();
+            transaction.Table(clicks).Insert(new { npc_entry = vehicle, spell_id = RideVehicle, cast_flags = (uint)NpcSpellClickFlags.CasterClicker });
+        }
         return transaction.Close();
     }
 }
