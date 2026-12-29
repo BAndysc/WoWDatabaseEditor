@@ -130,7 +130,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         else if (spots.InTurnWith(place) is { } earlier)
             verdict.AtMost(ExtractionConfidence.Low, SharedSpotSuggestions.WhatIsFirst(earlier));
         if (walkedBefore != null)
-            verdict.AtMost(ExtractionConfidence.Low, $"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
+            verdict.IsKnown($"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
         if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)
             return SuggestMove(place, moved);
         var notes = verdict.Notes;
@@ -181,7 +181,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = verdict.Confidence,
             Title = spot != null ? sharedSpots.TitleOf(spot, [item]) : $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
-            CreateQuery = execute => writer.Write(added, execute ? null : previewIndex),
+            CreateQuery = verdict.WouldDouble ? null : execute => writer.Write(added, execute ? null : previewIndex),
             Preview = SniffPreview.Spawn.Of(item, position, phases)
         };
     }

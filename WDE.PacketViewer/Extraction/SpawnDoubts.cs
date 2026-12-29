@@ -47,7 +47,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var hasPool = pool != null;
         JudgePlace(place, area, pool, path != null, verdict);
         if (path != null && WalkedSpawns.Find(context, place.Units[0], path) is [var walked, ..])
-            verdict.AtMost(ExtractionConfidence.Low, $"The spawn {walked.Guid} of the entry stands on the path of the creature and was not seen: probably it is that one, see the suggestion of its path");
+            verdict.IsKnown($"The spawn {walked.Guid} of the entry stands on the path of the creature and was not seen: probably it is that one, see the suggestion of its path");
         if (!hasPool)
             JudgeRespawn(place, verdict);
         if (revealed.TryGetValue(place.Units[0].GuidString, out var how))
@@ -79,7 +79,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             if (area == null && !hasPath && IsOnTheWay(place))
                 verdict.AtMost(ExtractionConfidence.Low, "It went away and no path was found: where it belongs is not known, or a script moves it");
             if (nearest is { Yards: <= WanderingDistance } free)
-                verdict.AtMost(ExtractionConfidence.Low, $"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
+                verdict.IsKnown($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
                 verdict.AtMost(ExtractionConfidence.Low, "The player escorted a creature of the entry: probably another player escorts this one");
         }
@@ -104,9 +104,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         if (verdict.IsDoubtful)
             return;
         if (respawns.Find(place) is { } earlier)
-            verdict.AtMost(ExtractionConfidence.Low, $"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
+            verdict.IsKnown($"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
         else if (crowds.Find(place) is { } crowd)
-            verdict.AtMost(ExtractionConfidence.Low, $"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
+            verdict.IsKnown($"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
     }
 
     /// <param name="place">what was seen</param>

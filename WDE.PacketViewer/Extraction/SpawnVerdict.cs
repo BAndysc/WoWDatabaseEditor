@@ -13,6 +13,15 @@ internal sealed class SpawnVerdict
     /// <summary>One more reason would change nothing.</summary>
     public bool IsDoubtful => Confidence == ExtractionConfidence.Low;
 
+    /// <summary>It is probably a spawn of the database, or of another suggestion: a new one would double it.</summary>
+    public bool WouldDouble { get; private set; }
+
+    public void IsKnown(string reason)
+    {
+        WouldDouble = true;
+        AtMost(ExtractionConfidence.Low, reason);
+    }
+
     public void AtMost(ExtractionConfidence confidence) => Confidence = (ExtractionConfidence)Math.Min((int)Confidence, (int)confidence);
 
     public void AtMost(ExtractionConfidence confidence, string reason)
