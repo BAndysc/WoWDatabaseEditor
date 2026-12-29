@@ -94,7 +94,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
     {
         var partners = new TalkPartners(context.Sniffs, context.Creatures);
         var atStops = new PathStopReader(context.Sniffs, spells).PacketsOf(context.Creatures);
-        foreach (var record in observer.Observe(context.Sniffs, context.OnlyEntry, atStops))
+        var records = observer.Observe(context.Sniffs, context.OnlyEntry, atStops);
+        await CoreSpellScripts.TakeOut(records, database);
+        foreach (var record in records)
         {
             var (entry, things) = (record.Entry, record.Actions);
             token.ThrowIfCancellationRequested();
@@ -110,7 +112,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
             var causes = CausesOf(context, entry, repeated);
             repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Spell && causes.ContainsKey(t.Key.Spell));
-            var beams = record.EndlessChannels.Where(c => c.Target != null).ToList();
+            var beams = record.EndlessChannels.Where(c => c is { Target: not null, After: null }).ToList();
             if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && beams.Count == 0 && causes.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);

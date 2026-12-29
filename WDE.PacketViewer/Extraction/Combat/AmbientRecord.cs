@@ -122,12 +122,42 @@ public sealed class AmbientRecord
         return answers;
     }
 
+    /// <summary>The answers of which a script of the core is the reason, with the script of the spell which hits.</summary>
+    public IReadOnlyList<(AmbientAnswer Answer, CoreSpellScript Script)> AnswersOfCore { get; private set; } = [];
+
+    /// <param name="scripts">of the core, by the spell</param>
+    internal void TakeOutAnswersOf(IReadOnlyDictionary<uint, string> scripts)
+    {
+        var ofCore = Answers.Values.Concat(AnswersToSeveral).Where(a => scripts.ContainsKey(a.Reaction.To)).ToList();
+        if (ofCore.Count == 0)
+            return;
+        AnswersOfCore = [.. ofCore.Select(a => (a, new CoreSpellScript(a.Reaction.To, scripts[a.Reaction.To])))];
+        Answers = Answers.Where(a => !scripts.ContainsKey(a.Value.Reaction.To)).ToDictionary();
+        AnswersToSeveral = [.. AnswersToSeveral.Where(a => !scripts.ContainsKey(a.Reaction.To))];
+    }
+
     /// <summary>The casts which always come so long after an answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfAnswers { get; internal set; } = [];
     /// <summary>How many of them died.</summary>
     public int Deaths { get; internal set; }
     /// <summary>The creature always dies with the hit, so the script of its death has it. Only for hits of players: the observer of the fights knows the ones of creatures, and takes them for the reason.</summary>
     public bool IsOfDeath(AmbientAnswer answer) => answer.Reaction.Source is HitSource.Player or HitSource.Item && answer.Seen.IsOfOwnDeath && answer.Seen.AtOwnDeath * 2 >= Deaths;
+
+    /// <summary>In milliseconds: both are of one step.</summary>
+    private const int SameStepMs = 250;
+    private const int MinSameSteps = 2;
+
+    /// <summary>What the creatures cast in the same moment, a little earlier, nearly every time they were seen casting the spell.</summary>
+    internal uint? SpellRightBefore(uint spell)
+    {
+        var key = AmbientKey.Of(spell);
+        if (Actions.GetValueOrDefault(key) is not { Count: >= MinSameSteps } casts)
+            return null;
+        foreach (var ((first, then), pauses) in Pauses)
+            if (then == key && first != spell && Amounts.IsAtLeast(pauses.Count(pause => pause <= SameStepMs), casts.Count, AlwaysTogether))
+                return first;
+        return null;
+    }
 
     /// <summary>How many times two different things came in the same moment.</summary>
     internal Dictionary<(AmbientKey First, AmbientKey Then), int> SameMoments { get; } = new();

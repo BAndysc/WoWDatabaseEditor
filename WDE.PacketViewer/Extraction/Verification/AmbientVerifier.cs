@@ -219,6 +219,10 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                     Seen = new SeenTimes { Count = answer.Seen.Count, First = SeenRange.Of(answer.Reaction.After) }
                 }, answer.Seen.Packets);
 
+        foreach (var (answer, script) in record.AnswersOfCore)
+            if (!IsCast(answer.Reaction.Spell))
+                comparison.AddNote($"Casts {spells.Named(answer.Reaction.Spell)} {answer.Reaction.Describe(spells.Named(script.Spell))}: that spell has the script {script.Script} in the core, probably that one does it");
+
         if (record.EmotesOfHits is { } emotes && !emotes.Seen.Emotes.Keys.Any(IsPlayed))
             comparison.AddMissing(new MissingInScript
             {
@@ -228,6 +232,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         foreach (var channel in record.EndlessChannels)
             if (!channel.IsOfMost || IsCast(channel.Spell))
                 continue;
+            else if (channel.After is { } before)
+                comparison.AddNote($"Channels {spells.Named(channel.Spell)} each time right after it cast {spells.Named(before)} (packet {channel.Packets[0]}): one step does both, e.g. at an end of its path, and no timer");
             else if (channel.Target == null)
                 comparison.AddNote($"Keeps up the channel {spells.Named(channel.Spell)} on itself outside of fights (packet {channel.Packets[0]}): an aura of its addon (sniff_extract_candidates of the kind addon tells if it is there), and nothing for its script");
             else

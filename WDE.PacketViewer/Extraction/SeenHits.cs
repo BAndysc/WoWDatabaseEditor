@@ -131,6 +131,12 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
         return all.Count > 1 && common != null ? common.Min() : null;
     }
 
+    /// <summary>A spell without an effect of its own, which hits the creatures right before each of a few casts: what they do then is all that it is for.</summary>
+    /// <param name="all">of the same spell</param>
+    /// <param name="spells">the client data</param>
+    /// <returns>null = there is none</returns>
+    public uint? SignalBeforeAll(IReadOnlyList<Deeds> all, IDbcSpellService spells) => SpellBeforeAll(all) is { } spell && spells.Exists(spell) && spells.IsOnlyForScripts(spell) ? spell : null;
+
     /// <summary>A spell of somebody else throws the creature right then: the jump is no deed of its own.</summary>
     /// <param name="deeds">jumps</param>
     /// <param name="spells">the client data</param>

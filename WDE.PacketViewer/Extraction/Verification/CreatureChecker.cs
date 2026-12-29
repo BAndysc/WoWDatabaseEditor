@@ -33,9 +33,13 @@ public sealed class CreatureChecker
 
     public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database,
         IDbcSpellService spells, EmoteNames emotes, ISniffScriptReader reader, CancellationToken token) =>
-        Task.Run(() => new CreatureChecker(
-            new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry),
-            new AmbientObserver(spells).Observe(sniffs, onlyEntry).ToDictionary(r => r.Entry), reader, database, spells, emotes), token);
+        Task.Run(async () =>
+        {
+            var fights = new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry);
+            var ambient = new AmbientObserver(spells).Observe(sniffs, onlyEntry);
+            await CoreSpellScripts.TakeOut(ambient, database);
+            return new CreatureChecker(fights, ambient.ToDictionary(r => r.Entry), reader, database, spells, emotes);
+        }, token);
 
     /// <summary>The ones which fought, spoke or died.</summary>
     public IEnumerable<uint> Entries => fights.Keys.Order();

@@ -100,7 +100,7 @@ public sealed class AmbientObserver
     {
         List<EndlessChannel> channels = [.. record.ChannelSights.Keys.Concat(record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell && spells.IsEndlessChannel(a.Spell)).Select(a => a.Spell)).Distinct().Order()
             .Where(spell => !record.Answers.ContainsKey(spell) && !record.TriggeredChannels.Contains(spell))
-            .Select(spell => EndlessChannel.Find(spell, record.ChannelSights.GetValueOrDefault(spell), record.Actions.GetValueOrDefault(AmbientKey.Of(spell)), record.SeenIdle)).OfType<EndlessChannel>()];
+            .Select(spell => EndlessChannel.Find(spell, record.ChannelSights.GetValueOrDefault(spell), record.Actions.GetValueOrDefault(AmbientKey.Of(spell)), record.SeenIdle) is { } channel ? channel with { After = record.SpellRightBefore(spell) } : null).OfType<EndlessChannel>()];
         // each creature has only one
         var units = channels.SelectMany(c => c.Units).ToHashSet();
         return [.. channels.Select(c => c with { Others = c.Others + units.Count(unit => !c.Units.Contains(unit) && !record.SeenIdle.Contains(unit)) })];

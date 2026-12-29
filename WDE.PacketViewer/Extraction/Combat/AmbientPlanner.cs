@@ -92,6 +92,8 @@ internal sealed class AmbientPlanner
     {
         foreach (var answer in record.Answers.Values.Concat(record.AnswersToSeveral))
             AddAnswer(answer);
+        foreach (var (answer, script) in record.AnswersOfCore)
+            plan.Notes.Add($"Not in the draft: {spells.Named(answer.Reaction.Spell)}. It comes {answer.Reaction.Describe(spells.Named(script.Spell))}, and that spell has the script {script.Script} in the core: probably that one does it");
         if (record.EmotesOfHits is { } emotes)
             AddAnswer(emotes);
         foreach (var channel in record.EndlessChannels)
@@ -158,6 +160,12 @@ internal sealed class AmbientPlanner
         {
             plan.Notes.Add("Not in the draft: " + (addonAuras.Contains(channel.Spell) ? "creature_template_addon has it already"
                 : "it belongs to the auras of creature_template_addon, or of creature_addon when only some spawns have it (sniff_extract_candidates, kind addon). Only a creature which stops it for something else needs a script for it"));
+            return;
+        }
+        if (channel.After is { } before)
+        {
+            plan.Notes.Add($"Not in the draft: each time it began right after {spells.Named(before)}. One step does both, and nothing here tells when it comes: " +
+                           "look where the creature was then (sniff_events), e.g. at an end of its path, where a script of the point does it");
             return;
         }
         if (!channel.IsOfMost)

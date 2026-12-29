@@ -89,7 +89,7 @@ public sealed class CombatObserver
         cast.ExceptWith(record.Ticks.Select(t => t.Spell));
         var reactions = record.Hits.Find().ToList();
         record.EndlessChannels = TakeOut(cast, s => spells.IsEndlessChannel(s) && (record.ChannelsInPeace.Contains(s) || record.Moments.GetValueOrDefault(s) is { InPeace: > 0 }));
-        record.Reactions = reactions.Where(r => cast.Contains(r.Spell)).ToDictionary(r => r.Spell);
+        record.Reactions = reactions.Where(r => cast.Contains(r.Spell) || deathSpells.Any(d => d.Entry == record.Entry && d.Spell == r.Spell && IsOfHit(d))).ToDictionary(r => r.Spell);
         cast.ExceptWith(record.Reactions.Keys);
         record.StepsOfReactions = record.Hits.StepsAfter(reactions.Select(r => r.Spell), cast);
         cast.ExceptWith(record.StepsOfReactions.Select(s => s.Spell));
@@ -128,10 +128,12 @@ public sealed class CombatObserver
         record.UnknownSpells = spells.SpellCount > 0 ? TakeOut(cast, s => !spells.Exists(s)) : [];
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
         var explained = record.AllCasts.Spells.Concat(record.Auras).SelectMany(spells.TriggeredSpells).ToHashSet();
-        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !(d.IsBeforeDeath && reactions.Any(r => r.Spell == d.Spell)) &&
+        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !IsOfHit(d) &&
             (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && !(explained.Contains(d.Spell) && record.TriggeredCasts.Contains(d.Spell)) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
         record.UnexplainedCasts = [.. record.TriggeredCasts.Spells.Where(s => record.TriggeredCasts.Of(s)!.Count >= MinUnexplained && spells.Exists(s) &&
             s != SpellDazed && !explained.Contains(s) && !record.AllCasts.Contains(s) && !record.Causes.ContainsKey(s) && !record.AllCasts.Spells.Any(own => spells.IsPartOf(s, own)))];
+        // (what makes it cast can kill it, too: the ones which died without that did not cast)
+        bool IsOfHit(DeathSpell d) => reactions.Any(r => r.Spell == d.Spell && (d.IsBeforeDeath || r.Source == HitSource.Creature && d.Deaths < record.Deaths));
         var notes = new List<string>();
         FindLines(record, talk, notes);
         notes.AddRange(new CombatNotes(record, spells).Write());

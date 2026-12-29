@@ -61,6 +61,16 @@ public class CoverageExtractor : ISniffCandidateExtractor
         creatures.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().Select(s => new SeenHits.Deeds(s, c.GuidString,
             [.. context.Sniffs[s].EventsByGuid[c.GuidString].Where(e => e.Type == SniffEventType.Jump).Select(e => e.TimeMs)]))).Sum(jumps => context.Hits.ThrownIn(jumps, spells));
 
+    /// <summary>The casts which each time come right after a spell which only tells the creature to do it.</summary>
+    private IEnumerable<string> SignalsOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures)
+    {
+        var casts = creatures.SelectMany(c => c.Sightings.Select(s => s.Sniff).Distinct().SelectMany(s => context.Sniffs[s].EventsByGuid[c.GuidString]
+            .Where(e => e is { Type: SniffEventType.SpellCast, Spell: not null }).Select(e => (Sniff: s, c.GuidString, Event: e))));
+        foreach (var ofSpell in casts.GroupBy(c => c.Event.Spell!.Value))
+            if (context.Hits.SignalBeforeAll([.. ofSpell.GroupBy(c => (c.Sniff, c.GuidString), (who, own) => new SeenHits.Deeds(who.Sniff, who.GuidString, [.. own.Select(c => c.Event.TimeMs)]))], spells) is { } signal)
+                yield return $"{spells.Named(ofSpell.Key)} comes each time right after {spells.Named(signal)} hit the creature: the event for the hit of that spell casts it";
+    }
+
     /// <summary>All auras which the creatures had when they came into sight, or got later.</summary>
     private static HashSet<uint> AurasOf(SniffExtractionContext context, IEnumerable<SniffedObject> creatures)
     {
@@ -118,6 +128,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var cause = DeedCause.Find(context.Sniffs.Select(s => s.Events), group.Key, Interesting);
             if (cause is { } before)
                 notes.Add(await before.Describe(database, spells));
+            if (counts.ContainsKey(SniffEventType.SpellCast))
+                notes.AddRange(SignalsOf(context, group));
             if (counts.ContainsKey(SniffEventType.SpellCast))
                 notes.AddRange(deeds.DescribeAuras(spells, AurasOf(context, group)));
             if (counts.ContainsKey(SniffEventType.Emote) && partners.Of(group.Key) is { } talk)

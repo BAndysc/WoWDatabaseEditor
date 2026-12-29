@@ -162,6 +162,26 @@ public class AmbientObserverTests
         Assert.That(channels.Select(c => (c.Target, c.Units.Count, c.Others, c.Casts, c.Sights, c.Repeat?.Min)), Is.EqualTo(isChannel ? new[] { ((uint?)bunny, 1, 1, 2, 1, (int?)pause) } : []));
     }
 
+    [TestCase(1, true, Description = "it chains what it has just summoned")]
+    [TestCase(4000, false)]
+    public void AChannelCanBeTheSecondHalfOfAStep(int afterMs, bool isStep)
+    {
+        const uint summon = 5;
+        AddCreature("victim", 9);
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.GetSpellDuration(Butchering).Returns(System.TimeSpan.MaxValue);
+        spells.GetAttributes<SpellAttr1>(Butchering).Returns(SpellAttr1.IsChannelled);
+        foreach (var (guid, time) in new[] { ("a", 0), ("b", 100000) })
+        {
+            Add(SniffEventType.InRange, time, guid);
+            Add(SniffEventType.SpellCast, time + 20000, guid, spell: summon);
+            Add(SniffEventType.SpellCast, time + 20000 + afterMs, guid, spell: Butchering);
+            sniff.Events[^1].Target = "victim";
+        }
+        Assert.That(new AmbientObserver(spells).Observe([sniff], null).Single(r => r.Entry == Entry).EndlessChannels.Single().After, Is.EqualTo(isStep ? summon : (uint?)null));
+    }
+
     [TestCase(10, null)]
     [TestCase(30, 20f, Description = "the other one is closer")]
     public void TheTargetOfABeamCanBeFartherThanTheClosest(float yards, float? closest)

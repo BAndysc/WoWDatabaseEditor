@@ -52,6 +52,9 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
     /// <summary>It always begins together with the life of the creature: a fight can begin right after it, so a timer outside of fights would come too late.</summary>
     public bool BeginsAtSpawn { get; init; }
 
+    /// <summary>The spell which the creature casts right before it each time, e.g. it chains what it has just summoned: something makes it do both, and no spawn. null = there is none</summary>
+    public uint? After { get; init; }
+
     public bool IsOfMost => Amounts.IsAtLeast(Units.Count, Units.Count + Others, MostUnits);
 
     /// <param name="spell">an endless channel</param>
