@@ -110,6 +110,9 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (scripted > 0)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
             await AddNotes(context, plays, notes);
+            if (SceneChains.Before(plays, scenes) is { } before)
+                notes.Add($"It continues the scene of the packets {before.FromPacket} - {before.ToPacket} (\"{Shorten(before.Lines[0].Text!)}\"), whose last line is {(scene.StartMs - before.Lines[^1].TimeMs).Seconds()} " +
+                    "before the first one here: probably one script plays both, so draft them together with one packet range");
             if (scene.Escort is { } escort)
                 notes.Add($"An escort: it goes {escort.Yards:0} yd in {(escort.EndMs - escort.StartMs).Seconds()}, and the scene ends with the last thing it does then");
             var ofServer = entries.Select(e => ServerScript.NoteOf(database.GetCachedCreatureTemplate(e))).OfType<string>().ToList();

@@ -212,6 +212,22 @@ public class SceneExtractorTests
         Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 60000), Is.Null);
     }
 
+    [TestCase(SceneTriggerKind.Spawn, 5000, true)]
+    [TestCase(SceneTriggerKind.Spawn, 90000, false, Description = "too long after it")]
+    [TestCase(SceneTriggerKind.QuestAccept, 5000, false, Description = "something else starts it")]
+    public void ASceneWhoseSpeakerComesDuringAnotherOneGoesOnWithIt(SceneTriggerKind kind, long startedAt, bool isChain)
+    {
+        SceneExtractor.Scene Of(long time, SceneTrigger? trigger, string speaker) => new()
+        {
+            Sniff = 0, FromPacket = (int)time, ToPacket = (int)time, StartMs = time, Trigger = trigger,
+            Lines = [Event(1, time, SniffEventType.Chat, speaker, "One"), Event(2, time + 1000, SniffEventType.Chat, "b", "Two")]
+        };
+        var first = Of(0, null, "a");
+        var next = Of(startedAt + 20000, new SceneTrigger { Kind = kind, Id = 0, Description = "", TimeMs = startedAt }, "c");
+        Assert.That(SceneChains.Before([next], [first, next]), isChain ? Is.SameAs(first) : Is.Null);
+        Assert.That(SceneChains.Before([next, first], [first, next]), Is.Null, "the same scene once more");
+    }
+
     [Test]
     public void CreaturesWhichReactTheSameWayAreNotOneScene()
     {
