@@ -43,6 +43,15 @@ public class VehicleExtractor : ISniffCandidateExtractor
         return vehicle.ToHexString();
     }
 
+    /// <summary>It only goes a part of the way, e.g. a prey, or a soldier who is brought to a fight: most of the vehicles are without one, and it gets off again.</summary>
+    private static bool IsPassenger(VehicleRiders.Place place, List<SniffObjectInfo> riders, int seen)
+    {
+        if (Amounts.IsAtLeast(place.Seen, seen, HalfPercent))
+            return false;
+        var there = riders.Where(r => r.RideSeat == place.Seat).ToList();
+        return Amounts.IsAtLeast(there.Count(r => r.EventCounts.ContainsKey(SniffEventType.VehicleExit)), there.Count, HalfPercent);
+    }
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         if (accessories == null)
@@ -63,13 +72,13 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 continue;
             var places = VehicleRiders.Find(riders.Select(r => new VehicleRiders.Sighting(VehicleOf(r), r.RideSeat, r.Entry)));
             var known = await accessories.GetRiders(entry);
-            var missing = places.Where(p => known.All(k => k.Seat != p.Seat)).ToList();
+            // (a vehicle can be known only from who sits on it, when it came in sight before the sniff began)
+            var seen = Math.Max(vehicles.GetValueOrDefault(entry), riders.Select(VehicleOf).Distinct().Count());
+            var missing = places.Where(p => known.All(k => k.Seat != p.Seat) && !IsPassenger(p, riders, seen)).ToList();
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
             string Name(uint rider) => $"{database.GetCachedCreatureTemplate(rider)?.Name ?? "unknown"} ({rider})";
-            // (a vehicle can be known only from who sits on it, when it came in sight before the sniff began)
-            var seen = Math.Max(vehicles.GetValueOrDefault(entry), riders.Select(VehicleOf).Distinct().Count());
             var notes = new List<string>();
             if (known.Count > 0)
                 notes.Add($"The database has {string.Join(", ", known.OrderBy(k => k.Seat).Select(k => $"seat {k.Seat}: {Name(k.Rider)}"))}");

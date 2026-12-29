@@ -18,6 +18,8 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     /// <summary>In percent of the places where it was seen.</summary>
     private const int MostPlaces = 90;
     private const int EnoughPlaces = 4;
+    /// <summary>With fewer places all have to be on the path, and so far from each other: by chance one is.</summary>
+    private const float FarPlaces = 15;
 
     private readonly record struct WalkedPath(ICreature Spawn, List<TrackPoint> Points);
 
@@ -42,17 +44,20 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     {
         var item = place.Units[0];
         // each on its own: another one which wanders can be seen at the same place
-        var seen = place.Units.Select(u => u.Tracks.SelectMany(t => t.Points).Select(p => p.Position).ToList()).Where(p => p.Count >= EnoughPlaces).ToList();
+        var seen = place.Units.Select(u => u.Tracks.SelectMany(t => t.Points).Select(p => p.Position).Concat(u.Sightings.Select(s => s.Info.FirstPosition).OfType<float[]>().Select(p => new Vector3(p[0], p[1], p[2]))).ToList())
+            .Where(IsEnough).ToList();
         if (seen.Count == 0)
             return null;
         if (!pathsOfEntry.TryGetValue(item.Entry, out var ofEntry))
             pathsOfEntry[item.Entry] = ofEntry = await LoadPaths(item.Entry);
         foreach (var (spawn, points) in ofEntry)
             if (spawn.Map == item.Map && !WasThere(spawn.Guid, place)
-                && seen.Exists(way => Amounts.IsAtLeast(way.Count(p => PatrolPathFinder.DistanceTo(points, p) <= OnPath), way.Count, MostPlaces)))
+                && seen.Exists(way => Amounts.IsAtLeast(way.Count(p => PatrolPathFinder.DistanceTo(points, p) <= OnPath), way.Count, way.Count >= EnoughPlaces ? MostPlaces : 100)))
                 return spawn.Guid;
         return null;
     }
+
+    private static bool IsEnough(List<Vector3> way) => way.Count >= EnoughPlaces || way.Exists(p => Vector3.Distance(p, way[0]) >= FarPlaces);
 
     private async Task<List<WalkedPath>> LoadPaths(uint entry)
     {
