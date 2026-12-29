@@ -109,8 +109,8 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
             notes.Add(enabled);
         foreach (var (spell, times, packet) in record.AurasUntilFight.Find())
-            notes.Add($"{spells.Named(spell)} is on it until its fight begins ({times} times, first in packet {packet}), which the draft does not do: " +
-                "an event of the aggro has to remove it, and one of the reset gives it back, unless the aura ends in fights on its own");
+            notes.Add($"{spells.Named(spell)} is on it until its fight begins ({times} times, first in packet {packet}): when the script has no event of the aggro which removes it, it needs one, " +
+                "and one of the reset which gives it back, unless the aura ends in fights on its own");
     }
 
     /// <summary>What something else casts.</summary>

@@ -36,6 +36,8 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
     /// <summary>A script waits always about the same time.</summary>
     private const int WaitSpreadMs = 1500;
     private const int MinWaits = 3;
+    /// <summary>Two are enough when both waits are the same.</summary>
+    private const int MinSameWaits = 2, SameWaitSpreadMs = 100;
 
     public static bool IsForAll(SniffEvent line) => (CreatureTextType?)line.ChatType is null or CreatureTextType.Say or CreatureTextType.Yell or CreatureTextType.Emote or CreatureTextType.BossEmote;
 
@@ -105,8 +107,9 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
 
     private static SpellBeforeLines? FindBefore(uint entry, IReadOnlyList<(Fight Fight, SniffEvent Line)> lines)
     {
-        if (lines.Count < MinWaits)
+        if (lines.Count < MinSameWaits)
             return null;
+        var spread = lines.Count < MinWaits ? SameWaitSpreadMs : WaitSpreadMs;
         var waits = new Dictionary<uint, List<int>>();
         foreach (var (fight, line) in lines)
             foreach (var cast in fight.Casts.Where(c => line.TimeMs - c.TimeMs is > TogetherMs and <= LongestWaitMs).GroupBy(c => c.Spell, c => c.TimeMs))
@@ -117,7 +120,7 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
             }
         SpellBeforeLines? best = null;
         foreach (var (spell, ms) in waits)
-            if (ms.Count == lines.Count && TimeRange.Of(ms) is { } after && after.Max - after.Min <= WaitSpreadMs && (best == null || after.Max < best.Value.After.Max))
+            if (ms.Count == lines.Count && TimeRange.Of(ms) is { } after && after.Max - after.Min <= spread && (best == null || after.Max < best.Value.After.Max))
                 best = new SpellBeforeLines(spell, after, ms.Count, SceneStep.Saying(entry, lines.Select(l => l.Line).DistinctBy(l => l.Text)));
         return best;
     }

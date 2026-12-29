@@ -661,6 +661,17 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Faults, Is.EqualTo(faults));
     }
 
+    /// <summary>The repeat time is wrong for sure, so a first cast which was always later is corrected, too.</summary>
+    [TestCase(10000, ScriptFaults.Repeat | ScriptFaults.FirstTime)]
+    [TestCase(3000, ScriptFaults.Repeat)]
+    public void AFirstCastWhichIsAlwaysLaterIsCorrectedWithTheRest(int first, ScriptFaults faults)
+    {
+        int[] fight = [first, first + 15000, first + 30000, first + 45000];
+        Fought(Bolt, fight, fight);
+        Casts(Timed(2000, 6000, 4000, 7000));
+        Assert.That(Verify().Checks.Single().Faults, Is.EqualTo(faults));
+    }
+
     /// <summary>Its enemy came to it.</summary>
     [TestCase(2, false)]
     [TestCase(3, true)]

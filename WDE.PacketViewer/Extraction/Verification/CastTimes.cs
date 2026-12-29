@@ -48,7 +48,19 @@ internal sealed class CastTimes(CreatureComparison comparison)
         if (how is { Cast: CombatCast.Timed, RepeatMax: > 0 } && found.Exists(p => p.Fault == ScriptFaults.FirstTime) && !found.Exists(p => p.Fault.HasFlag(ScriptFaults.Repeat)) &&
             seen.Repeat.Count > 0 && seen.Repeat.Min() is var shortest && TimerComparison.IsEarly(shortest, how.RepeatMin))
             found.Add(new CastProblem(ScriptFaults.Repeat, $"The next casts came a bit earlier, too, after {shortest.Seconds()}"));
+        if (how.Cast == CombatCast.Timed)
+            found.AddRange(LaterToo(how, seen, [.. found]));
         return found;
+    }
+
+    /// <summary>One of both times is wrong, so the other one is looked at more closely.</summary>
+    private static IEnumerable<CastProblem> LaterToo(CombatSpell how, CombatObservation seen, List<CastProblem> found)
+    {
+        var (first, repeat) = (found.Exists(p => p.Fault.HasFlag(ScriptFaults.FirstTime)), found.Exists(p => p.Fault.HasFlag(ScriptFaults.Repeat)));
+        if (repeat && !first && seen.First.Count > 1 && TimerComparison.IsOver(seen.First.Min(), how.FirstMax))
+            yield return new CastProblem(ScriptFaults.FirstTime, $"The first cast came later, too, after {TimeRange.Of(seen.First)}");
+        if (first && !repeat && how.RepeatMax > 0 && seen.Repeat.Count(pause => TimerComparison.IsOver(pause, how.RepeatMax)) is > 1 and var late && late * 2 > seen.Repeat.Count)
+            yield return new CastProblem(ScriptFaults.Repeat, $"The next casts came later, too: {late} of {seen.Repeat.Count}, after up to {seen.Repeat.Max().Seconds()}");
     }
 
     private IEnumerable<CastProblem> ProblemsOf(ScriptedCast cast, CombatSpell how, CombatObservation seen)

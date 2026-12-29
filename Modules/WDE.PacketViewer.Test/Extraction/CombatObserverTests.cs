@@ -882,6 +882,21 @@ public class CombatObserverTests
             Assert.That((record.Lines[0].Line.Texts, record.Lines[0].Timer!.First), Is.EqualTo((new[] { "One", "Two", "Three" }, new[] { 8000 })));
     }
 
+    [TestCase(1619, true)]
+    [TestCase(2200, false)]
+    public void TwoLinesAtTheEndOfACastAreEnough(int secondWait, bool isOfSpell)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        foreach (var (time, wait) in new[] { (4000, 1618), (14000, secondWait) })
+        {
+            Add(SniffEventType.SpellCastStart, time, Rush, 1500);
+            Add(SniffEventType.SpellCast, time + 1500, Rush);
+            Say("The %s throws a bomb.", time + wait);
+        }
+        Add(SniffEventType.Death, 60000);
+        Assert.That(Observe().SpellLines.Before?.Spell, Is.EqualTo(isOfSpell ? Rush : (uint?)null));
+    }
+
     [Test]
     public void ALineWithACastBelongsToTheSpell()
     {
