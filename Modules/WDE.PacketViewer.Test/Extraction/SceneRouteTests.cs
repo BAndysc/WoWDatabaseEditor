@@ -76,6 +76,19 @@ public class SceneRouteTests
         Assert.That(points.Select(p => p.Velocity), dialect.GetType() == typeof(WrathSmartScriptDialect) ? Has.All.Null : Has.All.EqualTo(route.Speed).Within(0.01));
     }
 
+    [TestCase(14.3f, 14.3f)]
+    [TestCase(null, null, Description = "the one of the creature")]
+    public async Task APathOfTheDatabaseHasItsSpeed(float? ofPath, float? expected)
+    {
+        const uint path = 700;
+        var database = Substitute.For<IDatabaseProvider>();
+        IReadOnlyList<IWaypointData> points = [Substitute.For<IWaypointData>(), Substitute.For<IWaypointData>()];
+        database.GetWaypointData(path).Returns(points);
+        database.GetWaypointPathHeader(path).Returns(new WaypointPathHeader { PathId = path, Velocity = ofPath });
+        var read = await new MasterSmartScriptDialect().PathOf(database, path);
+        Assert.That(read.Select(p => p.Velocity > 0 ? p.Velocity : null), Is.EqualTo(new[] { expected, expected }));
+    }
+
     /// <summary>The player of the quest is still the one at the end of the way.</summary>
     [TestCaseSource(nameof(Dialects))]
     public async Task TheEndOfAnEscortIsConfirmed(ISmartScriptDialect dialect)

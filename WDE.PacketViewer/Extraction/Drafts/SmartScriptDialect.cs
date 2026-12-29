@@ -213,6 +213,13 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
 
     public override JumpSpeed? SpeedOfJump(ScriptParameters action) => action[0] > 0 && action[1] > 0 && action[1] == action[2] ? JumpSpeed.WithHeight(action[0], action[1]) : null;
 
+    /// <summary>The speed is one of the path here, and not of its points.</summary>
+    public override async Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path)
+    {
+        var points = await base.PathOf(database, path);
+        return points.Count > 0 && await database.GetWaypointPathHeader(path) is { Velocity: > 0 } header ? [.. points.Select(p => p with { Velocity = header.Velocity })] : points;
+    }
+
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) =>
         [.. drafts.RowsOf<WaypointPathNodeRow>(WaypointPathNodeRow.Table).Where(r => r.PathId == path).OrderBy(r => r.NodeId)
             .Select(r => new SmartPathPoint(r.NodeId, new ScenePosition(r.X, r.Y, r.Z), 0, Velocity: drafts.RowsOf<WaypointPathRow>(WaypointPathRow.Table).FirstOrDefault(p => p.PathId == path)?.Velocity))];
