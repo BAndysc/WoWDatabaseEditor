@@ -76,9 +76,13 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         // a set would be replaced in the moment of the spawn
         var given = changes && plan.Missing.Count > 0 && scriptUsage != null ? await scriptUsage.FindEquipmentAtSpawn(entry) : null;
         var ofScript = given is { Count: > 0 };
+        var givesThese = ofScript && Amounts.IsAtLeast(plan.Missing.Where(m => given!.Contains(m.Items)).Sum(m => m.Count), plan.Missing.Sum(m => m.Count), MostHands);
+        // there is nothing to decide
+        if (givesThese && !context.IncludeExisting)
+            return null;
         var notes = Notes(plan, known, units.Count, emptyHands, unknown, changes, provider.Rules);
         if (ofScript)
-            notes.Insert(0, Amounts.IsAtLeast(plan.Missing.Where(m => given!.Contains(m.Items)).Sum(m => m.Count), plan.Missing.Sum(m => m.Count), MostHands) ? "Its script gives it these sets when it spawns"
+            notes.Insert(0, givesThese ? "Its script gives it these sets when it spawns"
                 : $"When it spawns, its script lets it hold {given!.First(ShownItems.InNote, names.Describe, " or ")}: change the script instead, it replaces what the database gives");
         var wasTaken = changes && context.HasNewerClient && plan.OnlyTakesItems(known);
         // there is nothing to decide
