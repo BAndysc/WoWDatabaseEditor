@@ -66,7 +66,7 @@ public readonly record struct SpellAnswer(uint Hit, TimeRange After, bool IsOnCa
 /// <param name="NeedsTarget">the spell does not find the target on its own</param>
 public readonly record struct AmbientSpell(uint Spell, uint? TargetEntry, bool NeedsTarget);
 
-/// <summary>A spell or an emote which comes some time after another action.</summary>
+/// <summary>A spell, an emote or the end of an aura which comes some time after another action.</summary>
 /// <param name="Spell">the spell, 0 = an emote</param>
 /// <param name="DelayMs">after the first action</param>
 /// <param name="TargetEntry">null = the spell is cast on itself</param>
@@ -75,6 +75,9 @@ public readonly record struct AmbientFollower(uint Spell, int DelayMs, uint? Tar
 {
     /// <summary>null = it is a spell</summary>
     public uint? Emote { get; private init; }
+    /// <summary>The creature loses the aura of the spell.</summary>
+    public bool EndsAura { get; private init; }
+    public static AmbientFollower OfAuraEnd(uint spell, int delayMs) => new(spell, delayMs, null, false) { EndsAura = true };
     public static AmbientFollower OfEmote(uint emote, int delayMs) => new(0, delayMs, null, false) { Emote = emote };
 }
 

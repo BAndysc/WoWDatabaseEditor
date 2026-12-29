@@ -45,6 +45,8 @@ public sealed class FoundPhase
     public int Contradictions { get; set; }
     /// <summary>The quest which ends it was taken before it was seen for the first time, null = it was there earlier.</summary>
     public uint? OnlySeenWithQuest { get; set; }
+    /// <summary>The guid of a creature: the player got on it right before it had the phase for the first time, null = it did not: its script gives the phase, e.g. for a cutscene.</summary>
+    public string? Vehicle { get; set; }
     public List<int> Packets { get; } = new();
     public List<FoundPhaseCondition> Conditions { get; set; } = new();
 }
@@ -69,7 +71,10 @@ public static class PhaseFinder
         Rewarded
     }
 
-    public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<AreaChange> areas)
+    /// <param name="events">of the sniff</param>
+    /// <param name="areas">where the player was</param>
+    /// <param name="player">the guid, null = not known</param>
+    public static List<FoundPhase> Find(IReadOnlyList<SniffEvent> events, IReadOnlyList<AreaChange> areas, string? player = null)
     {
         var shifts = events.Where(e => e is { Type: SniffEventType.PhaseShift, Phases: not null }).ToList();
         var steps = new List<TimedStep>();
@@ -89,7 +94,7 @@ public static class PhaseFinder
                 if (previous?.Contains(phase) == true)
                     continue;
                 if (!found.TryGetValue(phase, out var item))
-                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Zone = areas.LastOrDefault(a => a.Packet <= shift.Packet).Zone };
+                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Vehicle = previous == null ? null : VehicleBefore(shift), Zone = areas.LastOrDefault(a => a.Packet <= shift.Packet).Zone };
                 Changed(item, shift, previous == null ? null : StepAt(steps, shift.TimeMs), previous == null, true);
             }
             if (previous != null)
@@ -97,6 +102,14 @@ public static class PhaseFinder
                     if (!current.Contains(phase))
                         Changed(found[phase], shift, StepAt(steps, shift.TimeMs), false, false);
             previous = current;
+        }
+
+        string? VehicleBefore(SniffEvent shift)
+        {
+            for (int i = events.FirstAt(shift.TimeMs - AnswerMs); i < events.Count && events[i].Packet < shift.Packet; ++i)
+                if (events[i] is { Type: SniffEventType.VehicleEnter, Target: { } vehicle } enter && enter.Guid == player)
+                    return vehicle;
+            return null;
         }
 
         foreach (var phase in found.Values)

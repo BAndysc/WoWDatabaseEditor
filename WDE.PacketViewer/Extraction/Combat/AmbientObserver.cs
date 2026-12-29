@@ -50,6 +50,8 @@ public sealed class AmbientObserver
         public long? ReactedAt;
         public Dictionary<AmbientKey, long> Last { get; } = new();
         public string? LastLine;
+        /// <summary>When it cast each of the spells, until their auras end.</summary>
+        public Dictionary<uint, long> CastAuras { get; } = [];
         /// <summary>The endless channel which it keeps up, and since when the player knows of it.</summary>
         public TimedCast? Channel;
         /// <summary>The player saw its spawn: how many times it did something since. null = it was there before</summary>
@@ -223,6 +225,7 @@ public sealed class AmbientObserver
                 case SniffEventType.CombatEnter:
                     EndPeace(unit);
                     unit.PeaceSince = null;
+                    unit.CastAuras.Clear();
                     unit.Last.Clear();
                     unit.LastLine = null;
                     return true;
@@ -270,6 +273,10 @@ public sealed class AmbientObserver
                     if (AddSeen(unit, e, AmbientKey.Of(spell)) is { } cast)
                         AddCast(e, spell, unit, cast);
                     break;
+                case SniffEventType.AuraRemoved when e.Spell is { } ended && spells.IsEndlessAura(ended) && unit.CastAuras.Remove(ended, out var castAt):
+                    if (unit.Record.Actions.TryGetValue(AmbientKey.Of(ended), out var ofAura))
+                        ofAura.AuraKept.Add((int)(e.TimeMs - castAt));
+                    break;
                 case SniffEventType.Chat when IsForAll(e) && !fightsOf[unit.Guid].Any(start => start >= e.TimeMs && start - e.TimeMs <= BeforeAggro):
                     if (AddSeen(unit, e, AmbientKey.Lines) is not { } said)
                         break;
@@ -306,6 +313,7 @@ public sealed class AmbientObserver
             if (unit.Run == null)
                 unit.Record.Runs.Add(unit.Run = []);
             unit.Run.Add(new TimedCast(spell, e.TimeMs));
+            unit.CastAuras[spell] = e.TimeMs;
             var byPlayers = unit.Record.Hits.HitsOfPlayersAt(unit.Guid, e.TimeMs).ToList();
             foreach (var hit in byPlayers)
                 seen.HitsOfPlayers[hit] = seen.HitsOfPlayers.GetValueOrDefault(hit) + 1;

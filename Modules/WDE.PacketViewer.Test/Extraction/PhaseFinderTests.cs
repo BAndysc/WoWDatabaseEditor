@@ -17,6 +17,15 @@ public class PhaseFinderTests
     private static FoundPhase Find(uint phase, params SniffEvent[] events) =>
         PhaseFinder.Find(events, [new AreaChange(0, 0, 1, 10, 11)]).Single(p => p.Phase == phase);
 
+    [TestCase("player", 1000, "vehicle")]
+    [TestCase("player", 9000, null, Description = "too long before")]
+    [TestCase("other", 1000, null)]
+    public void TheVehicleOfACutsceneGivesIt(string rider, int before, string? vehicle)
+    {
+        SniffEvent[] events = [Phases(1000, 1), new() { Packet = 20000 - before, TimeMs = 20000 - before, Type = SniffEventType.VehicleEnter, Guid = rider, Target = "vehicle" }, Phases(20000, 1, 5)];
+        Assert.That(PhaseFinder.Find(events, [new AreaChange(0, 0, 1, 10, 11)], "player").Single(p => p.Phase == 5).Vehicle, Is.EqualTo(vehicle));
+    }
+
     [Test]
     public void BetweenTwoQuests()
     {

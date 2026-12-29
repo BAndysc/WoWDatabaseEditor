@@ -5,6 +5,7 @@ using NUnit.Framework;
 using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
@@ -270,5 +271,24 @@ public class AmbientObserverTests
         var record = Observe();
         var answer = new AmbientAnswer(new SpellReaction(Butchering, 200, default, 1, source), record.Actions[AmbientKey.Of(Butchering)]);
         Assert.That(record.IsOfDeath(answer), Is.EqualTo(isOfDeath));
+    }
+
+    [TestCase(true, true)]
+    [TestCase(false, false, Description = "its aura ends on its own")]
+    public void AnEndlessAuraWhichIsGoneAfterAWhileIsRemovedByTheScript(bool isEndless, bool ends)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Butchering).Returns(true);
+        spells.GetSpellDuration(Butchering).Returns(isEndless ? System.TimeSpan.MaxValue : System.TimeSpan.FromSeconds(15));
+        spells.GetSpellEffectsCount(Butchering).Returns(1);
+        spells.GetSpellEffectType(Butchering, 0).Returns(SpellEffectType.ApplyAura);
+        Add(SniffEventType.InRange, 0);
+        for (int i = 1; i <= 3; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 24000, spell: Butchering);
+            Add(SniffEventType.AuraRemoved, i * 24000 + 14000 + i * 100, spell: Butchering);
+        }
+        var seen = new AmbientObserver(spells).Observe([sniff], null).Single().Actions[AmbientKey.Of(Butchering)];
+        Assert.That(seen.AuraEnds, Is.EqualTo(ends ? new TimeRange(14100, 14300) : (TimeRange?)null));
     }
 }

@@ -274,6 +274,11 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
                            $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. So one timer casts a random one");
         var after = FollowersOf(key);
+        if (key.Kind == AmbientKind.Spell && choice == null && seen.AuraEnds is { } ends && CombatTimes.Median(seen.AuraKept) is var kept && kept < min)
+        {
+            after = [.. after.Append(AmbientFollower.OfAuraEnd(key.Spell, (int)TimeRounding.Pause(kept))).OrderBy(a => a.DelayMs)];
+            plan.Notes.Add($"{spells.Named(key.Spell)}: the aura has no end of its own, but it was gone {ends} after the cast ({seen.AuraKept.Count} of {seen.Count} times): the draft removes it then");
+        }
         var together = record.TogetherOf(key);
         if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)
         {

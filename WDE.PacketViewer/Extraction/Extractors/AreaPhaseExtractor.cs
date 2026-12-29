@@ -62,7 +62,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             else if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
                 withoutQuest.Add(phase);
             else if (context.IncludeExisting || !known.ContainsKey(phase.Phase))
-                result.Add(await ToCandidate(phase, known.GetValueOrDefault(phase.Phase)));
+                result.Add(await ToCandidate(context, phase, known.GetValueOrDefault(phase.Phase)));
         }
         result.AddRange(withoutQuest.GroupBy(p => p.Zone).Select(OfZone));
     }
@@ -71,16 +71,17 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     {
         var phases = new Dictionary<uint, FoundPhase>();
         foreach (var sniff in context.Sniffs)
-            foreach (var phase in PhaseFinder.Find(sniff.Events, sniff.Areas))
+            foreach (var phase in PhaseFinder.Find(sniff.Events, sniff.Areas, sniff.PlayerGuid is { } player ? player.ToHexString() : null))
                 // of several sniffs the one which explains it better
                 if (phase.Phase != DefaultPhase && (!phases.TryGetValue(phase.Phase, out var other) || Rate(phase) > Rate(other)))
                     phases[phase.Phase] = phase;
         return phases;
     }
 
+    /// <param name="context">of the sniffs</param>
     /// <param name="phase">seen in the sniffs</param>
     /// <param name="knownAreas">where the database has it already, null = nowhere</param>
-    private async Task<SniffCandidate> ToCandidate(FoundPhase phase, IReadOnlyList<uint>? knownAreas)
+    private async Task<SniffCandidate> ToCandidate(SniffExtractionContext context, FoundPhase phase, IReadOnlyList<uint>? knownAreas)
     {
         var notes = new List<string>();
         var existing = new List<string>();
@@ -95,7 +96,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
         foreach (var condition in phase.Conditions)
             if (await ToCondition(phase.Phase, condition, notes) is { } converted)
                 conditions.Add(converted);
-        AddDoubts(phase, notes);
+        AddDoubts(context, phase, notes);
 
         // (the comment of the rows stays short, names are only for the title)
         var titleSteps = StepsOf(phase.Begin is { } b ? b.Describe(await database.NamedQuest(b.Quest)) : null, phase.End is { } e ? e.Describe(await database.NamedQuest(e.Quest)) : null);
@@ -112,7 +113,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
                 databaseConditions = existing.Count > 0 ? existing : null, unexplainedChanges = phase.Unexplained
             },
             // without a condition, or without the one of its start, everybody would have the phase all the time
-            CreateQuery = phase.Zone == 0 || conditions.Count == 0 || StartIsUnknown(phase) ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
+            CreateQuery = phase.Zone == 0 || conditions.Count == 0 || StartIsUnknown(phase) || phase.Vehicle != null ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
         };
     }
 
@@ -132,8 +133,10 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
         };
     }
 
-    private static void AddDoubts(FoundPhase phase, List<string> notes)
+    private static void AddDoubts(SniffExtractionContext context, FoundPhase phase, List<string> notes)
     {
+        if (phase.Vehicle is { } vehicle)
+            notes.Add($"The player got on {(context.Creatures.Find(c => c.GuidString == vehicle) is { } found ? $"{found.Name} ({found.Entry})" : "a vehicle")} right before it became active: probably the script of the vehicle gives it as long as the player sits there, and rows for the area would give it to everybody");
         if (phase.Begin == null)
             notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active: find out what starts it first");
         if (phase.OnlySeenWithQuest is { } quest)
@@ -158,7 +161,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     /// <param name="phase">seen in the sniffs</param>
     /// <param name="complete">all of its conditions can be written</param>
     private static ExtractionConfidence ConfidenceOf(FoundPhase phase, bool complete) =>
-        phase.Contradictions > 0 || phase.Conditions.Count == 0 ? ExtractionConfidence.Low
+        phase.Contradictions > 0 || phase.Conditions.Count == 0 || phase.Vehicle != null ? ExtractionConfidence.Low
         : complete && phase is { Begin: not null, End: not null } ? ExtractionConfidence.High : ExtractionConfidence.Medium;
 
     /// <summary>One line for all phases of the zone which no quest switches.</summary>

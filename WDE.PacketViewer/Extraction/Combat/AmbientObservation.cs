@@ -176,6 +176,14 @@ public sealed class AmbientObservation
     public bool IsOwnBuff(int durationMs) => Units.Count >= BuffedUnits && OnSelf == Count && Intervals.All(pause => pause >= durationMs / 2) &&
         SilentBefore.Count(ms => ms > durationMs) * 2 <= Units.Count;
 
+    /// <summary>How long it kept the aura of each of its casts, when something ended it, in milliseconds.</summary>
+    internal List<int> AuraKept { get; } = [];
+    private const int EnoughEnds = 2;
+    /// <summary>In percent of the casts. (the last one can still go on)</summary>
+    private const int MostEnd = 60;
+    /// <summary>A script ends the endless aura of the spell so long after its cast. null = nothing ends it</summary>
+    public TimeRange? AuraEnds => OnSelf == Count && AuraKept.Count >= EnoughEnds && Amounts.IsAtLeast(AuraKept.Count, Count, MostEnd) ? TimeRange.Of(AuraKept) : null;
+
     /// <summary>How many of the casts are on somebody who is no creature.</summary>
     public int OnPlayers { get; internal set; }
 

@@ -89,7 +89,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
             if (next.DelayMs > time)
                 rows.Add(DbScriptRow.Wait(next.DelayMs - time));
             time = next.DelayMs;
-            rows.Add(next.Emote is { } emote ? EmoteRow(emote) : CastRow(new AmbientSpell(next.Spell, next.TargetEntry, next.NeedsTarget)));
+            rows.Add(next.Emote is { } emote ? EmoteRow(emote) : next.EndsAura ? AuraEndRow(next.Spell) : CastRow(new AmbientSpell(next.Spell, next.TargetEntry, next.NeedsTarget)));
         }
         return rows;
     }
@@ -97,6 +97,11 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
     private static DbScriptRow EmoteRow(uint emote) => new()
     {
         Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Emote, Source = DbScriptObject.OriginalSource, Params = [new DbScriptParameter(DbScriptParameters.Emote, emote)]
+    };
+
+    private static DbScriptRow AuraEndRow(uint spell) => new()
+    {
+        Kind = DbScriptRowKind.Step, Command = DbScriptCommand.RemoveAura, Source = DbScriptObject.OriginalSource, Params = [new DbScriptParameter(DbScriptParameters.Spell, spell)]
     };
 
     private static DbScriptRow CastRow(AmbientSpell spell, bool isTriggered = false)

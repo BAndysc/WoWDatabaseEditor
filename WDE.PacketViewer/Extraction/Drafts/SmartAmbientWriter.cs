@@ -96,7 +96,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             if (next.DelayMs - time is > 0 and var pause)
                 list.Add(After(new TimeRange(pause, pause)));
             time = next.DelayMs;
-            list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : CastOn(next.Spell, next.TargetEntry));
+            list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : next.EndsAura ? Action(SmartActionType.RemoveAura, Self, [next.Spell]) : CastOn(next.Spell, next.TargetEntry));
         }
         return list;
     }
