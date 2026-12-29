@@ -67,6 +67,8 @@ public sealed class RelatedSceneFinder
     private const int SameMomentMs = 1000;
     private const float HelperDistance = 40;
     private const float UsedObjectDistance = 30;
+    /// <summary>A cage is around the prisoner, a door is right before who leaves.</summary>
+    private const float ChangedObjectDistance = 6;
     /// <summary>What happened together only once can be a coincidence.</summary>
     private const int TogetherCount = 2;
     /// <summary>What an object which the player uses makes the player cast.</summary>
@@ -333,6 +335,14 @@ public sealed class RelatedSceneFinder
 
     private bool IsActAt(string guid, int index) => eventsOf.TryGetValue(guid, out var own) && IndexIn(own, index) is >= 0 and var k && IsAct(own, k) && !InFight(own, k);
 
+    /// <summary>Why there is no scene, for the user.</summary>
+    public static string Describe(RelatedSceneFailure failure) => failure switch
+    {
+        RelatedSceneFailure.NothingToStartFrom => "This packet is not about a creature or a gameobject, and it is not something the player does which can start a scene (a quest, a gossip option, a spell, an item, an area trigger).\n\nSelect a packet of the scene itself, e.g. a text, a spell or a move of a creature.",
+        RelatedSceneFailure.NothingFollows => $"Nothing follows this action of the player within {TriggerDelay / 1000} seconds: nothing is summoned and no creature near speaks, and who it was done with does nothing within {MaxPause / 1000} seconds.",
+        _ => $"Nothing else happens around this packet: within {MaxPause / 1000} seconds before and after it no creature or gameobject of the packet does anything more, and nobody acts on them or speaks next to them."
+    };
+
     /// <summary>The time of the packet as the events count it; packetActor = who the packet is about when no event tells.</summary>
     public RelatedScene? Find(int packet, long time, string? packetActor, out RelatedSceneFailure failure)
     {
@@ -459,6 +469,7 @@ public sealed class RelatedSceneFinder
             FindObedient();
             FindOpponents();
             FindUsedObjects();
+            FindChangedObjects();
             FindDead();
             FindAnswering();
         }
@@ -572,6 +583,14 @@ public sealed class RelatedSceneFinder
         {
             for (int i = events.FirstAt(From); i < events.Count && events[i].TimeMs <= To; ++i)
                 if (events[i] is { Type: SniffEventType.PlayerUseGameobject, Guid: { } guid } e && !Actors.Contains(guid) && Near(finder.PlaceAt(guid, e.TimeMs), e.TimeMs, UsedObjectDistance))
+                    Add(guid, true);
+        }
+
+        /// <summary>What changes right next to an actor, e.g. the cage from which it is set free, by a spell or by another player: it speaks only when it is out.</summary>
+        private void FindChangedObjects()
+        {
+            for (int i = events.FirstAt(From - TriggerDelay); i < events.Count && events[i].TimeMs <= To; ++i)
+                if (events[i] is { Type: SniffEventType.GameobjectState, Guid: { } guid } e && !Actors.Contains(guid) && Near(finder.PlaceAt(guid, e.TimeMs), e.TimeMs, ChangedObjectDistance))
                     Add(guid, true);
         }
 

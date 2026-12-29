@@ -339,6 +339,18 @@ public class RelatedSceneFinderTests
         Assert.That(scene.Packets, Does.Contain(toss));
     }
 
+    [Test]
+    public void TheCageOfAPrisonerIsShownWhoeverOpensIt()
+    {
+        Object("cage", 2);
+        Object("other cage", 60);
+        Add(100000, SniffEventType.GameobjectState, "other cage");
+        Add(100500, SniffEventType.GameobjectState, "cage");
+        Add(103500, SniffEventType.Chat, "a", "Thank goodness!");
+        int last = Add(105000, SniffEventType.Emote, "a", emote: 2);
+        Assert.That(Find(last).Actors, Is.EquivalentTo(new[] { "a", "cage" }));
+    }
+
     // the grunts of Overlord Krom'gar salute, as they do all the day
     [Test]
     public void WhoObeysAnOrderAtOnceIsShown()

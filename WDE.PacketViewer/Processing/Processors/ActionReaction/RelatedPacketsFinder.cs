@@ -54,12 +54,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                 selectedActor = mainActor.ToHexString();
             var scene = index.Finder.Find(start, time, selectedActor, out var failure);
             if (scene == null)
-                throw new NoRelatedActionsException(failure switch
-                {
-                    RelatedSceneFailure.NothingToStartFrom => "This packet is not about a creature or a gameobject, and it is not something the player does which can start a scene (a quest, a gossip option, a spell, an item, an area trigger).\n\nSelect a packet of the scene itself, e.g. a text, a spell or a move of a creature.",
-                    RelatedSceneFailure.NothingFollows => $"Nothing follows this action of the player within {RelatedSceneFinder.TriggerDelay / 1000} seconds: nothing is summoned and no creature near speaks, and who it was done with does nothing within {RelatedSceneFinder.MaxPause / 1000} seconds.",
-                    _ => $"Nothing else happens around this packet: within {RelatedSceneFinder.MaxPause / 1000} seconds before and after it no creature or gameobject of the packet does anything more, and nobody acts on them or speaks next to them."
-                });
+                throw new NoRelatedActionsException(RelatedSceneFinder.Describe(failure));
 
             var filterData = new FilterData();
             filterData.SetMinMax(scene.FromPacket, scene.ToPacket);
