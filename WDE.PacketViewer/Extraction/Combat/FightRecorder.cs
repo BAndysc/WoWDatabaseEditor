@@ -105,6 +105,7 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
         unit.Started.Clear();
         unit.AurasOfFight.Clear();
         record.Units.Add(e.Guid!);
+        unit.HasFought = true;
         var fight = unit.Fight = new Fight { Guid = e.Guid!, FirstPacket = e.Packet, StartMs = start, SeenFromMs = start ?? e.TimeMs, EndMs = e.TimeMs,
             DeathsInSniff = deaths, Mode = sniff.ModeOf(e) };
         record.Fights.Add(fight);
@@ -279,6 +280,7 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
                 break;
             case SniffEventType.Spawn:
                 unit.SpawnedAt = e.TimeMs;
+                unit.HasFought = false;
                 unit.SeenSince = null;
                 AddChannel(entry, e);
                 break;
@@ -329,6 +331,9 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             unit.AurasOfFight[aura] = e.TimeMs;
     }
 
+    /// <summary>In percent: a single hit leaves more.</summary>
+    private const float HurtByFirstHit = 75;
+
     private void SeeEnemy(Unit unit, uint entry, SniffEvent e)
     {
         unit.ReactedAt = e.TimeMs;
@@ -339,7 +344,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             unit.AddToOpening(e);
             return;
         }
-        if (fight is { HasReacted: false, StartMs: { } flagged, Casts.Count: 0 })
+        // (who lost so much health already fought before, and only turns to another enemy)
+        if (fight is { HasReacted: false, StartMs: { } flagged, Casts.Count: 0 } && e.HealthPct is not < HurtByFirstHit)
             (fight.StartMs, fight.FlaggedMs) = (e.TimeMs, flagged); // the aggro comes only now
         else
             fight.Reactions.Add(e.TimeMs);
@@ -374,6 +380,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             foreach (var cast in opening)
                 AddToFight(unit, fight, entry, cast);
         }
+        if (e.Type == SniffEventType.Death && !unit.HasFought && unit.SpawnedAt is { } spawned)
+            RecordOf(entry).QuietDeaths.Add((int)(e.TimeMs - spawned), e.Packet);
         unit.LastFight = e.Type == SniffEventType.CombatExit ? unit.Fight : null;
         if (unit.LastFight is { } left)
         {

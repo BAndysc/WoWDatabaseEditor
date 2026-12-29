@@ -107,6 +107,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         if (record.SpawnFaction is { } becomes)
             notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not add, unless the script which is there does it already: without it the creature can be friendly and never fight. " +
                 $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
+        if (record.QuietDeaths is { Timer: { } dies } deaths)
+            notes.Add(DraftQuestion.Of($"It dies by itself {dies} after its spawn ({deaths.Count} times, first in packet {deaths.FirstPacket}), nobody fought it. The draft does not do that: " +
+                "a timer from its spawn on has to kill it, unless a spell or the script which is there does it already"));
         if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
             notes.Add(enabled);
         foreach (var (spell, times, packet) in record.AurasUntilFight.Find())

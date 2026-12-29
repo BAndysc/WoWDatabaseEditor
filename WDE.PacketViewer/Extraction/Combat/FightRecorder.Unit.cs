@@ -12,6 +12,8 @@ internal sealed partial class FightRecorder
     {
         public uint Entry => entry;
         public Fight? Fight;
+        /// <summary>Since its spawn.</summary>
+        public bool HasFought;
         /// <summary>It can go on.</summary>
         public Fight? LastFight;
         public long? FoughtUntil;

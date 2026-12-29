@@ -13,7 +13,8 @@ public unsafe partial class SniffEventCollector
 {
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketAIReaction packet)
     {
-        Add(basePacket, SniffEventType.AiReaction, packet.UnitGuid).Text = packet.Reaction.ToString();
+        var e = Add(basePacket, SniffEventType.AiReaction, packet.UnitGuid);
+        (e.Text, e.HealthPct) = (packet.Reaction.ToString(), HealthOf(packet.UnitGuid));
         return base.Process(in basePacket, in packet);
     }
 

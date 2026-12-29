@@ -179,6 +179,34 @@ public class CombatObserverTests
         Assert.That(record.Fights[0].Reactions, Is.EqualTo(new[] { 15000L }));
     }
 
+    [TestCase(100, 0)]
+    [TestCase(50, 5000, Description = "it fought already, and turns to another enemy")]
+    public void WhoIsHurtHasFoughtBeforeItSeesTheEnemy(float health, int first)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.AiReaction, 5000);
+        sniff.Events[^1].HealthPct = health;
+        Add(SniffEventType.SpellCastStart, 5000, Rush, 0);
+        Add(SniffEventType.CombatExit, 20000);
+        Assert.That(Observe().Spells[Rush].First, Is.EqualTo(new[] { first }));
+    }
+
+    [TestCase(31000, false, true)]
+    [TestCase(45000, false, false, Description = "no timer")]
+    [TestCase(31000, true, false, Description = "somebody killed them")]
+    public void WhoDiesByItselfHasATimer(long life, bool hasFought, bool isTimer)
+    {
+        foreach (var (guid, spawn, ms) in new[] { ("a", 0L, 30000L), ("b", 100000L, life) })
+        {
+            Add(SniffEventType.Spawn, spawn, guid: guid);
+            if (hasFought)
+                Add(SniffEventType.CombatEnter, spawn + 20000, guid: guid);
+            Add(SniffEventType.Death, spawn + ms, guid: guid);
+        }
+        Add(SniffEventType.CombatEnter, 200000, guid: "c");
+        Assert.That(Observe().QuietDeaths.Timer != null, Is.EqualTo(isTimer));
+    }
+
     /// <summary>The other fight has a timer: it saw a new enemy in the moment of the cast.</summary>
     [Test]
     public void ACastInTheMomentOfALateReactionCanBeOfATimer()
