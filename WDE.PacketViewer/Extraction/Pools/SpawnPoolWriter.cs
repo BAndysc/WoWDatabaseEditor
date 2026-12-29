@@ -42,6 +42,14 @@ public class SpawnPoolWriter(IIdGeneratorService ids, IQueryGenerator<IPoolTempl
                 query.Add(nestings.TryDelete(nesting));
                 query.Add(nestings.TryInsert(nesting));
                 break;
+            case SpawnPoolStep.ShareSpot:
+                var spot = new AbstractPoolTemplate { Entry = previewPool ?? (uint)await ids.GetNext(new PoolIdType()), MaxLimit = plan.Pool.Limit, Description = plan.Pool.Name };
+                query.Add(templates.TryDelete(spot));
+                query.Add(templates.TryInsert(spot));
+                foreach (var other in plan.Pool.Spawns)
+                    AddMember(query, spot.Entry, spawn with { Guid = other.Guid, Name = plan.Pool.Name });
+                AddMember(query, spot.Entry, spawn);
+                break;
         }
     }
 

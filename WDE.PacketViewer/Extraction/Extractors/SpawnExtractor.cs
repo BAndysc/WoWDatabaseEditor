@@ -50,12 +50,15 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly InvisibilityDetection invisibility;
     private readonly IScriptedSummonsProvider? summons;
     private readonly PatrolPathWriter pathWriter;
+    private readonly ISharedSpawnProvider? sharedSpawns;
 
     public SpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWriter poolWriter, SpawnEventWriter eventWriter, IIdGeneratorService ids, IQueryGenerator<CreatureSpawnModelEssentials> creatures,
         IQueryGenerator<GameObjectSpawnModelEssentials> gameObjects, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters,
         CreatureLookReader lookReader, IQueryGenerator<CreatureAddonUpdate> addons, IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations,
-        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore, InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter)
+        IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore, InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter,
+        IEnumerable<ISharedSpawnProvider> sharedSpawns)
     {
+        this.sharedSpawns = sharedSpawns.FirstOrDefault();
         this.pathWriter = pathWriter;
         this.invisibility = invisibility;
         this.summons = summons.FirstOrDefault();
@@ -81,11 +84,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         SpawnPools? creaturePools = null, gameObjectPools = null;
-        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, database, paths, await context.FormationsOf(formations));
         var places = FindPlaces(context, token);
+        var spots = await SharedSpots.Find(context.Creatures, context.CreatureSpawns, database, places);
+        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations));
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
         var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
-            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter));
+            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
         await itemNames.LoadItemsOf(database);
         uint previewIndex = 0;
         foreach (var place in places)
@@ -94,6 +98,13 @@ public class SpawnExtractor : ISniffCandidateExtractor
             var pools = place.Units[0].IsGameObject
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
+            if (sharedSpawns != null && FindSpot(place, pools, knowledge) is { } spot && !(spot.Entries.Count > sharedSpawns.MostEntries))
+            {
+                // one row for all which appear there
+                if (spot.Places[0] == place)
+                    result.Add(await SuggestShare(spot, sharedSpawns));
+                continue;
+            }
             // each has its own: the previews of several can be run together
             result.Add(await Suggest(context, place, knowledge, pools, previewIndex++));
         }
@@ -132,18 +143,25 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="Respawns">the usual times</param>
     /// <param name="Misplaced">spawns which only have a wrong position</param>
     /// <param name="Paths">the paths which are added with the spawns</param>
-    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths);
+    /// <param name="Spots">where the database has another creature</param>
+    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
 
     private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, seenPhases, events, looks, usualRespawns, misplaced, newPaths) = knowledge;
+        var (doubts, seenPhases, events, looks, usualRespawns, misplaced, newPaths, _) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? place.Position;
         var pool = FindPool(context, item, place.Position, pools);
+        // (one pool for all of them: when it is there the others join it)
+        var spot = pool == null && sharedSpawns == null && FindSpot(place, pools, knowledge) is { } shared && shared.Places[0] == place && pools.Of(shared.Spawn.Guid) == null ? shared : null;
+        if (spot != null)
+            pool = SpawnPoolPlan.ForSpotOf(new PlacedSpawn(spot.Spawn.Guid, spot.Spawn.Map, new Vector3(spot.Spawn.X, spot.Spawn.Y, spot.Spawn.Z)), NamesOf(spot));
         var walkedBefore = newPaths.SameWalker(place);
         var path = newPaths.Of(place, area);
-        var verdict = await doubts.Judge(place, area, pool != null, path?.Path);
+        var verdict = await doubts.Judge(place, area, pool, path?.Path);
+        if (spot != null)
+            verdict.AtMost(spot.Confidence, spot.Note);
         if (walkedBefore != null)
             verdict.AtMost(ExtractionConfidence.Low, $"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
         if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)
@@ -192,7 +210,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = verdict.Confidence,
-            Title = $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
+            Title = spot != null ? TitleOf(spot, [item]) : $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
             CreateQuery = execute => CreateQuery(item, position, phases, row, pool, ofEvents,
                 look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"), path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon), execute ? null : previewIndex),
@@ -220,6 +238,39 @@ public class SpawnExtractor : ISniffCandidateExtractor
             {
                 Guid = spawn.Guid, MovementType = spawn.MovementType, WanderDistance = spawn.WanderDistance, Position = position, Orientation = item.First.FirstOrientation, Comment = item.Name
             }))
+        };
+    }
+
+    /// <summary>The spot of the place, when nothing in the database chooses what is there already.</summary>
+    private static SharedSpot? FindSpot(SeenPlace place, SpawnPools pools, Knowledge knowledge) =>
+        knowledge.Spots.Of(place) is { } spot && pools.At(place.Units[0].Map, place.Position) == null && knowledge.Events.UsualOf(false, [spot.Spawn.Guid]).Count == 0 ? spot : null;
+
+    private string NameOf(uint entry) => $"{database.GetCachedCreatureTemplate(entry)?.Name} ({entry})";
+
+    private string NamesOf(SharedSpot spot) => string.Join(" / ", spot.Entries.Select(NameOf));
+
+    private string TitleOf(SharedSpot spot, IEnumerable<SniffedObject> added) =>
+        $"{string.Join(", ", added.Select(a => NameOf(a.Entry)))} can appear at the spawn {spot.Spawn.Guid} of {string.Join(", ", spot.Known.Select(NameOf))} ({spot.Spawn.X:0} {spot.Spawn.Y:0} {spot.Spawn.Z:0}, map {spot.Spawn.Map})";
+
+    /// <summary>The spawn is there, only what appears on it is not complete.</summary>
+    private async Task<SniffCandidate> SuggestShare(SharedSpot spot, ISharedSpawnProvider provider)
+    {
+        var (spawn, units) = (spot.Spawn, spot.Places.Select(p => p.Units[0]).ToList());
+        var item = units[0];
+        var notes = new List<string> { spot.Note };
+        // (the number of the set counts for all of them)
+        if (spawn.EquipmentId > 0 && equipment is { Rules.HasManySets: true })
+            foreach (var unit in units)
+                if ((await equipment.GetSets(unit.Entry)).All(s => s.Id != spawn.EquipmentId))
+                    notes.Add($"The spawn has the equipment set {spawn.EquipmentId}, and {unit.Name} ({unit.Entry}) has none with this number");
+        return new SniffCandidate
+        {
+            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, DatabaseGuid = spawn.Guid, SniffGuids = [.. units.Select(u => u.GuidString)], Packets = [.. units.Select(u => u.First.FirstPacket)],
+            Confidence = spot.Confidence, Notes = notes,
+            Title = TitleOf(spot, units),
+            Details = new { map = spawn.Map, x = spawn.X, y = spawn.Y, z = spawn.Z, entries = spot.Entries },
+            CreateQuery = _ => Task.FromResult<IQuery?>(provider.Share(spawn.Guid, spot.Entries, NamesOf(spot))),
+            Preview = MakePreview(item, spot.Places[0].Position, [])
         };
     }
 

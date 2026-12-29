@@ -51,6 +51,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IQuestTextProvider> questTexts;
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
     private readonly IEnumerable<ISpellClickProvider> spellClicks;
+    private readonly IEnumerable<ISharedSpawnProvider> sharedSpawns;
     private readonly IEnumerable<ISpellTargetProvider> spellTargets;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
@@ -90,6 +91,7 @@ public class QueryGeneratorTester
         IEnumerable<IQuestTextProvider> questTexts,
         IEnumerable<ICreatureEquipmentProvider> equipment,
         IEnumerable<ISpellClickProvider> spellClicks,
+        IEnumerable<ISharedSpawnProvider> sharedSpawns,
         IEnumerable<ISpellTargetProvider> spellTargets,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
@@ -110,6 +112,7 @@ public class QueryGeneratorTester
         this.eventGameObject = eventGameObject;
         this.equipment = equipment;
         this.spellClicks = spellClicks;
+        this.sharedSpawns = sharedSpawns;
         this.spellTargets = spellTargets;
         this.vehicleRiders = vehicleRiders;
         this.creatureTemplates = creatureTemplates;
@@ -427,6 +430,8 @@ public class QueryGeneratorTester
                 yield return () => held.Change(new EquipmentChange(68, "it's") { CorrectFirst = new EquipmentItems(1899, 0, 0) }).GetAwaiter().GetResult();
             yield return () => held.Change(new EquipmentChange(68, "it's") { NewSets = [new EquipmentItems(1899, 143, 0)], ForEntry = new HeldSet(new EquipmentItems(1899, 143, 0)) }).GetAwaiter().GetResult();
         }
+        foreach (var shared in sharedSpawns)
+            yield return () => shared.Share(0xFFFFFF - 1, [68, 69], "it's");
         foreach (var spellClick in spellClicks)
             yield return () =>
             {

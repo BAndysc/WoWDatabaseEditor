@@ -28,7 +28,7 @@ public class KnownElsewhereTests
         Sightings = { new Sighting(0, new SniffObjectInfo { Entry = entry, FirstPacket = first, LastPacket = last, FirstPosition = [x, 0, 0], FirstOrientation = 1, FoughtAtFirst = fought }) }
     };
 
-    private Task<string?> Find(uint spawnEntry, float spawnX, SniffedObject unit)
+    private async Task<string?> Find(uint spawnEntry, float spawnX, SniffedObject unit)
     {
         var spawn = Substitute.For<ICreature>();
         spawn.Guid.Returns(SpawnGuid);
@@ -39,8 +39,11 @@ public class KnownElsewhereTests
         foreach (var known in seen)
             known.DatabaseCreature = spawn;
         database.GetCreaturesByMapAsync(0).Returns([spawn]);
-        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, database, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
-        return elsewhere.Find(new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]));
+        database.GetCreatureSpawnChoicesAsync().Returns([]);
+        var place = new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]);
+        var spots = await SharedSpots.Find([.. seen, unit], spawns, database, [place]);
+        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
+        return await elsewhere.Find(place);
     }
 
     [TestCase(OtherEntry, 10.1f, true, Description = "over the border of a cell")]

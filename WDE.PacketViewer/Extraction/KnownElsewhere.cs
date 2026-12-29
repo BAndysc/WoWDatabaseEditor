@@ -11,24 +11,16 @@ namespace WDE.PacketViewer.Extraction;
 
 /// <summary>Tells the creatures without a spawn next to them which the database has nevertheless: it walks the path of a spawn, another creature of a
 /// spawn with several stands there, or it came to a fight from somewhere else.</summary>
-internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, IDatabaseProvider database, SpawnPaths paths, SpawnFormations formations)
+internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, SharedSpots spots, SpawnPaths paths, SpawnFormations formations)
 {
-    /// <summary>In yards and in radians: only rounded numbers differ.</summary>
-    private const float SameSpot = 0.3f, SameFacing = 0.05f;
     /// <summary>So close to the path it is on it.</summary>
     private const float OnPath = 3;
     /// <summary>In percent of the places where it was seen.</summary>
     private const int MostPlaces = 90;
     private const int EnoughPlaces = 4;
 
-    private readonly record struct Cell(int X, int Y)
-    {
-        public static Cell Of(float x, float y) => new((int)MathF.Floor(x), (int)MathF.Floor(y));
-    }
-
     private readonly record struct WalkedPath(ICreature Spawn, List<TrackPoint> Points);
 
-    private readonly Dictionary<int, ILookup<Cell, ICreature>> spawnsOfMap = new();
     private readonly Dictionary<uint, List<WalkedPath>> pathsOfEntry = new();
     private readonly ILookup<uint, SniffedObject> unitsOfSpawn = creatures.Where(c => c.DatabaseCreature != null).ToLookup(c => c.DatabaseCreature!.Guid);
 
@@ -41,8 +33,8 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
             return "It was dead already when it came into sight: it can have died far from its home";
         if (await FindPath(place) is { } walked)
             return $"It walks the path of the spawn {walked}, which was not seen at the same time: probably it is that one";
-        if (await FindOnSpot(place) is { } other)
-            return $"The spawn {other.Guid} of the entry {other.Entry} stands on exactly the same spot, and that creature was not there: rather one spawn on which one of the two appears";
+        if (spots.Of(place) is { Spawn: var other, Known: var entries })
+            return $"The spawn {other.Guid} of the entry {string.Join(", ", entries)} stands on exactly the same spot, and that creature was not there: rather one spawn on which one of them appears";
         return null;
     }
 
@@ -69,25 +61,6 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
             if (spawn.MovementType.HasPath() && await paths.Of(spawn, formations) is { Points: { Count: > 1 } points })
                 result.Add(new WalkedPath(spawn, [.. points.Select(p => new TrackPoint(p.Position)), new TrackPoint(points[0].Position)]));
         return result;
-    }
-
-    private async Task<ICreature?> FindOnSpot(SeenPlace place)
-    {
-        var item = place.Units[0];
-        if (item.Position is not { } at || item.First.FirstOrientation is not { } facing)
-            return null;
-        if (!spawnsOfMap.TryGetValue(item.Map, out var spawns))
-            spawnsOfMap[item.Map] = spawns = (await database.GetCreaturesByMapAsync(item.Map)).ToLookup(s => Cell.Of(s.X, s.Y));
-        var siblings = SiblingSpawns.Of(spawnsOfEntry.GetValueOrDefault(item.Entry) ?? [], item.Map);
-        var (x, y) = Cell.Of(at.X, at.Y);
-        for (int i = x - 1; i <= x + 1; ++i)
-            for (int j = y - 1; j <= y + 1; ++j)
-                foreach (var spawn in spawns[new Cell(i, j)])
-                    if (spawn.Entry != item.Entry && spawn.Entry != 0 && Vector3.Distance(at, new Vector3(spawn.X, spawn.Y, spawn.Z)) <= SameSpot
-                        && MathF.Abs(MathF.IEEERemainder(spawn.O - facing, MathF.Tau)) <= SameFacing && !WasThere(spawn.Guid, place)
-                        && !siblings.AreInOtherPhaseThan(spawn))
-                        return spawn;
-        return null;
     }
 
     private bool WasThere(uint spawn, SeenPlace place) => unitsOfSpawn[spawn].Any(u => place.Units.Any(p => SniffExtractionContext.Overlap(u, p)));

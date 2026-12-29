@@ -1,0 +1,40 @@
+{
+  "compatibility": [
+    "Azeroth"
+  ],
+  "name": "Creature Multispawn",
+  "single_solution_name": "",
+  "multi_solution_name": "",
+  "description": "Additional creature entries of a spawn: on each (re)spawn the server picks the entry of the spawn or one of these at random. The server reads two rows of a spawn.",
+  "table_name": "creature_multispawn",
+  "table_index_name": "spawnId",
+  "record_mode": "MultiRecord",
+  "skip_quick_load": true,
+  "group_name": "Spawns",
+  "icon_path": "Icons/document_dice.png",
+  "picker": "CreatureGUIDParameter",
+  "primary_key": [
+    "spawnId",
+    "entry"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Spawn",
+          "help": "creature.guid of the spawn.",
+          "db_column_name": "spawnId",
+          "value_type": "CreatureGUIDParameter"
+        },
+        {
+          "name": "Creature Entry",
+          "help": "A creature which can be there instead of the one of the spawn.",
+          "db_column_name": "entry",
+          "value_type": "CreatureParameter",
+          "preferred_width": 584.0
+        }
+      ]
+    }
+  ]
+}

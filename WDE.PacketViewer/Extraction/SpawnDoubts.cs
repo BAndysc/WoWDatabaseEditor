@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Pools;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction;
@@ -38,12 +39,13 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
 
     /// <param name="place">what was seen</param>
     /// <param name="area">where it wandered, null = it did not</param>
-    /// <param name="hasPool">a pool chooses if it is there</param>
+    /// <param name="pool">which chooses if it is there. null = it always is</param>
     /// <param name="path">the whole one, null = it is not known</param>
-    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, bool hasPool, PatrolPath? path)
+    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, PatrolPath? path)
     {
         var verdict = new SpawnVerdict();
-        JudgePlace(place, area, hasPool, path != null, verdict);
+        var hasPool = pool != null;
+        JudgePlace(place, area, pool, path != null, verdict);
         if (path != null && WalkedSpawns.Find(context, place.Units[0], path) is [var walked, ..])
             verdict.AtMost(ExtractionConfidence.Low, $"The spawn {walked.Guid} of the entry stands on the path of the creature and was not seen: probably it is that one, see the suggestion of its path");
         if (!hasPool)
@@ -53,7 +55,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         if (summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry))
             verdict.AtMost(context.SpawnsOf(place.Units[0]).Any() ? ExtractionConfidence.Medium : ExtractionConfidence.Low, "A script of the database summons creatures or objects of the entry: check that this one is not from there");
         if (!place.Units[0].IsGameObject)
-            await JudgeCreature(place, verdict);
+            await JudgeCreature(place, pool is { IsOfSpot: true }, verdict);
         else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones vanished in sight, and nobody can take them: rather a script or an event brings them, a spawn would stay");
         return verdict;
@@ -62,8 +64,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <summary>Who takes it makes it vanish.</summary>
     private static bool IsUsedUp(GameobjectType? type) => type is null or GameobjectType.Chest or GameobjectType.Goober or GameobjectType.GatheringNode or GameobjectType.FishingHole;
 
-    private void JudgePlace(SeenPlace place, WanderArea? area, bool hasPool, bool hasPath, SpawnVerdict verdict)
+    private void JudgePlace(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, bool hasPath, SpawnVerdict verdict)
     {
+        var hasPool = pool != null;
         var item = place.Units[0];
         var nearest = NearestFreeSpawn(item, place.Position);
         if (item.Moves > 0)
@@ -84,7 +87,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
         else if (!hasPool && item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode)
             verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes appear at some of their places in turn: without a pool this one is always there");
-        else if (nearest is { Yards: <= WanderingDistance } other)
+        else if (pool is not { IsOfSpot: true } && nearest is { Yards: <= WanderingDistance } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
     }
 
@@ -106,10 +109,13 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Low, $"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
     }
 
-    private async Task JudgeCreature(SeenPlace place, SpawnVerdict verdict)
+    /// <param name="place">what was seen</param>
+    /// <param name="sharesSpot">with another creature, that is known already</param>
+    /// <param name="verdict">gets what speaks against it</param>
+    private async Task JudgeCreature(SeenPlace place, bool sharesSpot, SpawnVerdict verdict)
     {
         var item = place.Units[0];
-        if (!verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
+        if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (visitors.Of(item.Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");

@@ -11,6 +11,8 @@ public enum SpawnPoolStep
     /// <summary>The spawn gets a pool of its own place, which is put into the pool: a pool fills itself with the pools in
     /// it first, a spawn next to them would never be there.</summary>
     JoinWithOwnPlace,
+    /// <summary>Another spawn stands on the spot and has no pool: both get a new one, which chooses what is there.</summary>
+    ShareSpot,
     /// <summary>The spawns nearby are in the pool, but so many of it were there at the same time that this one is not.</summary>
     IsFull
 }
@@ -48,6 +50,18 @@ public readonly record struct SpawnPoolPlan(SpawnPoolStep Step, SpawnPool Pool, 
         return new SpawnPoolPlan(near.IsOnePlace ? SpawnPoolStep.JoinWithOwnPlace : SpawnPoolStep.Join, pool, distance);
     }
 
+    /// <param name="other">the spawn which is there in the database</param>
+    /// <param name="name">of the new pool</param>
+    public static SpawnPoolPlan ForSpotOf(PlacedSpawn other, string name)
+    {
+        var place = new SpawnPool(SpawnPoolKind.Pool, 0, 1, name);
+        place.Add(other);
+        return new SpawnPoolPlan(SpawnPoolStep.ShareSpot, place, 0);
+    }
+
+    /// <summary>It chooses what is on the very spot of the new spawn.</summary>
+    public bool IsOfSpot => Distance == 0;
+
     public string Note
     {
         get
@@ -58,7 +72,8 @@ public readonly record struct SpawnPoolPlan(SpawnPoolStep Step, SpawnPool Pool, 
             {
                 SpawnPoolStep.IsFull => $"The spawns of the entry nearby are in the {name}, but {Pool.Limit} or more of them were there together with this one: " +
                                         "either it is always there, or the limit is too low",
-                _ when Distance == 0 => $"Something else can be on the same spot: it becomes a member of its {name}",
+                SpawnPoolStep.ShareSpot => $"A new pool chooses if it is there, or the spawn {Pool.Spawns[0].Guid} on the same spot",
+                _ when IsOfSpot => $"Something else can be on the same spot: it becomes a member of its {name}",
                 _ => $"It is put into the {name}{limit} like the spawn of the entry {Distance:0} yd away"
             };
         }
