@@ -86,20 +86,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
-            string Name(uint rider) => $"{database.GetCachedCreatureTemplate(rider)?.Name ?? "unknown"} ({rider})";
-            var notes = new List<string>();
-            if (known.Count > 0)
-                notes.Add($"The database has {string.Join(", ", known.OrderBy(k => k.Seat).Select(k => $"seat {k.Seat}: {Name(k.Rider)}"))}");
-            foreach (var place in missing)
-            {
-                if (!Amounts.IsAtLeast(place.Seen, seen, UsualPercent))
-                    notes.Add($"Seat {place.Seat}: {Name(place.Rider)} was on {place.Seen} of {seen}, a script can put it there");
-                if (place.Others.Count > 0)
-                    notes.Add($"Seat {place.Seat} was also taken by {place.Others.First(ShownItems.InNote, Name)}");
-            }
-            foreach (var rider in missing.Select(p => p.Rider).Distinct())
-                if (context.CreatureSpawns.TryGetValue(rider, out var spawns) && spawns.Count > 0)
-                    notes.Add($"{Name(rider)} has {spawns.Count} spawns of its own in the database: remove those which stand for the rider");
+            var notes = NotesOf(context, known, missing, seen);
             var fewest = missing.Count == 0 ? 0 : missing.Min(p => p.Seen);
             // the rows are for all vehicles of the entry
             var usual = missing.Where(p => Amounts.IsAtLeast(p.Seen, seen, HalfPercent)).ToList();
@@ -117,7 +104,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 Confidence = !Amounts.IsAtLeast(fewest, seen, HalfPercent) ? ExtractionConfidence.Low : fewest >= 2 && Amounts.IsAtLeast(fewest, seen, UsualPercent) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database"
                     : $"{template.Name} ({entry}) comes with " +
-                    $"{missing.First(ShownItems.InTitle, p => $"{Name(p.Rider)} on seat {p.Seat}")}",
+                    $"{missing.First(ShownItems.InTitle, p => $"{NameOf(p.Rider)} on seat {p.Seat}")}",
                 Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(),
                     database = known.Select(k => new { seat = k.Seat, rider = k.Rider }).ToList() },
                 CreateQuery = usual.Count == 0 ? null : async _ =>
@@ -130,5 +117,29 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 }
             });
         }
+    }
+
+    private string NameOf(uint rider) => $"{database.GetCachedCreatureTemplate(rider)?.Name ?? "unknown"} ({rider})";
+
+    /// <param name="known">of the database</param>
+    /// <param name="missing">to tell about</param>
+    /// <param name="seen">how many vehicles</param>
+    /// <param name="context">for the spawns</param>
+    private List<string> NotesOf(SniffExtractionContext context, IReadOnlyList<(int Seat, uint Rider)> known, IReadOnlyList<VehicleRiders.Place> missing, int seen)
+    {
+        var notes = new List<string>();
+        if (known.Count > 0)
+            notes.Add($"The database has {string.Join(", ", known.OrderBy(k => k.Seat).Select(k => $"seat {k.Seat}: {NameOf(k.Rider)}"))}");
+        foreach (var place in missing)
+        {
+            if (!Amounts.IsAtLeast(place.Seen, seen, UsualPercent))
+                notes.Add($"Seat {place.Seat}: {NameOf(place.Rider)} was on {place.Seen} of {seen}, a script can put it there");
+            if (place.Others.Count > 0)
+                notes.Add($"Seat {place.Seat} was also taken by {place.Others.First(ShownItems.InNote, NameOf)}");
+        }
+        foreach (var rider in missing.Select(p => p.Rider).Distinct())
+            if (context.CreatureSpawns.TryGetValue(rider, out var spawns) && spawns.Count > 0)
+                notes.Add($"{NameOf(rider)} has {spawns.Count} spawns of its own in the database: remove those which stand for the rider");
+        return notes;
     }
 }

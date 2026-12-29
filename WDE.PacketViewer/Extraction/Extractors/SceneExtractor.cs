@@ -63,16 +63,12 @@ public class SceneExtractor : ISniffCandidateExtractor
                 continue;
 
             var lines = scene.Lines.Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).Distinct().ToList();
-            var missing = new List<string>();
-            foreach (var line in lines)
-                if (!await IsScripted(context, line, usages))
-                    missing.Add($"\"{SceneText.Shorten(line.Text)}\"");
-            var scripted = lines.Count - missing.Count;
+            var missing = await WithoutScript(context, lines, usages);
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
             var notes = new List<string>();
-            if (scripted > 0)
+            if (lines.Count - missing.Count is > 0 and var scripted)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
             var start = starts.Of(context, plays, scenes);
             await starts.AddNotes(context, plays, start, notes);
@@ -94,12 +90,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             if (random.Count > 0)
                 notes.Insert(0, RandomOrder.Warning);
             var doubt = random.Count > 0 ? null : SceneDoubts.Find(plays, context.Sniffs);
-            if (doubt != null)
-                notes.Insert(0, DraftQuestion.Of(doubt));
-            else if (start.Arrival is { } came)
-                notes.Insert(0, DraftQuestion.Of(starts.Describe(came, scene)));
-            else if (SceneTriggerMisses.Find(context.Sniffs[scene.Sniff].Events, [.. plays.Where(p => p.Sniff == scene.Sniff)]) is { } misses && await misses.Describe(database) is { } condition)
-                notes.Insert(0, DraftQuestion.Of(condition));
+            if ((doubt ?? await QuestionOf(context, plays, start.Arrival)) is { } question)
+                notes.Insert(0, DraftQuestion.Of(question));
             var suggestion = await Suggest(plays, entries, notes, ofServer.Count > 0, random);
             if (doubt != null)
                 suggestion.Confidence = ExtractionConfidence.Low;
@@ -132,6 +124,25 @@ public class SceneExtractor : ISniffCandidateExtractor
                 groups.Add([scene]);
         }
         return groups;
+    }
+
+    /// <returns>the lines which no script says, for the reader</returns>
+    private async Task<List<string>> WithoutScript(SniffExtractionContext context, IReadOnlyList<LineOfCreature> lines, TextUsages? usages)
+    {
+        var missing = new List<string>();
+        foreach (var line in lines)
+            if (!await IsScripted(context, line, usages))
+                missing.Add($"\"{SceneText.Shorten(line.Text)}\"");
+        return missing;
+    }
+
+    /// <summary>What to decide about the start of the scene, null = nothing.</summary>
+    private async Task<string?> QuestionOf(SniffExtractionContext context, IReadOnlyList<SeenScene> plays, SceneChains.Arrival? arrival)
+    {
+        var scene = plays[0];
+        if (arrival is { } came)
+            return starts.Describe(came, scene);
+        return SceneTriggerMisses.Find(context.Sniffs[scene.Sniff].Events, [.. plays.Where(p => p.Sniff == scene.Sniff)]) is { } misses ? await misses.Describe(database) : null;
     }
 
     /// <summary>Without usages (nothing knows which scripts say a text) the texts of the creature tell it.</summary>

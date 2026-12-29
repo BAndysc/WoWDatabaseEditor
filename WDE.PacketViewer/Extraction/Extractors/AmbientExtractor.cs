@@ -84,6 +84,46 @@ public class AmbientExtractor : ISniffCandidateExtractor
         }
     }
 
+    /// <summary>What it did again and again, or after each spawn.</summary>
+    private List<KeyValuePair<AmbientKey, AmbientObservation>> RepeatedOf(AmbientRecord record)
+    {
+        var triggered = record.Actions.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
+        bool IsOfScript(AmbientKey key, AmbientObservation seen) =>
+            seen.Intervals.Count >= MinIntervals || record.OnceAfterSpawn(key, seen, spells) != null || record.BuffDurationOf(key, seen, spells) != null;
+        var repeated = record.Actions.Where(t => IsOfScript(t.Key, t.Value) && t.Key.Kind switch
+            {
+                AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),
+                AmbientKind.Lines => !t.Value.IsScene,
+                _ => true
+            })
+            .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
+        if (record.LinesOfHits != null)
+            repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Lines);
+        return repeated;
+    }
+
+    /// <summary>What else can be the reason of what the draft does.</summary>
+    private void AddNotes(SniffExtractionContext context, AmbientRecord record, IReadOnlyList<AmbientAction> actions, TalkPartner? talk, IReadOnlyDictionary<uint, HitCause> causes, List<string> notes)
+    {
+        var (entry, things) = (record.Entry, record.Actions);
+        if (talk is { } partner)
+            notes.Insert(0, DraftQuestion.Of(partner.Describe()));
+        else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.Sniffs.Select(s => s.Events), entry) is { } crowd)
+            notes.Insert(0, DraftQuestion.Of(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", emotes.Of(crowd.Emote))));
+        else if (things.ContainsKey(AmbientKey.Emotes))
+            notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
+        if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().ToList() is { Count: > 0 } drafted &&
+            SpawnsElsewhere.Find(context.CreatureSpawns.GetValueOrDefault(entry) ?? [], [.. context.Creatures.Where(c => c.Entry == entry)],
+                drafted.Select(AmbientKey.Of).Where(things.ContainsKey).SelectMany(k => things[k].Units).ToHashSet()) is { } elsewhere)
+            notes.Add(DraftQuestion.Of(elsewhere.Describe(spells.Named(drafted))));
+        foreach (var spell in actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().Where(spells.NeedsConditions))
+            notes.Add($"{spells.Named(spell)}: conditions of the database choose whom it hits or where it goes, check that they are there. Without them it takes anything which is near, or fails");
+        if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)
+            notes.Insert(0, DraftQuestion.Of(round.Describe()));
+        foreach (var (spell, cause) in causes)
+            notes.Insert(0, DraftQuestion.Of($"{spells.Named(spell)} is not in the draft. {cause.Describe(spells)}"));
+    }
+
     /// <summary>The spells which come after hits, though each hit has not the same answer.</summary>
     private static Dictionary<uint, HitCause> CausesOf(SniffExtractionContext context, uint entry, IEnumerable<KeyValuePair<AmbientKey, AmbientObservation>> repeated)
     {
@@ -106,20 +146,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
         (await ScriptsOfOthers.Load(scriptUsage, records, [])).TakeOut(records);
         foreach (var record in records)
         {
-            var (entry, things) = (record.Entry, record.Actions);
+            var entry = record.Entry;
             token.ThrowIfCancellationRequested();
-            var triggered = things.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
-            bool IsOfScript(AmbientKey key, AmbientObservation seen) =>
-                seen.Intervals.Count >= MinIntervals || record.OnceAfterSpawn(key, seen, spells) != null || record.BuffDurationOf(key, seen, spells) != null;
-            var repeated = things.Where(t => IsOfScript(t.Key, t.Value) && t.Key.Kind switch
-                {
-                    AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),
-                    AmbientKind.Lines => !t.Value.IsScene,
-                    _ => true
-                })
-                .OrderByDescending(t => t.Key.Kind).ThenBy(t => t.Key.Spell).ToList();
-            if (record.LinesOfHits != null)
-                repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Lines);
+            var repeated = RepeatedOf(record);
             var talk = repeated.Exists(t => t.Key == AmbientKey.Emotes) ? partners.Of(entry) : null;
             if (talk is { IsAnswer: true })
                 repeated.RemoveAll(t => t.Key == AmbientKey.Emotes);
@@ -135,25 +164,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
                 [.. context.Creatures.Where(c => c.Entry == entry)]).Plan();
-            if (talk is { } partner)
-                notes.Insert(0, DraftQuestion.Of(partner.Describe()));
-            else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.Sniffs.Select(s => s.Events), entry) is { } crowd)
-                notes.Insert(0, DraftQuestion.Of(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", emotes.Of(crowd.Emote))));
-            else if (things.ContainsKey(AmbientKey.Emotes))
-                notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
-            if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().ToList() is { Count: > 0 } drafted &&
-                SpawnsElsewhere.Find(context.CreatureSpawns.GetValueOrDefault(entry) ?? [], [.. context.Creatures.Where(c => c.Entry == entry)],
-                    drafted.Select(AmbientKey.Of).Where(things.ContainsKey).SelectMany(k => things[k].Units).ToHashSet()) is { } elsewhere)
-                notes.Add(DraftQuestion.Of(elsewhere.Describe(spells.Named(drafted))));
-            foreach (var spell in actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().Where(spells.NeedsConditions))
-                notes.Add($"{spells.Named(spell)}: conditions of the database choose whom it hits or where it goes, check that they are there. Without them it takes anything which is near, or fails");
-            if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)
-                notes.Insert(0, DraftQuestion.Of(round.Describe()));
-            foreach (var (spell, cause) in causes)
-                notes.Insert(0, DraftQuestion.Of($"{spells.Named(spell)} is not in the draft. {cause.Describe(spells)}"));
+            AddNotes(context, record, actions, talk, causes, notes);
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
-
             var summon = context.PlayerSummons.Of(entry);
             if (summon is { } ofPlayer)
                 notes.Insert(0, ofPlayer.Note);

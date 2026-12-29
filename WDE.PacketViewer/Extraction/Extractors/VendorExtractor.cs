@@ -62,6 +62,20 @@ public class VendorExtractor : ISniffCandidateExtractor
         return usual.Vendors == 0 ? item : item with { MaxCount = usual.MaxCount, Restock = usual.RestockSeconds };
     }
 
+    /// <summary>The number is what was left at that moment, the time in which it comes back is never sent.</summary>
+    private async Task<List<VendorItemRow>> FillStocks(List<VendorItemRow> missing, List<string> notes)
+    {
+        var stocks = await vendors!.GetStocks([.. missing.Where(i => i.IsLimited).Select(i => i.Item).Distinct()]);
+        List<VendorItemRow> filled = [.. missing.Select(i => WithUsualStock(i, stocks))];
+        var limited = missing.Count(i => i.IsLimited);
+        var knownStocks = filled.Count(i => i.Restock != null);
+        if (knownStocks > 0)
+            notes.Add($"{knownStocks} items with a limited number: the most and the time until a new one comes (incrtime) are the ones of most other vendors, the sniff tells only what was left");
+        if (knownStocks < limited)
+            notes.Add($"{limited - knownStocks} items with a limited number: it is what was left then, the most can be more. A new one comes every {VendorItemRow.UsualRestock} s (incrtime) like at most vendors, the sniff does not tell it");
+        return filled;
+    }
+
     private Dictionary<long, SelectOption>? OptionsOf(VendorItemRow item) =>
         parameters.Factory(item.Type == TypeCurrency ? "CurrencyTypeParameter" : "ItemParameter").Items;
 
@@ -117,18 +131,9 @@ public class VendorExtractor : ISniffCandidateExtractor
                 notes.Add("The list has items which only the newer client knows: the others can have been added later as well");
             if (unknown > 0)
                 notes.Add($"Left out: {unknown} items which the editor does not have");
-            // the number is what was left at that moment, the time in which it comes back is never sent
             var limited = missing.Count(i => i.IsLimited);
             if (limited > 0)
-            {
-                var stocks = await vendors.GetStocks([.. missing.Where(i => i.IsLimited).Select(i => i.Item).Distinct()]);
-                missing = [.. missing.Select(i => WithUsualStock(i, stocks))];
-                var knownStocks = missing.Count(i => i.Restock != null);
-                if (knownStocks > 0)
-                    notes.Add($"{knownStocks} items with a limited number: the most and the time until a new one comes (incrtime) are the ones of most other vendors, the sniff tells only what was left");
-                if (knownStocks < limited)
-                    notes.Add($"{limited - knownStocks} items with a limited number: it is what was left then, the most can be more. A new one comes every {VendorItemRow.UsualRestock} s (incrtime) like at most vendors, the sniff does not tell it");
-            }
+                missing = await FillStocks(missing, notes);
             if ((template.NpcFlags & GameDefines.NpcFlags.Vendor) == 0)
                 notes.Add("The creature has no vendor npc flag in the database");
             result.Add(new SniffCandidate

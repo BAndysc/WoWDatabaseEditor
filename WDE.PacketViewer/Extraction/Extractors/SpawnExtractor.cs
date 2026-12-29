@@ -110,7 +110,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
 
     private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, seenPhases, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
+        var (doubts, _, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? place.Position;
@@ -123,14 +123,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var walkedBefore = newPaths.SameWalker(place);
         var path = newPaths.Of(place, area);
         var verdict = await doubts.Judge(place, area, pool, path?.Path);
-        if (spot is { IsNoChoice: true })
-            verdict.IsKnown(spot.Note);
-        else if (spot != null)
-            verdict.AtMost(spot.Confidence, spot.Note);
-        else if (shared != null)
-            verdict.AtMost(ExtractionConfidence.Low, sharedSpots.WhatIsFirst(shared, item, pools.Of(shared.Spawn.Guid)));
-        else if (spots.InTurnWith(place) is { } earlier)
-            verdict.AtMost(ExtractionConfidence.Low, SharedSpotSuggestions.WhatIsFirst(earlier));
+        JudgeSpot(place, spot, knowledge, pools, shared, verdict);
         if (walkedBefore != null)
             verdict.IsKnown($"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
         if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)
@@ -145,31 +138,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             notes.AddRange(newPaths.NotesOf(path, item.Entry));
         }
 
-        var siblings = item.IsGameObject
-            ? SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map)
-                .WithRespawnAround(context.GameObjectSpawns.Of(item.Entry).Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position)
-            : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map)
-                .WithRespawnAround(context.CreatureSpawns[item.Entry].Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position);
-        if (siblings.Respawn == null && !item.IsGameObject && await usualRespawns.Of(item.Entry, item.Map) is { } usualRespawn)
-        {
-            siblings = siblings with { Respawn = usualRespawn };
-            notes.Add($"The entry has no other spawn: it gets the respawn time which creatures of its rank usually have on the map ({usualRespawn}), check it");
-        }
-        List<uint> phases;
-        if (siblings.PhaseMask == null && context.HasPhaseMasks && seenPhases.UsualMaskAround(item, place.Position) is { } maskAround and not SiblingSpawns.NormalPhaseMask)
-        {
-            phases = [];
-            siblings = siblings with { PhaseMask = maskAround };
-            notes.Add($"The spawns of the entry don't tell its phase: it gets the mask {maskAround} like most seen spawns around it");
-        }
-        else if (spot != null)
-        {
-            // both have to be there for the same players
-            phases = [.. (spot.Spawn.PhaseId ?? []).Where(p => p > 0).Select(p => (uint)p)];
-            siblings = siblings with { PhaseMask = spot.Spawn.PhaseMask ?? siblings.PhaseMask };
-        }
-        else
-            phases = ChoosePhases(context, place, seenPhases, siblings, notes);
+        var (siblings, phases) = FindPhases(context, place, knowledge, await FindSiblings(context, place, usualRespawns, notes), spot, notes);
         if (phases.Count > 1)
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
@@ -197,6 +166,59 @@ public class SpawnExtractor : ISniffCandidateExtractor
             CreateQuery = verdict.IsOnlyTold ? null : execute => writer.Write(added, execute ? null : previewIndex),
             Preview = SniffPreview.Spawn.Of(item, position, phases)
         };
+    }
+
+    /// <summary>Whether another entry is at the same place.</summary>
+    /// <param name="place">of the new one</param>
+    /// <param name="spot">gets the new one, null = none does</param>
+    /// <param name="knowledge">of all spawns</param>
+    /// <param name="pools">of the database</param>
+    /// <param name="shared">the spot of the place, also when another place of it comes first</param>
+    /// <param name="verdict">gets what speaks against it</param>
+    private void JudgeSpot(SeenPlace place, SharedSpot? spot, Knowledge knowledge, SpawnPools pools, SharedSpot? shared, SuggestionVerdict verdict)
+    {
+        if (spot is { IsNoChoice: true })
+            verdict.IsKnown(spot.Note);
+        else if (spot != null)
+            verdict.AtMost(spot.Confidence, spot.Note);
+        else if (shared != null)
+            verdict.AtMost(ExtractionConfidence.Low, sharedSpots.WhatIsFirst(shared, place.Units[0], pools.Of(shared.Spawn.Guid)));
+        else if (knowledge.Spots.InTurnWith(place) is { } earlier)
+            verdict.AtMost(ExtractionConfidence.Low, SharedSpotSuggestions.WhatIsFirst(earlier));
+    }
+
+    /// <summary>What the other spawns of the entry have.</summary>
+    private static async Task<SiblingSpawns> FindSiblings(SniffExtractionContext context, SeenPlace place, UsualRespawns usualRespawns, List<string> notes)
+    {
+        var item = place.Units[0];
+        var siblings = item.IsGameObject
+            ? SiblingSpawns.Of(context.GameObjectSpawns.Of(item.Entry), item.Map)
+                .WithRespawnAround(context.GameObjectSpawns.Of(item.Entry).Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position)
+            : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map)
+                .WithRespawnAround(context.CreatureSpawns[item.Entry].Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position);
+        if (siblings.Respawn == null && !item.IsGameObject && await usualRespawns.Of(item.Entry, item.Map) is { } usualRespawn)
+        {
+            siblings = siblings with { Respawn = usualRespawn };
+            notes.Add($"The entry has no other spawn: it gets the respawn time which creatures of its rank usually have on the map ({usualRespawn}), check it");
+        }
+        return siblings;
+    }
+
+    private static (SiblingSpawns Siblings, List<uint> Phases) FindPhases(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SiblingSpawns siblings, SharedSpot? spot, List<string> notes)
+    {
+        var (item, seenPhases) = (place.Units[0], knowledge.Phases);
+        if (siblings.PhaseMask == null && context.HasPhaseMasks && seenPhases.UsualMaskAround(item, place.Position) is { } maskAround and not SiblingSpawns.NormalPhaseMask)
+        {
+            siblings = siblings with { PhaseMask = maskAround };
+            notes.Add($"The spawns of the entry don't tell its phase: it gets the mask {maskAround} like most seen spawns around it");
+            return (siblings, []);
+        }
+        if (spot != null)
+        {
+            // both have to be there for the same players
+            return (siblings with { PhaseMask = spot.Spawn.PhaseMask ?? siblings.PhaseMask }, [.. (spot.Spawn.PhaseId ?? []).Where(p => p > 0).Select(p => (uint)p)]);
+        }
+        return (siblings, ChoosePhases(context, place, seenPhases, siblings, notes));
     }
 
     /// <summary>The spawn is there, only somewhere else.</summary>
