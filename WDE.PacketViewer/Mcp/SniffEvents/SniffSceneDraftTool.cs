@@ -11,6 +11,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Processing.Processors.ActionReaction;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -104,6 +105,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfUnclearLines(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfLinesOfPlayer(events, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfOthersNearby(events, scene.Content.Objects, actors, input.FromPacket, input.ToPacket, scene.StartMs));
+        if (scene.Steps.Find(s => s.Actor != null) is { } step && events.FirstOrDefault(e => e.Packet == step.Packet && e.Guid == step.Actor) is { } first)
+            notes.AddRange(SceneNotes.OfMissingSummons(SceneSummons.Find(RelatedSceneFinder.Of(scene.Sniff), events, scene.Content.Objects, actors, first, scene.StartMs + scene.Steps[^1].Time), scene.StartMs));
         notes.AddRange(SceneNotes.OfVehicles(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfCarriers(events, scene.Content.Objects, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfFalls(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));

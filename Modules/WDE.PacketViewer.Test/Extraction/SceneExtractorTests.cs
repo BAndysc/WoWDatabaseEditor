@@ -82,6 +82,19 @@ public class SceneExtractorTests
         Assert.That(scene.Actors, Is.EqualTo(actors));
     }
 
+    [TestCase(null, new[] { "a", "helper" })]
+    [TestCase(51920u, new[] { "a" }, Description = "the cast summons it")]
+    public void WhoComesAndGoesWithTheLinesIsAnActorToSummon(uint? spell, string[] actors)
+    {
+        SniffObjectInfo[] objects = [At("a", 0), At("helper", 10)];
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry, o.Spawned, o.CreatedBySpell) = (UniversalHighGuid.Creature, o.Guid[0], o.Guid == "helper", o.Guid == "helper" ? spell : null);
+        var scene = SceneExtractor.Find([Event(1, 2800, SniffEventType.Spawn, "helper"), Event(2, 3000, SniffEventType.Chat, "a", "I need a papaya!"),
+            Event(3, 9000, SniffEventType.Chat, "a", "Good job!"), Event(4, 9200, SniffEventType.Despawn, "helper")], objects, 0).Single();
+        Assert.That(scene.Actors, Is.EqualTo(actors));
+        Assert.That((scene.FromPacket, scene.ToPacket), Is.EqualTo(spell == null ? (1, 4) : (2, 3)));
+    }
+
     [TestCase("a", new[] { 4, 5 })]
     [TestCase("b", new[] { 1, 4, 5 }, Description = "somebody else has the quest: the talk just goes on")]
     public void TheAnswerToAQuestBeginsAnotherScene(string giver, int[] lines)

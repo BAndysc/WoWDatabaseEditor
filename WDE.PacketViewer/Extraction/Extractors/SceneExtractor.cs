@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Processing.Processors.ActionReaction;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -60,7 +61,9 @@ public class SceneExtractor : ISniffCandidateExtractor
         public IReadOnlyList<string> Listeners { get; init; } = [];
         /// <summary>What the others ride on, when it sets off during the scene.</summary>
         public IReadOnlyList<string> Carriers { get; init; } = [];
-        public List<string> Actors => [.. Lines.Select(l => l.Guid!).Distinct(), .. Listeners, .. Carriers];
+        /// <summary>Who comes during the scene and says nothing: a script has to summon it.</summary>
+        public IReadOnlyList<string> Summons { get; init; } = [];
+        public List<string> Actors => [.. Lines.Select(l => l.Guid!).Distinct(), .. Listeners, .. Carriers, .. Summons];
     }
 
     /// <summary>An end of long.MaxValue = it did not end.</summary>
@@ -74,7 +77,10 @@ public class SceneExtractor : ISniffCandidateExtractor
     {
         var scenes = new List<Scene>();
         for (int i = 0; i < context.Sniffs.Count; ++i)
-            scenes.AddRange(Find(context.Sniffs[i].Events, context.Sniffs[i].Objects.Values, i));
+        {
+            var sniff = context.Sniffs[i];
+            scenes.AddRange(Find(sniff.Events, sniff.Objects.Values, i, RelatedSceneFinder.Of(sniff)));
+        }
 
         var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(scenes.SelectMany(s => s.Lines).Select(l => l.Text!).Distinct().ToList());
         foreach (var plays in ByScene(scenes))
@@ -170,15 +176,17 @@ public class SceneExtractor : ISniffCandidateExtractor
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff</param>
     /// <param name="sniff">its index, for the result</param>
-    public static List<Scene> Find(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, int sniff)
+    /// <param name="related">of the sniff, null = made of the events</param>
+    public static List<Scene> Find(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, int sniff, RelatedSceneFinder? related = null)
     {
         var all = objects.ToList();
         var creatures = all.Where(o => o.IsCreature).DistinctBy(o => o.Guid).ToDictionary(o => o.Guid);
+        related ??= new RelatedSceneFinder(events, all, null);
         var result = new List<Scene>();
         foreach (var lines in TalksOf(events, all).SelectMany(SplitTalks).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)))
             // the same line again and again is not a talk, one line is only a scene when it is clear what starts it
             if (lines.Select(l => l.Text).Distinct().Count() >= 2 || IsOneAnswer(lines, events))
-                result.Add(SceneOf(lines, events, creatures, sniff));
+                result.Add(SceneOf(lines, events, creatures, related, sniff));
         return result;
     }
 
@@ -263,13 +271,17 @@ public class SceneExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>What the speakers and their listeners do around the lines, and what starts it.</summary>
-    private static Scene SceneOf(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> creatures, int sniff)
+    private static Scene SceneOf(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> creatures, RelatedSceneFinder related, int sniff)
     {
         var actors = lines.Select(l => l.Guid!).ToHashSet();
         long start = lines[0].TimeMs, end = lines[^1].TimeMs;
         var listeners = ListenersOf(events, lines, creatures);
         actors.UnionWith(listeners);
         int from = lines[0].Packet, to = lines[^1].Packet;
+        var summons = SceneSummons.Find(related, events, creatures, actors, lines[0], end + Margin);
+        if (summons.Count > 0)
+            from = Math.Min(from, summons[0].Packet);
+        actors.UnionWith(summons.Select(s => s.Guid!));
         // events are in the order of time
         for (int i = events.FirstAt(start - Margin); i < events.Count && events[i].TimeMs <= end + Margin; ++i)
         {
@@ -296,7 +308,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                     from = e.Packet;
         return new Scene
         {
-            Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Listeners = listeners,
+            Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Listeners = listeners, Summons = [.. summons.Select(s => s.Guid!)],
             Carriers = [.. SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!)]
         };
     }

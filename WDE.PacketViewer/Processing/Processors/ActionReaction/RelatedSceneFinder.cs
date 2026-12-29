@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
@@ -94,6 +95,17 @@ public sealed class RelatedSceneFinder
     private readonly Dictionary<string, List<long>> beginnings = new();
     private readonly string? player;
     private readonly IReadOnlyList<(long time, Vector3 at)> playerPath;
+
+    private static readonly ConditionalWeakTable<SniffEventCollector, RelatedSceneFinder> OfSniffs = new();
+
+    /// <summary>The one of a sniff which is collected completely, made once. (it doesn't know where the player was)</summary>
+    public static RelatedSceneFinder Of(SniffEventCollector sniff) => OfSniffs.GetValue(sniff, static s =>
+    {
+        string? player = null;
+        if (s.PlayerGuid is { } guid)
+            player = guid.ToHexString();
+        return new RelatedSceneFinder(s.Events, s.Objects.Values, player);
+    });
 
     /// <summary>The events in the order of the packets and of time; where the player was in the order of time, null = unknown.</summary>
     public RelatedSceneFinder(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, string? player,

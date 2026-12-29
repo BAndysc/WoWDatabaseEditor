@@ -155,6 +155,16 @@ public static class SceneNotes
                 $"({e.Type}{(e.Spell is { } spell ? $" {spell}" : "")}, packet {e.Packet}): add it to the actors if it belongs to the scene";
     }
 
+    /// <summary>Creatures which are only there for the scene, and are no actors: the draft doesn't summon them.</summary>
+    /// <param name="spawns">their spawns</param>
+    /// <param name="startMs">when the draft starts in the sniff</param>
+    public static IEnumerable<string> OfMissingSummons(IEnumerable<SniffEvent> spawns, long startMs)
+    {
+        foreach (var same in spawns.GroupBy(s => s.Entry).Take(MaxShown))
+            yield return $"{same.Key} comes with the scene {(same.Skip(1).Any() ? $"{same.Count()} times, first " : "")}at {same.First().TimeMs - startMs} ms (packet {same.First().Packet}) and is no actor, " +
+                $"so the draft doesn't summon it: add {string.Join(", ", same.Take(MaxShown).Select(s => s.Guid))} to the actors";
+    }
+
     private static bool IsUnusual(SniffEventType type) => type is SniffEventType.Chat or SniffEventType.Jump or SniffEventType.SpellCast or SniffEventType.Emote
         or SniffEventType.StandState or SniffEventType.EmoteState;
 
