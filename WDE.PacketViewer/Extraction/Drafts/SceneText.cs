@@ -10,6 +10,11 @@ public static class SceneText
     // a line break is $b, or a real one
     private static readonly Regex Spaces = new(@"(\s|\$[bB])+", RegexOptions.Compiled);
 
+    private const int LongestInNote = 60;
+
+    /// <summary>The begin of a line is enough to know which one is meant.</summary>
+    public static string Shorten(string text) => text.Length > LongestInNote ? text[..LongestInNote] + "..." : text;
+
     private static string Normalize(string text) => Spaces.Replace(text, " ").Trim();
 
     /// <summary>The marks which are often wrong in a database. A question is not the same as a shout.</summary>
