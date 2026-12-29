@@ -45,9 +45,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <param name="area">where it wandered, null = it did not</param>
     /// <param name="pool">which chooses if it is there. null = it always is</param>
     /// <param name="path">the whole one, null = it is not known</param>
-    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, PatrolPath? path)
+    public async Task<SuggestionVerdict> Judge(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, PatrolPath? path)
     {
-        var verdict = new SpawnVerdict();
+        var verdict = new SuggestionVerdict();
         var hasPool = pool != null;
         JudgePlace(place, area, pool, path != null, verdict);
         if (path != null && WalkedSpawns.Find(context, place.Units[0], path) is [var walked, ..])
@@ -74,7 +74,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <summary>Who takes it makes it vanish.</summary>
     private static bool IsUsedUp(GameobjectType? type) => type is null or GameobjectType.Chest or GameobjectType.Goober or GameobjectType.GatheringNode or GameobjectType.FishingHole;
 
-    private void JudgePlace(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, bool hasPath, SpawnVerdict verdict)
+    private void JudgePlace(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, bool hasPath, SuggestionVerdict verdict)
     {
         var hasPool = pool != null;
         var item = place.Units[0];
@@ -111,7 +111,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
                && PatrolPathFinder.Find(tracks) is not { Confidence: > ExtractionConfidence.Low };
     }
 
-    private void JudgeRespawn(SeenPlace place, SpawnVerdict verdict)
+    private void JudgeRespawn(SeenPlace place, SuggestionVerdict verdict)
     {
         if (verdict.IsDoubtful)
             return;
@@ -125,7 +125,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <param name="sharesSpot">with another creature, that is known already</param>
     /// <param name="hasHome">its path is known, or where it wandered</param>
     /// <param name="verdict">gets what speaks against it</param>
-    private async Task JudgeCreature(SeenPlace place, bool sharesSpot, bool hasHome, SpawnVerdict verdict)
+    private async Task JudgeCreature(SeenPlace place, bool sharesSpot, bool hasHome, SuggestionVerdict verdict)
     {
         var item = place.Units[0];
         if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
@@ -153,7 +153,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     }
 
     /// <summary>Whether something of the entry is on the same spot already, or only very far away.</summary>
-    public void JudgeSpot(SeenPlace place, SpawnVerdict verdict)
+    public void JudgeSpot(SeenPlace place, SuggestionVerdict verdict)
     {
         var item = place.Units[0];
         if (place.IsTwin || HasSpawnOnTheSpot(item, place.Position))

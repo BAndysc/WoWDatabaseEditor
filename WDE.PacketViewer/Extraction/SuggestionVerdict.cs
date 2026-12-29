@@ -4,8 +4,8 @@ using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction;
 
-/// <summary>How likely something which was seen is a spawn, and why. It is one until something speaks against it.</summary>
-internal sealed class SpawnVerdict
+/// <summary>How sure a suggestion is, e.g. that something which was seen is a spawn, and why. It is right until something speaks against it.</summary>
+internal sealed class SuggestionVerdict
 {
     public ExtractionConfidence Confidence { get; private set; } = ExtractionConfidence.High;
     /// <summary>For the reader.</summary>
@@ -13,7 +13,7 @@ internal sealed class SpawnVerdict
     /// <summary>One more reason would change nothing.</summary>
     public bool IsDoubtful => Confidence == ExtractionConfidence.Low;
 
-    /// <summary>A new spawn at the place would be wrong: it is only told.</summary>
+    /// <summary>Writing it would be wrong, e.g. a new spawn at the place: it is only told.</summary>
     public bool IsOnlyTold { get; private set; }
 
     /// <summary>It is probably a spawn of the database, or of another suggestion: a new one would double it.</summary>
@@ -22,7 +22,7 @@ internal sealed class SpawnVerdict
     /// <summary>Its home is somewhere else, and nothing tells where.</summary>
     public void HasNoHome(string reason) => OnlyTell($"{reason}. Nothing is written for it, a spawn would stand on a random point of its way");
 
-    private void OnlyTell(string reason)
+    public void OnlyTell(string reason)
     {
         IsOnlyTold = true;
         AtMost(ExtractionConfidence.Low, reason);

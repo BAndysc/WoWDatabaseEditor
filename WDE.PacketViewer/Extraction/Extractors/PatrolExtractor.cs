@@ -118,47 +118,10 @@ public class PatrolExtractor : ISniffCandidateExtractor
             notes.Add($"It runs ({path.Speed:0.#} yd/s)");
         if (ofEntry)
             notes.Add("The entry has a single spawn: the path is added to the entry");
-        var confidence = path.Confidence;
-        if (unit.DatabaseGuid != spawn.Guid)
-        {
-            confidence = ExtractionConfidence.Medium;
-            notes.Add($"The creature was seen far from all spawns, but the spawn {spawn.Guid} stands on its path and was not seen: it gets the path");
-        }
-        var whyWithout = await scripts.WhyWithout(spawn);
-        if (whyWithout != null)
-        {
-            confidence = ExtractionConfidence.Low;
-            notes.Add(whyWithout);
-        }
-        if (unit.DatabaseGuid == spawn.Guid && PathOwner.WhoStandsThere(context.Sniffs, context.Creatures, spawn.Guid, walker.Units) is { } standing)
-        {
-            confidence = ExtractionConfidence.Low;
-            whyWithout ??= $"No path is written: another one of the entry ({standing.GuidString}) stands at the spawn and doesn't walk. The one with the path is no known spawn, or a script or an event brings it";
-            notes.Add(whyWithout);
-        }
-        else if (path.Shape != PatrolShape.Partial && unit.DatabaseGuid == spawn.Guid && PathOwner.YardsBeside(path, new Vector3(spawn.X, spawn.Y, spawn.Z)) is { } yards)
-        {
-            if (confidence == ExtractionConfidence.High)
-                confidence = ExtractionConfidence.Medium;
-            notes.Add($"The spawn is {yards:0} yd beside the path: it is the closest one, but it can be another creature. If it is this one, move the spawn to the path");
-        }
-        if (path.WasWalkedOnce && existing is not { Count: > 1 } && stops.BusyStopsOfScene(walker.Units) is { } busy)
-        {
-            confidence = ExtractionConfidence.Low;
-            notes.Add($"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
-        }
-        var isRunAfterSpawn = RunsAfterSpawn.Are(walker.Units, path, context.Creatures.Where(c => c.Entry == spawn.Entry));
-        if (isRunAfterSpawn)
-        {
-            confidence = ExtractionConfidence.Low;
-            notes.Add($"No path is written: it appeared, went this way once and never back, like others of the entry. An event of the spawn sends it there, a path would bring it back again and again");
-        }
-        if (await OtherWithPath(context, walker, walkTogether) is { } other)
-        {
-            confidence = ExtractionConfidence.Low;
-            notes.Add($"The spawn {other} at the same place has a path already: probably that one was seen");
-        }
-
+        var verdict = new SuggestionVerdict();
+        verdict.AtMost(path.Confidence);
+        await Judge(context, walker, spawn, existing is { Count: > 1 }, stops, walkTogether, verdict);
+        notes.AddRange(verdict.Notes);
         if (path.Confidence != ExtractionConfidence.Low && WalkedSpawns.Find(context, unit, path).Where(s => s.Guid != spawn.Guid).ToList() is { Count: > 0 } twins)
             notes.Add($"{twins.First(ShownItems.InNote, t => $"Spawn {t.Guid}", ", ")} of the entry {(twins.Count == 1 ? "stands" : "stand")} on this path and {(twins.Count == 1 ? "was" : "were")} not seen: " +
                       "probably the same creature was added more than once, delete what is too much");
@@ -166,12 +129,39 @@ public class PatrolExtractor : ISniffCandidateExtractor
         return new SniffCandidate
         {
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
-            Notes = notes, Confidence = confidence, Details = Details(path, points),
+            Notes = notes, Confidence = verdict.Confidence, Details = Details(path, points),
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
-            CreateQuery = isRunAfterSpawn || whyWithout != null ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
+            CreateQuery = verdict.IsOnlyTold ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };
+    }
+
+    /// <summary>What speaks against the path.</summary>
+    /// <param name="context">the sniffs</param>
+    /// <param name="walker">with the path</param>
+    /// <param name="spawn">which would get it</param>
+    /// <param name="hasPath">the spawn has one already</param>
+    /// <param name="stops">tells what it does on the way</param>
+    /// <param name="walkTogether">the formations of the database</param>
+    /// <param name="verdict">gets it</param>
+    private async Task Judge(SniffExtractionContext context, Walker walker, ICreature spawn, bool hasPath, PathStopReader stops, SpawnFormations walkTogether, SuggestionVerdict verdict)
+    {
+        var path = walker.Path;
+        if (walker.Unit.DatabaseGuid != spawn.Guid)
+            verdict.AtMost(ExtractionConfidence.Medium, $"The creature was seen far from all spawns, but the spawn {spawn.Guid} stands on its path and was not seen: it gets the path");
+        else if (PathOwner.WhoStandsThere(context.Sniffs, context.Creatures, spawn.Guid, walker.Units) is { } standing)
+            verdict.OnlyTell($"No path is written: another one of the entry ({standing.GuidString}) stands at the spawn and doesn't walk. The one with the path is no known spawn, or a script or an event brings it");
+        else if (path.Shape != PatrolShape.Partial && PathOwner.YardsBeside(path, new Vector3(spawn.X, spawn.Y, spawn.Z)) is { } yards)
+            verdict.AtMost(ExtractionConfidence.Medium, $"The spawn is {yards:0} yd beside the path: it is the closest one, but it can be another creature. If it is this one, move the spawn to the path");
+        if (await scripts.WhyWithout(spawn) is { } whyWithout)
+            verdict.OnlyTell(whyWithout);
+        if (path.WasWalkedOnce && !hasPath && stops.BusyStopsOfScene(walker.Units) is { } busy)
+            verdict.AtMost(ExtractionConfidence.Low, $"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
+        if (RunsAfterSpawn.Are(walker.Units, path, context.Creatures.Where(c => c.Entry == spawn.Entry)))
+            verdict.OnlyTell("No path is written: it appeared, went this way once and never back, like others of the entry. An event of the spawn sends it there, a path would bring it back again and again");
+        if (await OtherWithPath(context, walker, walkTogether) is { } other)
+            verdict.AtMost(ExtractionConfidence.Low, $"The spawn {other} at the same place has a path already: probably that one was seen");
     }
 
     private string Describe(StopHabit habit)
