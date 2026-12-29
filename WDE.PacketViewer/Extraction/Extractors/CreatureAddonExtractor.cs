@@ -108,6 +108,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         // some spawns fly and some don't: they were only seen in the middle of a flight
         bool someFly = looks.Select(l => l.State.AnimTier).Distinct().Count() > 1;
         bool allSame = shared == null && looks.TrueForAll(l => l.Own == null && l.Difference == looks[0].Difference);
+        var changes = new List<SpawnChange>();
         // what is written for a spawn is used by each creature which appears there
         foreach (var ofSpawn in looks.Where(l => l.Unit.DatabaseCreature is not (null or ChosenCreature)).GroupBy(l => l.Unit.DatabaseCreature!.Guid))
         {
@@ -119,12 +120,66 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                 continue;
             var first = ofSpawn.First();
             var notOfSpawn = first.Own != null ? [] : lookReader.AurasOfOthers(template, [.. ofSpawn], seenAuras);
-            result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template, notOfSpawn), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
-                spawns.Count == 1 ? first.Own != null ? "The entry has a single spawn, which has a row of its own" : "The entry has a single spawn" : looks.Count == 1 && shared == null ? $"Only 1 of {spawns.Count} spawns was seen" : allSame ? $"All {looks.Count} seen spawns have it, but the database has {spawns.Count}: the others can be different"
-                    : "Other spawns of the entry look different",
-                shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
-                notOfSpawn.Count > 0 ? $"The entry has {spells.Named(notOfSpawn)}, but the spawn did not: its own row is without" : null));
+            changes.Add(new SpawnChange(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template, notOfSpawn), first, difference, notOfSpawn.Count > 0 ? spells.Named(notOfSpawn) : null));
         }
+
+        var seen = looks.Select(l => l.Unit.DatabaseCreature?.Guid).Distinct().Count();
+        // a line for each of a hundred spawns with the same change helps nobody
+        foreach (var same in changes.OrderBy(c => c.Row.Key).GroupBy(c => (c.Difference, c.LeftOut)))
+        {
+            var ofSpawns = same.Count() >= ManySpawns ? [same.ToList()] : same.Select(c => new List<SpawnChange> { c });
+            foreach (var spawnsOfOne in ofSpawns)
+                result.Add(ToCandidate(spawnsOfOne, ReasonOf(spawnsOfOne),
+                    shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
+                    same.Key.LeftOut is { } leftOut ? $"The entry has {leftOut}, but the spawn did not: its own row is without" : null));
+        }
+
+        string ReasonOf(List<SpawnChange> together)
+        {
+            var haveRows = together.TrueForAll(c => c.Look.Own != null);
+            if (spawns.Count == 1)
+                return haveRows ? "The entry has a single spawn, which has a row of its own" : "The entry has a single spawn";
+            if (seen == 1 && shared == null)
+                return $"Only 1 of {spawns.Count} spawns was seen";
+            if (allSame)
+                return $"All {looks.Count} seen spawns have it, but the database has {spawns.Count}: the others can be different";
+            return together.Count == 1 ? "Other spawns of the entry look different, or lack nothing"
+                : $"The same for {together.Count} of the {seen} seen spawns" + (haveRows ? ". They have rows of their own, which replace the one of the entry" : ", the others look different");
+        }
+    }
+
+    /// <summary>So many spawns with the same change are one suggestion.</summary>
+    private const int ManySpawns = 3;
+
+    /// <param name="Row">of the spawn</param>
+    /// <param name="Look">how it was seen first</param>
+    /// <param name="Difference">what it lacks</param>
+    /// <param name="LeftOut">the auras of the entry which it doesn't have</param>
+    private readonly record struct SpawnChange(AddonRow Row, CreatureLook Look, LookDifference Difference, string? LeftOut);
+
+    private SniffCandidate ToCandidate(List<SpawnChange> spawns, params ReadOnlySpan<string?> reasons)
+    {
+        var first = spawns[0];
+        var one = ToCandidate(first.Row, first.Look.State, first.Difference, [.. spawns.Select(s => s.Look.Unit)], ExtractionConfidence.Medium, reasons);
+        if (spawns.Count == 1)
+            return one;
+        var unit = first.Look.Unit;
+        var updates = spawns.Select(s => lookReader.UpdateOf(s.Row, s.Look.State, s.Difference, $"{unit.Name} ({unit.Entry})")).ToList();
+        return new SniffCandidate
+        {
+            Id = $"addon:{first.Row.Key}+{spawns.Count - 1}", Kind = Kind, Entry = unit.Entry, SniffGuids = one.SniffGuids, Notes = one.Notes, Confidence = one.Confidence, Details = one.Details,
+            Packets = [.. spawns.Select(s => s.Look.State.Packet).Order().Take(SniffCandidate.MaxPackets)],
+            Title = $"{unit.Name} ({unit.Entry}): {lookReader.Describe(first.Difference)}, {spawns.Count} spawns",
+            CreateQuery = _ => Task.FromResult<IQuery?>(QueryOf(updates))
+        };
+    }
+
+    private IQuery QueryOf(List<CreatureAddonUpdate> updates)
+    {
+        var query = Queries.BeginTransaction(DataDatabaseType.World);
+        foreach (var update in updates)
+            query.Add(addons.TryUpdate(update));
+        return query.Close();
     }
 
     private SniffCandidate ToCandidate(AddonRow row, SniffCreatureState state, LookDifference difference, List<SniffedObject> units, ExtractionConfidence confidence, params ReadOnlySpan<string?> reasons)
