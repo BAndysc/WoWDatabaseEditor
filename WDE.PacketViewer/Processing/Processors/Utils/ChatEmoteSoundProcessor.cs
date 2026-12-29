@@ -228,7 +228,8 @@ namespace WDE.PacketViewer.Processing.Processors
                 return englishText;
             
             if (numberToChat.TryGetValue(chat.Number, out var chatPacket))
-                return chatPacket.Text.ToString() ?? "";
+                // the databases write line ends in the short way
+                return chatPacket.Text.ToString()?.Replace("\r\n", "\n") ?? "";
 
             return "";
         }

@@ -82,6 +82,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.Sniffs.Select(s => s.Events), group.Key, HasCoreScript) : null;
             if (partner is { } other && database.GetCachedCreatureTemplate(other.Entry) is { } speaker)
                 notes.Insert(0, $"{other.Lines} of its {other.All} lines come together with lines of {speaker.Name} ({speaker.Entry}), whose script {speaker.ScriptName} is in the code of the core: probably that one speaks for both");
+            if (summon == null && ShortVisits.Find(context, group.Key, [.. group.Where(c => c.Sightings.Exists(s => s.Info.EventCounts.Keys.Any(Interesting.Contains)))]) is { } visits)
+                notes.Add(visits.Describe(database));
             if (summon is { } ofPlayer)
                 notes.Add(ofPlayer.Note);
             result.Add(new SniffCandidate

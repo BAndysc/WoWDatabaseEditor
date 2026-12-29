@@ -28,6 +28,6 @@ public class PlayPausesTests
     {
         var pauses = Of([0, 300_000], (10_000, Actor));
         Assert.That(pauses, Is.EqualTo(new PlayPauses(new SceneRepeat(300_000, 300_000), 1, false)));
-        Assert.That(pauses.Describe(), Does.Contain("can be played more often"));
+        Assert.That(pauses.Describe(), Does.Contain("says nothing about how often"));
     }
 }

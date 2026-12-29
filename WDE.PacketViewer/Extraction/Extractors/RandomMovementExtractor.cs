@@ -50,8 +50,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             {
                 var allMoves = all.Sum(u => u.Moves);
                 if (allMoves < WanderArea.MinMoves && context.WanderDistances.Explains(all))
-                    result.Add(CandidateOf(all, context.WanderDistances.Of(all[0])!.Value,
-                        [$"Only {allMoves} {(allMoves == 1 ? "move" : "moves")}, but others of the entry wander"]));
+                    result.Add(OfFewMoves(all, allMoves, context.WanderDistances.Of(all[0])!.Value));
                 continue;
             }
 
@@ -60,21 +59,33 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                 continue;
             var notes = new List<string> { $"{moves} random moves" };
             var distance = context.WanderDistances.Settle(units[0], area.Distance, moves, notes);
-            var away = Vector3.Distance(area.Home, new Vector3(spawn.X, spawn.Y, spawn.Z));
+            var away = Vector3.Distance(area.Home, PositionOf(spawn));
             Vector3? home = null;
-            if (away > Math.Max(distance * OffCenter, LeastMove) && moves >= ManyMoves)
+            var isFew = moves < ManyMoves;
+            if (away > Math.Max(isFew ? distance : distance * OffCenter, LeastMove))
             {
                 home = area.Home;
-                notes.Add($"The spawn is {away:0} yd away from the middle of the places it went to: it is moved there, or it would wander somewhere else");
+                notes.Add($"The spawn is {away:0} yd away from the middle of the {(isFew ? "few " : "")}places it went to: it is moved there, or it would wander somewhere else");
             }
-            else if (away > distance)
-                notes.Add($"The spawn is {away:0} yd away from the middle of the few places it went to: maybe it has a wrong position");
             result.Add(CandidateOf(units, distance, notes, home));
         }
         return Task.CompletedTask;
     }
 
-    private SniffCandidate CandidateOf(List<SniffedObject> units, float distance, List<string> notes, Vector3? home = null)
+    private SniffCandidate OfFewMoves(List<SniffedObject> units, int moves, float distance)
+    {
+        var spawn = PositionOf(units[0].DatabaseCreature!);
+        var away = units.SelectMany(u => u.Tracks).SelectMany(t => t.Points).Select(p => Vector3.Distance(p.Position, spawn)).DefaultIfEmpty().Min();
+        List<string> notes = [$"Only {moves} {(moves == 1 ? "move" : "moves")}, but others of the entry wander"];
+        if (away <= distance)
+            return CandidateOf(units, distance, notes);
+        notes.Add($"It was never closer than {away:0} yd to the spawn: it can be another creature, or the spawn has a wrong position");
+        return CandidateOf(units, distance, notes, isSure: false);
+    }
+
+    private static Vector3 PositionOf(ICreature spawn) => new(spawn.X, spawn.Y, spawn.Z);
+
+    private SniffCandidate CandidateOf(List<SniffedObject> units, float distance, List<string> notes, Vector3? home = null, bool isSure = true)
     {
         var spawn = units[0].DatabaseCreature!;
         var moves = units.Sum(u => u.Moves);
@@ -85,7 +96,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             Id = $"wander:{spawn.Guid}", Kind = Kind, Entry = spawn.Entry, DatabaseGuid = spawn.Guid, Notes = notes,
             SniffGuids = units.Select(u => u.GuidString).ToList(),
             Packets = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = moves >= ManyMoves ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Confidence = !isSure ? ExtractionConfidence.Low : moves >= ManyMoves ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{units[0].Name} ({spawn.Entry}): wanders up to {distance:0} yd{(home is { } to ? $" around {to.X:0} {to.Y:0} {to.Z:0}" : "")}",
             Details = new { distance, moves, home = home is { } h ? new[] { h.X, h.Y, h.Z } : null },
             CreateQuery = _ => Task.FromResult<IQuery?>(movement.TryUpdate(new CreatureMovementUpdate

@@ -97,16 +97,17 @@ public class SceneExtractor : ISniffCandidateExtractor
                 continue;
 
             var lines = scene.Lines.Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).Distinct().ToList();
-            int scripted = 0;
+            var missing = new List<string>();
             foreach (var line in lines)
-                if (await IsScripted(context, line, usages))
-                    scripted++;
-            if (scripted == lines.Count && !context.IncludeExisting)
+                if (!await IsScripted(context, line, usages))
+                    missing.Add($"\"{Shorten(line.Text)}\"");
+            var scripted = lines.Count - missing.Count;
+            if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
             var notes = new List<string>();
             if (scripted > 0)
-                notes.Add($"{scripted} of {lines.Count} lines are scripted already");
+                notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
             await AddNotes(context, plays, notes);
             if (scene.Escort is { } escort)
                 notes.Add($"An escort: it goes {escort.Yards:0} yd in {(escort.EndMs - escort.StartMs).Seconds()}, and the scene ends with the last thing it does then");
@@ -167,6 +168,8 @@ public class SceneExtractor : ISniffCandidateExtractor
         var triggers = plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Description).OrderByDescending(g => g.Count()).ToList();
         foreach (var trigger in triggers.Take(ShownTriggers))
             notes.Add($"Right before it ({trigger.Count()} of {plays.Count} times): {await trigger.First().Trigger!.Describe(database, spells)}");
+        if (triggers.Count > 0 && triggers[0].Count() * 2 <= plays.Count)
+            notes.Add("It is played without that as well: probably that was only chance, and a timer or something else starts it");
         var inSniff = plays.Where(p => p.Sniff == scene.Sniff).ToList();
         // two spawns can play it, each at its own times
         var starts = inSniff.Where(p => p.Actors[0] == scene.Actors[0]).Select(p => p.StartMs).Order().ToList();

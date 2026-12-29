@@ -31,6 +31,6 @@ public readonly record struct PlayPauses(SceneRepeat Repeat, int Unseen, bool Is
         var every = $"every {Repeat.Min / MsPerSecond} - {Repeat.Max / MsPerSecond} s";
         return Unseen == 0 ? every
             : IsSeen ? $"{every} (pauses left out in which the actor was out of sight: {Unseen}, plays can be missing there)"
-            : $"{every}, but the actor was out of sight in between: it can be played more often";
+            : $"but the actor was out of sight in between: that says nothing about how often it is played";
     }
 }

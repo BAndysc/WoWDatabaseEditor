@@ -24,4 +24,17 @@ public class SeenDeedsTests
         Assert.That(deeds.Describe(Substitute.For<IDbcSpellService>(), Substitute.For<IParameterFactory>()),
             Is.EqualTo(new[] { "Says 'Hello'", "Casts spell 6 6x, spell 5 5x, spell 4 4x, spell 3 3x and 2 more" }), "the emote 0 ends one");
     }
+
+    [Test]
+    public void SpellsOfTheDriverAreNoDeedsOfTheVehicle()
+    {
+        const uint ofDriver = 1, ofVehicle = 2;
+        var deeds = new SeenDeeds();
+        deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = ofDriver, ByPlayer = true });
+        deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = ofVehicle });
+
+        Assert.That(deeds.SpellsOfPlayer, Is.EqualTo(new[] { ofDriver }));
+        Assert.That(deeds.RemoveCasts(deeds.SpellsOfPlayer), Is.EqualTo(1));
+        Assert.That(deeds.Describe(Substitute.For<IDbcSpellService>(), Substitute.For<IParameterFactory>()), Is.EqualTo(new[] { "Casts spell 2 1x" }));
+    }
 }
