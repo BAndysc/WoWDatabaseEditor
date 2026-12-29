@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
@@ -56,6 +58,24 @@ public class PatrolPathWriter
     public MovementType MovementOf(PatrolPath path) =>
         attachment == null ? MovementType.Waypoint : path.IsCyclic ? attachment.ClosedSpline(path.Flies)
             : path.Shape == PatrolShape.BackAndForth ? attachment.BackAndForth : MovementType.Waypoint;
+
+    /// <summary>A quarter of the speed.</summary>
+    private const float SpeedTolerance = 0.25f;
+
+    /// <summary>A path which has a speed of its own, on a core whose paths have none.</summary>
+    /// <returns>null = the creature goes as fast as seen</returns>
+    public string? SpeedNote(PatrolPath path, uint entry)
+    {
+        if (path.OwnSpeed is not { } seen || attachment == null || database.GetCachedCreatureTemplate(entry) is not { } template)
+            return null;
+        var columns = schema?.Columns(attachment.PathTable) ?? WaypointColumns.None;
+        if ((columns & (WaypointColumns.Velocity | WaypointColumns.PathHeader)) != 0)
+            return null;
+        var runs = path.IsRun && columns.HasFlag(WaypointColumns.MoveType);
+        var speed = runs ? template.SpeedRun * PathTravel.RunSpeed : template.SpeedWalk * PathTravel.WalkSpeed;
+        return MathF.Abs(speed - seen) <= seen * SpeedTolerance ? null
+            : $"It went {seen:0.#} yd/s. The paths of this core have no speed, so it goes with the {(runs ? "run" : "walk")} speed of its template: {speed:0.#} yd/s";
+    }
 
     /// <summary>The points as the tables need them: the way back is not there when the core goes it by itself.</summary>
     /// <param name="path">all of it</param>

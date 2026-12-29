@@ -88,6 +88,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var points = writer.PointsOf(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
         var ofEntry = await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var notes = NotesOf(walker, points, existing, stops);
+        if (writer.SpeedNote(path, spawn.Entry) is { } speed)
+            notes.Add(speed);
         if (ofEntry)
             notes.Add("The entry has a single spawn: the path is added to the entry");
 
