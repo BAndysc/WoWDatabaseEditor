@@ -51,9 +51,13 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
 
     private const string ReferenceTable = "reference_loot_template";
 
-    /// <summary>The columns of a loot row, and the condition that it is an item and not a reference or a currency.</summary>
-    protected readonly record struct DropColumns(string Item, string Chance, string IsItem);
-    protected virtual DropColumns Drops => new("Item", "Chance", "`Reference` = 0");
+    /// <summary>The columns of a loot row, and the conditions that it is an item and not a reference or a currency, and that only those with the quest get it.</summary>
+    protected readonly record struct DropColumns(string Item, string Chance, string IsItem, string IsForQuest);
+    protected virtual DropColumns Drops => new("Item", "Chance", "`Reference` = 0", "`QuestRequired` <> 0");
+
+    /// <param name="Id">the first one with the item</param>
+    /// <param name="ForQuest">all of them drop it only for a quest</param>
+    private readonly record struct SharedDrop(uint Id, bool ForQuest);
 
     public async Task<IReadOnlyList<UsualDrop>> GetUsualDrops(LootSourceType type, IReadOnlyCollection<int> items)
     {
@@ -61,26 +65,31 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
             return [];
         var where = $"`{Drops.Item}` IN ({string.Join(", ", items)}) AND {Drops.IsItem}";
         var chances = new Dictionary<int, List<float>>();
+        var forQuest = new Dictionary<int, int>();
         // 0 = an equal part of its group: that says nothing about others
-        var rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, ABS(`{Drops.Chance}`) FROM `{TableOf(type).Table}` WHERE {where} AND `{Drops.Chance}` <> 0");
+        var rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, ABS(`{Drops.Chance}`), {Drops.IsForQuest} FROM `{TableOf(type).Table}` WHERE {where} AND `{Drops.Chance}` <> 0");
         foreach (var row in rows)
         {
             var item = System.Convert.ToInt32(rows.Value(row, 0));
             if (!chances.TryGetValue(item, out var ofItem))
                 chances[item] = ofItem = [];
             ofItem.Add(System.Convert.ToSingle(rows.Value(row, 1)));
+            if (System.Convert.ToBoolean(rows.Value(row, 2)))
+                forQuest[item] = forQuest.GetValueOrDefault(item) + 1;
         }
-        var references = new Dictionary<int, uint>();
-        rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, MIN(`entry`) FROM `{ReferenceTable}` WHERE {where} GROUP BY `{Drops.Item}`");
+        var references = new Dictionary<int, SharedDrop>();
+        rows = await executor.ExecuteSelectSql($"SELECT `{Drops.Item}`, MIN(`entry`), MIN({Drops.IsForQuest}) FROM `{ReferenceTable}` WHERE {where} GROUP BY `{Drops.Item}`");
         foreach (var row in rows)
-            references[System.Convert.ToInt32(rows.Value(row, 0))] = System.Convert.ToUInt32(rows.Value(row, 1));
+            references[System.Convert.ToInt32(rows.Value(row, 0))] = new SharedDrop(System.Convert.ToUInt32(rows.Value(row, 1)), System.Convert.ToBoolean(rows.Value(row, 2)));
 
         var result = new List<UsualDrop>();
         foreach (var item in chances.Keys.Union(references.Keys))
         {
             var ofItem = chances.GetValueOrDefault(item) ?? [];
             ofItem.Sort();
-            result.Add(new UsualDrop(item, ofItem.Count, ofItem.Count == 0 ? 0 : ofItem[ofItem.Count / 2], references.TryGetValue(item, out var id) ? id : null));
+            SharedDrop? shared = references.TryGetValue(item, out var reference) ? reference : null;
+            var isForQuest = ofItem.Count == 0 ? shared is { ForQuest: true } : forQuest.GetValueOrDefault(item) * 2 > ofItem.Count;
+            result.Add(new UsualDrop(item, ofItem.Count, ofItem.Count == 0 ? 0 : ofItem[ofItem.Count / 2], shared?.Id, isForQuest));
         }
         return result;
     }
@@ -187,7 +196,7 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
     };
 
     protected override string[] RowKey => ["Entry", "ItemType", "Item"];
-    protected override DropColumns Drops => new("Item", "Chance", $"`ItemType` = {ItemTypeItem}");
+    protected override DropColumns Drops => new("Item", "Chance", $"`ItemType` = {ItemTypeItem}", "`QuestRequired` <> 0");
 
     // every difficulty is written: it is only done when none of them has loot
     protected override DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template_difficulty");
@@ -218,7 +227,7 @@ internal class MangosLootRowProvider : BaseLootRowProvider
 
     protected override (string Min, string Max) MoneyColumns => ("MinLootGold", "MaxLootGold");
     protected override string[] RowKey => ["entry", "item"];
-    protected override DropColumns Drops => new("item", "ChanceOrQuestChance", "`mincountOrRef` > 0");
+    protected override DropColumns Drops => new("item", "ChanceOrQuestChance", "`mincountOrRef` > 0", "`ChanceOrQuestChance` < 0");
     public override bool ReferencesTakeItemNumbers => true;
 
     protected override string LootIdColumn(LootSourceType type) => type switch

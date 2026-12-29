@@ -128,8 +128,10 @@ public class LootExtractor : ISniffCandidateExtractor
         public required IReadOnlySet<DroppedItem> Known { get; init; }
         /// <summary>The most dropped one first.</summary>
         public required IReadOnlyList<KeyValuePair<DroppedItem, SeenItem>> Missing { get; init; }
-        /// <summary>The missing ones which quests want.</summary>
+        /// <summary>The missing ones which only those get who have the quest.</summary>
         public required IReadOnlySet<int> QuestItems { get; init; }
+        /// <summary>The missing ones which quests want: nobody else drops them, so it is not known who gets them.</summary>
+        public required IReadOnlyList<int> WantedItems { get; init; }
         /// <summary>It dropped money, but has none in the database.</summary>
         public required bool SetMoney { get; init; }
         public required LeftOutItems LeftOut { get; init; }
@@ -160,7 +162,7 @@ public class LootExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             var ofSniffs = group.GroupBy(l => l.Sniff).Select(g => (IReadOnlyList<SniffedLoot>)g.Select(l => l.Loot).ToList());
             if (await Compare(rows, group.Key.Entry, group.Key.Type, ofSniffs) is { } findings && (findings.HasNews || context.IncludeExisting))
-                result.Add(CandidateOf(rows, findings, await NotesOf(rows, findings)));
+                result.Add(CandidateOf(rows, findings, await NotesOf(findings)));
         }
     }
 
@@ -189,15 +191,18 @@ public class LootExtractor : ISniffCandidateExtractor
         var everywhere = missing.Where(i => !i.Key.IsCurrency).Select(i => usual.GetValueOrDefault(i.Key.Id))
             .Where(u => u is { Reference: not null, Sources: <= FewSources }).ToList();
         missing.RemoveAll(i => !i.Key.IsCurrency && everywhere.Any(u => u.Item == i.Key.Id));
+        var items = missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList();
+        var wanted = (await rows.GetQuestItems(items)).Where(i => !usual.ContainsKey(i)).ToList();
         return new Findings(entry, type, name, seen)
         {
             LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies, everywhere), Usual = usual,
-            QuestItems = (await rows.GetQuestItems(missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList())).ToHashSet(),
+            QuestItems = items.Where(i => usual.GetValueOrDefault(i).ForQuest || rows.KnowsQuestItems && wanted.Contains(i)).ToHashSet(),
+            WantedItems = rows.KnowsQuestItems ? [] : wanted,
             SetMoney = type == LootSourceType.Creature && seen.Money.Corpses > 0 && await rows.GetMaxMoney(entry) == 0
         };
     }
 
-    private async Task<List<string>> NotesOf(ILootRowProvider rows, Findings loot)
+    private async Task<List<string>> NotesOf(Findings loot)
     {
         var seen = loot.Seen;
         var what = (loot.IsGameObject ? "opening" : loot.Type == LootSourceType.Creature ? "corpse" : "creature") + (seen.Openings == 1 ? "" : "s");
@@ -209,9 +214,9 @@ public class LootExtractor : ISniffCandidateExtractor
         if (loot.Known.Count == 0)
             notes.Add("It has no loot in the database");
         if (loot.QuestItems.Count > 0)
-            notes.Add(rows.KnowsQuestItems
-                ? $"{loot.QuestItems.Count} quest items: set as dropped only for those who have the quest"
-                : $"Quests want {string.Join(", ", loot.QuestItems.Select(i => NameOf(new DroppedItem(i, false)) ?? i.ToString()))}: set QuestRequired when only those who have the quest get it");
+            notes.Add($"Set as dropped only for those who have the quest: {NamesOf(loot.QuestItems)}");
+        if (loot.WantedItems.Count > 0)
+            notes.Add($"Quests want {NamesOf(loot.WantedItems)}: set QuestRequired when only those who have the quest get it");
         if (loot.LootIds.Count > 1)
             notes.Add($"The difficulties have loot of their own ({string.Join(", ", loot.LootIds)}) and the sniff does not tell which one it is: the rows go to {loot.LootId}");
         if (loot.LeftOut.Unknown > 0)
@@ -268,7 +273,7 @@ public class LootExtractor : ISniffCandidateExtractor
         }
         if (loot.Missing.Count > 0)
             transaction.Add(rows.Insert(loot.Type, loot.LootId, loot.Missing.Select(i => new LootRow(i.Key.Id, i.Key.IsCurrency,
-                Chance(i.Value.Times, loot.Seen.Openings, UsualChance(loot, i.Key)), rows.KnowsQuestItems && loot.QuestItems.Contains(i.Key.Id),
+                Chance(i.Value.Times, loot.Seen.Openings, UsualChance(loot, i.Key)), !i.Key.IsCurrency && loot.QuestItems.Contains(i.Key.Id),
                 Math.Clamp(i.Value.MinCount, 1, MaxCount), Math.Clamp(i.Value.MaxCount, 1, MaxCount), NameOf(i.Key))).ToList()));
         return transaction.Close();
     }
@@ -318,6 +323,8 @@ public class LootExtractor : ISniffCandidateExtractor
     private Dictionary<long, SelectOption>? OptionsOf(bool isCurrency) => parameters.Factory(isCurrency ? "CurrencyTypeParameter" : "ItemParameter").Items;
 
     private string? NameOf(DroppedItem item) => OptionsOf(item.IsCurrency) is { } options && options.TryGetValue(item.Id, out var option) && option.Name.Length > 0 ? option.Name : null;
+
+    private string NamesOf(IEnumerable<int> items) => string.Join(", ", items.Select(i => NameOf(new DroppedItem(i, false)) ?? i.ToString()));
 
     // loot of a newer client has items which this one can't show
     private bool Exists(DroppedItem item) => OptionsOf(item.IsCurrency) is not { Count: > 0 } options || options.ContainsKey(item.Id);

@@ -14,7 +14,8 @@ public readonly record struct LootRow(int Item, bool IsCurrency, float Chance, b
 /// <param name="Sources">how many have it in their own loot</param>
 /// <param name="Chance">in percents, of the middle one of them</param>
 /// <param name="Reference">a loot shared by many which has it, too</param>
-public readonly record struct UsualDrop(int Item, int Sources, float Chance, uint? Reference);
+/// <param name="ForQuest">most of them drop it only for those who have the quest</param>
+public readonly record struct UsualDrop(int Item, int Sources, float Chance, uint? Reference, bool ForQuest);
 
 /// <summary>Writes single rows of loot. Registered only for the cores which have the tables.</summary>
 [NonUniqueProvider]
@@ -25,7 +26,7 @@ public interface ILootRowProvider
     bool KnowsQuestItems { get; }
     /// <summary>True: a loot can't have both an item and a reference with the same number in the item column.</summary>
     bool ReferencesTakeItemNumbers { get; }
-    /// <summary>Which of the items are dropped only for those who have the quest.</summary>
+    /// <summary>Which of the items are dropped only for those who have the quest. How others drop them tells more.</summary>
     Task<IReadOnlySet<int>> GetQuestItems(IReadOnlyCollection<int> items);
     /// <summary>How others drop the items, without the ones nobody drops.</summary>
     Task<IReadOnlyList<UsualDrop>> GetUsualDrops(LootSourceType type, IReadOnlyCollection<int> items);
