@@ -282,8 +282,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (area is { } seen)
             return others.Settle(place.Units[0], seen.Distance, place.Units.Sum(u => u.Moves), notes);
         var moves = place.Units.Sum(u => u.Moves);
-        // e.g. ready to fight, or at work: one which wanders does not stand like that
-        if (moves == 0 && place.Units.Exists(u => u.First.State?.Emotes.Usual > 0))
+        // e.g. ready to fight, at work, or sitting: one which wanders does not stand like that
+        if (moves == 0 && place.Units.Exists(u => u.First.State is { } state && (state.Emotes.Usual > 0 || state.StandStates.Usual > 0)))
             return 0;
         // with more it walks, but not at random: a path, when one can be seen
         if (moves >= WanderArea.MinMoves && (siblings.WanderDistance == null || PatrolPathFinder.Find(place.Units) is { Confidence: > ExtractionConfidence.Low }) || (siblings.WanderDistance ?? (moves > 0 ? others.Of(place.Units[0]) : null)) is not { } usual)

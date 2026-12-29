@@ -40,6 +40,11 @@ public class WanderAreaTests
     [Test]
     public void WhoFollowsAPathHasNoArea() => Assert.That(WanderArea.Of([Creature(0, (0, 0), (10, 0), (20, 0), (30, 0))]), Is.Null);
 
+    [TestCase(1, true)]
+    [TestCase(10, false, Description = "too far for one which wanders")]
+    public void UnclearMovementInASmallAreaIsRandom(float scale, bool isArea) =>
+        Assert.That(WanderArea.Of([Creature(0.5f, (0, 0), (6 * scale, 0), (2 * scale, 5 * scale), (-4 * scale, 3 * scale), (1 * scale, -5 * scale), (0, 0))]) != null, Is.EqualTo(isArea));
+
     [Test]
     public void FewMovesAreNoArea() => Assert.That(WanderArea.Of([Creature(1, (0, 0), (3, 3))]), Is.Null);
 

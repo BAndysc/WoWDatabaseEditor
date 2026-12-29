@@ -65,6 +65,8 @@ public sealed class PatrolPath
     private const float OneLap = 1.1f;
     /// <summary>Nobody saw it walk any of it again.</summary>
     public bool WasWalkedOnce => Laps <= OneLap;
+    /// <summary>It turned to ever new places within a small area: that is random movement, the way it happened to take is no path.</summary>
+    public bool IsWandering { get; init; }
     public float Length { get; init; }
     /// <summary>Yards per second while moving, 0 = unknown.</summary>
     public float Speed { get; init; }

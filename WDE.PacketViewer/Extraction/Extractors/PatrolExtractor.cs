@@ -160,7 +160,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     /// <summary>What was seen fits as well to one which only wanders, or which was sent somewhere once.</summary>
     private static bool IsProbablyNoPath(PatrolPath path, ICreature spawn) =>
-        path.Confidence == ExtractionConfidence.Low && (spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
+        path.Confidence == ExtractionConfidence.Low && (path.IsWandering || spawn.MovementType == MovementType.Random || path.Shape == PatrolShape.Partial && path.Length < LeastPartYards);
 
     /// <param name="walker">with a spawn in the database</param>
     /// <param name="points">the new path</param>

@@ -25,11 +25,14 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
     /// <summary>Some flying ones go about 100 yd far, nobody was seen going further.</summary>
     private const float MaxDistance = 120;
 
+    public static bool Wanders(SniffedObject unit) => unit.RandomRatio > Extractors.PatrolExtractor.RandomMovementRatio ||
+        unit.RandomRatio > PatrolPathFinder.UnclearRandomRatio && PatrolPathFinder.Find([unit]) is { IsWandering: true };
+
     /// <summary>null = the units did not wander. Nobody knows the home of a creature without a spawn: it is the point
     /// closest to the middle, because the middle itself can be in the ground.</summary>
     public static WanderArea? Of(IReadOnlyList<SniffedObject> units)
     {
-        if (units.Sum(u => u.Moves) < MinMoves || units.Any(u => u.Moves > 0 && u.RandomRatio <= Extractors.PatrolExtractor.RandomMovementRatio))
+        if (units.Sum(u => u.Moves) < MinMoves || units.Any(u => u.Moves > 0 && !Wanders(u)))
             return null;
         var points = WithoutOutside(Points(units));
         if (points.Count == 0)

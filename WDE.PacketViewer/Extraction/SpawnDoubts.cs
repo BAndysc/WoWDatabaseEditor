@@ -90,6 +90,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
         else if (!hasPool && item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode)
             verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes appear at some of their places in turn: without a pool this one is always there");
+        else if (!hasPool && AppearedFor(place) is { } taken)
+            verdict.AtMost(ExtractionConfidence.Medium, $"It appeared {taken.AfterMs.Seconds()} after another one of the entry was taken {taken.Yards:0} yd away: probably only some of the places have one at a time, then they need a pool");
         else if (pool is not { IsOfSpot: true } && nearest is { Yards: <= WanderingDistance } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
     }
@@ -184,6 +186,33 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         }
         return nearest;
     }
+
+    /// <param name="Yards">from the new one</param>
+    /// <param name="AfterMs">the new one came</param>
+    private readonly record struct TakenObject(float Yards, long AfterMs);
+
+    /// <summary>The object was not there at first, and came soon after a player took another one somewhere else.</summary>
+    private TakenObject? AppearedFor(SeenPlace place)
+    {
+        if (place.Units[0] is not { IsGameObject: true } item || !IsUsedUp(database.GetCachedGameObjectTemplate(item.Entry)?.Type) || !place.Units.TrueForAll(u => u.Sightings.TrueForAll(s => s.Info.Spawned)))
+            return null;
+        TakenObject? last = null;
+        foreach (var unit in place.Units)
+            foreach (var (sniff, info) in unit.Sightings)
+                foreach (var other in context.GameObjects)
+                {
+                    if (other.Entry != item.Entry || other.Map != item.Map || other.IsSummon || other.Position is not { } at || Vector3.Distance(at, place.Position) is var yards && yards <= SniffExtractionContext.MatchDistance)
+                        continue;
+                    foreach (var (otherSniff, taken) in other.Sightings)
+                        if (otherSniff == sniff && taken.DespawnPacket is { } gone && gone <= info.FirstPacket && context.Sniffs[sniff].Events is var events
+                            && events.TimeOfPacket(info.FirstPacket) - events.TimeOfPacket(gone) is { } after and <= SoonMs && after < (last?.AfterMs ?? long.MaxValue))
+                            last = new TakenObject(yards, after);
+                }
+        return last;
+    }
+
+    /// <summary>Longer than that another one comes by its own respawn time.</summary>
+    private const long SoonMs = 30_000;
 
     private bool HasSpawnOnTheSpot(SniffedObject item, Vector3 position)
     {

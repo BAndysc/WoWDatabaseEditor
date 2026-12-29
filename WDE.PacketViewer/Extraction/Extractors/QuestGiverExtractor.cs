@@ -61,7 +61,7 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
         foreach (var (relation, packets) in Find(context.Sniffs.Select(s => s.Events)))
         {
             token.ThrowIfCancellationRequested();
-            var name = relation.IsGameObject ? database.GetCachedGameObjectTemplate(relation.Entry)?.Name : database.GetCachedCreatureTemplate(relation.Entry)?.Name;
+            var name = NameOf(relation.IsGameObject, relation.Entry);
             if (context.OnlyEntry is { } only && relation.Entry != only || name == null || await database.GetQuestTemplate(relation.Quest) is not { } quest)
                 continue;
             var type = relation.IsGameObject ? QuestRelationObjectType.GameObject : QuestRelationObjectType.Creature;
@@ -79,7 +79,7 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             else if (known.Count == 0)
                 notes.Add($"Nothing {verb} the quest in the database");
             else
-                notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{k.Type} {k.Entry}"))}: " +
+                notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{NameOf(k.Type == QuestRelationObjectType.GameObject, k.Entry) ?? k.Type.ToString()} ({k.Entry})"))}: " +
                     "both, or one of them instead of the other? It can be the same person in another phase");
             var gameEvent = relation.Starts && !exists ? eventQuests.Find(relation.Quest, quest.QuestSortId, EventsOf(relation)) : null;
             if (gameEvent is { } holiday)
@@ -95,6 +95,8 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
                     : relations.Insert(relation.Starts, type, relation.Entry, relation.Quest))
             });
         }
+
+        string? NameOf(bool isGameObject, uint entry) => isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name;
 
         IReadOnlyList<short> EventsOf(Relation relation) => spawnEvents.UsualOf(relation.IsGameObject, relation.IsGameObject
             ? context.GameObjectSpawns.Of(relation.Entry).Select(s => s.Guid)

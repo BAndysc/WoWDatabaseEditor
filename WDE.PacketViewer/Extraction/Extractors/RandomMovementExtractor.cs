@@ -43,7 +43,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                      .GroupBy(c => c.DatabaseCreature!.Guid))
         {
             var all = group.ToList();
-            var units = all.Where(u => u.RandomRatio > PatrolExtractor.RandomMovementRatio).ToList();
+            var units = all.Where(WanderArea.Wanders).ToList();
             var spawn = all[0].DatabaseCreature!;
             var moves = units.Sum(u => u.Moves);
             if (spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
