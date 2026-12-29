@@ -47,8 +47,9 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             var template = await database.GetCreatureTemplateAddon(ofEntry.Key);
             var looks = await lookReader.LooksOf(ofEntry.Where(c => !c.IsSummon && !c.IsPassenger), template);
-            var spawnCount = context.CreatureSpawns[ofEntry.Key].Count;
-            var common = lookReader.CommonOfEntry(looks, spawnCount);
+            var spawns = context.CreatureSpawns[ofEntry.Key];
+            var spawnCount = spawns.Count;
+            var common = lookReader.CommonOfEntry(looks, spawns);
             // (a script can cast them already)
             var castAlways = context.IncludeExisting || !lookReader.HasScript(ofEntry.Key) ? MissingOf(castAtSpawn.GetValueOrDefault(ofEntry.Key), template, common) : [];
 
@@ -61,16 +62,16 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
                         1 => "The entry has a single spawn",
                         _ => $"The same for all {looks.Count} seen spawns ({spawnCount} in the database)"
                     }, NoteOf(castAlways)));
-            else if (common == null && LookDifference.SharedBy(looks) is { } shared && !lookReader.IsOfFewCorpses(shared, looks, spawnCount) && looks.Exists(l => UsesEntry(l, shared)))
+            else if (common == null && lookReader.SharedOfEntry(looks, spawns) is { } shared && looks.Exists(l => UsesEntry(l, shared)))
             {
                 result.Add(ToCandidate(new AddonRow(ofEntry.Key, true, template != null, template), looks[0].State, shared.WithAuras(castAlways), [.. looks.Select(l => l.Unit)],
                     ExtractionConfidence.Medium, $"All {looks.Count} seen spawns have it ({spawnCount} in the database), the rest of their look differs", NoteOf(castAlways)));
-                AddSpawns(looks.Where(l => !UsesEntry(l, shared)).ToList(), template, spawnCount, result, context.SeenAuras, shared);
+                AddSpawns(looks.Where(l => !UsesEntry(l, shared)).ToList(), template, spawns, result, context.SeenAuras, shared);
             }
             else
             {
                 if (common == null && looks.Count > 0)
-                    AddSpawns(looks, template, spawnCount, result, context.SeenAuras);
+                    AddSpawns(looks, template, spawns, result, context.SeenAuras);
                 if (castAlways.Count > 0)
                     result.Add(OfSpawns([.. ofEntry], template, castAlways));
             }
@@ -102,10 +103,11 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     /// <summary>It needs no row of its own when the entry has what all share.</summary>
     private static bool UsesEntry(CreatureLook look, LookDifference shared) => look.Own == null && look.Difference == shared;
 
-    private void AddSpawns(List<CreatureLook> looks, IBaseCreatureAddon? template, int spawnCount, List<SniffCandidate> result, IReadOnlySet<uint> seenAuras, LookDifference? shared = null)
+    private void AddSpawns(List<CreatureLook> looks, IBaseCreatureAddon? template, IReadOnlyList<ICreature> spawns, List<SniffCandidate> result, IReadOnlySet<uint> seenAuras, LookDifference? shared = null)
     {
         // some spawns fly and some don't: they were only seen in the middle of a flight
         bool someFly = looks.Select(l => l.State.AnimTier).Distinct().Count() > 1;
+        bool allSame = shared == null && looks.TrueForAll(l => l.Own == null && l.Difference == looks[0].Difference);
         // what is written for a spawn is used by each creature which appears there
         foreach (var ofSpawn in looks.Where(l => l.Unit.DatabaseCreature is not (null or ChosenCreature)).GroupBy(l => l.Unit.DatabaseCreature!.Guid))
         {
@@ -118,7 +120,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             var first = ofSpawn.First();
             var notOfSpawn = first.Own != null ? [] : lookReader.AurasOfOthers(template, [.. ofSpawn], seenAuras);
             result.Add(ToCandidate(new AddonRow(ofSpawn.Key, false, first.Own != null, first.Own ?? template, notOfSpawn), first.State, difference, [first.Unit], ExtractionConfidence.Medium,
-                looks.Count > 1 || shared != null ? "Other spawns of the entry look different" : $"Only 1 of {spawnCount} spawns was seen",
+                looks.Count == 1 && shared == null ? $"Only 1 of {spawns.Count} spawns was seen" : allSame ? $"All {looks.Count} seen spawns have it, but the database has {spawns.Count}: the others can be different"
+                    : "Other spawns of the entry look different",
                 shared != null ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
                 notOfSpawn.Count > 0 ? $"The entry has {spells.Named(notOfSpawn)}, but the spawn did not: its own row is without" : null));
         }

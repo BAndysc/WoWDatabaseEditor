@@ -47,4 +47,12 @@ public class SpawnsElsewhereTests
         Assert.That(SpawnsElsewhere.Find(spawns, [Seen("A", 0)], new HashSet<string> { "A" }), Is.Null);
         Assert.That(SpawnsElsewhere.Find([], [Seen("A", 0)], new HashSet<string> { "A" }), Is.Null);
     }
+
+    [TestCase(2, 1, false)]
+    [TestCase(1, 2, true)]
+    public void MostAreMoreThanAHalf(int here, int away, bool areMost)
+    {
+        var spawns = Enumerable.Range(0, here).Select(i => Spawn((uint)i, SeenMap, 0)).Concat(Enumerable.Range(here, away).Select(i => Spawn((uint)i, OtherMap, 0))).ToList();
+        Assert.That(SpawnsElsewhere.Find(spawns, [Seen("A", 0)], new HashSet<string>())!.Value.AreMost, Is.EqualTo(areMost));
+    }
 }

@@ -63,11 +63,22 @@ public class CreatureLookReader
         scripts != null && HasScript(entry) ? (await scripts.ReadCreature(entry, entry, ScriptDrafts.None)).AllCasts.ToHashSet() : ImmutableHashSet<uint>.Empty;
 
     /// <summary>They play dead, and most spawns were not seen: the others can be alive.</summary>
-    public bool IsOfFewCorpses(LookDifference look, List<CreatureLook> looks, int spawnCount) => looks.DistinctBy(l => l.Unit.DatabaseGuid).Count() * 2 < spawnCount && look.AuraSpells.Any(spells.CanBeFeignDeath);
+    private bool IsOfFewCorpses(LookDifference look, List<CreatureLook> looks, int spawnCount) => looks.DistinctBy(l => l.Unit.DatabaseGuid).Count() * 2 < spawnCount && look.AuraSpells.Any(spells.CanBeFeignDeath);
+
+    /// <summary>What they do there, or which effect they show, is of the place, and most spawns are in others.</summary>
+    private static bool IsOfPlace(LookDifference look, List<CreatureLook> looks, IReadOnlyList<ICreature> spawns) =>
+        (look.Emote != null || look.Auras.Length > 0) && SpawnsElsewhere.Find(spawns, [.. looks.Select(l => l.Unit)], ImmutableHashSet<string>.Empty) is { AreMost: true };
+
+    private bool CanBeOfEntry(LookDifference look, List<CreatureLook> looks, IReadOnlyList<ICreature> spawns) =>
+        !IsOfFewCorpses(look, looks, spawns.Count) && !IsOfPlace(look, looks, spawns);
 
     /// <returns>null = the spawns look different, or it is not known that all do the same</returns>
-    public LookDifference? CommonOfEntry(List<CreatureLook> looks, int spawnCount) =>
-        looks.Count > 0 && SameForAll(looks, spawnCount) is { } common && !IsOfFewCorpses(common, looks, spawnCount) ? common : null;
+    public LookDifference? CommonOfEntry(List<CreatureLook> looks, IReadOnlyList<ICreature> spawns) =>
+        looks.Count > 0 && SameForAll(looks, spawns.Count) is { } common && CanBeOfEntry(common, looks, spawns) ? common : null;
+
+    /// <returns>what all have though they look different, null = nothing, or it is not known that all have it</returns>
+    public LookDifference? SharedOfEntry(List<CreatureLook> looks, IReadOnlyList<ICreature> spawns) =>
+        LookDifference.SharedBy(looks) is { } shared && CanBeOfEntry(shared, looks, spawns) ? shared : null;
 
     private static LookDifference? SameForAll(List<CreatureLook> looks, int spawnCount)
     {

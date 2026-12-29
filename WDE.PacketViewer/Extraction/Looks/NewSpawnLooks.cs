@@ -36,7 +36,7 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
         if (!ofEntries.TryGetValue(entry, out var all))
             all = ofEntries[entry] = await reader.LooksOf(context.Creatures.Where(c => c.Entry == entry && !c.IsSummon && !c.IsPassenger), template);
         // the entry gets what they have in common, with the suggestion for its own row
-        if (leftOut.Count == 0 && difference == (reader.CommonOfEntry(all, context.CreatureSpawns[entry].Count) ?? LookDifference.SharedBy(all)))
+        if (leftOut.Count == 0 && difference == (reader.CommonOfEntry(all, context.CreatureSpawns[entry]) ?? reader.SharedOfEntry(all, context.CreatureSpawns[entry])))
             return null;
         // some fly and some don't: they were only seen in the middle of a flight
         if (all.Select(l => l.State.AnimTier).Distinct().Count() > 1)

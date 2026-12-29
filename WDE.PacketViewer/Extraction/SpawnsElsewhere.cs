@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
 using WDE.Common.Utils;
+using WDE.PacketViewer.Extraction.Combat;
 
-namespace WDE.PacketViewer.Extraction.Combat;
+namespace WDE.PacketViewer.Extraction;
 
 /// <summary>Spawns of an entry in places where the sniffs show none of its creatures. Some entries, e.g. invisible helpers, do something else in each place:
 /// what was seen in one of them belongs to the spawns there, and not to the entry.</summary>
@@ -30,6 +31,8 @@ public readonly record struct SpawnsElsewhere(int Count, int All, IReadOnlyList<
 
     private static bool IsNear(ICreature spawn, SniffedObject creature) =>
         spawn.Map == creature.Map && creature.Position is { } at && Vector3.Distance(at, new Vector3(spawn.X, spawn.Y, spawn.Z)) < OtherPlace;
+
+    public bool AreMost => Count * 2 > All;
 
     public string Describe(string what) =>
         $"{Count} of the {All} spawns of the entry are in other places, where the sniff shows none of them. With a script of the entry they all cast {what}. " +
