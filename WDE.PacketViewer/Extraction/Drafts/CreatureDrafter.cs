@@ -107,6 +107,8 @@ public class CreatureDrafter
         var before = checker.Verify(entry, existing);
         IReadOnlyList<string> changes, shortChanges, planNotes = [];
         NativeDrafts native;
+        // null = all are drafted
+        HashSet<ScriptPlace>? draftedPlaces = null;
         if (!ignoreExisting && !existing.IsEmpty)
         {
             var drafted = await checker.Read(entry, null, ScriptDrafts.Of(drafts));
@@ -119,6 +121,7 @@ public class CreatureDrafter
             var added = existing.Events;
             List<ChangedEvent> changed = [.. plan.Taken.Select(t => new ChangedEvent(t.InsteadOf ?? added++, t))];
             native = await composer.UseNative(new NativeRequest(entry, existing.Events > 0, false, changed.Select(c => c.Index).ToHashSet()) { SpellsOnCreatures = onCreatures }, drafts);
+            draftedPlaces = [.. changed.Select(c => native.PlaceOf(c.Index))];
             changes = [.. kept.NewTexts.Select(t => $"New text of a group which the script says already: '{t}'"),
                 .. plan.Lines.Select(l => $"Event {l.Event} now says {string.Join(" or ", l.Texts.Select(t => $"'{t}'"))}, too"),
                 .. changed.Select(c => $"{NameOf(native.PlaceOf(c.Index))} {(c.Taken.IsCorrection ? "corrected" : "added")}: {Describe(merged, c.Index, c.Taken.Subjects)}{NewTarget(merged, c)}" +
@@ -145,7 +148,8 @@ public class CreatureDrafter
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
         IReadOnlyList<string> notes = [.. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
             .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
-        var questions = DraftQuestion.In(notes);
+        var verification = checker.Verify(entry, final);
+        IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
         return new CreatureDraft
         {
             HasServerScript = serverScript != null,
@@ -155,7 +159,7 @@ public class CreatureDrafter
             // (the server hardly runs what is drafted)
             Confidence = serverScript != null ? ExtractionConfidence.Low : candidates.Where(c => c.Drafts.Count > 0).Min(c => c.Confidence),
             Existing = existing.Origin, ScoreBefore = existing.IsEmpty ? null : before.Score,
-            Changes = changes, ShortChanges = shortChanges, Drafts = drafts, Verification = checker.Verify(entry, final).OnlyDoubts(),
+            Changes = changes, ShortChanges = shortChanges, Drafts = drafts, Verification = verification.OnlyDoubts(),
             OpenQuestions = questions.Count > 0 ? questions : null, Notes = [.. notes.Where(n => !DraftQuestion.Is(n))]
         };
     }

@@ -131,6 +131,11 @@ public sealed record CreatureVerification
     /// <summary>What is wrong, what nobody knows, and what is right with a reservation.</summary>
     public CreatureVerification OnlyDoubts() => this with { Checks = [.. Checks.Where(c => c.Result != VerificationResult.Confirmed || c.HasReservation)] };
 
+    /// <summary>What a draft does otherwise than the sniffs it was made from, e.g. because only one cast was seen and the rest of the timer is a guess.</summary>
+    /// <param name="places">which were drafted, null = all of them</param>
+    public IEnumerable<string> Contradictions(IReadOnlySet<ScriptPlace>? places) => Checks.Where(c => c.Result == VerificationResult.Differs && places?.Contains(c.Place) != false)
+        .Select(c => $"The sniff itself speaks against a part of the draft, change it or leave it out: {c.What}. {c.Why}");
+
     /// <summary>For an overview of many creatures.</summary>
     public CreatureVerification OnlyProblems() => this with { Checks = [.. Checks.Where(c => c.Result is VerificationResult.Differs or VerificationResult.NotSeen)] };
 }

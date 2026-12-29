@@ -1263,4 +1263,17 @@ public class CreatureVerifierTests
         var checks = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells, emotes).Checks;
         Assert.That(checks.Select(c => c.Result), Has.All.EqualTo(expected));
     }
+
+    [Test]
+    public void OnlyDraftedPartsContradictTheirSniff()
+    {
+        Fought(Bolt, [1000, 11000], [1000, 11000], [1000, 11000]);
+        Casts(Timed(0, 2000, 9000, 11000));
+        Casts(Timed(0, 2000, 60000, 70000));
+        var result = Verify();
+        var wrong = result.Checks.Single(c => c.Result == VerificationResult.Differs);
+        Assert.That(result.Contradictions(null).Single(), Does.Contain(wrong.Why!));
+        Assert.That(result.Contradictions(new HashSet<ScriptPlace> { wrong.Place }).Count(), Is.EqualTo(1));
+        Assert.That(result.Contradictions(new HashSet<ScriptPlace>()), Is.Empty);
+    }
 }
