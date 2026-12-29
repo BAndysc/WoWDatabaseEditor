@@ -137,12 +137,15 @@ public class GossipExtractor : ISniffCandidateExtractor
         {
             token.ThrowIfCancellationRequested();
             // only opened by an option: seen in another sniff maybe
-            if (menu.Packets.Count > 0 && (context.OnlyEntry is not { } only || menu.Entries.Contains(only)))
+            if (menu.Packets.Count > 0 && (context.OnlyEntry is not { } only || menu.Entries.Contains(only)) && menu.Entries.Any(Exists))
                 await ExtractMenu(context, menu, npcTexts, result);
         }
         var withMenu = await ExtractCreatures(context, result, token);
         await ExtractFlags(context, withMenu, result);
     }
+
+    /// <summary>Later clients have others: nobody in the database opens their menus.</summary>
+    private bool Exists(uint entry) => database.GetCachedCreatureTemplate(entry) != null || database.GetCachedGameObjectTemplate(entry) != null;
 
     private string NameOf(uint entry) => database.GetCachedCreatureTemplate(entry)?.Name ?? database.GetCachedGameObjectTemplate(entry)?.Name ?? entry.ToString();
 

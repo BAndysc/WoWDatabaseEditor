@@ -84,6 +84,10 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         return update is { Faction: null, AddNpcFlags: null, SpeedWalk: null, SpeedRun: null } ? null : update;
     }
 
+    /// <summary>The faction of the one who summoned it, null = not known.</summary>
+    private static uint? FactionOfSummoner(SniffExtractionContext context, SniffedObject summon) => summon.First.SummonedBy is { } summoner
+        ? context.Creatures.Find(c => c.GuidString == summoner)?.First.Look?.Faction : null;
+
     private async Task<bool> SellsSomething(uint entry) => vendors != null && (await vendors.GetItems(entry)).Count > 0;
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
@@ -106,6 +110,9 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 update = update.Value with { AddNpcFlags = others == 0 ? null : others };
                 notes.Add("The flag of vendors is left out: it sells nothing in the database, and the sniff is of a newer client");
             }
+            // summons, e.g. totems, get the one of their summoner, whatever their template says
+            if (update?.Faction is { } summoned && units.Exists(u => FactionOfSummoner(context, u) == summoned))
+                update = update.Value with { Faction = null };
             // of a newer client, this one can't show it
             if (update is { Faction: { } sniffedFaction } && factions.Items is { Count: > 0 } known && !known.ContainsKey(sniffedFaction))
             {
