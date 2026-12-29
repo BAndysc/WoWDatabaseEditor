@@ -55,6 +55,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Medium, invisibility.Describe(how));
         if (summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry))
             verdict.AtMost(context.SpawnsOf(place.Units[0]).Any() ? ExtractionConfidence.Medium : ExtractionConfidence.Low, "A script of the database summons creatures or objects of the entry: check that this one is not from there");
+        if (path == null && area == null && place.Units[0].Moves > 0 && summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry) && IsOnTheWay(place))
+            verdict.IsKnown("It came from somewhere else, as those do which that script summons: nothing is written for it");
         if (!place.Units[0].IsGameObject)
             await JudgeCreature(place, pool is { IsOfSpot: true }, verdict);
         else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)

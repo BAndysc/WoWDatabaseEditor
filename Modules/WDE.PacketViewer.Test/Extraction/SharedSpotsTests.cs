@@ -99,6 +99,21 @@ public class SharedSpotsTests
         Assert.That(found.Of(otherNest), Is.Null);
     }
 
+    [TestCase(true, Description = "another one of the phase of the spawn was around: the player saw that phase")]
+    [TestCase(false, Description = "each phase has its own")]
+    public void ASpawnOfAnotherPhaseIsTheSameSpotWhenThatPhaseWasSeen(bool sawPhase)
+    {
+        AddSpawn(100, Man, 0).PhaseMask.Returns(2u);
+        AddSpawn(101, Child, 50).PhaseMask.Returns(2u);
+        var woman = Seen(Woman, 0);
+        List<SniffedObject> all = [.. woman.Units];
+        if (sawPhase)
+            all.AddRange(Seen(Child, 50).Units.Select(u => { u.DatabaseCreature = spawns[1]; return u; }));
+        var spots = new SharedSpots();
+        spots.Add(all, [.. spawns.Select(OwnedSpot.Of)], choices.ToLookup(c => c.Spawn.Guid, c => c.Entry), _ => default(SiblingSpawns) with { PhaseMask = 1 }, [woman]);
+        Assert.That(spots.Of(woman), sawPhase ? Is.Not.Null : Is.Null);
+    }
+
     [TestCase(20, true)]
     [TestCase(5, false, Description = "both were there at once")]
     public void TwoWithoutSpawnsCanTakeTurns(int first, bool inTurn)

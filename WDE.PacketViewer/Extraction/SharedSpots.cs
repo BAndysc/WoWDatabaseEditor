@@ -57,6 +57,8 @@ internal sealed class SharedSpots
 {
     /// <summary>In yards and in radians: only rounded numbers differ.</summary>
     private const float SameSpot = 0.3f, SameFacing = 0.05f;
+    /// <summary>So close the player is in the same phases, in yards.</summary>
+    private const float SamePhaseYards = 100;
     /// <summary>By chance it is not so many times the same.</summary>
     private const int SurelyAlike = 3;
     /// <summary>In percent of their common spots: an egg lies in a nest, also when somebody took it from some of them.</summary>
@@ -157,6 +159,10 @@ internal sealed class SharedSpots
 
         IReadOnlyList<uint> KnownOf(OwnedSpot spawn) => known.Contains(spawn.Guid) ? [.. known[spawn.Guid].Distinct()] : spawn.Entry != 0 ? [spawn.Entry] : [];
 
+        // whoever is in the phase of the spawn was around, too: it is no other phase then for the player
+        bool IsPhaseSeenWith(OwnedSpot spawn, SeenPlace place) => spawns.Any(other => other.Guid != spawn.Guid && other.Place.Map == spawn.Place.Map && other.PhaseMask == spawn.PhaseMask
+            && Equals(other.PhaseId, spawn.PhaseId) && Vector3.Distance(other.Position, spawn.Position) <= SamePhaseYards && WereTogether(unitsOfSpawn[other.Guid], place.Units));
+
         OwnedSpot? SpawnAt(SeenPlace place)
         {
             var item = place.Units[0];
@@ -166,7 +172,7 @@ internal sealed class SharedSpots
             var cameWith = SpawnPhases.FoundFor(item);
             foreach (var spawn in Cell.Of(item.Map, at).Around().SelectMany(c => spawnsOfCell[c]))
                 if (Vector3.Distance(at, spawn.Position) <= SameSpot && (spawn.Facing is not { } facing || MathF.Abs(MathF.IEEERemainder(facing - item.First.FirstOrientation ?? float.NaN, MathF.Tau)) <= SameFacing)
-                    && !siblings.AreInOtherPhaseThan(spawn.PhaseMask, spawn.PhaseId) && SniffExtractionContext.PhasePenalty(cameWith, spawn.PhaseId) == 0
+                    && (!siblings.AreInOtherPhaseThan(spawn.PhaseMask, spawn.PhaseId) || IsPhaseSeenWith(spawn, place)) && SniffExtractionContext.PhasePenalty(cameWith, spawn.PhaseId) == 0
                     && !WereTogether(unitsOfSpawn[spawn.Guid], place.Units) && KnownOf(spawn) is { Count: > 0 } entries && !entries.Contains(item.Entry))
                     return spawn;
             return null;

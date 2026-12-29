@@ -40,6 +40,25 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
         return new WanderArea(home, Math.Min(seen, MaxDistance), seen);
     }
 
+    /// <summary>Random movement never chooses the same place again: where a creature comes back to, its home is.</summary>
+    private const float SamePlaceYards = 0.5f;
+    private const int HomeVisits = 2;
+
+    /// <param name="units">which wander</param>
+    /// <param name="spawn">of the database</param>
+    /// <returns>how far they go from the spawn, null = they did not come back to it</returns>
+    public static float? DistanceFromSpawn(IReadOnlyList<SniffedObject> units, Vector3 spawn)
+    {
+        var points = Points(units);
+        var visits = 0;
+        for (int i = 0; i < points.Count; ++i)
+            if (IsThere(points[i]) && (i == 0 || !IsThere(points[i - 1])))
+                ++visits;
+        return visits < HomeVisits ? null : Math.Min(DistanceFrom(spawn, WithoutOutside(points)), MaxDistance);
+
+        bool IsThere(Vector3 point) => Vector3.Distance(point, spawn) <= SamePlaceYards;
+    }
+
     private static float DistanceFrom(Vector3 home, List<Vector3> points)
     {
         var distances = points.Select(p => Vector3.Distance(p, home)).Order().ToList();

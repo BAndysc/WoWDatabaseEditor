@@ -162,6 +162,9 @@ public class GossipExtractor : ISniffCandidateExtractor
         var notes = new List<string>();
         if (context.CoreMajorVersion is > 0 and < BattlePetsSince && options.RemoveAll(o => o.Text.Contains(BattlePets, StringComparison.OrdinalIgnoreCase)) > 0)
             notes.Add("Left out: the option for battle pets, the core has none");
+        var services = context.HasNewerClient ? WithoutService(options, menu.Entries.Aggregate((GameDefines.NpcFlags)0, (all, entry) => all | (database.GetCachedCreatureTemplate(entry)?.NpcFlags ?? 0))) : [];
+        if (options.RemoveAll(services.Contains) > 0)
+            notes.Add($"Left out: {string.Join(", ", services.Select(o => $"\"{o.Text}\""))}. The creature offers that only in the newer client, in the database it has no npc flag for it and nobody would see the option");
         var links = new List<(uint Option, uint Menu)>();
         foreach (var (index, opened) in menu.Links)
             if (menu.Options.TryGetValue(index, out var option) && knownOptions.FirstOrDefault(k => SceneText.Same(k.Text, option.Text)) is { } known && known.ActionMenuId != opened)
@@ -283,6 +286,12 @@ public class GossipExtractor : ISniffCandidateExtractor
     // several are possible only where they have a table
     private async Task<IReadOnlyList<uint>> GetMenus(ICreatureTemplate template) =>
         creatureMenus != null ? await creatureMenus.GetMenus(template.Entry) : template.GossipMenuId == 0 ? Array.Empty<uint>() : new[] { template.GossipMenuId };
+
+    /// <param name="options">of a menu</param>
+    /// <param name="flags">of all creatures with the menu</param>
+    /// <returns>the ones for what none of the creatures does</returns>
+    internal static List<GossipWindowOption> WithoutService(IEnumerable<GossipWindowOption> options, GameDefines.NpcFlags flags) =>
+        [.. options.Where(o => TypeOf((GossipOptionIcon)o.Npc, o.Text) is { Type: not GossipOption.Gossip, Flag: var flag } && (flags & flag) == 0)];
 
     private static bool HasFlag(ICreatureTemplate template) => (template.NpcFlags & GameDefines.NpcFlags.Gossip) != 0;
 

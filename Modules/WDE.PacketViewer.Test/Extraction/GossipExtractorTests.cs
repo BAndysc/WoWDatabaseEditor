@@ -10,6 +10,14 @@ public class GossipExtractorTests
 {
     private static GossipWindowOption Option(uint index, string text) => new(index, 0, text);
 
+    [TestCase(GameDefines.NpcFlags.Gossip, true)]
+    [TestCase(GameDefines.NpcFlags.Gossip | GameDefines.NpcFlags.Vendor, false)]
+    public void WhoIsNoVendorHasNoOptionForIt(GameDefines.NpcFlags flags, bool isLeftOut)
+    {
+        var pets = new GossipWindowOption(2, (int)GossipOptionIcon.Vendor, "I'm looking for a lost companion.");
+        Assert.That(GossipExtractor.WithoutService([Option(0, "Who are you?"), pets], flags), isLeftOut ? Is.EqualTo(new[] { pets }) : Is.Empty);
+    }
+
     [Test]
     public void WindowsOfAMenuAreJoinedAndOptionsLinked()
     {

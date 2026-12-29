@@ -12,6 +12,12 @@ public class LootExtractorTests
 
     private static SniffedLootItem Item(int item, uint count, uint place) => new(item, false, count, place);
 
+    [TestCase(80.6f, 2, true)]
+    [TestCase(80.6f, 1, false)]
+    [TestCase(45, 4, true)]
+    [TestCase(19, 4, false)]
+    public void WhatUsuallyDropsIsNotMissingByChance(float chance, int corpses, bool isGone) => Assert.That(LootExtractor.IsGone(chance, corpses), Is.EqualTo(isGone));
+
     [Test]
     public void CorpseInPartsAndOpenedAgainIsOneOpening()
     {

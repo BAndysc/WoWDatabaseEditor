@@ -60,12 +60,15 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             if (WanderArea.Of(units) is not { } area)
                 continue;
             var notes = new List<string> { $"{moves} random moves" };
-            var distance = context.WanderDistances.Settle(units[0], area.Distance, moves, notes);
+            var isFew = moves < ManyMoves;
+            var fromSpawn = isFew ? null : WanderArea.DistanceFromSpawn(units, PositionOf(spawn));
+            var distance = context.WanderDistances.Settle(units[0], fromSpawn ?? area.Distance, moves, notes);
             var away = Vector3.Distance(area.Home, PositionOf(spawn));
             Vector3? home = null;
-            var isFew = moves < ManyMoves;
             if (area.IsTooWide)
                 notes.Add($"It went up to {area.Seen:0} yd far from the middle ({away:0} yd away from the spawn), further than spawns usually wander: maybe it has a long path of which only parts were seen");
+            else if (fromSpawn != null)
+                notes.Add("It came back to the place of the spawn: that is its home");
             else if (away > Math.Max(isFew ? distance : distance * OffCenter, LeastMove))
             {
                 home = area.Home;

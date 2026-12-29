@@ -30,6 +30,14 @@ public class WanderAreaTests
     }
 
     [Test]
+    public void WhoComesBackToTheSpawnLivesThere()
+    {
+        SniffedObject[] often = [Creature(1, (0, 0), (10, 0), (12, 5), (0.1f, 0), (14, 2), (8, 6))], once = [Creature(1, (0, 0), (10, 0), (12, 5), (14, 2), (8, 6))];
+        Assert.That(WanderArea.DistanceFromSpawn(often, Vector3.Zero), Is.EqualTo(13).Within(2));
+        Assert.That(WanderArea.DistanceFromSpawn(once, Vector3.Zero), Is.Null);
+    }
+
+    [Test]
     public void WhoFollowsAPathHasNoArea() => Assert.That(WanderArea.Of([Creature(0, (0, 0), (10, 0), (20, 0), (30, 0))]), Is.Null);
 
     [Test]

@@ -153,9 +153,13 @@ public class LootExtractor : ISniffCandidateExtractor
     /// <param name="OfHigherLevels">only creatures of higher levels drop them: in newer clients the zones have other levels</param>
     private readonly record struct LeftOutItems(int Unknown, int Taken, int Currencies, IReadOnlyList<UsualDrop> Everywhere, IReadOnlyList<int> OfHigherLevels);
 
-    /// <summary>In percent: what drops so often can't be missing in some corpses by chance.</summary>
-    private const float NearlyAlways = 60;
-    private const int EnoughCorpses = 3;
+    /// <summary>So rarely an item is missing in all corpses by chance, in percent.</summary>
+    private const float RarelyByChance = 10;
+
+    /// <param name="chance">of the item in the database, in percent</param>
+    /// <param name="corpses">without it</param>
+    /// <returns>that is no chance</returns>
+    internal static bool IsGone(float chance, int corpses) => MathF.Pow(1 - Math.Clamp(chance, 0, 100) / 100, corpses) * 100 <= RarelyByChance;
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -209,8 +213,8 @@ public class LootExtractor : ISniffCandidateExtractor
         if (type == LootSourceType.Creature && levelsOfNewer != null && database.GetCachedCreatureTemplate(entry) is { MaxLevel: > 0 and var level })
             ofHigherLevels = [.. missing.Select(i => i.Key).Where(i => !i.IsCurrency && levelsOfNewer.LowestOf(usual.GetValueOrDefault(i.Id)) > level).Select(i => i.Id)];
         missing.RemoveAll(i => !i.Key.IsCurrency && ofHigherLevels.Contains(i.Key.Id));
-        List<int> replaced = levelsOfNewer == null || missing.Count == 0 || ids.Count != 1 || seen.Openings < EnoughCorpses ? []
-            : [.. (await database.GetLoot(type, ids[0])).Where(l => !l.IsReference() && l.Reference == 0 && !l.IsCurrency() && !l.QuestRequired && l.Chance >= NearlyAlways
+        List<int> replaced = levelsOfNewer == null || missing.Count == 0 || ids.Count != 1 ? []
+            : [.. (await database.GetLoot(type, ids[0])).Where(l => !l.IsReference() && l.Reference == 0 && !l.IsCurrency() && !l.QuestRequired && IsGone(l.Chance, seen.Openings)
                 && !seen.Items.ContainsKey(new DroppedItem(l.ItemOrCurrencyId, false))).Select(l => l.ItemOrCurrencyId)];
         var items = missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList();
         var ofQuests = items.Count == 0 ? new HashSet<int>() : await rows.GetQuestItemsOf(type, entry);
@@ -251,7 +255,7 @@ public class LootExtractor : ISniffCandidateExtractor
         if (loot.LeftOut.OfHigherLevels.Count > 0)
             notes.Add($"Left out: {NamesOf(loot.LeftOut.OfHigherLevels)}. In the database only creatures of higher levels drop that, and the creatures of the newer client have other levels");
         if (loot.Replaced.Count > 0)
-            notes.Add($"{NamesOf(loot.Replaced)} nearly always drops in the database, but never did in the sniff of a newer client: probably that was replaced, and then the creature would drop both");
+            notes.Add($"{NamesOf(loot.Replaced)} often drops in the database, but never did in the sniff of a newer client: probably that was replaced, and then the creature would drop both");
         if (loot.LeftOut.Currencies > 0)
             notes.Add($"{loot.LeftOut.Currencies} currencies left out, this core has none in loot");
         if (loot.Type == LootSourceType.Creature && seen.Money is { Corpses: > 0 } money)
