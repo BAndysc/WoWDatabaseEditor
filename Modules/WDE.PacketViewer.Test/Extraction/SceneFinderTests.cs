@@ -52,6 +52,21 @@ public class SceneFinderTests
         Assert.That(SceneFinder.Find([one, other], objects, 0), Has.Count.EqualTo(scenes));
     }
 
+    [TestCase("c", "c", 1, Description = "both speak to the same creature")]
+    [TestCase("b", null, 1)]
+    [TestCase(null, "a", 1)]
+    [TestCase("player", "player", 0)]
+    [TestCase(null, null, 0)]
+    public void WhoSpeaksToTheOtherIsNearWhereverItIs(string? first, string? second, int scenes)
+    {
+        SniffEvent one = Event(1, 3000, SniffEventType.Chat, "a", "Fresh meat for you."), other = Event(2, 9000, SniffEventType.Chat, "b", "More fodder.");
+        (one.Target, other.Target) = (first, second);
+        SniffObjectInfo[] objects = [At("a", 0), At("b", 500), At("c", 900)];
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry) = (UniversalHighGuid.Creature, o.Guid[0]);
+        Assert.That(SceneFinder.Find([one, other], objects, 0), Has.Count.EqualTo(scenes));
+    }
+
     private static SeenScene Play(params (string Guid, string Text)[] lines) => new()
     {
         Sniff = 0, FromPacket = 0, ToPacket = 1, StartMs = 0, Lines = [.. lines.Select((l, i) => Event(i, i * 1000, SniffEventType.Chat, l.Guid, l.Text))]

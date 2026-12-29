@@ -101,7 +101,12 @@ public static class SceneFinder
             At = at;
         }
 
-        public bool IsNear(SniffEvent line, Vector3 at) => map == line.Map && (Lines.Any(l => l.Guid == line.Guid) || Vector3.Distance(At, at) < MaxDistance);
+        public bool IsNear(SniffEvent line, Vector3 at) => map == line.Map && Vector3.Distance(At, at) < MaxDistance;
+        /// <summary>The speaker takes part, wherever it is: nobody tells where the passengers of a vehicle are.</summary>
+        /// <param name="line">the next one</param>
+        /// <param name="isToCreature">it is said to a creature</param>
+        public bool IsOf(SniffEvent line, bool isToCreature) =>
+            map == line.Map && Lines.Any(l => l.Guid == line.Guid || l.Target == line.Guid || isToCreature && (l.Guid == line.Target || l.Target == line.Target));
         public bool IsRecent(long timeMs) => timeMs - Lines[^1].TimeMs <= MaxPause;
     }
 
@@ -114,8 +119,9 @@ public static class SceneFinder
     }
 
     /// <summary>The lines outside of fights, put together by place and time.</summary>
-    private static List<List<SniffEvent>> TalksOf(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects)
+    private static List<List<SniffEvent>> TalksOf(IReadOnlyList<SniffEvent> events, IReadOnlyCollection<SniffObjectInfo> objects)
     {
+        var creatures = objects.Where(o => o.IsCreature).Select(o => o.Guid).ToHashSet();
         var fights = FightsOf(events);
         var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => Whereabouts.At(ToVector(g.First().FirstPosition!)));
         var open = new List<Talk>();
@@ -143,7 +149,7 @@ public static class SceneFinder
                     open.RemoveAt(i);
                 }
             var at = positions.GetValueOrDefault(e.Guid).When(e.TimeMs);
-            if (open.Find(t => t.IsNear(e, at)) is not { } talk)
+            if (open.Find(t => t.IsOf(e, e.Target is { } target && creatures.Contains(target)) || t.IsNear(e, at)) is not { } talk)
                 open.Add(talk = new Talk(e.Map));
             talk.Add(e, at);
         }
