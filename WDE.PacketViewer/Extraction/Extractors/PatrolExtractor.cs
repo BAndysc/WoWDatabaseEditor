@@ -161,7 +161,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
         if (RunsAfterSpawn.Are(walker.Units, path, context.Creatures.Where(c => c.Entry == spawn.Entry)))
             verdict.OnlyTell("No path is written: it appeared, went this way once and never back, like others of the entry. An event of the spawn sends it there, a path would bring it back again and again");
         if (await OtherWithPath(context, walker, walkTogether) is { } other)
-            verdict.AtMost(ExtractionConfidence.Low, $"The spawn {other} at the same place has a path already: probably that one was seen");
+        {
+            var note = $"The spawn {other.Guid} at the same place has a path already: probably that one was seen";
+            if (other.IsSamePath)
+                verdict.OnlyTell($"{note}. Its path goes the same way, so nothing is written: two would walk on it");
+            else
+                verdict.AtMost(ExtractionConfidence.Low, note);
+        }
     }
 
     private string Describe(StopHabit habit)
@@ -175,12 +181,17 @@ public class PatrolExtractor : ISniffCandidateExtractor
         return $"{what} {((long)habit.Ms).Seconds()} {(habit.IsBeforeLeaving ? "before they go" : "after they come")} (seen {habit.Times} times)";
     }
 
+    /// <param name="Guid">of the spawn</param>
+    /// <param name="IsSamePath">the creature never left that path, and nobody else was seen on it at the same time</param>
+    private readonly record struct SpawnWithPath(uint Guid, bool IsSamePath);
+
     /// <summary>Another spawn which the creature can be as well, and which walks. null = there is none.</summary>
-    private async Task<uint?> OtherWithPath(SniffExtractionContext context, Walker walker, SpawnFormations walkTogether)
+    private async Task<SpawnWithPath?> OtherWithPath(SniffExtractionContext context, Walker walker, SpawnFormations walkTogether)
     {
         foreach (var guid in walker.Unit.AlternativeSpawns)
-            if (context.CreatureSpawns[walker.Unit.Entry].FirstOrDefault(s => s.Guid == guid) is { } spawn && await paths.Of(spawn, walkTogether) is { Points.Count: > 1 })
-                return guid;
+            if (context.CreatureSpawns[walker.Unit.Entry].FirstOrDefault(s => s.Guid == guid) is { } spawn && await paths.Of(spawn, walkTogether) is { Points.Count: > 1 } path)
+                return new SpawnWithPath(guid, PathOwner.IsOn(walker.Path, [.. path.Points.Select(p => p.Position)])
+                    && !context.Creatures.Exists(c => c.DatabaseGuid == guid && walker.Units.Exists(u => u != c && SniffExtractionContext.Overlap(u, c))));
         return null;
     }
 

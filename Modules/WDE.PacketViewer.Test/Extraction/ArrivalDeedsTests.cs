@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class ArrivalDeedsTests
+{
+    private const uint Sleep = 17743;
+    private const int WalkMs = 4000;
+
+    private static SniffEvent Of(long time, SniffEventType type) => new() { Packet = (int)time, TimeMs = time, Type = type, Guid = "a" };
+
+    /// <summary>It goes from place to place, and sleeps at each third one.</summary>
+    private static List<SniffEvent> Worker(int rounds, int stayMs = 25_000, int everyMs = 0)
+    {
+        List<SniffEvent> events = [Of(0, SniffEventType.InRange)];
+        for (int i = 0; i < rounds * 3; ++i)
+        {
+            long start = 1000 + i * (WalkMs + stayMs);
+            events.Add(new SniffEvent { Packet = (int)start, TimeMs = start, Type = SniffEventType.Move, Guid = "a", DurationMs = WalkMs });
+            if (i % 3 == 0)
+                events.Add(new SniffEvent { Packet = (int)start + 1, TimeMs = start + WalkMs + (everyMs * i % stayMs), Type = SniffEventType.SpellCast, Guid = "a", Spell = Sleep });
+        }
+        events.Add(Of(1000 + rounds * 3 * (WalkMs + stayMs), SniffEventType.OutOfRange));
+        return events;
+    }
+
+    private static int CountOf(params List<SniffEvent>[] creatures) => ArrivalDeeds.Find(creatures.Select((events, i) => new ArrivalDeeds.SeenCreature(0, i.ToString(), events))).Count;
+
+    [Test]
+    public void WhatComesWithTheArrivalIsNoTimer() => Assert.That(CountOf(Worker(3), Worker(3)), Is.EqualTo(6));
+
+    [Test]
+    public void ATimerMeetsFewArrivals() => Assert.That(CountOf(Worker(3, everyMs: 3700), Worker(3, everyMs: 3700)), Is.Zero);
+
+    [Test]
+    public void OneCreatureIsNotEnough() => Assert.That(CountOf(Worker(6)), Is.Zero);
+
+    [Test]
+    public void WhoHardlyStandsDoesAllAfterAnArrival() => Assert.That(CountOf(Worker(3, 5000), Worker(3, 5000)), Is.Zero);
+}

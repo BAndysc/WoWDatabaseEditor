@@ -269,11 +269,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
         }
         var phases = seenPhases.Of(item);
         if (phases.Count == 0)
-            return phases;
+            return context.HasPhaseMasks ? [] : seenPhases.ForEverybody(item.Map);
         if (!context.HasPhaseMasks && (!cameWithPhase || seenPhases.UsualAround(item, place.Position) == 0) && !phases.Exists(p => seenPhases.IsUsed(p, item.Map)))
         {
             notes.Add($"The player was in phase {phases.First(ShownItems.InNote)}, which the database does not have on this map. {(cameWithPhase ? "The seen spawns around it have none" : "It did not come or go with it")}, so it gets none");
-            return [];
+            return seenPhases.ForEverybody(item.Map);
         }
         var seen = cameWithPhase
             ? $"It appeared or disappeared together with phase {phases.First(ShownItems.InNote)}"
@@ -343,7 +343,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (itemNames.Exist(look.Equipment))
             notes.Add("What it holds is not in the database: apply the suggestion of its equipment as well");
         // it held something, so rather a wrong set than nothing
-        return siblings.EquipmentId ?? (sets.Count > 0 ? (int)sets[0].Id : 0);
+        return siblings.EquipmentId is > 0 and var usual ? usual : sets.Count > 0 ? (int)sets[0].Id : 0;
     }
 
 

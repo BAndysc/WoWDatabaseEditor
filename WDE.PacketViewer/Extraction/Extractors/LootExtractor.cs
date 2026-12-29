@@ -269,9 +269,32 @@ public class LootExtractor : ISniffCandidateExtractor
         !item.IsCurrency && loot.Usual.TryGetValue(item.Id, out var usual) && usual.Sources > 0 ? usual.Chance : null;
 
     /// <summary>In percents. Few corpses say little: the usual chance of the item counts like some more of them.</summary>
-    public static float Chance(int times, int openings, float? usual) => openings < GoodSample && usual is { } others
+    public static float Chance(int times, int openings, float? usual) => openings < GoodSample && usual is { } others && !IsOftenHere(times, openings, others)
         ? MathF.Max(1, MathF.Round((100f * times + others * WeightOf(others)) / (openings + WeightOf(others))))
         : MathF.Round(100f * times / openings, 1);
+
+    /// <summary>A single one can be luck.</summary>
+    private const int FewestDrops = 2;
+    /// <summary>So rarely it drops that often by chance, in percent.</summary>
+    private const double HardlyByChance = 1;
+
+    /// <summary>With the usual chance it would hardly ever drop so many times: here it has another one.</summary>
+    private static bool IsOftenHere(int times, int openings, float usual)
+    {
+        if (times < FewestDrops)
+            return false;
+        // the chance of fewer drops, one number of drops after the other
+        var chance = Math.Clamp(usual / 100.0, 0, 1);
+        if (chance is 0 or 1)
+            return chance == 0;
+        double fewer = 0, exactly = Math.Pow(1 - chance, openings);
+        for (int i = 0; i < times; ++i)
+        {
+            fewer += exactly;
+            exactly *= (openings - i) * chance / ((i + 1) * (1 - chance));
+        }
+        return (1 - fewer) * 100 < HardlyByChance;
+    }
 
     /// <summary>In corpses: a rare item weighs as many as it needs to drop once. One which dropped by chance would look frequent otherwise.</summary>
     private static float WeightOf(float usual) => usual > 0 ? MathF.Max(UsualWeight, 100 / usual) : UsualWeight;

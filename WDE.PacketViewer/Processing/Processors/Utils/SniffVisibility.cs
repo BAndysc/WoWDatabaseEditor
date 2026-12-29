@@ -8,7 +8,8 @@ namespace WDE.PacketViewer.Processing.Processors.Utils;
 public sealed class SniffVisibility
 {
     private const float Step = 5;
-    private const float Farthest = 800;
+    /// <summary>No server shows anything from further away: then it looked from another place than the one of the player, e.g. in a cinematic or before a teleport.</summary>
+    public const float Farthest = 800;
     // too few sightings say nothing
     private const int FewestSightings = 30;
     // a pile ends where less than this much of its top is left

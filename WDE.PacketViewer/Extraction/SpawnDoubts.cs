@@ -25,10 +25,6 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
 
     private readonly IReadOnlyDictionary<string, InvisibilityDetection.Revealed> revealed = invisibility.FindRevealed(context.Sniffs);
 
-    /// <param name="Guid">of a spawn which was not seen</param>
-    /// <param name="Yards">from what was seen</param>
-    private readonly record struct FreeSpawn(uint Guid, float Yards);
-
     private readonly HashSet<(bool IsGameObject, uint Guid)> matched = context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid.HasValue)
         .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
     private readonly RespawnedSpawns respawns = new(context.Creatures, context.CreatureSpawns);
@@ -78,7 +74,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     {
         var hasPool = pool != null;
         var item = place.Units[0];
-        var nearest = NearestFreeSpawn(item, place.Position);
+        var nearest = Free.Of(place);
+        var isNode = item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode;
         if (item.Moves > 0)
         {
             // (where on its path it begins makes no difference)
@@ -88,18 +85,22 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
                     : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
             if (area == null && !hasPath && IsOnTheWay(place))
                 verdict.HasNoHome("It went away and no path was found: where it belongs is not known, or a script moves it");
-            if (nearest is { Yards: <= WanderingDistance } free)
+            // (who was seen going around its home does not belong to a spawn far away from there)
+            if (nearest is { } free && (area is not { } around || free.Yards <= around.Distance + WanderDistanceOf(item.Entry, free.Guid) + BesideArea))
                 verdict.IsKnown($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
                 verdict.AtMost(ExtractionConfidence.Low, "The player escorted a creature of the entry: probably another player escorts this one");
         }
         else if (!hasPool && InTurnWith(item, place.Position) is { } turn)
             verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
-        else if (!hasPool && item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode)
+        else if (!hasPool && isNode)
             verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes appear at some of their places in turn: without a pool this one is always there");
         else if (!hasPool && AppearedFor(place) is { } taken)
             verdict.AtMost(ExtractionConfidence.Medium, $"It appeared {taken.AfterMs.Seconds()} after another one of the entry was taken {taken.Yards:0} yd away: probably only some of the places have one at a time, then they need a pool");
-        else if (pool is not { IsOfSpot: true } && nearest is { Yards: <= WanderingDistance } other)
+        else if (!item.IsGameObject && nearest is { } wanderer && WanderDistanceOf(item.Entry, wanderer.Guid) is > 0 and var distance && wanderer.Yards <= distance + BesideArea)
+            verdict.IsKnown($"Probably the spawn {wanderer.Guid}, {wanderer.Yards:0} yd away, which was not seen elsewhere: in the database it wanders up to {distance:0} yd, and gets near this place. If it stands here, move it");
+        // (an empty place of a node is nothing special)
+        else if (!isNode && pool is not { IsOfSpot: true } && nearest is { } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
     }
 
@@ -172,9 +173,21 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private float? NearestSibling(SniffedObject item, Vector3 position) =>
         context.SpawnsOf(item).Where(s => s.Map == item.Map).Select(s => (float?)Vector3.Distance(s.Position, position)).Min();
 
-    private FreeSpawn? NearestFreeSpawn(SniffedObject item, Vector3 position) =>
-        context.SpawnsOf(item).Where(s => s.Map == item.Map && item.CanBeIn(s.Phases) && !matched.Contains((item.IsGameObject, s.Guid)) && !context.IsSpotTakenFrom(item, s.Position))
-            .Select(s => (FreeSpawn?)new FreeSpawn(s.Guid, Vector3.Distance(position, s.Position))).MinBy(s => s!.Value.Yards);
+    /// <summary>In yards: a home is not exactly where it is in the database.</summary>
+    private const float BesideArea = 15;
+
+    private float WanderDistanceOf(uint entry, uint guid) => context.CreatureSpawns[entry].FirstOrDefault(s => s.Guid == guid) is { MovementType: MovementType.Random } spawn ? spawn.WanderDistance : 0;
+
+    /// <summary>The spawns which were not seen, for the ones without a spawn.</summary>
+    private FreeSpawns Free => field ??= FindFree();
+
+    private FreeSpawns FindFree()
+    {
+        var free = new FreeSpawns(item => context.SpawnsOf(item).Where(s => s.Map == item.Map && item.CanBeIn(s.Phases) && !matched.Contains((item.IsGameObject, s.Guid)) && !context.IsSpotTakenFrom(item, s.Position)), WanderingDistance);
+        foreach (var ofEntry in context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid == null && !o.IsSummon && !o.IsPassenger && o.Position != null).GroupBy(o => (o.IsGameObject, o.Entry, o.Map)))
+            free.Add(ofEntry);
+        return free;
+    }
 
     /// <summary>How far away another object of the entry was, which was never there together with this one. null = there is none: so
     /// close to each other both would have been seen.</summary>

@@ -20,6 +20,23 @@ internal static class PathOwner
     public static SniffedObject? WhoStandsThere(IReadOnlyList<SniffEventCollector> sniffs, IEnumerable<SniffedObject> creatures, uint spawn, IReadOnlyCollection<SniffedObject> walkers) =>
         creatures.FirstOrDefault(c => c.DatabaseGuid == spawn && c is { Moves: 0, Position: { } place } && !walkers.Contains(c) && ShortStops.SecondsInSight(sniffs, new SeenPlace(place, [c])) >= StandsSeconds);
 
+    /// <summary>In yards: the points of the same path are not exactly the same in two sniffs.</summary>
+    private const float SamePath = 5;
+    /// <summary>In percent: so many points of a way are on the other one.</summary>
+    private const int MostPoints = 90;
+
+    /// <param name="path">which was seen</param>
+    /// <param name="known">the points of a path of the database</param>
+    /// <returns>it goes nowhere else</returns>
+    public static bool IsOn(PatrolPath path, IReadOnlyList<Vector3> known) => IsOn([.. path.Points.Select(p => p.Position)], known);
+
+    internal static bool IsOn(IReadOnlyList<Vector3> way, IReadOnlyList<Vector3> known)
+    {
+        // (a closed path goes back to its first point)
+        List<TrackPoint> all = [.. known.Append(known[0]).Select(p => new TrackPoint(p, 0, null))];
+        return Amounts.IsAtLeast(way.Count(p => PatrolPathFinder.DistanceTo(all, p) <= SamePath), way.Count, MostPoints);
+    }
+
     /// <returns>how many yards are between them, null = it is on the path</returns>
     public static float? YardsBeside(PatrolPath path, Vector3 spawn) => path.DistanceTo(spawn) is > BesidePath and var yards ? yards : null;
 }

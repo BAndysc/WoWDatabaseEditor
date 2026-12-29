@@ -175,10 +175,12 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         return [.. atStops.Where(step => step.Value < all.GetValueOrDefault(step.Key) * MostTimes).Select(step => step.Key)];
     }
 
-    /// <summary>All that creatures do at the stops of their paths.</summary>
-    public HashSet<SniffPacket> PacketsOf(IEnumerable<SniffedObject> creatures)
+    /// <summary>All that creatures do at the stops of their paths and rounds.</summary>
+    public HashSet<SniffPacket> PacketsOf(IReadOnlyCollection<SniffedObject> creatures)
     {
         var packets = new HashSet<SniffPacket>();
+        foreach (var ofEntry in creatures.Where(c => c.Tracks.Count > 0).GroupBy(c => c.Entry))
+            packets.UnionWith(ArrivalDeeds.Find(ofEntry.SelectMany(c => c.Tracks.Select(t => t.Sniff).Distinct().Select(s => new ArrivalDeeds.SeenCreature(s, c.GuidString, [.. sniffs[s].EventsByGuid[c.GuidString]])))));
         foreach (var spawn in creatures.Where(c => c.Tracks.Count > 0).GroupBy(c => c.DatabaseGuid is { } guid ? (guid, "") : (0, c.GuidString)))
         {
             List<SniffedObject> units = [.. spawn];

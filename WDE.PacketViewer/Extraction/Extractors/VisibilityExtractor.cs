@@ -50,10 +50,11 @@ public class VisibilityExtractor : ISniffCandidateExtractor
             return;
 
         var ofMaps = RangesOf(context.Sniffs);
+        var telling = context.Creatures.SelectMany(c => c.Sightings).Where(s => s.Info.ToldVisibility != null).Select(s => s.Sniff).ToHashSet();
         foreach (var creatures in context.Creatures.Where(c => !c.IsPassenger).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            var seen = SightingsOf([.. creatures], ofMaps);
+            var seen = SightingsOf(creatures.SelectMany(c => c.Sightings).Where(s => !telling.Contains(s.Sniff)), ofMaps);
             var told = creatures.SelectMany(c => c.Sightings).Select(s => s.Info.ToldVisibility).FirstOrDefault(v => v != null);
             if ((told ?? seen?.Distance) is not { } distance)
                 continue;
@@ -98,10 +99,12 @@ public class VisibilityExtractor : ISniffCandidateExtractor
         public VisibilityDistance Distance => Usual <= LargeRange ? VisibilityDistance.Large : Usual <= GiganticRange ? VisibilityDistance.Gigantic : VisibilityDistance.Infinite;
     }
 
+    /// <param name="creatures">in the sniffs whose servers don't tell the distance: where they do, the ones without it have the usual one</param>
+    /// <param name="ofMaps">how far the player sees</param>
     /// <returns>null = not seen from far away most of the times</returns>
-    private static FarSightings? SightingsOf(IReadOnlyList<SniffedObject> units, IReadOnlyDictionary<int, SniffVisibility> ofMaps)
+    private static FarSightings? SightingsOf(IEnumerable<Sighting> creatures, IReadOnlyDictionary<int, SniffVisibility> ofMaps)
     {
-        var sightings = units.SelectMany(u => u.Sightings).SelectMany(s => s.Info.SeenFrom ?? []).Where(s => ofMaps.TryGetValue(s.Map, out var ofMap) && ofMap.Range > 0).ToList();
+        var sightings = creatures.SelectMany(s => s.Info.SeenFrom ?? []).Where(s => ofMaps.TryGetValue(s.Map, out var ofMap) && ofMap.Range > 0).ToList();
         var far = sightings.Where(s => ofMaps[s.Map].IsFar(s.Distance)).Select(s => s.Distance).Order().ToList();
         return far.Count < FewestSightings || far.Count * 2 < sightings.Count ? null : new FarSightings(far[far.Count / 2], far.Count, sightings.Count);
     }

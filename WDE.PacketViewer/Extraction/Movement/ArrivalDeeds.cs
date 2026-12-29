@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Movement;
+
+/// <summary>Finds what the creatures of an entry do each time soon after they come somewhere, e.g. on a round between a pile, a tree and a place to sleep: at each place something else, so
+/// it is no habit of all stops (<see cref="StopHabits"/>), and no timer either.</summary>
+internal static class ArrivalDeeds
+{
+    private const int FewestTimes = 5;
+    /// <summary>What only one does can be an accident.</summary>
+    private const int FewestCreatures = 2;
+    /// <summary>In percent: so often it comes soon after the arrival.</summary>
+    private const int MostTimes = 80;
+    /// <summary>In percent of the time in which they stand: with more of it a timer meets the arrivals as well.</summary>
+    private const int MostOfStay = 40;
+    private const int SoonMs = 3000;
+    /// <summary>The packets come a bit too early.</summary>
+    private const int EarlyMs = 250;
+
+    /// <param name="Sniff">its index</param>
+    /// <param name="Creature">who does it</param>
+    /// <param name="Events">all of the creature, in the order of time</param>
+    public readonly record struct SeenCreature(int Sniff, string Creature, IReadOnlyList<SniffEvent> Events);
+
+    /// <param name="Step">what it did</param>
+    /// <param name="Packet">which tells it</param>
+    /// <param name="Creature">who did it</param>
+    /// <param name="IsSoon">after its arrival, null = nobody saw it coming</param>
+    private readonly record struct Deed(StepKind Step, SniffPacket Packet, string Creature, bool? IsSoon);
+
+    /// <param name="creatures">of one entry</param>
+    /// <returns>the packets of all that</returns>
+    public static IReadOnlyList<SniffPacket> Find(IEnumerable<SeenCreature> creatures)
+    {
+        var deeds = new List<Deed>();
+        long soon = 0, stay = 0;
+        foreach (var (sniff, creature, events) in creatures)
+        {
+            // when it came, null = nobody saw it, or it still walks
+            long? came = null;
+            foreach (var e in events)
+            {
+                if (e.Type == SniffEventType.Move)
+                {
+                    Leave(e.TimeMs);
+                    came = e.DurationMs is { } duration && e.InCombat != true ? e.TimeMs + duration : null;
+                }
+                else if (e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.OutOfRange or SniffEventType.Despawn or SniffEventType.Death or SniffEventType.CombatEnter)
+                {
+                    Leave(e.TimeMs);
+                    came = null;
+                }
+                else if (e.InCombat != true && StepKind.Of(e) is { Kind: not SceneStepKind.Talk } step)
+                    deeds.Add(new Deed(step, new SniffPacket(sniff, e.Packet), creature, came is { } arrival ? e.TimeMs - arrival is >= -EarlyMs and <= SoonMs : null));
+            }
+
+            void Leave(long time)
+            {
+                if (time - came is not (> 0 and var stood))
+                    return;
+                stay += stood;
+                soon += Math.Min(stood, SoonMs);
+            }
+        }
+        if (stay == 0 || Amounts.IsAtLeast(soon, stay, MostOfStay))
+            return [];
+        return [.. deeds.GroupBy(d => d.Step).Where(IsOfArrival).SelectMany(same => same).Select(d => d.Packet)];
+    }
+
+    private static bool IsOfArrival(IEnumerable<Deed> same)
+    {
+        var all = same.Where(d => d.IsSoon != null).ToList();
+        return all.Count >= FewestTimes && Amounts.IsAtLeast(all.Count(d => d.IsSoon == true), all.Count, MostTimes) && all.Select(d => d.Creature).Distinct().Count() >= FewestCreatures;
+    }
+}

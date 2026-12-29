@@ -46,6 +46,7 @@ public class LootExtractorTests
     [TestCase(1, 19, 0.02f, 1, Description = "a rare one, by chance")]
     [TestCase(1, 8, 1.5f, 3)]
     [TestCase(1, 3, 4.7f, 8)]
+    [TestCase(3, 8, 0.8f, 37.5f, Description = "too often for that chance")]
     [TestCase(1, 40, 14f, 2.5f)] // enough of them
     public void TheUsualChanceHelpsFewCorpses(int times, int openings, float? usual, float chance) =>
         Assert.That(LootExtractor.Chance(times, openings, usual), Is.EqualTo(chance));

@@ -43,6 +43,18 @@ internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore st
         return all >= EnoughAround && around.MaxBy(p => p.Count) is var most && most.Count * 2 > all ? most.Phase : null;
     }
 
+    /// <summary>What a spawn gets which everybody sees: some databases write the default phase, others none.</summary>
+    public List<uint> ForEverybody(int map)
+    {
+        var (withDefault, without) = (0, 0);
+        foreach (var spawn in context.CreatureSpawns.Values.SelectMany(spawns => spawns).Where(s => s.Map == map))
+            if (spawn.PhaseId is not { Count: > 0 } phases || phases[0] == 0)
+                without++;
+            else if (phases[0] == PlayerPhases.Default)
+                withDefault++;
+        return withDefault > without ? [PlayerPhases.Default] : [];
+    }
+
     /// <summary>The database has spawns of the phase around: they were seen, too.</summary>
     public bool IsUsed(uint phase, int map) => context.CreatureSpawns.Values.Any(spawns => spawns.Any(s => s.Map == map && s.PhaseId is { } phases && phases.Contains((int)phase)));
 

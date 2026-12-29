@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -34,9 +35,11 @@ public class CoverageExtractor : ISniffCandidateExtractor
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly IParameterFactory parameters;
+    private readonly ILinesOfOthersProvider? linesOfOthers;
 
-    public CoverageExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters)
+    public CoverageExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IParameterFactory parameters, IEnumerable<ILinesOfOthersProvider> linesOfOthers)
     {
+        this.linesOfOthers = linesOfOthers.FirstOrDefault();
         this.database = database;
         this.spells = spells;
         this.parameters = parameters;
@@ -121,6 +124,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
         var (context, entry) = (known.Context, template.Entry);
         var ofOthers = await SpellsWithoutScript(entry, deeds);
         var counts = CountsOf(context, creatures, deeds, ofOthers);
+        if (counts.ContainsKey(SniffEventType.Chat) && await AreLinesOfOthers(entry, deeds.Lines))
+            counts.Remove(SniffEventType.Chat);
         if (counts.Count == 0)
             return null;
         var summon = context.PlayerSummons.Of(entry);
@@ -149,6 +154,16 @@ public class CoverageExtractor : ISniffCandidateExtractor
             Confidence = partner != null || isTooLittle || summon is { IsOfClass: true } ? ExtractionConfidence.Low : counts.ContainsKey(SniffEventType.Chat) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{template.Name} ({entry}) has no script: {string.Join(", ", counts.OrderByDescending(c => c.Value).Select(c => $"{c.Value}x {c.Key.ToName()}"))}"
         };
+    }
+
+    /// <summary>Scripts of others make it say all of that.</summary>
+    private async Task<bool> AreLinesOfOthers(uint entry, IReadOnlyCollection<string> lines)
+    {
+        if (linesOfOthers == null || lines.Count == 0 || await linesOfOthers.Of(entry) is not { Count: > 0 } scripts)
+            return false;
+        var groups = scripts.Select(s => s.Group).ToHashSet();
+        var texts = (await database.GetCreatureTextsByEntryAsync(entry)).Where(t => groups.Contains(t.GroupId)).Select(t => t.Text).ToList();
+        return lines.All(line => texts.Exists(text => SceneText.IsSameLine(text, line)));
     }
 
     private bool HasCoreScript(uint entry) => !string.IsNullOrEmpty(database.GetCachedCreatureTemplate(entry)?.ScriptName);

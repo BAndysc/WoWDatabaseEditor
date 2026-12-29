@@ -190,6 +190,8 @@ public unsafe partial class SniffEventCollector
         if (position is { X: 0, Y: 0, Z: 0 } || (basePacket.Time.ToDateTime() - playerAtTime).TotalMilliseconds > FreshPlaceMs)
             return;
         var distance = Vector2.Distance(new Vector2(position.X, position.Y), new Vector2(playerAt.X, playerAt.Y));
+        if (distance >= SniffVisibility.Farthest)
+            return;
         if (!VisibilityOfMaps.TryGetValue(currentMap, out var ofMap))
             VisibilityOfMaps[currentMap] = ofMap = new SniffVisibility();
         ofMap.Add(distance);

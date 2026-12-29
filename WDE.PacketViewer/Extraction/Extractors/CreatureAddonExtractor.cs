@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Looks;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
@@ -28,10 +29,12 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
     private readonly CreatureLookReader lookReader;
     private readonly InvisibilityDetection invisibility;
     private readonly SpellTargetCheck spellTargets;
+    private readonly ISniffScriptReader? scripts;
 
     public CreatureAddonExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IQueryGenerator<CreatureAddonUpdate> addons, CreatureLookReader lookReader, InvisibilityDetection invisibility,
-        SpellTargetCheck spellTargets)
+        SpellTargetCheck spellTargets, IEnumerable<ISniffScriptReader> scripts)
     {
+        this.scripts = scripts.FirstOrDefault();
         this.database = database;
         this.spells = spells;
         this.addons = addons;
@@ -101,6 +104,9 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         }
         if (auras.Where(a => spells.HasAura(a, type => type == SpellAuraType.PeriodicDummy)).ToList() is { Count: > 0 } forScripts)
             candidate.Notes.Add($"{spells.Named(forScripts)} does something again and again which only a script of the core knows: without one it is only to be seen, and what the creature casts because of it needs a timer");
+        if (scripts != null && auras.SelectMany(spells.TriggeredSpells).ToHashSet() is { Count: > 0 } triggered && lookReader.HasScript(ofEntry.Key)
+            && (await scripts.ReadCreature(ofEntry.Key, ofEntry.Key, ScriptDrafts.None)).Casts.Select(c => c.Spell).Where(triggered.Contains).Distinct().ToList() is { Count: > 0 } twice)
+            candidate.Notes.Insert(0, $"The script of the creature casts {spells.Named(twice)}, which the aura casts as well: with both it comes twice, remove it from the script");
         if (await invisibility.DoubtOf(context.Sniffs, ofEntry, auras) is { } doubt)
         {
             candidate.Confidence = ExtractionConfidence.Low;

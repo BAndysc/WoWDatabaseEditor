@@ -37,4 +37,9 @@ public class PathOwnerTests
         var path = new PatrolPath { Shape = PatrolShape.Loop, Points = [new TrackPoint(Vector3.Zero), new TrackPoint(new Vector3(50, 0, 0))], Reason = "", Confidence = ExtractionConfidence.High };
         Assert.That(PathOwner.YardsBeside(path, new Vector3(20, 0, height)) != null, Is.EqualTo(isTold));
     }
+
+    [TestCase(2, true)]
+    [TestCase(20, false)]
+    public void AWayOnAKnownPathIsThatPath(float beside, bool isOn) =>
+        Assert.That(PathOwner.IsOn([new Vector3(0, beside, 0), new Vector3(20, beside, 0), new Vector3(45, 0, 0)], [Vector3.Zero, new Vector3(50, 0, 0)]), Is.EqualTo(isOn));
 }

@@ -28,6 +28,9 @@ internal sealed class SeenDeeds
     /// <summary>The endless auras which creatures cast on themselves again though they have them: the server only renews them, they need no script.</summary>
     public IEnumerable<uint> RenewedAuras(IDbcSpellService spellService) => castAgain.Where(spellService.IsOnlyEndlessAura);
 
+    /// <summary>All different ones.</summary>
+    public IReadOnlyCollection<string> Lines => lines;
+
     /// <summary>The first ones.</summary>
     public IReadOnlyList<int> Packets => packets;
 
