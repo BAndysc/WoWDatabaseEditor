@@ -144,7 +144,7 @@ public class GossipExtractor : ISniffCandidateExtractor
             if (menu.Packets.Count > 0 && (context.OnlyEntry is not { } only || menu.Entries.Contains(only)) && menu.Entries.Any(Exists))
                 await ExtractMenu(context, menu, npcTexts, result);
         }
-        var withMenu = await ExtractCreatures(context, result, token);
+        var withMenu = await ExtractCreatures(context, menus, result, token);
         await ExtractFlags(context, withMenu, result);
     }
 
@@ -177,7 +177,8 @@ public class GossipExtractor : ISniffCandidateExtractor
                 else
                     notes.Add($"Option {known.OptionIndex} \"{known.Text}\" opened the menu {opened}, {known.ActionMenuId} in the database");
             }
-        if (texts.Count == 0 && options.Count == 0 && links.Count == 0 && !context.IncludeExisting)
+        var renumbered = context.HasNewerClient ? await FindSameMenu(menu) : null;
+        if ((texts.Count == 0 && options.Count == 0 && links.Count == 0 || renumbered is { ShowsAll: true }) && !context.IncludeExisting)
             return;
 
         var newNpcTexts = new List<uint>();
@@ -197,9 +198,8 @@ public class GossipExtractor : ISniffCandidateExtractor
         foreach (var index in menu.Changing)
             notes.Add($"Option {index} had different texts in the sniff, the first one is taken");
 
-        var renumbered = context.HasNewerClient && knownTexts.Count == 0 && knownOptions.Count == 0 ? await FindSameMenu(menu) : null;
-        if (renumbered != null)
-            notes.Insert(0, $"In the database the creature has the same text in the menu {renumbered}: probably only the number is another one in the newer client");
+        if (renumbered is { } same)
+            notes.Insert(0, $"In the database the creature has the same text in the menu {same.Id}: probably only the number is another one in the newer client");
 
         var names = menu.Entries.First(ShownItems.InTitle, NameOf);
         static string Many(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
@@ -220,15 +220,38 @@ public class GossipExtractor : ISniffCandidateExtractor
         });
     }
 
+    /// <summary>A menu of the database which is probably the one of the sniff: newer clients gave many menus another number.</summary>
+    /// <param name="Id">in the database</param>
+    /// <param name="ShowsAll">it has all texts and all options</param>
+    private readonly record struct SameMenu(uint Id, bool ShowsAll);
+
     /// <summary>A menu of one of its creatures which shows the same text. null = there is none.</summary>
-    private async Task<uint?> FindSameMenu(Menu menu)
+    private async Task<SameMenu?> FindSameMenu(Menu menu)
     {
         foreach (var entry in menu.Entries)
             if (database.GetCachedCreatureTemplate(entry) is { } template)
                 foreach (var other in await GetMenus(template))
-                    if (other != menu.Id && (await database.GetGossipMenuAsync(other))?.Text.Any(t => menu.Texts.Contains(t.Id)) == true)
-                        return other;
+                    if (other != menu.Id && await Compare(menu, other) is { } same)
+                        return same;
         return null;
+    }
+
+    /// <returns>null = they have no text in common</returns>
+    private async Task<SameMenu?> Compare(Menu menu, uint other)
+    {
+        var texts = (await database.GetGossipMenuAsync(other))?.Text.Select(t => t.Id).ToHashSet();
+        if (texts == null || !menu.Texts.Overlaps(texts))
+            return null;
+        var (missing, conflicts) = Compare(menu.Options.Values, await database.GetGossipMenuOptionsAsync(other));
+        return new SameMenu(other, menu.Texts.IsSubsetOf(texts) && missing.Count == 0 && conflicts.Count == 0);
+    }
+
+    private async Task<bool> IsAnyOf(IEnumerable<uint> known, Menu menu)
+    {
+        foreach (var id in known)
+            if (await Compare(menu, id) is { ShowsAll: true })
+                return true;
+        return false;
     }
 
     private async Task<IQuery?> CreateQuery(SniffExtractionContext context, Menu menu, List<uint> texts, List<uint> newNpcTexts, List<GossipWindowOption> options, List<(uint Option, uint Menu)> links,
@@ -299,7 +322,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         templateGenerator.Update(new CreatureTemplateUpdate { Entry = template.Entry, AddNpcFlags = (uint)GameDefines.NpcFlags.Gossip, Comment = template.Name });
 
     /// <returns>the creatures whose menu was seen</returns>
-    private async Task<HashSet<uint>> ExtractCreatures(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    private async Task<HashSet<uint>> ExtractCreatures(SniffExtractionContext context, IReadOnlyDictionary<uint, Menu> menus, List<SniffCandidate> result, CancellationToken token)
     {
         var withMenu = new HashSet<uint>();
         var opened = context.Sniffs.SelectMany(s => s.GossipWindows).Where(w => w is { IsFirst: true, IsCreature: true, Menu: not 0 }).ToList();
@@ -314,6 +337,9 @@ public class GossipExtractor : ISniffCandidateExtractor
             bool exists = known.Contains(menu);
             bool addFlag = !HasFlag(template);
             if (exists && !addFlag && !context.IncludeExisting)
+                continue;
+            // (only the number is another one)
+            if (!exists && !addFlag && context.HasNewerClient && !context.IncludeExisting && await IsAnyOf(known, menus[menu]))
                 continue;
             var notes = new List<string>();
             // the row has place for one, and that one was there as well

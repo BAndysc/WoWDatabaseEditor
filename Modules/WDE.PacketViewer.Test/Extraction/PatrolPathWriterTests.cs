@@ -55,6 +55,10 @@ public class PatrolPathWriterTests
         Assert.That(note, expected == null ? Is.Null : Does.Contain(expected));
     }
 
+    [TestCase(15, false)]
+    [TestCase(19, true)]
+    public void ABigCreatureWalksFasterThanOthersRun(float speed, bool runs) => Assert.That(Writer(WaypointColumns.MoveType).Runs(Path(speed, isCyclic: false), Drake), Is.EqualTo(runs));
+
     [TestCase(21, false, "the spawn gets the setting")]
     [TestCase(21, true, null)]
     [TestCase(15, null, null, Description = "it walks")]

@@ -58,6 +58,17 @@ public class PassersByTests
         Assert.That(new PassersBy([sniff], [vehicle]).Find(new SeenPlace(default, [vehicle])), driven ? Is.Not.Null : Is.Null);
     }
 
+    [TestCase(94, 800, true)]
+    [TestCase(100, 800, false, Description = "it only saw the player")]
+    [TestCase(94, 9000, false, Description = "the player can have done that")]
+    public void WhoIsHurtAtFirstSightWasFighting(float health, long after, bool passes)
+    {
+        var creature = Creature(0, Walk);
+        sniff.Events.Add(new SniffEvent { Type = SniffEventType.InRange, Guid = creature.GuidString });
+        sniff.Events.Add(new SniffEvent { Type = SniffEventType.AiReaction, Guid = creature.GuidString, TimeMs = after, HealthPct = health });
+        Assert.That(new PassersBy([sniff], [creature]).Find(new SeenPlace(default, [creature])), passes ? Is.Not.Null : Is.Null);
+    }
+
     [TestCase(true, true)]
     [TestCase(false, false)]
     public void WhoFightsAndVanishesAliveIsOfABattle(bool fought, bool passes)

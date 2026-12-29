@@ -61,6 +61,12 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         foreach (var step in record.StepsOfFights)
             notes.Add($"Left out: {spells.Named(step.Spell)}. It always comes {step.After} after {spells.Named(step.First)} ({step.Count} times, first in packet {record.PacketsOf(step.Spell).First()}), " +
                 "which has no regular pauses: one event does both, the second one after a wait, and no timer of its own");
+        foreach (var spell in record.CommonSpells)
+            notes.Add($"Left out: {spells.Named(spell)}. Several creatures cast it in the same moment, again and again (first in packet {record.PacketsOf(spell).First()}), in and out of fights: " +
+                "one signal makes all of them cast it, e.g. data which an invisible creature sends, and no timer of a fight");
+        foreach (var spell in record.SpellsBetweenFights)
+            notes.Add($"Left out: {spells.Named(spell)}. It comes when a fight is over or right before one begins, without an enemy in sight ({record.Moments[spell].AtEnter + record.Moments[spell].AtExit + record.Moments[spell].InPeace} of {record.Moments[spell].All} casts, " +
+                $"first in packet {record.PacketsOf(spell).First()}): an event outside of fights casts it, and it can be what starts the fight");
         foreach (var spell in record.SpellsAfterDeaths)
             notes.Add($"Left out: {spells.Named(spell)}. All {record.PacketsOf(spell).Count()} casts came right after somebody died (first in packet {record.PacketsOf(spell).First()}): " +
                 "a kill event when the creature killed them, or what it does before its next enemy, and no timer");

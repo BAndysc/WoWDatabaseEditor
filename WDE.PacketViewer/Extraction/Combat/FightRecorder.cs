@@ -214,6 +214,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             moments.SinceLine.Add((int)Math.Max(0, sinceLine)); // (it can speak while it casts)
         if (unit.Fight == null && !unit.IsAtReaction(e) && (e.TimeMs - unit.FoughtUntil <= AfterFightMs && IsOnSelf(e) || !IsRightBeforeFight(e)))
             moments.InPeace++;
+        else if (unit.Fight == null && !unit.IsAtReaction(e) && NextFight(e) - e.TimeMs <= SameUpdateMs)
+            moments.AtEnter++;
         if (unit.Fight == null && !unit.IsAtReaction(e) && IsOnSelf(e) && NextFight(e) - e.TimeMs is >= OpeningMs and <= OpensFightMs)
             moments.BeforeFight++;
         if (begunAt - unit.SpawnedAt <= TimeOfSpawnSpell(spells, spell, IsOnSelf(e)))
@@ -383,19 +385,19 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
         if (e.Type == SniffEventType.Death && !unit.HasFought && unit.SpawnedAt is { } spawned)
             RecordOf(entry).QuietDeaths.Add((int)(e.TimeMs - spawned), e.Packet);
         unit.LastFight = e.Type == SniffEventType.CombatExit ? unit.Fight : null;
-        if (unit.LastFight is { } left)
+        if (unit.LastFight != null)
         {
             unit.FoughtUntil = e.TimeMs;
-            CountCastsAtExit(left, entry, e.TimeMs);
+            CountCastsAtExit(unit, entry, e.TimeMs);
         }
         unit.Fight = null;
         unit.Opening.Clear();
     }
 
-    private void CountCastsAtExit(Fight fight, uint entry, long timeMs)
+    private void CountCastsAtExit(Unit unit, uint entry, long timeMs)
     {
-        for (int i = fight.Casts.Count - 1; i >= 0 && timeMs - fight.Casts[i].TimeMs <= SameUpdateMs; --i)
-            if (fight.Casts[i].OnSelf && RecordOf(entry).Moments.TryGetValue(fight.Casts[i].Spell, out var moments))
+        foreach (var cast in unit.LastCasts)
+            if (cast.IsOnSelf && timeMs - cast.TimeMs <= SameUpdateMs && RecordOf(entry).Moments.TryGetValue(cast.Spell, out var moments))
                 moments.AtExit++;
     }
 }

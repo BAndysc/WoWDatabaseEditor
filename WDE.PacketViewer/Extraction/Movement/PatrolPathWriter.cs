@@ -77,7 +77,7 @@ public class PatrolPathWriter
         if (NeedsRun(path, entry, runsByScript) && attachment.RunFromSpawn(0) != null)
             return $"It runs ({path.Speed:0.#} yd/s): the spawn gets the setting for that, when it has none yet";
         var pointsTellGait = columns.HasFlag(WaypointColumns.MoveType);
-        var runs = pointsTellGait ? path.IsRun : runsByScript ?? false;
+        var runs = pointsTellGait ? Runs(path, entry) : runsByScript ?? false;
         float walkSpeed = template.SpeedWalk * PathTravel.WalkSpeed, runSpeed = template.SpeedRun * PathTravel.RunSpeed;
         if (IsSeen(runs ? runSpeed : walkSpeed))
             return null;
@@ -88,6 +88,15 @@ public class PatrolPathWriter
             : $"It went {seen:0.#} yd/s. The paths of this core have no speed, so it goes with the {(runs ? "run" : "walk")} speed of its template: {(runs ? runSpeed : walkSpeed):0.#} yd/s";
 
         bool IsSeen(float speed) => IsSpeedOf(path, speed);
+    }
+
+    /// <summary>Big creatures walk faster than others run: what is closer to the speeds of its template counts.</summary>
+    public bool Runs(PatrolPath path, uint entry)
+    {
+        if (path.Speed <= 0 || database.GetCachedCreatureTemplate(entry) is not { SpeedWalk: > 0, SpeedRun: > 0 } template)
+            return path.IsRun;
+        float walk = template.SpeedWalk * PathTravel.WalkSpeed, run = template.SpeedRun * PathTravel.RunSpeed;
+        return run > walk ? path.Speed > MathF.Sqrt(walk * run) : path.IsRun;
     }
 
     private static bool IsSpeedOf(PatrolPath path, float speed) => MathF.Abs(speed - path.Speed) <= path.Speed * SpeedTolerance;
@@ -123,7 +132,7 @@ public class PatrolPathWriter
 
     /// <summary>The way as the 3D view draws it, with the way back.</summary>
     public static List<UniversalWaypoint> Preview(PatrolPath path, ICreature spawn) =>
-        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path).ToUniversal())];
+        [.. PatrolPathFinder.StartAt(path, new Vector3(spawn.X, spawn.Y, spawn.Z)).Select((p, i) => new Point(0, (uint)i + 1, p, path, path.IsRun).ToUniversal())];
 
     /// <param name="spawn">which walks it</param>
     /// <param name="path">all of it</param>
@@ -146,7 +155,7 @@ public class PatrolPathWriter
         {
             var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
             var entryPathId = attachment.ResolveAttachedPathId(spawn.Guid, template, spawn.MovementType) ?? await attachment.FindEntryPathId(database, spawn.Entry);
-            AddPoints(query, attachment.EntryPathTable, entryPathId, points, path, CommentOf(name, spawn, true));
+            AddPoints(query, attachment.EntryPathTable, entryPathId, points, path, Runs(path, spawn.Entry), CommentOf(name, spawn, true));
             if (attachment.EntryPathNeedsAddon)
                 query.Add(addons.TryUpdate(attachment.EntryAddon(spawn.Entry, template, entryPathId, movement)));
             query.Add(attachment.EnableMovement(spawn.Guid, movement));
@@ -156,7 +165,7 @@ public class PatrolPathWriter
         var addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
         // the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced
         var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
-        AddPoints(query, attachment.PathTable, pathId, points, path, CommentOf(name, spawn, false));
+        AddPoints(query, attachment.PathTable, pathId, points, path, Runs(path, spawn.Entry), CommentOf(name, spawn, false));
         // a row of the spawn replaces the whole template addon: keep its values
         if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && !hasNewAddon && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
         {
@@ -170,7 +179,7 @@ public class PatrolPathWriter
 
     /// <summary>A path which belongs to no creature (waypoint_path of CMaNGOS).</summary>
     public void WriteShared(IMultiQuery query, uint pathId, PatrolPath path, Vector3 near, string name) =>
-        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path))], name);
+        WriteShared(query, pathId, [.. PointsOf(path, near).Select((p, i) => new Point(pathId, (uint)i + 1, p, path, path.IsRun))], name);
 
     /// <summary>Takes the path away from a spawn and makes a shared one of it. Scripts of its points stay.</summary>
     /// <returns>false = the spawn has no path</returns>
@@ -190,10 +199,10 @@ public class PatrolPathWriter
         query.Add(mangosNames.TryUpdate(new PathName(pathId, name)));
     }
 
-    private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, PatrolPath path, string comment)
+    private void AddPoints(IMultiQuery query, WaypointTables table, uint pathId, List<TrackPoint> points, PatrolPath path, bool runs, string comment)
     {
         var firstId = schema?.FirstPointId(table) ?? 1;
-        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, path)).ToList();
+        var rows = points.Select((p, i) => new Point(pathId, firstId + (uint)i, p, path, runs)).ToList();
         switch (table)
         {
             case WaypointTables.MangosCreatureMovement:
@@ -209,13 +218,13 @@ public class PatrolPathWriter
                 query.Add(waypointData.BulkInsert(rows));
                 query.Add(pathHeader.TryUpdate(new WaypointPathHeader
                 {
-                    PathId = pathId, MoveType = MoveTypeOf(path), Flags = path.IsCyclic ? IWaypointPathHeader.ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
+                    PathId = pathId, MoveType = MoveTypeOf(runs), Flags = path.IsCyclic ? IWaypointPathHeader.ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
                 }));
                 break;
         }
     }
 
-    private static int MoveTypeOf(PatrolPath path) => path.IsRun ? 1 : 0;
+    private static int MoveTypeOf(bool runs) => runs ? 1 : 0;
 
     private sealed record PathName(uint PathId, string Name) : IMangosWaypointsPathName;
 
@@ -238,12 +247,12 @@ public class PatrolPathWriter
     {
         private readonly TrackPoint point;
 
-        public Point(uint pathId, uint pointId, TrackPoint point, PatrolPath path)
+        public Point(uint pathId, uint pointId, TrackPoint point, PatrolPath path, bool runs)
         {
             this.point = point;
             PathId = pathId;
             PointId = pointId;
-            MoveType = MoveTypeOf(path);
+            MoveType = MoveTypeOf(runs);
             Velocity = path.OwnSpeed;
         }
 

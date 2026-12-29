@@ -67,6 +67,20 @@ public class SharedSpotsTests
         Assert.That(found.Of(places[0])!.Entries, Is.EqualTo(new[] { Man, Woman }));
     }
 
+    [TestCase(false, true)]
+    [TestCase(true, false, Description = "the one of the database was there another time")]
+    public void WhatNobodyEverSawThereIsReplaced(bool sawKnown, bool isReplaced)
+    {
+        const int spots = 5;
+        for (uint i = 0; i < spots; ++i)
+            AddSpawn(100 + i, Man, i * 50);
+        var man = Seen(Man, 0, 20, 30).Units[0];
+        man.DatabaseCreature = spawns[0];
+        var places = Enumerable.Range(0, spots).Select(i => Seen(Woman, i * 50)).ToArray();
+        var found = Find(sawKnown ? [man] : [], places);
+        Assert.That(places.Select(p => found.Of(p)!.IsReplaced), Is.All.EqualTo(isReplaced));
+    }
+
     [Test]
     public void AllWhichAppearThereAreOneSpot()
     {

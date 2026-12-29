@@ -53,6 +53,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var inFormation = context.SeenFormations.SelectMany(f => f.Spawns).ToHashSet();
         // spawns whose creature was only seen elsewhere on its path
         var given = new HashSet<uint>();
+        var boarded = context.Sniffs.SelectMany(s => s.Events).Where(e => e is { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Target: not null }).Select(e => e.Target!).ToHashSet();
         foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
         {
             token.ThrowIfCancellationRequested();
@@ -63,8 +64,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (path.Confidence != ExtractionConfidence.High && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
                 continue;
 
-            // it walks because of a player, a scene does that; or its script lets it run away and removes it; or it goes home from where a vehicle brought it
-            if (path.Shape == PatrolShape.Partial && (context.EscortedEntries.Contains(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left) || units.TrueForAll(GotOffVehicle)))
+            // it walks because of a player, a scene does that; or its script lets it run away and removes it; or it goes home from where a vehicle brought it, or brings its rider away
+            if (path.Shape == PatrolShape.Partial && (context.EscortedEntries.Contains(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left) || units.TrueForAll(GotOffVehicle) || units.TrueForAll(u => boarded.Contains(u.GuidString))))
                 continue;
 
             var walker = new Walker(units, path);
@@ -107,7 +108,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var speedNote = writer.SpeedNote(path, spawn.Entry, runsByScript);
         if (speedNote != null)
             notes.Add(speedNote);
-        else if (path.IsRun)
+        else if (writer.Runs(path, spawn.Entry))
             notes.Add($"It runs ({path.Speed:0.#} yd/s)");
         if (ofEntry)
             notes.Add("The entry has a single spawn: the path is added to the entry");

@@ -65,11 +65,12 @@ public sealed class CombatObserver
             talk.EndOfSniff();
         }
         var lines = new HitLineFinder(sniffs);
+        var signals = new CommonSignals(sniffs.Select(sniff => sniff.Events));
         foreach (var record in records.Values)
         {
             token.ThrowIfCancellationRequested();
             record.LinesOfHits = lines.Find(record.Entry);
-            Summarize(record, deathSpells, talk);
+            Summarize(record, deathSpells, talk, signals);
         }
         return records.Values.ToList();
     }
@@ -78,7 +79,7 @@ public sealed class CombatObserver
     /// <summary>In percent of the casts: a new fight can come right after the last one.</summary>
     private const int MostBeforeFights = 75;
 
-    private void Summarize(CombatRecord record, DeathSpells deathSpells, CombatTalk talk)
+    private void Summarize(CombatRecord record, DeathSpells deathSpells, CombatTalk talk, CommonSignals signals)
     {
         var cast = record.Fights.SelectMany(f => f.Casts).Select(c => c.Spell).ToHashSet();
         var triggered = cast.SelectMany(spells.TriggeredSpells).ToHashSet();
@@ -106,6 +107,8 @@ public sealed class CombatObserver
         record.SpellsAfterLines = TakeOut(cast, s => record.Moments.GetValueOrDefault(s)?.IsAfterLine == true);
         record.SpellsBeforeFights = TakeOut(cast, spell => record.CastsOnBystanders.TryGet(spell, out var before) && record.PacketsOf(spell).All(before.Contains)
             && !record.SpellsOfAnyTime.Contains(spell));
+        record.CommonSpells = TakeOut(cast, s => signals.IsSignal(record.Entry, s));
+        record.SpellsBetweenFights = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { } moments && IsBetweenFights(moments));
         record.PreparingSpells = TakeOut(cast, s => record.Moments.GetValueOrDefault(s) is { BeforeFight: >= MinBeforeFights } moments && Amounts.IsAtLeast(moments.BeforeFight, moments.All, MostBeforeFights));
         record.Spawns = talk.SpawnsOf(record.Entry);
         record.SpawnSpells = FindSpawnSpells(record);
@@ -141,6 +144,12 @@ public sealed class CombatObserver
         notes.AddRange(new CombatNotes(record, spells).Write());
         record.LineNotes = notes;
     }
+
+    private const int MinBetweenFights = 3;
+
+    /// <summary>One which comes only at the end of fights is of something else.</summary>
+    private static bool IsBetweenFights(CastMoments moments) =>
+        moments.AtEnter > 0 && moments.AtEnter + moments.AtExit + moments.InPeace is >= MinBetweenFights and var between && Amounts.IsAtLeast(between, moments.All, MostBeforeFights);
 
     /// <summary>What a spell is, only the first reason counts: the others do not see it any more.</summary>
     private static List<uint> TakeOut(HashSet<uint> cast, Func<uint, bool> isMeant)

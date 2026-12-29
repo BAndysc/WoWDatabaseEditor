@@ -36,14 +36,15 @@ internal readonly record struct OwnedSpot(PlacedSpawn Place, uint Entry, float? 
 /// <param name="Places">of the others, each of another entry</param>
 /// <param name="Alike">so many spots are shared by the same ones</param>
 /// <param name="Confidence">that all of them belong to the spawn</param>
-internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IReadOnlyList<SeenPlace> Places, int Alike, ExtractionConfidence Confidence)
+/// <param name="IsReplaced">nobody saw what the database has there, on none of its spawns</param>
+internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IReadOnlyList<SeenPlace> Places, int Alike, ExtractionConfidence Confidence, bool IsReplaced = false)
 {
     /// <summary>First the ones of the database.</summary>
     public List<uint> Entries => [.. Known, .. Places.Select(p => p.Units[0].Entry)];
 
     public bool IsGameObject => Places[0].Units[0].IsGameObject;
 
-    public string Note => Confidence switch
+    public string Note => IsReplaced ? $"The same ones share {Alike} {(Alike == 1 ? "spot" : "spots")}, but what the database has there was never seen on any of its spawns: rather it is wrong, or of another phase or time, and the seen one belongs there alone" : Confidence switch
     {
         ExtractionConfidence.High => $"The same ones share {Alike} spots, and never two of them were there at once: each time the server chooses one",
         ExtractionConfidence.Medium => "Never two of them were there at once: each time the server chooses one",
@@ -61,6 +62,8 @@ internal sealed class SharedSpots
     private const float SamePhaseYards = 100;
     /// <summary>By chance it is not so many times the same.</summary>
     private const int SurelyAlike = 3;
+    /// <summary>When each time one of two is chosen, one of them is hardly missing so often.</summary>
+    private const int ManySights = 5;
     /// <summary>In percent of their common spots: an egg lies in a nest, also when somebody took it from some of them.</summary>
     private const int Together = 20;
 
@@ -127,6 +130,10 @@ internal sealed class SharedSpots
         var alike = found.CountBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary();
         found.RemoveAll(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry) is var pair && AreTogether(pair, alike[pair]));
 
+        var sights = found.GroupBy(f => Pair.Of(f.Spawn.Entry, f.Place.Units[0].Entry)).ToDictionary(g => g.Key, g => g.Sum(f => f.Place.Units.Count));
+        // 0 = one of several. (when each of two has spawns on which the other one was seen, both are right)
+        var seenEntries = units.Where(u => u.DatabaseGuid != null).Select(u => u.Entry).Concat(found.Select(f => f.Place.Units[0].Entry)).Append(0u).ToHashSet();
+
         var spawnCounts = spawns.CountBy(s => s.Entry).ToDictionary();
         foreach (var ofSpawn in found.GroupBy(f => f.Spawn.Guid))
         {
@@ -134,7 +141,8 @@ internal sealed class SharedSpots
             var others = ofSpawn.Select(f => f.Place).DistinctBy(p => p.Units[0].Entry).ToList();
             var times = others.Min(p => alike[Pair.Of(spawn.Entry, p.Units[0].Entry)]);
             var isUnique = spawnCounts.GetValueOrDefault(spawn.Entry) == 1 && others.TrueForAll(p => spawnCounts.GetValueOrDefault(p.Units[0].Entry) <= 1);
-            var spot = new SharedSpot(spawn, KnownOf(spawn), others, times,
+            var isReplaced = others is [var only] && !seenEntries.Contains(spawn.Entry) && sights[Pair.Of(spawn.Entry, only.Units[0].Entry)] >= ManySights;
+            var spot = new SharedSpot(spawn, KnownOf(spawn), others, times, IsReplaced: isReplaced, Confidence: isReplaced ? ExtractionConfidence.Low :
                 times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium);
             foreach (var (_, place) in ofSpawn)
                 spotOfPlace[place] = spot;

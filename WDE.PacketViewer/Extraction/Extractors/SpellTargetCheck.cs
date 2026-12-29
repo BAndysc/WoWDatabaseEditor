@@ -63,6 +63,9 @@ public class SpellTargetCheck
         if (hits.Count == 0)
             return null;
         var known = await targets.GetTargets(seen.Spell);
+        // (another effect hits the player: the packet does not tell which one it was)
+        if (seen.Search.HasOtherTargets && hits.Count > 1)
+            hits.RemoveAll(h => h.Key.Kind == SpellTargetKind.Player);
         return new CheckedSpellTargets(seen, hits, known, hits.Select(h => h.Key).Where(h => !known.Targets.Contains(h)).ToList())
         {
             HitsCritters = hits.Count > 1 && hits.Any(h => h.Key.Kind == SpellTargetKind.Creature && database.GetCachedCreatureTemplate(h.Key.Entry)?.Type == CritterType)

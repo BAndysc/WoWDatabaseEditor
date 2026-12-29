@@ -102,6 +102,10 @@ public sealed class CombatRecord
     public IReadOnlyList<SpellStep> StepsOfReactions { get; internal set; } = [];
     /// <summary>What it casts always so long after a line of its own, also outside of fights.</summary>
     public IReadOnlyList<uint> SpellsAfterLines { get; internal set; } = [];
+    /// <summary>What it casts when a fight is over, and right before the next one, but not in between.</summary>
+    public IReadOnlyList<uint> SpellsBetweenFights { get; internal set; } = [];
+    /// <summary>What it casts together with many others.</summary>
+    public IReadOnlyList<uint> CommonSpells { get; internal set; } = [];
     /// <summary>What comes always right after somebody died.</summary>
     public IReadOnlyList<uint> SpellsAfterDeaths { get; internal set; } = [];
     /// <summary>What comes in fights always the same time after another spell which has no regular timer.</summary>
@@ -222,6 +226,8 @@ internal sealed class CastMoments
     public int AtEnd;
     /// <summary>On itself, in the moment in which it stopped to fight.</summary>
     public int AtExit;
+    /// <summary>Right before a fight, though it had not seen an enemy: the cast can bring the enemy.</summary>
+    public int AtEnter;
     /// <summary>On itself, in the moment in which it got another faction, or somebody left it as a vehicle.</summary>
     public int WithChange;
     /// <summary>From its last line to each cast which came soon after one, in milliseconds.</summary>

@@ -191,6 +191,34 @@ public class CombatObserverTests
         Assert.That(Observe().Spells[Rush].First, Is.EqualTo(new[] { first }));
     }
 
+    [TestCase(false, true)]
+    [TestCase(true, false, Description = "it saw the enemy: an event of the aggro")]
+    public void WhatBringsTheEnemyIsNoSpellOfTheFight(bool seesEnemy, bool isBetween)
+    {
+        foreach (var start in new[] { 10000, 40000, 70000 })
+        {
+            if (seesEnemy)
+                Add(SniffEventType.AiReaction, start);
+            Add(SniffEventType.SpellCast, start, Rush);
+            Add(SniffEventType.CombatEnter, start);
+            Add(SniffEventType.CombatExit, start + 12000);
+        }
+        Assert.That(Observe().SpellsBetweenFights.Contains(Rush), Is.EqualTo(isBetween));
+    }
+
+    [TestCase(3, 0, true)]
+    [TestCase(3, 900, false, Description = "each of them has a timer")]
+    [TestCase(2, 0, false, Description = "two can meet")]
+    public void WhatManyCastTogetherIsASignal(int casters, int apart, bool isSignal)
+    {
+        for (int i = 0; i < casters; ++i)
+            Add(SniffEventType.CombatEnter, 0, guid: $"c{i}");
+        for (long time = 5000; time < 60000; time += 16000)
+            for (int i = 0; i < casters; ++i)
+                Add(SniffEventType.SpellCast, time + i * apart, Rush, guid: $"c{i}");
+        Assert.That(Observe().CommonSpells.Contains(Rush), Is.EqualTo(isSignal));
+    }
+
     [TestCase(31000, false, true)]
     [TestCase(45000, false, false, Description = "no timer")]
     [TestCase(31000, true, false, Description = "somebody killed them")]
