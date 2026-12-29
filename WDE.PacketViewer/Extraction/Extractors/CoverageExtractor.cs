@@ -115,6 +115,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             var ofOthers = (await database.GetCreatureTemplateAddon(group.Key)).AuraSpells().ToHashSet();
             ofOthers.UnionWith(ofOthers.SelectMany(spells.TriggeredSpells).ToList());
             ofOthers.Add(Dazed);
+            ofOthers.UnionWith(deeds.RenewedAuras(spells));
             // and the spells of a vehicle are the ones of its driver
             ofOthers.UnionWith(deeds.SpellsOfPlayer.SelectMany(s => spells.TriggeredSpells(s).Append(s)));
             if (deeds.RemoveCasts(ofOthers) is > 0 and var left && (counts[SniffEventType.SpellCast] -= left) <= 0)

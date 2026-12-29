@@ -22,6 +22,12 @@ internal sealed class SeenDeeds
     /// <summary>Not the creature chose to cast them, but the player who controls it.</summary>
     public HashSet<uint> SpellsOfPlayer { get; } = [];
 
+    private readonly HashSet<(string Unit, uint Spell)> castOnSelf = [];
+    private readonly HashSet<uint> castAgain = [];
+
+    /// <summary>The endless auras which creatures cast on themselves again though they have them: the server only renews them, they need no script.</summary>
+    public IEnumerable<uint> RenewedAuras(IDbcSpellService spellService) => castAgain.Where(spellService.IsOnlyEndlessAura);
+
     /// <summary>The first ones.</summary>
     public IReadOnlyList<int> Packets => packets;
 
@@ -37,6 +43,8 @@ internal sealed class SeenDeeds
             CollectionsMarshal.GetValueRefOrAddDefault(spells, spell, out _)++;
             if (e.ByPlayer == true)
                 SpellsOfPlayer.Add(spell);
+            else if (e.Guid is { } unit && (e.Target == null || e.Target == unit) && !castOnSelf.Add((unit, spell)))
+                castAgain.Add(spell);
         }
         else if (e is { Type: SniffEventType.Emote, Emote: > 0 and var emote })
             CollectionsMarshal.GetValueRefOrAddDefault(emotes, (uint)emote, out _)++;
