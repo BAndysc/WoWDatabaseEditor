@@ -77,6 +77,9 @@ public interface ISniffScriptUsageProvider
 
     /// <summary>What the script of the creature lets it hold as soon as it spawns.</summary>
     Task<IReadOnlySet<EquipmentItems>> FindEquipmentAtSpawn(uint entry);
+
+    /// <summary>Whether the creature runs or walks from its spawn on, because its script says so. Null = the script does not say it.</summary>
+    Task<bool?> RunsFromSpawn(uint entry, uint guid);
 }
 
 [AutoRegister]
@@ -153,6 +156,21 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
         return rows.Select(row => new EquipmentItems(ItemAt(row, 0), ItemAt(row, 1), ItemAt(row, 2))).ToHashSet();
 
         uint ItemAt(int row, int column) => (uint)Math.Max(0, Convert.ToInt64(rows.Value(row, column)));
+    }
+
+    /// <summary>What the action for the gait sets. The other values are for fights.</summary>
+    private enum GaitSetting
+    {
+        Run,
+        Walk
+    }
+
+    public async Task<bool?> RunsFromSpawn(uint entry, uint guid)
+    {
+        var rows = await executor.ExecuteSelectSql(string.Join(" UNION ", Enumerable.Range(1, EventAiActions).Select(i =>
+            $"SELECT `action{i}_param1` FROM `creature_ai_scripts` WHERE `creature_id` IN ({entry}, -{guid}) AND `event_type` = {(int)EventAiEventType.Spawned} " +
+            $"AND `action{i}_type` = {(int)EventAiActionType.SetWalk} AND `action{i}_param1` IN ({(int)GaitSetting.Run}, {(int)GaitSetting.Walk})")));
+        return rows.Rows == 0 ? null : (GaitSetting)Convert.ToInt32(rows.Value(0, 0)) == GaitSetting.Run;
     }
 
     public Task<TextUsages> FindTexts(IReadOnlyCollection<string> texts) => new MangosTextFinder(executor, ScriptTables, MaxScripts).Find(texts);

@@ -19,6 +19,9 @@ internal sealed class SeenDeeds
     private readonly HashSet<string> lines = [];
     private readonly Dictionary<uint, int> spells = [], emotes = [];
 
+    /// <summary>Not the creature chose to cast them, but the player who controls it.</summary>
+    public HashSet<uint> SpellsOfPlayer { get; } = [];
+
     /// <summary>The first ones.</summary>
     public IReadOnlyList<int> Packets => packets;
 
@@ -27,7 +30,11 @@ internal sealed class SeenDeeds
         if (packets.Count < ShownPackets)
             packets.Add(e.Packet);
         if (e is { Type: SniffEventType.SpellCast, Spell: { } spell })
+        {
             CollectionsMarshal.GetValueRefOrAddDefault(spells, spell, out _)++;
+            if (e.ByPlayer == true)
+                SpellsOfPlayer.Add(spell);
+        }
         else if (e is { Type: SniffEventType.Emote, Emote: > 0 and var emote })
             CollectionsMarshal.GetValueRefOrAddDefault(emotes, (uint)emote, out _)++;
         else if (e is { Type: SniffEventType.Chat, Text: { Length: > 0 } text })

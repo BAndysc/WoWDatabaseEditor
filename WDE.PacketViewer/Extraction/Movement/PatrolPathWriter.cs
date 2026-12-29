@@ -62,19 +62,30 @@ public class PatrolPathWriter
     /// <summary>A quarter of the speed.</summary>
     private const float SpeedTolerance = 0.25f;
 
-    /// <summary>A path which has a speed of its own, on a core whose paths have none.</summary>
+    /// <summary>On a core whose paths have no speed the creature can go faster or slower than it was seen.</summary>
+    /// <param name="path">which it was seen going</param>
+    /// <param name="entry">of the creature</param>
+    /// <param name="runsByScript">what its script sets when it spawns, null = nothing</param>
     /// <returns>null = the creature goes as fast as seen</returns>
-    public string? SpeedNote(PatrolPath path, uint entry)
+    public string? SpeedNote(PatrolPath path, uint entry, bool? runsByScript = null)
     {
-        if (path.OwnSpeed is not { } seen || attachment == null || database.GetCachedCreatureTemplate(entry) is not { } template)
+        if (attachment == null || database.GetCachedCreatureTemplate(entry) is not { } template)
             return null;
         var columns = schema?.Columns(attachment.PathTable) ?? WaypointColumns.None;
         if ((columns & (WaypointColumns.Velocity | WaypointColumns.PathHeader)) != 0)
             return null;
-        var runs = path.IsRun && columns.HasFlag(WaypointColumns.MoveType);
-        var speed = runs ? template.SpeedRun * PathTravel.RunSpeed : template.SpeedWalk * PathTravel.WalkSpeed;
-        return MathF.Abs(speed - seen) <= seen * SpeedTolerance ? null
-            : $"It went {seen:0.#} yd/s. The paths of this core have no speed, so it goes with the {(runs ? "run" : "walk")} speed of its template: {speed:0.#} yd/s";
+        var pointsTellGait = columns.HasFlag(WaypointColumns.MoveType);
+        var runs = pointsTellGait ? path.IsRun : runsByScript ?? false;
+        float walkSpeed = template.SpeedWalk * PathTravel.WalkSpeed, runSpeed = template.SpeedRun * PathTravel.RunSpeed;
+        if (IsSeen(runs ? runSpeed : walkSpeed))
+            return null;
+        if (!pointsTellGait && IsSeen(runs ? walkSpeed : runSpeed))
+            return runs ? "It was seen walking, but its script lets it run from its spawn on: this spawn needs a script which lets it walk"
+                : $"It runs ({path.Speed:0.#} yd/s), but the paths of this core do not tell that: its script has to let it run when it spawns, else it walks";
+        return path.OwnSpeed is not { } seen ? null
+            : $"It went {seen:0.#} yd/s. The paths of this core have no speed, so it goes with the {(runs ? "run" : "walk")} speed of its template: {(runs ? runSpeed : walkSpeed):0.#} yd/s";
+
+        bool IsSeen(float speed) => MathF.Abs(speed - path.Speed) <= path.Speed * SpeedTolerance;
     }
 
     /// <summary>The points as the tables need them: the way back is not there when the core goes it by itself.</summary>

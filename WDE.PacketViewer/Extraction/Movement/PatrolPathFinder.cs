@@ -123,12 +123,12 @@ public static partial class PatrolPathFinder
             {
                 Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Length = length,
                 IsCyclic = cyclic != null, Flies = cyclic is { Flies: true }, Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
-                Reason = $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked"
+                Reason = cyclic != null ? reason : $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked"
             };
         }
 
         if (tracks.Where(t => t.IsCyclic).MaxBy(t => t.Length) is { } cyclic)
-            return Result(PatrolShape.Loop, ExtractionConfidence.High, cyclic.Points, "sent as a cyclic spline", cyclic);
+            return Result(PatrolShape.Loop, ExtractionConfidence.High, cyclic.Points, "the server sent the whole path at once, as a closed spline", cyclic);
 
         PatrolPath? best = null;
         foreach (var points in Join(tracks))

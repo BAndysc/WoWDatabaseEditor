@@ -68,7 +68,10 @@ public class CoverageExtractor : ISniffCandidateExtractor
                     counts.Increase(type, count);
             var deeds = deedsOf.GetValueOrDefault(group.Key) ?? new SeenDeeds();
             // the core casts the auras of the database
-            if (deeds.RemoveCasts((await database.GetCreatureTemplateAddon(group.Key)).AuraSpells()) is > 0 and var ofDatabase && (counts[SniffEventType.SpellCast] -= ofDatabase) <= 0)
+            var ofOthers = (await database.GetCreatureTemplateAddon(group.Key)).AuraSpells().ToHashSet();
+            // and the spells of a vehicle are the ones of its driver
+            ofOthers.UnionWith(deeds.SpellsOfPlayer.SelectMany(s => spells.TriggeredSpells(s).Append(s)));
+            if (deeds.RemoveCasts(ofOthers) is > 0 and var left && (counts[SniffEventType.SpellCast] -= left) <= 0)
                 counts.Remove(SniffEventType.SpellCast);
             if (counts.Count == 0)
                 continue;

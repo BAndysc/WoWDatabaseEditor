@@ -45,6 +45,15 @@ public class PatrolPathWriterTests
         Assert.That(writer.MovementOf(Path(5, shape: PatrolShape.BackAndForth, isCyclic: false)), Is.EqualTo(MovementType.LinearPath));
     }
 
+    [TestCase(21, false, "has to let it run")]
+    [TestCase(21, true, null)]
+    [TestCase(15, true, "needs a script which lets it walk", Description = "all others of the entry run")]
+    public void WhoRunsNeedsAScript(float speed, bool? runsByScript, string? expected)
+    {
+        var note = Writer(WaypointColumns.None).SpeedNote(Path(speed, isCyclic: false), Drake, runsByScript);
+        Assert.That(note, expected == null ? Is.Null : Does.Contain(expected));
+    }
+
     [TestCase(34, WaypointColumns.None, "walk speed of its template: 15 yd/s")]
     [TestCase(16, WaypointColumns.None, null, Description = "nearly the walk speed")]
     [TestCase(34, WaypointColumns.MoveType, "run speed of its template: 21 yd/s")]

@@ -7,6 +7,7 @@ using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -25,13 +26,15 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly IDbcSpellService spells;
     private readonly SpawnFormationsLoader formations;
     private readonly ScriptedPaths scripts;
+    private readonly ISniffScriptUsageProvider? scriptUsage;
 
     public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
-        IDbcSpellService spells, SpawnFormationsLoader formations)
+        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage)
     {
         this.writer = writer;
         this.spells = spells;
         this.formations = formations;
+        this.scriptUsage = scriptUsage.FirstOrDefault();
         paths = new SpawnPaths(database, attachments.ToList());
         scripts = new ScriptedPaths(database);
     }
@@ -90,8 +93,12 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var points = writer.PointsOf(path, new Vector3(spawn.X, spawn.Y, spawn.Z));
         var ofEntry = await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var notes = NotesOf(walker, points, existing, stops);
-        if (writer.SpeedNote(path, spawn.Entry) is { } speed)
-            notes.Add(speed);
+        // it says how fast it goes, too
+        var speedNote = writer.SpeedNote(path, spawn.Entry, scriptUsage == null ? null : await scriptUsage.RunsFromSpawn(spawn.Entry, spawn.Guid));
+        if (speedNote != null)
+            notes.Add(speedNote);
+        else if (path.IsRun)
+            notes.Add($"It runs ({path.Speed:0.#} yd/s)");
         if (ofEntry)
             notes.Add("The entry has a single spawn: the path is added to the entry");
         var confidence = path.Confidence;
@@ -145,8 +152,6 @@ public class PatrolExtractor : ISniffCandidateExtractor
             notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
         if (points.Where(p => p.AtLeastMs > 0).ToList() is { Count: > 0 } left)
             notes.Add($"Nobody saw how long it stays at {left.Count} of its stops: it stood there for at least {string.Join(", ", left.Select(p => ((long)p.AtLeastMs).Seconds()))}, then it fought or was out of sight. The time can be longer");
-        if (path.IsRun)
-            notes.Add($"It runs ({path.Speed:0.#} yd/s)");
         if (walker.Unit.AlternativeSpawns.Count > 0)
             notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", walker.Unit.AlternativeSpawns)}");
 
