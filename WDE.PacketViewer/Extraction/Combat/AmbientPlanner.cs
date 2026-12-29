@@ -193,12 +193,14 @@ internal sealed class AmbientPlanner
         if (channel.Farther.Count > 0)
             plan.Notes.Add($"The draft takes the closest target, but {channel.Farther.Count} of {channel.Units.Count} creatures channel on one farther away: " +
                            $"{string.Join(", ", channel.Farther.Take(MaxTargetsTold).Select(f => $"{f.Unit} on {f.Target} ({f.Yards:0} yd, the closest is {f.ClosestYards:0} yd away)"))}. Their spawns need the guid of the target");
+        if (channel.TargetYards == null)
+            plan.Notes.Add("How far away the target is was not seen: the draft looks for it near, check the distance to the spawn of the target");
         var walks = creatures.Any(c => channel.Units.Contains(c.GuidString) && (c.DatabaseCreature?.MovementType.HasPath() ?? false));
         if (walks)
             plan.Notes.Add("It walks a path while it channels: the channel must not stop it");
         plan.Actions.Add(new AmbientAction
         {
-            WhileWalking = walks, Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = channel.Target, NeedsTarget = spells.NeedsTarget(channel.Spell),
+            WhileWalking = walks, Kind = AmbientKind.Spell, Spell = channel.Spell, First = AfterBegin, IsAtSpawn = channel.BeginsAtSpawn && channel.Repeat == null, TargetEntry = channel.Target, TargetYards = channel.TargetYards, NeedsTarget = spells.NeedsTarget(channel.Spell),
             RepeatMin = TimeRounding.Down(channel.Repeat?.Min ?? 0), RepeatMax = TimeRounding.Up(channel.Repeat?.Max ?? 0)
         });
     }

@@ -33,6 +33,11 @@ internal sealed class ChannelledTargets(IReadOnlyDictionary<string, SniffObjectI
         return yards - closest >= MinDifference ? new FartherTarget(unit, target, yards, closest) : null;
     }
 
+    /// <returns>how far away the target is, null = one of them moved, or nobody knows</returns>
+    public float? YardsBetween(string unit, string target) =>
+        objects.TryGetValue(unit, out var from) && objects.TryGetValue(target, out var to) && from.Map == to.Map && StandsStill(from) && StandsStill(to) &&
+        ScenePosition.Of(from.FirstPosition) is { } place ? ScenePosition.Of(to.FirstPosition)?.DistanceTo(place) : null;
+
     private static bool StandsStill(SniffObjectInfo creature) => !creature.EventCounts.ContainsKey(SniffEventType.Move) && !creature.EventCounts.ContainsKey(SniffEventType.MoveRandom);
 
     private List<SniffObjectInfo> CreaturesOf(uint entry)

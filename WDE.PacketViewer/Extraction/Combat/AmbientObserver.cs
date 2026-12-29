@@ -229,6 +229,8 @@ public sealed class AmbientObserver
                 sights.AtSpawn++;
             if (targetGuid != null && targets.Find(guid, targetGuid) is { } farther)
                 sights.Farther[guid] = farther;
+            if (targetGuid != null && targets.YardsBetween(guid, targetGuid) is { } yards)
+                sights.AddYards(yards);
             if (target == null)
                 sights.OnSelf++;
             else if (target is > 0 and var entry)

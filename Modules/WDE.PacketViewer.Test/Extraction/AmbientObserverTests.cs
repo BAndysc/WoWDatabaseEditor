@@ -213,6 +213,7 @@ public class AmbientObserverTests
             ["a"] = At("a", 1, 0), ["target"] = At("target", 9, yards), ["other"] = At("other", 9, -20)
         };
         Assert.That(new ChannelledTargets(objects).Find("a", "target")?.ClosestYards, Is.EqualTo(closest));
+        Assert.That(new ChannelledTargets(objects).YardsBetween("a", "target"), Is.EqualTo(yards));
 
         static SniffObjectInfo At(string guid, uint entry, float x) => new() { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature, Map = 0, FirstPosition = [x, 0, 0] };
     }

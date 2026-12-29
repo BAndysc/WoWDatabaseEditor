@@ -22,6 +22,11 @@ internal sealed class ChannelSights
     /// <summary>The longest time in which the player saw a creature keep it up and not cast it again, in milliseconds.</summary>
     public long KeptMs { get; private set; }
 
+    /// <summary>To the farthest target, null = not known.</summary>
+    public float? TargetYards { get; private set; }
+
+    public void AddYards(float yards) => TargetYards = Math.Max(TargetYards ?? 0, yards);
+
     public void AddKept(long ms) => KeptMs = Math.Max(KeptMs, ms);
 }
 
@@ -48,6 +53,9 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
 
     /// <summary>Whose target is not the closest one.</summary>
     public IReadOnlyCollection<FartherTarget> Farther { get; init; } = [];
+
+    /// <summary>How far away the farthest target is, null = not known.</summary>
+    public float? TargetYards { get; init; }
 
     /// <summary>It always begins together with the life of the creature: a fight can begin right after it, so a timer outside of fights would come too late.</summary>
     public bool BeginsAtSpawn { get; init; }
@@ -79,6 +87,7 @@ public sealed record EndlessChannel(uint Spell, uint? Target, IReadOnlyCollectio
             casts?.Count ?? 0, sights?.Packets.Count ?? 0, TimeRange.Of(regular), sights?.KeptMs ?? 0, [.. (sights?.Packets ?? []).Concat(casts?.Packets ?? []).Order()])
         {
             BeginsAtSpawn = casts is not { Count: > 0 } && sights is { AtSpawn: >= MinTimes } && sights.AtSpawn == sights.Packets.Count,
+            TargetYards = sights?.TargetYards is { } ofSight && casts?.TargetYards is { } ofCast ? Math.Max(ofSight, ofCast) : sights?.TargetYards ?? casts?.TargetYards,
             Farther = sights?.Farther.Values ?? (IReadOnlyCollection<FartherTarget>)[]
         };
     }
