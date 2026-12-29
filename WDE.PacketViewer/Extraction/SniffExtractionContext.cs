@@ -95,6 +95,8 @@ public sealed class SniffExtractionContext
     public required IReadOnlyList<SniffEventCollector> Sniffs { get; init; }
     public required List<SniffedObject> Creatures { get; init; }
     public required List<SniffedObject> GameObjects { get; init; }
+    /// <summary>Which the core does not have: what was seen there is left out.</summary>
+    public IReadOnlySet<int>? MissingMaps { get; init; }
     /// <summary>Entries the database has no template for, e.g. of a newer expansion. Their objects are left out.</summary>
     public required IReadOnlyCollection<UnknownEntry> UnknownEntries { get; init; }
     public required IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> CreatureSpawns { get; init; }
@@ -208,13 +210,13 @@ public sealed class SniffExtractionContext
     }
 
     public static async Task<SniffExtractionContext> Create(IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database,
-        IDbcSpellService spells, ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token, uint coreMajorVersion = 0)
+        IDbcSpellService spells, ISniffScriptUsageProvider? scriptUsage, uint? onlyEntry, bool includeExisting, CancellationToken token, uint coreMajorVersion = 0, IReadOnlySet<int>? missingMaps = null)
     {
         // right after the start the templates are still loading: every creature would look like it has none
         await database.WaitForCache();
         await RefreshTemplates(sniffs, database, token);
 
-        var (objects, unknownEntries) = FindObjects(sniffs, database, onlyEntry);
+        var (objects, unknownEntries) = FindObjects(sniffs, database, onlyEntry, missingMaps);
         var creatures = objects.Where(o => !o.IsGameObject).ToList();
         var gameObjects = objects.Where(o => o.IsGameObject).ToList();
         var creatureSpawns = await LoadCreatureSpawns(database, creatures, token);
@@ -230,7 +232,7 @@ public sealed class SniffExtractionContext
         {
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Spells = spells, CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
-            GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry
+            GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry, MissingMaps = missingMaps
         };
     }
 
@@ -251,7 +253,7 @@ public sealed class SniffExtractionContext
 
     /// <summary>The creatures and gameobjects of all sniffs, and the entries which the database does not have.</summary>
     private static (IReadOnlyCollection<SniffedObject> Objects, HashSet<UnknownEntry> UnknownEntries) FindObjects(
-        IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database, uint? onlyEntry)
+        IReadOnlyList<SniffEventCollector> sniffs, ICachedDatabaseProvider database, uint? onlyEntry, IReadOnlySet<int>? missingMaps)
     {
         var objects = new Dictionary<UniversalGuid, SniffedObject>();
         var unknownEntries = new HashSet<UnknownEntry>();
@@ -262,6 +264,9 @@ public sealed class SniffExtractionContext
             {
                 if (guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.GameObject) ||
                     guid.Entry == 0 || onlyEntry.HasValue && guid.Entry != onlyEntry || info.FirstPosition == null)
+                    continue;
+                var map = Extraction.MissingMaps.MapOf(guid, info);
+                if (missingMaps?.Contains(map) == true)
                     continue;
                 bool isGameObject = guid.Type == UniversalHighGuid.GameObject;
                 var name = isGameObject ? database.GetCachedGameObjectTemplate(guid.Entry)?.Name : database.GetCachedCreatureTemplate(guid.Entry)?.Name;
@@ -274,7 +279,7 @@ public sealed class SniffExtractionContext
                     item = objects[guid] = new SniffedObject
                     {
                         Guid = guid, GuidString = info.Guid, Name = name,
-                        Map = guid.KindCase == UniversalGuid.KindOneofCase.Guid128 ? guid.GetMapId() : info.Map ?? 0
+                        Map = map
                     };
                 item.Add(new Sighting(i, info), phases);
                 AddMovement(item, sniffs[i], i);

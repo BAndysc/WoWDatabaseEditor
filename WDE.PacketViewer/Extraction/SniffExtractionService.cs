@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.CoreVersion;
+using WDE.Common.DBC;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
@@ -23,10 +24,12 @@ public class SniffExtractionService
     private readonly ISniffScriptComposer? composer;
     private readonly ICurrentCoreVersion core;
     private readonly IDbcSpellService spells;
+    private readonly IMapAreaStore maps;
 
     public SniffExtractionService(ICachedDatabaseProvider database, IEnumerable<ISniffCandidateExtractor> extractors,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core, IDbcSpellService spells)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffScriptComposer> composers, ICurrentCoreVersion core, IDbcSpellService spells, IMapAreaStore maps)
     {
+        this.maps = maps;
         this.spells = spells;
         this.core = core;
         composer = composers.FirstOrDefault();
@@ -63,7 +66,8 @@ public class SniffExtractionService
     {
         await database.GetCreatureTemplatesAsync();
         await database.GetGameObjectTemplatesAsync();
-        var context = await SniffExtractionContext.Create(sniffs, database, spells, scriptUsage, entry, includeExisting, token, (uint)core.Current.Version.Major);
+        var context = await SniffExtractionContext.Create(sniffs, database, spells, scriptUsage, entry, includeExisting, token, (uint)core.Current.Version.Major,
+            await MissingMaps.Find(sniffs, maps, database));
         var result = new List<SniffCandidate>();
         foreach (var extractor in Extractors)
             if (kinds == null || kinds.Contains(extractor.Kind, StringComparer.OrdinalIgnoreCase))

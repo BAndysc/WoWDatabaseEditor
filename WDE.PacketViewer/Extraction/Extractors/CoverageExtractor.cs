@@ -174,6 +174,14 @@ public class CoverageExtractor : ISniffCandidateExtractor
             : creatures.SelectMany(c => c.Sightings).Select(s => s.Sniff).Distinct().Select(i => context.Sniffs[i].ObjectsByGuid().SummonerOf(creatures.Key)).FirstOrDefault(s => s != null);
         bool HasCoreScript(uint entry) => !string.IsNullOrEmpty(database.GetCachedCreatureTemplate(entry)?.ScriptName);
 
+        if (context.MissingMaps is { Count: > 0 } maps)
+            result.Add(new SniffCandidate
+            {
+                Id = "coverage:maps", Kind = Kind, Confidence = ExtractionConfidence.Low,
+                Title = $"The core does not have the {(maps.Count == 1 ? "map" : "maps")} {string.Join(", ", maps.Order())}: what stands there gets no spawns and no paths",
+                Notes = ["Neither the client data nor the database has anything about it: it is of a later expansion"]
+            });
+
         if (context.UnknownEntries.Count > 0)
             result.Add(new SniffCandidate
             {
