@@ -275,9 +275,9 @@ internal sealed class CastTimes(CreatureComparison comparison)
     /// <returns>null = at least one time fits</returns>
     private static string? WhyLate(ScriptedCast cast, CombatObservation seen)
     {
-        if (cast is not { Chance: Always, How: { Cast: CombatCast.Timed } how })
+        if (cast is not { Chance: Always, How: { Cast: CombatCast.Timed } or { Cast: CombatCast.Range, RangeMin: 0 } } || cast.How is not { } how)
             return null;
-        if (seen.First.Count > 0 && seen.First.All(ms => TimerComparison.IsOver(ms, how.FirstMax)))
+        if (how.Cast == CombatCast.Timed && seen.First.Count > 0 && seen.First.All(ms => TimerComparison.IsOver(ms, how.FirstMax)))
             return Late("first cast", seen.First, new TimeRange(how.FirstMin, how.FirstMax));
         return how.RepeatMax > 0 && seen.Repeat.Count > 0 && seen.Repeat.All(ms => TimerComparison.IsOver(ms, how.RepeatMax))
             ? Late("next cast", seen.Repeat, new TimeRange(how.RepeatMin, how.RepeatMax)) : null;

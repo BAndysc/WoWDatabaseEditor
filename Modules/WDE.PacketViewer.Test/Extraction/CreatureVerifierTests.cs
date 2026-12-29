@@ -229,6 +229,15 @@ public class CreatureVerifierTests
         Assert.That((check.Result, check.Why?.Contains("never early") == true), Is.EqualTo((VerificationResult.Plausible, hasHint)));
     }
 
+    [TestCase(49000, VerificationResult.CantTell)]
+    [TestCase(24000, VerificationResult.Plausible)]
+    public void ARangeEventWhichCameMuchLaterAgainIsNotCalledRight(int second, VerificationResult result)
+    {
+        Fought(Bolt, [2000, second]);
+        Casts(Timed(0, 0, 20000, 25000) with { Cast = CombatCast.Range, RangeMax = 5 });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
+    }
+
     [TestCase(600000, true)]
     [TestCase(20000, false)]
     public void ATimerWhichIsMuchWiderIsWorthALook(int repeatMax, bool hasHint)
