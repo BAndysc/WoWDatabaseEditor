@@ -58,8 +58,26 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         // a spell which only triggers something is not observed as an action of its own
         else if (isSpell && fights.AllCasts.TryGet(action.Spell, out var casts))
             VerifyCastsOnly(part, action.Spell, casts);
+        else if (isSpell && SameNamed(action.Spell) is var (other, instead))
+            part.Differ($"Never cast, but {spells.Named(other)} with the same name was, {instead.Count} times by {instead.Units.Count.Creatures()} with pauses of {TimeRange.Of(instead.Intervals)}: probably that one is meant", instead.Packets);
         else if (!isSpell || !part.IsOnlyEffect(action.Spell, action.RepeatMin))
             part.Unseen(scripted.IsRegular ? CombatSpell.Always : 0, ambient?.SeenFor.Count(time => TimerComparison.IsOver(time, action.RepeatMax)) ?? 0, "times it was in sight for long enough");
+    }
+
+    /// <summary>With fewer casts it can be anything.</summary>
+    private const int EnoughNamesakes = 5;
+
+    /// <summary>What it cast again and again outside of fights and has the name of the spell, but is not in the script.</summary>
+    private (uint Spell, AmbientObservation Seen)? SameNamed(uint spell)
+    {
+        // (without the data of the client all spells have the same name)
+        if (ambient == null || spells.SpellCount == 0 || spells.GetName(spell) is not { Length: > 0 } name)
+            return null;
+        foreach (var (key, seen) in ambient.Actions)
+            if (key.Kind == AmbientKind.Spell && key.Spell != spell && seen.Count >= EnoughNamesakes && seen.Intervals.Count > 0 && spells.GetName(key.Spell) == name
+                && !script.Casts.Any(c => c.Spell == key.Spell) && !script.Ambient.Exists(a => a.Action.Kind == AmbientKind.Spell && a.Action.Spell == key.Spell))
+                return (key.Spell, seen);
+        return null;
     }
 
     private void VerifyChannel(CheckedPart part, ScriptedAmbient scripted, EndlessChannel channel)

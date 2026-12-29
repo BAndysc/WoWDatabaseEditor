@@ -1276,4 +1276,18 @@ public class CreatureVerifierTests
         Assert.That(result.Contradictions(new HashSet<ScriptPlace> { wrong.Place }).Count(), Is.EqualTo(1));
         Assert.That(result.Contradictions(new HashSet<ScriptPlace>()), Is.Empty);
     }
+
+    [TestCase("Bolt", 6, VerificationResult.Differs)]
+    [TestCase("Bolt", 2, VerificationResult.CantTell, Description = "too few to tell")]
+    [TestCase("Shield", 6, VerificationResult.CantTell)]
+    public void ASpellOfTheSameNameOutsideOfFightsIsTold(string name, int count, VerificationResult expected)
+    {
+        spells.GetName(Bolt).Returns("Bolt");
+        spells.GetName(Shield).Returns(name);
+        var seen = new AmbientObservation { Count = count };
+        seen.Intervals.AddRange([5000, 6000]);
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 8000, RepeatMax = 16000 }, false));
+        var check = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Shield)] = seen } }, spells, emotes).Checks.Single();
+        Assert.That(check.Result, Is.EqualTo(expected), check.Why);
+    }
 }
