@@ -301,7 +301,8 @@ public sealed class SniffExtractionContext
         }
         var moves = movement.Paths.Count;
         var ratio = Math.Clamp(sniff.RandomMovement.RandomMovementPacketRatio(item.Guid), 0, 1);
-        item.RandomRatio = (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
+        // (the server told its whole way)
+        item.RandomRatio = item.Tracks.Exists(t => t.IsCyclic) ? 0 : (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
         item.Moves += moves;
     }
 

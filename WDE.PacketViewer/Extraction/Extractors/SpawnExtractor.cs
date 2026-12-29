@@ -173,7 +173,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         doubts.JudgeSpot(place, verdict);
 
         // (what a spawn would get tells nothing when none is written)
-        var row = await FindRow(context, place, area, siblings, verdict.IsOnlyTold ? [] : notes);
+        var row = await FindRow(context, place, area, path != null, siblings, verdict.IsOnlyTold ? [] : notes);
         if (pool is { } found)
             notes.Add(found.Note);
         if (!verdict.IsOnlyTold && shared is null or { IsReplaced: false } && sharedSpots.NoteOfPartners(spots, item.IsGameObject, spot?.Entries ?? [item.Entry]) is { } partners)
@@ -232,14 +232,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
             guid => all.Any(o => o.DatabaseGuid == guid && SniffExtractionContext.Overlap(o, item)));
     }
 
-    private async Task<SpawnRow> FindRow(SniffExtractionContext context, SeenPlace place, WanderArea? area, SiblingSpawns siblings, List<string> notes)
+    private async Task<SpawnRow> FindRow(SniffExtractionContext context, SeenPlace place, WanderArea? area, bool hasPath, SiblingSpawns siblings, List<string> notes)
     {
         if (siblings.Respawn == null)
             notes.Add(UnknownRespawn);
         var item = place.Units[0];
         return item.IsGameObject
             ? new SpawnRow(siblings, 0, 0)
-            : new SpawnRow(siblings, FindWanderDistance(context, place, area, siblings, notes), await FindEquipment(item, siblings, notes));
+            : new SpawnRow(siblings, hasPath ? 0 : FindWanderDistance(context, place, area, siblings, notes), await FindEquipment(item, siblings, notes));
     }
 
     /// <summary>The phases the spawn can be of, as far as they can be told apart.</summary>

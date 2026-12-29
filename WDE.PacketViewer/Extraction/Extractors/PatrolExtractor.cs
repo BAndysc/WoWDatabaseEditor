@@ -124,11 +124,23 @@ public class PatrolExtractor : ISniffCandidateExtractor
             confidence = ExtractionConfidence.Medium;
             notes.Add($"The creature was seen far from all spawns, but the spawn {spawn.Guid} stands on its path and was not seen: it gets the path");
         }
-        var walksByScript = await scripts.WalksByScript(spawn);
-        if (walksByScript)
+        var whyWithout = await scripts.WhyWithout(spawn);
+        if (whyWithout != null)
         {
             confidence = ExtractionConfidence.Low;
-            notes.Add("No path is written: its script starts one already, and with this one it would walk on two at once");
+            notes.Add(whyWithout);
+        }
+        if (unit.DatabaseGuid == spawn.Guid && PathOwner.WhoStandsThere(context.Sniffs, context.Creatures, spawn.Guid, walker.Units) is { } standing)
+        {
+            confidence = ExtractionConfidence.Low;
+            whyWithout ??= $"No path is written: another one of the entry ({standing.GuidString}) stands at the spawn and doesn't walk. The one with the path is no known spawn, or a script or an event brings it";
+            notes.Add(whyWithout);
+        }
+        else if (path.Shape != PatrolShape.Partial && unit.DatabaseGuid == spawn.Guid && PathOwner.YardsBeside(path, new Vector3(spawn.X, spawn.Y, spawn.Z)) is { } yards)
+        {
+            if (confidence == ExtractionConfidence.High)
+                confidence = ExtractionConfidence.Medium;
+            notes.Add($"The spawn is {yards:0} yd beside the path: it is the closest one, but it can be another creature. If it is this one, move the spawn to the path");
         }
         if (path.WasWalkedOnce && existing is not { Count: > 1 } && stops.BusyStopsOfScene(walker.Units) is { } busy)
         {
@@ -156,7 +168,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
             Notes = notes, Confidence = confidence, Details = Details(path, points),
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
-            CreateQuery = isRunAfterSpawn || walksByScript ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
+            CreateQuery = isRunAfterSpawn || whyWithout != null ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
                 path.IsCyclic ? writer.MovementOf(path) : MovementType.Waypoint, path.IsCyclic)
         };

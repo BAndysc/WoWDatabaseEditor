@@ -61,7 +61,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         if (path == null && area == null && place.Units[0].Moves > 0 && summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry) && IsOnTheWay(place))
             verdict.IsKnown("It came from somewhere else, as those do which that script summons: nothing is written for it");
         if (!place.Units[0].IsGameObject)
-            await JudgeCreature(place, pool is { IsOfSpot: true }, verdict);
+            await JudgeCreature(place, pool is { IsOfSpot: true }, path != null || area != null, verdict);
         else if (spellObjects.At(place.Units[0].Entry, place.Units[0].Map, place.Position) is { } summon)
             verdict.IsKnown($"{context.Spells.Named(summon.Spell)} summons it there (packet {summon.Packet}): nothing is written, whoever casts that spell brings it");
         else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
@@ -123,14 +123,17 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
 
     /// <param name="place">what was seen</param>
     /// <param name="sharesSpot">with another creature, that is known already</param>
+    /// <param name="hasHome">its path is known, or where it wandered</param>
     /// <param name="verdict">gets what speaks against it</param>
-    private async Task JudgeCreature(SeenPlace place, bool sharesSpot, SpawnVerdict verdict)
+    private async Task JudgeCreature(SeenPlace place, bool sharesSpot, bool hasHome, SpawnVerdict verdict)
     {
         var item = place.Units[0];
         if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (visitors.Of(item.Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");
+        else if (!hasHome && item.Moves > 0 && SpawnOfSameOne(place) is { } origin)
+            verdict.IsKnown($"The entry has a single spawn ({origin.Guid}), {origin.Yards:0} yd away, never two were seen at once, and this one was under way: it is the same one, after a respawn or brought here by a script or a fight");
         else if (SpawnOfSameOne(place) is { Yards: > WanderingDistance } home)
             verdict.AtMost(place.Units.Exists(u => u.Sightings.Exists(s => s.Info.EventCounts.ContainsKey(SniffEventType.Chat))) ? ExtractionConfidence.Low : ExtractionConfidence.Medium,
                 $"The entry has a single spawn, {home.Yards:0} yd away, and never two were seen at once: probably it is the same one, which a script or an event brought here");
