@@ -46,15 +46,17 @@ public class PathStopTests
     });
 
     /// <summary>It comes to the same place again, and does something so long after it.</summary>
-    private void Visit(params (long After, uint Emote)[] emotes)
+    private void Visit(params (long After, uint Emote)[] emotes) => VisitAt(0, emotes);
+
+    private void VisitAt(float place, params (long After, uint Emote)[] emotes)
     {
         long comes = unit.Tracks[0].Stops.Count * BetweenMs;
         foreach (var (after, emote) in emotes)
             Add(SniffEventType.Emote, comes + after, emote);
-        Leave(comes);
+        Leave(comes, place);
     }
 
-    private void Leave(long came) => unit.Tracks[0].Stops.Add(new TrackStop(default, default(DateTime).AddMilliseconds(came), default(DateTime).AddMilliseconds(came + VisitMs), int.MaxValue));
+    private void Leave(long came, float place = 0) => unit.Tracks[0].Stops.Add(new TrackStop(new System.Numerics.Vector3(place, 0, 0), default(DateTime).AddMilliseconds(came), default(DateTime).AddMilliseconds(came + VisitMs), int.MaxValue));
 
     private string Read() => string.Join("; ", new PathStopReader([sniff], Substitute.For<IDbcSpellService>()).Read([unit])
         .Select(stop => $"{stop.Visits}: {string.Join(" ", stop.Steps.Select(s => $"{s.Kind}{s.Id}@{s.Time}{(s.Text == null ? "" : string.Join("/", s.Texts))}"))}"));
@@ -85,6 +87,17 @@ public class PathStopTests
         Visit((5000, Point));
         Visit((9000, Point));
         Assert.That(Read(), Is.Empty);
+    }
+
+    [TestCase(new[] { 0f, 10, 20 }, new[] { 0, 1 }, 2)]
+    [TestCase(new[] { 0f, 10, 20 }, new[] { 0 }, null, Description = "a single step is no scene")]
+    [TestCase(new[] { 0f, 10, 20, 30 }, new[] { 0, 1 }, null, Description = "it only passes most of them")]
+    [TestCase(new[] { 0f, 10, 0 }, new[] { 0, 1 }, null, Description = "it came back: a path")]
+    public void WhoIsBusyOnItsOnlyWayPlaysAScene(float[] places, int[] busy, int? expected)
+    {
+        for (int i = 0; i < places.Length; ++i)
+            VisitAt(places[i], busy.Contains(i) ? [(800, Point)] : []);
+        Assert.That(new PathStopReader([sniff], Substitute.For<IDbcSpellService>()).BusyStopsOfScene([unit]), Is.EqualTo(expected));
     }
 
     [Test]

@@ -122,6 +122,11 @@ public class PatrolExtractor : ISniffCandidateExtractor
             confidence = ExtractionConfidence.Low;
             notes.Add("Its script starts a path already: with this one it would walk on two at once");
         }
+        if (path.WasWalkedOnce && existing is not { Count: > 1 } && stops.BusyStopsOfScene(walker.Units) is { } busy)
+        {
+            confidence = ExtractionConfidence.Low;
+            notes.Add($"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
+        }
         if (await OtherWithPath(context, walker, walkTogether) is { } other)
         {
             confidence = ExtractionConfidence.Low;

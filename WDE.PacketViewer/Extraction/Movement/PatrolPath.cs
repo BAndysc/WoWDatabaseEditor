@@ -59,6 +59,12 @@ public sealed class PatrolPath
     /// <summary>One lap. After the last point the unit goes to the first one.</summary>
     public required List<TrackPoint> Points { get; init; }
     public required string Reason { get; init; }
+    /// <summary>So many laps were seen, null = the server sent all of it at once.</summary>
+    public float? Laps { get; init; }
+    /// <summary>A bit more than one lap is only the inexact end of it.</summary>
+    private const float OneLap = 1.1f;
+    /// <summary>Nobody saw it walk any of it again.</summary>
+    public bool WasWalkedOnce => Laps <= OneLap;
     public float Length { get; init; }
     /// <summary>Yards per second while moving, 0 = unknown.</summary>
     public float Speed { get; init; }

@@ -30,6 +30,10 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     private const int FacingMs = 1000;
     /// <summary>What it does more often in a visit goes by a timer, whether it stands there or not.</summary>
     private const int MostRepeats = 3;
+    /// <summary>A scene has more than one step on its way.</summary>
+    private const int FewestBusyStops = 2;
+    /// <summary>In percent: at so many of its stops a scene does something.</summary>
+    private const int MostStops = 60;
     /// <summary>In radians: it looks to the same side.</summary>
     private const float SameFacing = 0.1f;
 
@@ -57,6 +61,26 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     /// <returns>only the stops where it does something</returns>
     public List<PathStop> Read(IReadOnlyList<SniffedObject> units)
     {
+        var stops = PlacesOf(units).Select(ToStop).OfType<PathStop>().ToList();
+        var timed = TimedOf(units, stops);
+        return timed.Count == 0 ? stops : stops.Select(stop => stop.Without(timed)).OfType<PathStop>().ToList();
+    }
+
+    /// <summary>It went to its stops only once and did something at most of them: that can be a scene, and no path which it walks again and again.</summary>
+    /// <param name="units">one spawn, in each of its lives</param>
+    /// <returns>at how many stops it did something, null = it does not look like a scene</returns>
+    public int? BusyStopsOfScene(IReadOnlyList<SniffedObject> units)
+    {
+        var places = PlacesOf(units);
+        if (places.Exists(p => p.Count > 1))
+            return null;
+        var busy = places.Count(p => p[0].Steps.Count > 0);
+        return busy >= FewestBusyStops && Amounts.IsAtLeast(busy, places.Count, MostStops) ? busy : null;
+    }
+
+    /// <summary>The visits of each stop.</summary>
+    private List<List<Visit>> PlacesOf(IReadOnlyList<SniffedObject> units)
+    {
         var places = new List<List<Visit>>();
         foreach (var unit in units)
             foreach (var track in unit.Tracks)
@@ -67,9 +91,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
                             places.Add(place = []);
                         place.Add(visit);
                     }
-        var stops = places.Select(ToStop).OfType<PathStop>().ToList();
-        var timed = TimedOf(units, stops);
-        return timed.Count == 0 ? stops : stops.Select(stop => stop.Without(timed)).OfType<PathStop>().ToList();
+        return places;
     }
 
     /// <summary>The steps of the stops which the creature does as well where it doesn't stop.</summary>

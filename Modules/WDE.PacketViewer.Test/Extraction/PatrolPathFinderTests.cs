@@ -53,6 +53,12 @@ public class PatrolPathFinderTests
         AssertCorners(path, Square);
     }
 
+    [TestCase(5, true)]
+    [TestCase(7, false, Description = "it began the second lap")]
+    [TestCase(10, false)]
+    public void KnowsIfItWasWalkedOnce(int points, bool once) =>
+        Assert.That(PatrolPathFinder.Find([Track(Walk(Square, points))])!.WasWalkedOnce, Is.EqualTo(once));
+
     [Test]
     public void TheStopWhereTheLoopBeginsIsNotWrittenTwice()
     {
