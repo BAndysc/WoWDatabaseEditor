@@ -134,6 +134,17 @@ public sealed record JumpSpeed(float Horizontal, float Vertical, float Height)
 
 public sealed class SceneStep
 {
+    private long time;
+
+    /// <summary>The same step at other times.</summary>
+    public SceneStep At(long newTime, long? appearedAt)
+    {
+        var copy = (SceneStep)MemberwiseClone();
+        copy.time = newTime;
+        copy.AppearedAt = appearedAt;
+        return copy;
+    }
+
     /// <summary>A line which a creature says to all, a random one of them.</summary>
     /// <param name="entry">of the creature</param>
     /// <param name="lines">in the sniff, the most frequent one first</param>
@@ -159,7 +170,7 @@ public sealed class SceneStep
     /// <summary>The spawn of the actor in the database, only when several actors have the entry.</summary>
     public uint? SpawnGuid { get; set; }
     /// <summary>Milliseconds from the start of the scene.</summary>
-    public required long Time { get; init; }
+    public required long Time { get => time; init => time = value; }
     /// <summary>0 = it is from another play.</summary>
     public int Packet { get; init; }
     /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry, the creature of the credit.</summary>

@@ -1,0 +1,24 @@
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Drafts;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SceneTimesTests
+{
+    private static SceneStep At(long time, long? appearedAt = null) => new() { Kind = SceneStepKind.Emote, Entry = 1, Time = time, AppearedAt = appearedAt };
+
+    [TestCase(0, new long[] { 0, 176, 3624, 3800, 9100 }, new long[] { 0, 0, 3500, 3500, 9000 }, Description = "the lag of the server is no pause")]
+    [TestCase(0, new long[] { 0, 3240, 6480, 9720 }, new long[] { 0, 3000, 6500, 9500 }, Description = "the error does not grow")]
+    [TestCase(0, new long[] { 0, 200, 400 }, new long[] { 0, 0, 500 }, Description = "many short pauses are a long one")]
+    [TestCase(-700, new long[] { 0, 1000 }, new long[] { -200, 800 }, Description = "0.5 and 1.5 seconds after the trigger")]
+    public void TimesCountFromTheStartOfTheScript(long start, long[] seen, long[] written) =>
+        Assert.That(SceneTimes.Round([.. seen.Select(t => At(t))], start).Select(s => s.Time), Is.EqualTo(written));
+
+    [Test]
+    public void WhoIsSummonedIsThereForItsSteps()
+    {
+        var summoned = SceneTimes.Round([At(0), At(2640), At(2700, 2640)], 0)[2];
+        Assert.That((summoned.Time, summoned.AppearedAt), Is.EqualTo((2500, 2500)));
+    }
+}

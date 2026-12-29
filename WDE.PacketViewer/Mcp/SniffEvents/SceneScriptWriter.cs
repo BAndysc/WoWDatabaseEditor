@@ -45,7 +45,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
 
     private async Task<WrittenScene> WriteSteps(DraftedScene scene, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger)
     {
-        var drafts = await writer.Scene(scene.MainEntry, steps, repeat, trigger, scene.Notes);
+        var drafts = await writer.Scene(scene.MainEntry, SceneTimes.Round(steps, -(trigger?.DelayMs ?? 0)), repeat, SceneTimes.Round(trigger), scene.Notes);
         if (!scene.Input.IgnoreExisting)
             drafts = await KeepExisting(drafts, scene.Notes);
         return new WrittenScene(drafts, await Verify(scene, drafts));

@@ -229,8 +229,8 @@ internal sealed class AmbientPlanner
         var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
         foreach (var (step, delay, times) in after)
             plan.Notes.Add($"{namer.NameOf(step, isDrafted[step])} always comes {delay.Seconds()} after {spells.Named(key.Spell)} ({times} times): one event does both");
-        return [.. after.Select(n => n.Key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(isDrafted[n.Key].Emotes.Keys.First(), n.DelayMs)
-            : new AmbientFollower(n.Key.Spell, n.DelayMs, TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))];
+        return [.. after.Select(n => n.Key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(isDrafted[n.Key].Emotes.Keys.First(), (int)TimeRounding.Pause(n.DelayMs))
+            : new AmbientFollower(n.Key.Spell, (int)TimeRounding.Pause(n.DelayMs), TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)))];
     }
 
     /// <summary>The same casts in the same order again and again: one list does all of them.</summary>
