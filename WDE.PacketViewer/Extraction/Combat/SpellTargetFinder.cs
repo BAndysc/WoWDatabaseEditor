@@ -51,6 +51,8 @@ public sealed class SeenSpellTargets
     public Dictionary<SpellTargetEntry, int> Hits { get; } = new();
     /// <summary>It has no list of targets, only a place: they stood there.</summary>
     public bool IsFoundByPlace { get; set; }
+    /// <summary>An area spell which left out others of the same entry, though they stood closer to the caster: a script or a limit of the spell chooses.</summary>
+    public HashSet<SpellTargetEntry> OnlySome { get; } = [];
     public HashSet<uint> Casters { get; } = new();
     /// <summary>The ones which look for the closest one: who hit whom.</summary>
     public HashSet<SpellHit> HitUnits { get; } = new();
@@ -90,7 +92,7 @@ public static class SpellTargetFinder
                 seen.Packets.Add(cast.Packet);
                 if (cast.IsOfCreature && cast.Entry is > 0 and var caster)
                     seen.Casters.Add(caster);
-                AddTargets(seen, cast, objects, summons[spell]);
+                AddTargets(seen, cast, objects, sniff.HitOutOfSight, summons[spell]);
             }
         }
         return found.Values;
@@ -99,23 +101,45 @@ public static class SpellTargetFinder
     /// <param name="seen">gets them</param>
     /// <param name="cast">of the spell</param>
     /// <param name="objects">all of the sniff by the guid</param>
+    /// <param name="outOfSight">whom spells hit though the client did not know them</param>
     /// <param name="summoned">what the spell makes appear: it stands at the place because of the cast, and was no target of it</param>
-    private static void AddTargets(SeenSpellTargets seen, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects, HashSet<SpellTargetEntry> summoned)
+    private static void AddTargets(SeenSpellTargets seen, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        IReadOnlyDictionary<string, UniversalGuid> outOfSight, HashSet<SpellTargetEntry> summoned)
     {
         var hits = new HashSet<SpellTargetEntry>();
         foreach (var guid in cast.Targets ?? [])
-            if (guid != cast.Guid && objects.TryGetValue(guid, out var hit) && EntryOf(hit) is { } entry)
+            if (guid != cast.Guid && (objects.TryGetValue(guid, out var hit) ? EntryOf(hit) : outOfSight.TryGetValue(guid, out var unknown) ? EntryOf(unknown) : null) is { } entry)
             {
                 if (hits.Add(entry))
                     seen.Hits[entry] = seen.Hits.GetValueOrDefault(entry) + 1;
                 if (seen.Search.IsNearby && cast.Guid is { } caster)
                     seen.HitUnits.Add(new SpellHit(caster, guid, entry));
             }
+        if (!seen.Search.IsNearby)
+            seen.OnlySome.UnionWith(hits.Where(entry => LeftOutCloser(entry, cast, objects)));
         if (hits.Count > 0 || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects, summoned) is not { } there)
             return;
         seen.Hits[there] = seen.Hits.GetValueOrDefault(there) + 1;
         seen.IsFoundByPlace = true;
     }
+
+    /// <summary>One of the entry stood closer to the caster than another one which was hit. (only those which never moved, so that the places are right)</summary>
+    private static bool LeftOutCloser(SpellTargetEntry entry, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    {
+        if (cast.Guid == null || objects.GetValueOrDefault(cast.Guid) is not { } caster || PlaceOf(caster) is not { } from)
+            return false;
+        float farthestHit = 0;
+        foreach (var guid in cast.Targets!)
+            if (objects.GetValueOrDefault(guid) is { } hit && EntryOf(hit) == entry && PlaceOf(hit) is { } at)
+                farthestHit = Math.Max(farthestHit, Vector3.Distance(from, at));
+        foreach (var other in objects.Values)
+            if (EntryOf(other) == entry && other.Map == caster.Map && other.FirstPacket <= cast.Packet && (other.DespawnPacket ?? other.LastAlivePacket) >= cast.Packet
+                && PlaceOf(other) is { } place && Vector3.Distance(from, place) < farthestHit && !cast.Targets.Contains(other.Guid))
+                return true;
+        return false;
+    }
+
+    private static Vector3? PlaceOf(SniffObjectInfo item) => item.FirstPosition is [var x, var y, var z] && !item.EventCounts.ContainsKey(SniffEventType.Move) ? new Vector3(x, y, z) : null;
 
     /// <returns>null = nothing, or something which moves</returns>
     private static SpellTargetEntry? StandsAt(float[] place, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects, HashSet<SpellTargetEntry> summoned)
@@ -129,6 +153,14 @@ public static class SpellTargetFinder
                 (closest, distance) = (entry, away);
         return closest;
     }
+
+    private static SpellTargetEntry? EntryOf(UniversalGuid guid) => guid.Type switch
+    {
+        UniversalHighGuid.Creature or UniversalHighGuid.Vehicle when guid.Entry > 0 => new SpellTargetEntry(SpellTargetKind.Creature, guid.Entry),
+        UniversalHighGuid.GameObject when guid.Entry > 0 => new SpellTargetEntry(SpellTargetKind.GameObject, guid.Entry),
+        UniversalHighGuid.Player => new SpellTargetEntry(SpellTargetKind.Player, 0),
+        _ => null
+    };
 
     private static SpellTargetEntry? EntryOf(SniffObjectInfo item) => item switch
     {

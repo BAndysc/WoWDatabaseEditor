@@ -3,6 +3,8 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -24,6 +26,32 @@ public class SpellTargetFinderTests
     [Test]
     public void OtherEffectsCanHitSomebodyElse() =>
         Assert.That(SpellTargetSearch.Of(Spells((SpellTarget.UnitTargetEnemy, SpellTarget.NoTarget), (SpellTarget.UnitNearbyEntry, SpellTarget.NoTarget)), Spell)?.HasOtherTargets, Is.True);
+
+    [TestCase(5, true)]
+    [TestCase(30, false, Description = "too far away for the spell")]
+    public void WhoWasLeftOutCloserTells(float other, bool isOnlySome)
+    {
+        var sniff = SceneDoubtsTests.NewSniff();
+        Stands("caster", 1, 0);
+        Stands("hit", 2, 10);
+        Stands("other", 2, other);
+        sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "caster", Packet = 5, Targets = ["hit"] });
+        var seen = SpellTargetFinder.Find([sniff], Spells((SpellTarget.SrcCaster, SpellTarget.UnitSrcAreaEntry))).Single();
+        Assert.That(seen.OnlySome, Has.Count.EqualTo(isOnlySome ? 1 : 0));
+
+        void Stands(string guid, uint entry, float x) => sniff.Objects[new UniversalGuid { Entry = (uint)sniff.Objects.Count }] = new SniffObjectInfo
+            { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature, Map = 0, FirstPosition = [x, 0, 0], LastPacket = 100 };
+    }
+
+    [Test]
+    public void WhoTheClientNeverSawIsATargetAsWell()
+    {
+        var sniff = SceneDoubtsTests.NewSniff();
+        sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "caster", Targets = ["hidden"] });
+        sniff.HitOutOfSight["hidden"] = new UniversalGuid { Entry = 26270, Type = UniversalHighGuid.Creature };
+        var seen = SpellTargetFinder.Find([sniff], Spells((SpellTarget.SrcCaster, SpellTarget.UnitSrcAreaEntry))).Single();
+        Assert.That(seen.Hits.Keys.Single().Entry, Is.EqualTo(26270));
+    }
 
     private static IDbcSpellService Spells(params (SpellTarget, SpellTarget)[] effects)
     {

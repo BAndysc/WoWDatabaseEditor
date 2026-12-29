@@ -61,6 +61,9 @@ IDespawnDetector, ISpellCastProcessor>
     public ILookup<string, SniffEvent> EventsByGuid => field ??= Events.Where(e => e.Guid != null).ToLookup(e => e.Guid!);
     public Dictionary<UniversalGuid, SniffObjectInfo> Objects { get; } = new();
 
+    /// <summary>Who was hit by a spell before the client knew it, or without that at all: only the guid tells what it is.</summary>
+    public Dictionary<string, UniversalGuid> HitOutOfSight { get; } = [];
+
     /// <summary>By the guids of the events.</summary>
     public IReadOnlyDictionary<string, SniffObjectInfo> ObjectsByGuid()
     {

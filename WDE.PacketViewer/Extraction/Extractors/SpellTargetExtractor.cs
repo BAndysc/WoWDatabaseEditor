@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.QueryGenerators.Base;
 
@@ -110,7 +111,9 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
                 "with one list for all of them they can hit the same one. Give each effect its own entry";
         if (seen.Search.HasOtherTargets)
             yield return "Other effects of the spell have targets of their own: check that these are not the ones of them";
-        if (!seen.Search.IsNearby && hits.Sum(h => h.Times) < EnoughCasts)
+        if (seen.OnlySome.Count > 0)
+            yield return DraftQuestion.Of($"It did not hit every {string.Join(", ", seen.OnlySome.Take(shown).Select(check.Describe))}: others stood closer to the caster and were left out. With the row alone all of them in the area are hit, so a condition or a script has to choose");
+        else if (!seen.Search.IsNearby && hits.Sum(h => h.Times) < EnoughCasts)
             yield return "The spell hits all of the entry around, and it was seen too rarely to tell whether it hits others as well";
         else if (hits.Sum(h => h.Times) < EnoughCasts)
             yield return "It was seen too rarely to tell whether it can hit others as well: they need rows, too";

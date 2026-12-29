@@ -197,7 +197,12 @@ public unsafe partial class SniffEventCollector
         {
             e.Targets = new List<string>();
             foreach (ref readonly var guid in packet.Data->HitTargets.AsSpan())
-                e.Targets.Add(guid.ToHexString());
+            {
+                var hex = guid.ToHexString();
+                e.Targets.Add(hex);
+                if (!Objects.ContainsKey(guid))
+                    HitOutOfSight.TryAdd(hex, guid);
+            }
         }
         e.Target = Guid(packet.Data->TargetUnit);
         if (e is { Target: not null, Targets: null })
