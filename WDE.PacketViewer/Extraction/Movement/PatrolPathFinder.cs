@@ -126,7 +126,9 @@ public static partial class PatrolPathFinder
         var observed = tracks.ConvertAll(t => new Observation(t));
         PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason, MovementTrack? cyclic = null)
         {
-            lap = Finalize(lap, shape, observed);
+            // (each point of a closed spline bends the curve: none is left out)
+            if (cyclic == null)
+                lap = Finalize(lap, shape, observed);
             var length = LengthOf(lap) + (shape == PatrolShape.Partial ? 0 : Vector3.Distance(lap[0].Position, lap[^1].Position));
             var evidence = EvidenceOf(lap, shape, length, observed);
             var limit = LimitOf(shape, evidence, Extent(lap.Select(p => p.Position).ToArray()));

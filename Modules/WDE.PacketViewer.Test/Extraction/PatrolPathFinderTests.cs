@@ -187,6 +187,22 @@ public class PatrolPathFinderTests
         Assert.That(path.Points.Count, Is.EqualTo(4));
     }
 
+    /// <summary>The server repeats the first three points for the curve.</summary>
+    [Test]
+    public void AClosedSplineKeepsPointsWhichAreClose()
+    {
+        Vector3[] points =
+        [
+            new(1247.8f, 1814.6f, 110), new(1251.6f, 1811.5f, 110), new(1253.1f, 1812, 110), new(1255.7f, 1814.4f, 110),
+            new(1255.6f, 1817.3f, 110), new(1253.6f, 1818.7f, 110), new(1249.6f, 1819, 110), new(1248.3f, 1817.2f, 110)
+        ];
+        var whole = new IWaypointProcessor.Segment(2987, 0, new Vec3(), null) { Flags = UniversalSplineFlag.Cyclic };
+        whole.Waypoints.AddRange(points.Concat(points.Take(3)).Select(p => new Vec3 { X = p.X, Y = p.Y, Z = p.Z }));
+        var state = new IWaypointProcessor.UnitMovementState();
+        state.Paths.Add(new IWaypointProcessor.Path { Segments = { whole } });
+        Assert.That(PatrolPathFinder.Find(PatrolPathFinder.Split(state))!.Points.Select(p => p.Position), Is.EquivalentTo(points));
+    }
+
     [TestCase(20, 20, true)]
     [TestCase(20, 25, false, Description = "an ellipse")]
     public void ACircleOfTheServerIsKnown(float width, float height, bool isCircle)
