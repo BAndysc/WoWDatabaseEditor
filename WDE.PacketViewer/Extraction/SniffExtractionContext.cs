@@ -11,6 +11,7 @@ using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Pools;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
@@ -90,6 +91,11 @@ public sealed class SniffExtractionContext
     /// <summary>The core has `phaseMask`, the phase ids of newer clients say nothing there.</summary>
     public bool HasPhaseMasks => hasPhaseMasks ??= CreatureSpawns.Values.Any(spawns => spawns.Any(s => s.PhaseMask != null));
     private bool? hasPhaseMasks;
+
+    /// <summary>The ones of its entry in the database.</summary>
+    public IEnumerable<PlacedSpawn> SpawnsOf(SniffedObject item) => item.IsGameObject
+        ? GameObjectSpawns.Of(item.Entry).Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)))
+        : CreatureSpawns[item.Entry].Select(s => new PlacedSpawn(s.Guid, s.Map, new Vector3(s.X, s.Y, s.Z)));
 
     /// <summary>The age of the sniff with the object.</summary>
     public SniffAge AgeOf(SniffedObject item) => new(Sniffs[item.Sightings[0].Sniff].ClientMajorVersion, CoreMajorVersion);

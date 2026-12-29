@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
+using WDE.Common.Utils;
+using WDE.PacketViewer.Extraction.Formations;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>Tells what speaks against a new spawn: something seen can be a known spawn which walked away, a respawn, a summon...</summary>
+internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabaseProvider database, KnownElsewhere known)
+{
+    /// <summary>A moving creature this close to a spawn of its entry nobody was matched to is probably that spawn.</summary>
+    private const float WanderingDistance = 60;
+    /// <summary>Further away is another zone.</summary>
+    private const float ZoneYards = 1000;
+    /// <summary>Two on the same spot are this close, only the numbers are rounded.</summary>
+    public const float SameSpot = 0.1f;
+
+    /// <param name="Guid">of a spawn which was not seen</param>
+    /// <param name="Yards">from what was seen</param>
+    private readonly record struct FreeSpawn(uint Guid, float Yards);
+
+    private readonly HashSet<(bool IsGameObject, uint Guid)> matched = context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid.HasValue)
+        .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
+    private readonly RespawnedSpawns respawns = new(context.Creatures, context.CreatureSpawns);
+    private readonly CrowdedPlaces crowds = new(context.Sniffs.Select(s => s.Events), context.Creatures, context.CreatureSpawns);
+    private readonly VisitingCreatures visitors = new(context.Creatures);
+    private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
+
+    /// <param name="place">what was seen</param>
+    /// <param name="area">where it wandered, null = it did not</param>
+    /// <param name="hasPool">a pool chooses if it is there</param>
+    public async Task<SpawnVerdict> Judge(SeenPlace place, WanderArea? area, bool hasPool)
+    {
+        var verdict = new SpawnVerdict();
+        JudgePlace(place, area, hasPool, verdict);
+        if (!hasPool)
+            JudgeRespawn(place, verdict);
+        if (!place.Units[0].IsGameObject)
+            await JudgeCreature(place, verdict);
+        return verdict;
+    }
+
+    private void JudgePlace(SeenPlace place, WanderArea? area, bool hasPool, SpawnVerdict verdict)
+    {
+        var item = place.Units[0];
+        var nearest = NearestFreeSpawn(item, place.Position);
+        if (item.Moves > 0)
+        {
+            verdict.AtMost(ExtractionConfidence.Medium, area is { } wandered
+                ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
+                : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
+            if (nearest is { Yards: <= WanderingDistance } free)
+                verdict.AtMost(ExtractionConfidence.Low, $"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
+            if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
+                verdict.AtMost(ExtractionConfidence.Low, "The player escorted a creature of the entry: probably another player escorts this one");
+        }
+        else if (!hasPool && InTurnWith(item, place.Position) is { } turn)
+            verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
+        else if (!hasPool && item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type == GameobjectType.GatheringNode)
+            verdict.AtMost(ExtractionConfidence.Medium, "Gathering nodes appear at some of their places in turn: without a pool this one is always there");
+        else if (nearest is { Yards: <= WanderingDistance } other)
+            verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
+    }
+
+    private void JudgeRespawn(SeenPlace place, SpawnVerdict verdict)
+    {
+        if (verdict.IsDoubtful)
+            return;
+        if (respawns.Find(place) is { } earlier)
+            verdict.AtMost(ExtractionConfidence.Low, $"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
+        else if (crowds.Find(place) is { } crowd)
+            verdict.AtMost(ExtractionConfidence.Low, $"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
+    }
+
+    private async Task JudgeCreature(SeenPlace place, SpawnVerdict verdict)
+    {
+        var item = place.Units[0];
+        if (!verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
+            verdict.AtMost(ExtractionConfidence.Low, reason);
+        if (visitors.Of(item.Entry) is { } visits)
+            verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");
+        else if (item.Moves == 0 && !context.SpawnsOf(item).Any())
+            verdict.Lower("The entry has no spawn at all: check that no script or event of the server summons it");
+    }
+
+    /// <summary>Whether something of the entry is on the same spot already, or only very far away.</summary>
+    public void JudgeSpot(SeenPlace place, SpawnVerdict verdict)
+    {
+        var item = place.Units[0];
+        if (place.IsTwin || HasSpawnOnTheSpot(item, place.Position))
+            verdict.AtMost(ExtractionConfidence.Low, "Another one stood on exactly the same spot at the same time: probably a script adds it, or it is of another phase");
+
+        if (NearestSibling(item, place.Position) is not (> ZoneYards and var far) || context.AgeOf(item) is not { IsNewer: true } age)
+            return;
+        var note = $"The nearest spawn of the entry is {far:0} yd away: maybe it is only there since a later expansion, the sniff is of a {age.Client}.x client";
+        if (age.IsOtherWorld(item.Map))
+            verdict.AtMost(ExtractionConfidence.Low, note);
+        else
+            verdict.Lower(note);
+    }
+
+    /// <summary>How far away the entry is on the map, null = it is not on the map.</summary>
+    private float? NearestSibling(SniffedObject item, Vector3 position) =>
+        context.SpawnsOf(item).Where(s => s.Map == item.Map).Select(s => (float?)Vector3.Distance(s.Position, position)).Min();
+
+    private FreeSpawn? NearestFreeSpawn(SniffedObject item, Vector3 position) =>
+        context.SpawnsOf(item).Where(s => s.Map == item.Map && !matched.Contains((item.IsGameObject, s.Guid)))
+            .Select(s => (FreeSpawn?)new FreeSpawn(s.Guid, Vector3.Distance(position, s.Position))).MinBy(s => s!.Value.Yards);
+
+    /// <summary>How far away another object of the entry was, which was never there together with this one. null = there is none: so
+    /// close to each other both would have been seen.</summary>
+    private float? InTurnWith(SniffedObject item, Vector3 position)
+    {
+        if (!item.IsGameObject)
+            return null;
+        float? nearest = null;
+        foreach (var other in context.GameObjects)
+        {
+            if (other.Entry != item.Entry || other.Map != item.Map || other.IsSummon || other.Position is not { } at)
+                continue;
+            var distance = Vector3.Distance(at, position);
+            if (distance is <= SniffExtractionContext.MatchDistance or > WanderingDistance)
+                continue;
+            if (SniffExtractionContext.Overlap(other, item))
+                return null;
+            nearest = Math.Min(nearest ?? distance, distance);
+        }
+        return nearest;
+    }
+
+    private bool HasSpawnOnTheSpot(SniffedObject item, Vector3 position)
+    {
+        var seenPhases = SpawnPhases.FoundFor(item);
+        bool IsThere(int map, float x, float y, float z, SmallReadOnlyList<int>? phases) => map == item.Map &&
+            Vector3.Distance(position, new Vector3(x, y, z)) <= SameSpot && SniffExtractionContext.PhasePenalty(seenPhases, phases) == 0;
+        return item.IsGameObject
+            ? context.GameObjectSpawns.Of(item.Entry).Any(s => IsThere(s.Map, s.X, s.Y, s.Z, s.PhaseId))
+            : context.CreatureSpawns[item.Entry].Any(s => IsThere(s.Map, s.X, s.Y, s.Z, s.PhaseId));
+    }
+}

@@ -1,0 +1,26 @@
+using System;
+using System.Collections.Generic;
+using WDE.PacketViewer.Extraction.Movement;
+
+namespace WDE.PacketViewer.Extraction;
+
+/// <summary>How likely something which was seen is a spawn, and why. It is one until something speaks against it.</summary>
+internal sealed class SpawnVerdict
+{
+    public ExtractionConfidence Confidence { get; private set; } = ExtractionConfidence.High;
+    /// <summary>For the reader.</summary>
+    public List<string> Notes { get; } = [];
+    /// <summary>One more reason would change nothing.</summary>
+    public bool IsDoubtful => Confidence == ExtractionConfidence.Low;
+
+    public void AtMost(ExtractionConfidence confidence) => Confidence = (ExtractionConfidence)Math.Min((int)Confidence, (int)confidence);
+
+    public void AtMost(ExtractionConfidence confidence, string reason)
+    {
+        AtMost(confidence);
+        Notes.Add(reason);
+    }
+
+    /// <summary>One step less than before.</summary>
+    public void Lower(string reason) => AtMost(Confidence == ExtractionConfidence.High ? ExtractionConfidence.Medium : ExtractionConfidence.Low, reason);
+}

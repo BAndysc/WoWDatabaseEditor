@@ -11,4 +11,7 @@ public static class SniffEventSearch
 
     /// <returns>the index of the first event of that packet or of a later one</returns>
     public static int FirstOfPacket(this IReadOnlyList<SniffEvent> events, int packet) => events.FirstFrom(packet, static e => e.Packet);
+
+    /// <returns>when the packet came, null = it is after the last event</returns>
+    public static long? TimeOfPacket(this IReadOnlyList<SniffEvent> events, int packet) => events.FirstOfPacket(packet) is var i && i < events.Count ? events[i].TimeMs : null;
 }

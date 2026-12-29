@@ -29,7 +29,7 @@ internal readonly record struct ShortVisits(int Count, long MaxMs, uint? Summone
                 if (info is not { Spawned: true, TimesInRange: 0, DespawnPacket: { } gone })
                     return null;
                 var events = context.Sniffs[sniff].Events;
-                if (TimeOf(events, gone) - TimeOf(events, info.FirstPacket) is not { } stayed || stayed > ShortMs)
+                if (events.TimeOfPacket(gone) - events.TimeOfPacket(info.FirstPacket) is not { } stayed || stayed > ShortMs)
                     return null;
                 longest = Math.Max(longest, stayed);
             }
@@ -37,8 +37,6 @@ internal readonly record struct ShortVisits(int Count, long MaxMs, uint? Summone
         var summoner = creatures.SelectMany(c => c.Sightings).Select(s => s.Sniff).Distinct().Select(i => context.Sniffs[i].ObjectsByGuid().SummonerOf(entry)).FirstOrDefault(s => s != null);
         return new ShortVisits(creatures.Count, longest, summoner, context.CreatureSpawns.TryGetValue(entry, out var spawns) ? spawns.Count : 0);
     }
-
-    private static long? TimeOf(IReadOnlyList<SniffEvent> events, int packet) => events.FirstOfPacket(packet) is var i and >= 0 && i < events.Count ? events[i].TimeMs : null;
 
     public string Describe(ICachedDatabaseProvider database)
     {

@@ -101,6 +101,6 @@ public sealed class PatrolPath
     }
 
     /// <summary>Creatures walk with 2.5 yd/s and run with 7 by default.</summary>
-    private const float RunSpeed = 4.5f;
+    public const float RunSpeed = 4.5f;
     public bool IsRun => Speed > RunSpeed;
 }

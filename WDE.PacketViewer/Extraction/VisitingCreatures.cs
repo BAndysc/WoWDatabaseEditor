@@ -17,8 +17,8 @@ public sealed class VisitingCreatures(IEnumerable<SniffedObject> creatures)
     /// <summary>null = they stay.</summary>
     public Visits? Of(uint entry) => visits.TryGetValue(entry, out var found) ? found : null;
 
-    // a change of the phase takes creatures away as well
-    private static bool Left(SniffedObject creature) => creature.Sightings.Exists(s => s.Info is { DespawnPacket: not null, Phases: null }) &&
+    /// <summary>It vanished in sight, alive. (A change of the phase takes creatures away as well.)</summary>
+    internal static bool Left(SniffedObject creature) => creature.Sightings.Exists(s => s.Info is { DespawnPacket: not null, Phases: null }) &&
         creature.Sightings.TrueForAll(s => !s.Info.EventCounts.ContainsKey(SniffEventType.Death));
 }
 
