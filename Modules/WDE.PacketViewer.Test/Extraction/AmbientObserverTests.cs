@@ -302,6 +302,22 @@ public class AmbientObserverTests
             Is.EqualTo(isTogether ? (AmbientKey.Of(Butchering), AmbientKey.Of(Butchering)) : ((AmbientKey?)null, (AmbientKey?)null)));
     }
 
+    [TestCase(true, 1, Description = "the hit makes it cast, and hostile")]
+    [TestCase(false, 0, Description = "a fight begins")]
+    public void AnAnswerCanComeWithTheReactionToTheEnemy(bool isHit, int casts)
+    {
+        AddCreature("a", Entry);
+        AddCreature("cannon", 9);
+        Add(SniffEventType.InRange, 0);
+        if (isHit)
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = 20000, Packet = sniff.Events.Count, Guid = "cannon", Entry = 9, ObjectType = UniversalHighGuid.Creature, Spell = 77, Targets = ["a"] });
+        Add(SniffEventType.AiReaction, 20000);
+        Add(SniffEventType.SpellCast, 20000, spell: Butchering);
+        Add(SniffEventType.Death, 20000);
+        var record = new AmbientObserver(Substitute.For<IDbcSpellService>()).Observe([sniff], null).Single(r => r.Entry == Entry);
+        Assert.That(record.Actions.GetValueOrDefault(AmbientKey.Of(Butchering))?.Count ?? 0, Is.EqualTo(casts));
+    }
+
     [TestCase(100, HitSource.Player, true)]
     [TestCase(5000, HitSource.Player, false)]
     [TestCase(100, HitSource.Creature, false, Description = "the observer of the fights knows these hits")]
