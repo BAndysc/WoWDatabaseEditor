@@ -46,10 +46,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
         if (context.OnlyEntry.HasValue)
             return;
 
-        var auras = new Dictionary<uint, SeenPlayerAura>();
-        foreach (var sniff in context.Sniffs)
-            if (sniff.PlayerGuid is { } player)
-                SeenPlayerAura.Read(sniff.Events, sniff.Areas, player.ToHexString(), IsPhasing, auras);
+        var auras = context.PhasingAuras;
         if (auras.Count == 0)
             return;
 
@@ -111,8 +108,4 @@ public class PhaseExtractor : ISniffCandidateExtractor
         { End: not 0 } => ExtractionConfidence.High,
         _ => ExtractionConfidence.Medium
     };
-
-    // (what ends by itself is of a cast)
-    private bool IsPhasing(uint spell) => !spells.HasEnd(spell) && spells.HasAura(spell, a => a is SpellAuraType.Phase or SpellAuraType.PhaseGroup or SpellAuraType.PhaseAlwaysVisible or
-        SpellAuraType.ModInvisibilityDetect or SpellAuraType.ModInvisibility);
 }

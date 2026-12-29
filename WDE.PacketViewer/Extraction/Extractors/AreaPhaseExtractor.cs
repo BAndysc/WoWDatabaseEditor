@@ -55,8 +55,9 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             if (ofSpells.TryGetValue(phase.Phase, out var spell))
             {
-                if (context.IncludeExisting || !known.ContainsKey(phase.Phase))
-                    result.Add(OfSpell(phase, spell));
+                // (who gets into the vehicle has the phase, and there is nothing to write)
+                if (context.IncludeExisting || !known.ContainsKey(phase.Phase) && !spells.IsBoarding(spell))
+                    result.Add(OfSpell(phase, spell, context.PhasingAuras.GetValueOrDefault(spell)));
             }
             // nothing to write of these, and a zone can have a hundred of them
             else if (phase.Conditions.Count == 0 && phase.OnlySeenWithQuest == null && !known.ContainsKey(phase.Phase))
@@ -120,7 +121,10 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     private static bool StartIsUnknown(FoundPhase phase) => phase is { Begin: null, FromTheStart: false };
 
     /// <summary>The spell gives it, phase_area would give it to everybody in the zone.</summary>
-    private SniffCandidate OfSpell(FoundPhase phase, uint spell)
+    /// <param name="phase">of the player</param>
+    /// <param name="spell">gives it</param>
+    /// <param name="aura">how the player got the aura of the spell, null = not known</param>
+    private SniffCandidate OfSpell(FoundPhase phase, uint spell, SeenPlayerAura? aura)
     {
         var subject = $"Phase {parameters.Named("PhaseParameter", phase.Phase)}";
         return new SniffCandidate
@@ -128,7 +132,9 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             Id = $"areaphase:{phase.Phase}", Kind = Kind, Confidence = ExtractionConfidence.Low, Subject = subject,
             Packets = phase.Packets.Take(SniffCandidate.MaxPackets).ToList(),
             Title = $"{subject} in zone {Zone(phase.Zone)} comes from {spells.Named(spell)}",
-            Notes = ["An aura of the player gives the phase: the script which casts the spell is needed, and no row for the area"],
+            Notes = [aura is { Caster: null, IsOfPlayer: false }
+                ? "An aura of the player gives the phase, and nobody casts it: the row of that aura in spell_area is needed (see its own suggestion), and none for the phase"
+                : "An aura of the player gives the phase: the script which casts the spell is needed, and no row for the area"],
             Details = new { zone = phase.Zone, spell }
         };
     }

@@ -8,9 +8,11 @@ using WDE.Common.Services;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Phases;
 using WDE.PacketViewer.Extraction.Pools;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
@@ -122,6 +124,18 @@ public sealed class SniffExtractionContext
     public IReadOnlySet<uint> SeenAuras => field ??= Creatures.SelectMany(c => c.Sightings).Select(s => s.Info.State).OfType<SniffCreatureState>().SelectMany(s => s.Auras).ToHashSet();
 
     public SeenHits Hits => field ??= new SeenHits(Sniffs.Select(s => s.Events));
+
+    /// <summary>The auras of the players which change what they see, by the spell.</summary>
+    public IReadOnlyDictionary<uint, SeenPlayerAura> PhasingAuras => field ??= FindPhasingAuras();
+
+    private Dictionary<uint, SeenPlayerAura> FindPhasingAuras()
+    {
+        var auras = new Dictionary<uint, SeenPlayerAura>();
+        foreach (var sniff in Sniffs)
+            if (sniff.PlayerGuid is { } player)
+                SeenPlayerAura.Read(sniff.Events, sniff.Areas, player.ToHexString(), Spells.IsPhasing, auras);
+        return auras;
+    }
 
     public SwitchedAuras SwitchedAuras => field ??= new SwitchedAuras(Sniffs.Select(s => s.Events));
 

@@ -213,6 +213,10 @@ internal static class SpellServiceExtensions
     /// <summary>The caster gets into a vehicle.</summary>
     public static bool IsBoarding(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a == SpellAuraType.ControlVehicle);
 
+    /// <summary>The target sees other things as long as it has the aura. What ends by itself is of a cast, and a ride ends when the player gets off.</summary>
+    public static bool IsPhasing(this IDbcSpellService spells, uint spell) => !spells.HasEnd(spell) && !spells.IsBoarding(spell) && spells.HasAura(spell, a =>
+        a is SpellAuraType.Phase or SpellAuraType.PhaseGroup or SpellAuraType.PhaseAlwaysVisible or SpellAuraType.ModInvisibilityDetect or SpellAuraType.ModInvisibility);
+
     /// <summary>One of its effects gives such an aura.</summary>
     public static bool HasAura(this IDbcSpellService spells, uint spell, Func<SpellAuraType, bool> isMeant)
     {
