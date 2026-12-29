@@ -63,8 +63,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (path.Confidence != ExtractionConfidence.High && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
                 continue;
 
-            // it walks because of a player, a scene does that; or its script lets it run away and removes it
-            if (path.Shape == PatrolShape.Partial && (context.EscortedEntries.Contains(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left)))
+            // it walks because of a player, a scene does that; or its script lets it run away and removes it; or it goes home from where a vehicle brought it
+            if (path.Shape == PatrolShape.Partial && (context.EscortedEntries.Contains(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left) || units.TrueForAll(GotOffVehicle)))
                 continue;
 
             var walker = new Walker(units, path);
@@ -83,6 +83,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 result.Add(WithoutSpawn(walker, summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry)));
         }
     }
+
+    private static bool GotOffVehicle(SniffedObject unit) => unit.Sightings.Exists(s => s.Info.EventCounts.ContainsKey(SniffEventType.VehicleExit));
 
     /// <summary>The path of a spawn: the one of the walker, or an unseen one which stands on its path.</summary>
     /// <returns>null = the spawn has a path already, or needs none</returns>
