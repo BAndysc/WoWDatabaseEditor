@@ -484,7 +484,7 @@ float SampleCascadeLit(int cascade, vec3 biasedPos, float constBias)
 // (lighting() computes N.L as dot(-normal, lightDir), so the surface faces the light when
 // dot(normal, -lightDir) > 0). Returns 1.0 (fully lit) when shadows are disabled or beyond the last
 // split. To hide the hard seam where cascades meet, the last shadowCascadeBlend fraction of each
-// cascade's range cross-fades into the next (larger) cascade.
+// cascade's range cross-fades into the next (larger) cascade, and the last one into the light.
 float SampleCascadedShadow(vec3 worldPos, vec3 normal)
 {
 	if (cascadeCount <= 0)
@@ -517,7 +517,7 @@ float SampleCascadedShadow(vec3 worldPos, vec3 normal)
 	// cross-fade into the next cascade across a band at this cascade's far edge so the resolution
 	// jump isn't a visible line. The band is shadowCascadeBlend of the cascade's own [near,far] range.
 	float fade = clamp(shadowCascadeBlend, 0.0, 0.5);
-	if (fade > 0.0 && cascade < cascadeCount - 1)
+	if (fade > 0.0)
 	{
 		float nearSplit = cascade == 0 ? 0.0 : cascadeSplits[cascade - 1];
 		float farSplit = cascadeSplits[cascade];
@@ -525,7 +525,8 @@ float SampleCascadedShadow(vec3 worldPos, vec3 normal)
 		if (viewDepth > bandStart)
 		{
 			float t = clamp((viewDepth - bandStart) / max(farSplit - bandStart, 1e-4), 0.0, 1.0);
-			lit = mix(lit, SampleCascadeLit(cascade + 1, biasedPos, constBias), t);
+			// (behind the last one there are no shadows)
+			lit = mix(lit, cascade < cascadeCount - 1 ? SampleCascadeLit(cascade + 1, biasedPos, constBias) : 1.0, t);
 		}
 	}
 	return lit;
