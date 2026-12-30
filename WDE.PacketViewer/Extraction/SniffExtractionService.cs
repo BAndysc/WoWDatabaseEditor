@@ -8,6 +8,7 @@ using WDE.Common.DBC;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
@@ -112,7 +113,7 @@ public class SniffExtractionService
         {
             if (candidate is not { Kind: AmbientExtractor.KindName, Drafts.Count: 0, CreateQuery: null } || toDo[candidate.Entry].FirstOrDefault() is not { } ofCreature)
                 return false;
-            ofCreature.Notes.AddRange(candidate.Notes.Except(ofCreature.Notes).ToList());
+            DraftQuestion.Add(ofCreature.Notes, candidate.Notes);
             return true;
         });
     }
