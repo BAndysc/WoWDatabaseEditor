@@ -19,6 +19,8 @@ internal sealed partial class FightRecorder
         public long? FoughtUntil;
         /// <summary>When its last fight went on after a short break.</summary>
         public long? WentOnAt;
+        /// <summary>By their auras.</summary>
+        public Dictionary<uint, long> StunnedSince { get; } = [];
         public long? SpawnedAt;
         /// <summary>Since then the player sees it: what it began before is not known. null = it was seen since its spawn, or since the beginning of the sniff.</summary>
         public long? SeenSince;

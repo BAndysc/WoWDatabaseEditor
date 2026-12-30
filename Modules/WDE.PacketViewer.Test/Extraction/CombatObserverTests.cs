@@ -339,6 +339,26 @@ public class CombatObserverTests
         Assert.That((seen.First.Single(), seen.Repeat), Is.EqualTo((first, repeat)));
     }
 
+    [TestCase(SpellAuraType.ModStun, 40000, new[] { 10000 })]
+    [TestCase(SpellAuraType.ModStun, 25500, new[] { 10000, 34000 }, Description = "a short one")]
+    [TestCase(SpellAuraType.ModResistance, 40000, new[] { 10000, 34000 })]
+    public void APauseWithAStunIsNoPauseOfASpell(SpellAuraType aura, int end, int[] repeat)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Charge).Returns(true);
+        spells.GetSpellEffectsCount(Charge).Returns(1);
+        spells.GetSpellAuraType(Charge, 0).Returns(aura);
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, 4000, Cleave);
+        Add(SniffEventType.SpellCast, 14000, Cleave);
+        Add(SniffEventType.AuraApplied, 24000, Charge);
+        sniff.Events[^1].DurationMs = 20000;
+        Add(SniffEventType.AuraRemoved, end, Charge);
+        Add(SniffEventType.SpellCast, 48000, Cleave);
+        Add(SniffEventType.CombatExit, 50000);
+        Assert.That(Observe(spells).Spells[Cleave].Repeat, Is.EqualTo(repeat));
+    }
+
     [Test]
     public void SeveralCastsAtOnceAreOneStepOfAPair()
     {

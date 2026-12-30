@@ -62,6 +62,9 @@ internal static class SpellServiceExtensions
     public static bool CastsNothing(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && !spells.TriggeredSpells(spell).Any()
         && !spells.HasEffect(spell, e => e is SpellEffectType.Dummy or SpellEffectType.ScriptEffect or SpellEffectType.ApplyAura);
 
+    /// <summary>Whoever has it can't cast.</summary>
+    public static bool IsStun(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a is SpellAuraType.ModStun or SpellAuraType.ModStunDisableGravity);
+
     /// <summary>Whoever has it can't act or go away: a step of a scene, for a short time.</summary>
     public static bool HoldsFast(this IDbcSpellService spells, uint spell) => spells.HasAura(spell, a => a is SpellAuraType.ModStun or SpellAuraType.ModRoot or SpellAuraType.ModRoot2 or SpellAuraType.ModConfuse
         or SpellAuraType.ModStunDisableGravity or SpellAuraType.ModRootDisableGravity);

@@ -256,8 +256,21 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             RecordOf(entry).Deaths++;
     }
 
+    /// <summary>A shorter one hardly moves the next cast.</summary>
+    private const int LeastStunMs = 2000;
+
+    /// <summary>What was due in the meantime comes when the stun is over: that is no pause of a timer.</summary>
+    private void FollowStuns(Unit unit, SniffEvent e)
+    {
+        if (e is { Type: SniffEventType.AuraApplied, Spell: { } stun } && spells.IsStun(stun))
+            unit.StunnedSince.TryAdd(stun, e.TimeMs);
+        else if (e is { Type: SniffEventType.AuraRemoved, Spell: { } ended } && unit.StunnedSince.Remove(ended, out var since) && e.TimeMs - since >= LeastStunMs)
+            unit.Fight?.WentOn.Add(e.TimeMs);
+    }
+
     private void AddEvent(Unit unit, uint entry, SniffEvent e)
     {
+        FollowStuns(unit, e);
         var fight = unit.Fight;
         if (e.Type == SniffEventType.Chat)
             unit.SpokeAt = e.TimeMs;
