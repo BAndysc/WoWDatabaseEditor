@@ -72,7 +72,8 @@ public sealed class ReplayUnitFrames
     }
 
     /// <summary>Has to be called in the GUI of the frame.</summary>
-    public UnitFrameClick Draw()
+    /// <param name="isAlone">no other replay shows frames now</param>
+    public UnitFrameClick Draw(bool isAlone)
     {
         var time = scene.Clock.Time;
         var clicked = UnitFrameClick.None;
@@ -82,7 +83,7 @@ public sealed class ReplayUnitFrames
         {
             var view = gameContext.Engine.GameView.ViewRect;
             var line = ImGui.GetFontSize();
-            var at = new Vector2(view.X + line * FromEdge, view.Y + line * (BelowToolbar + replayNumber * NextReplay));
+            var at = new Vector2(view.X + line * FromEdge, view.Y + line * (BelowToolbar + (isAlone ? 0 : replayNumber * NextReplay)));
             DrawFrame(player, time, at, line, ref clicked);
             if (scene.GetObject(player).Target.GetValueAt(time) is var target && target != scene.Replay.PlayerGuid && FindShown(target, time) is >= 0 and var other)
                 DrawFrame(other, time, at + new Vector2(line * (Width + Gap * 2), 0), line, ref clicked);
@@ -180,11 +181,12 @@ public sealed class ReplayUnitFrames
             clicked = new UnitFrameClick(-1, spell);
     }
 
-    /// <summary>The game hides those which are always there.</summary>
+    /// <summary>The game hides those which are always there and can't know those which its data doesn't have.</summary>
     private bool IsShown(uint aura)
     {
         if (!isShownAura.TryGetValue(aura, out var shown))
-            isShownAura[aura] = shown = (spells.GetAttributes<SpellAttr0>(aura) & (SpellAttr0.Passive | SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog)) == 0
+            isShownAura[aura] = shown = spells.Exists(aura)
+                                        && (spells.GetAttributes<SpellAttr0>(aura) & (SpellAttr0.Passive | SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog)) == 0
                                         && (spells.GetAttributes<SpellAttr1>(aura) & SpellAttr1.NoAuraIcon) == 0;
         return shown;
     }
