@@ -4,6 +4,8 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Services;
+using WDE.PacketViewer.Processing.Processors;
+using WDE.PacketViewer.Processing;
 using WDE.SniffRenderer.Rendering;
 using Written = parser::WowPacketParser.Proto;
 
@@ -56,6 +58,37 @@ public class ReplayJournalTests
         {
             "Loot of unknown (299): item (50)", "Got item (60) x2", "30 experience for unknown (299)"
         }));
+    }
+
+    // two lines at once, each with what was sent before it, and a sound of nobody who speaks
+    private static SniffPackets TwoLinesAtOnce(Written.UniversalGuid wolf) => new SniffPackets()
+        .Create(0, wolf, 100, 100, 10)
+        .Add(1000, p => p.PlayObjectSound = new Written.PacketPlayObjectSound { Source = wolf, Sound = 7 })
+        .Add(1000, p => p.Chat = new Written.PacketChat { Sender = wolf, Text = "Woof" })
+        .Add(1000, p => p.Chat = new Written.PacketChat { Sender = wolf, Text = "Grr" })
+        .Add(5000, p => p.PlayObjectSound = new Written.PacketPlayObjectSound { Source = wolf, Sound = 8 })
+        .Add(6000, p => p.ClientAreaTrigger = new Written.PacketClientAreaTrigger { AreaTrigger = 9, Enter = true })
+        .Add(7000, p => p.UpdateWorldState = new Written.PacketUpdateWorldState { WorldState = new Written.WorldState { Id = 10, Value = 3 } });
+
+    [Test]
+    public void AVoiceBelongsToOneLineAndOtherSoundsAreToldAlone()
+    {
+        var journal = Journal(TwoLinesAtOnce(SniffPackets.Creature(299, 5)).Build());
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
+        {
+            "unknown (299): Woof [sound 7]", "unknown (299): Grr", "Sound 8 of unknown (299)", "Entered area trigger 9", "World state 10 = 3"
+        }));
+    }
+
+    [Test]
+    public void OneLineOfTwoAtOnceHasTheSound()
+    {
+        var voices = new ChatEmoteSoundProcessor(Substitute.For<IDatabaseProvider>(), Substitute.For<IParsingSettings>());
+        TwoLinesAtOnce(SniffPackets.Creature(299, 5)).Feed(voices);
+
+        uint? VoiceOf(int number) => voices.GetSoundForChat(new WowPacketParser.Proto.PacketBase { Number = number });
+        Assert.That((VoiceOf(2), VoiceOf(3)), Is.EqualTo(((uint?)7, (uint?)null)));
     }
 
     [Test]

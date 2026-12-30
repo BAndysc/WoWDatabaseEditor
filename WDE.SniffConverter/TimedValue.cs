@@ -30,6 +30,14 @@ public class TimedValue<T>
         values.Add(value);
     }
 
+    /// <summary>The last change didn't come: something else happened before it</summary>
+    public void RemoveLast()
+    {
+        timestamps.RemoveAt(timestamps.Count - 1);
+        values.RemoveAt(values.Count - 1);
+        cursor = 0;
+    }
+
     /// <summary>What it was at first became known only later</summary>
     public void ReplaceFirst(T value) => values[0] = value;
 

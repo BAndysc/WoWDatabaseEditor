@@ -82,14 +82,17 @@ namespace WDE.PacketViewer.Processing.Processors
             return state;
         }
 
-        private bool HasJustHappened(PacketBase? a, PacketBase? b)
+        // the server sends them one after another, but not always in the same update of the world
+        private const int SameMomentMs = 250;
+
+        private static bool HasJustHappened(PacketBase? a, PacketBase? b)
         {
             if (a == null || b == null)
                 return false;
             
             var timeA = a.Value.Time.ToDateTime();
             var timeB = b.Value.Time.ToDateTime();
-            return Math.Abs((timeB - timeA).TotalMilliseconds) < 200;
+            return Math.Abs((timeB - timeA).TotalMilliseconds) < SameMomentMs;
         }
         
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketChat packet)
@@ -101,12 +104,14 @@ namespace WDE.PacketViewer.Processing.Processors
             {
                 chatPacketIdToEmote[basePacket.Number] = state.LastEmote!.Value.emote;
                 emotePacketIdToChatPacketId[state.LastEmote!.Value.packet.Number] = basePacket.Number;
+                state.LastEmote = null; // of one line, not also of the next one at the same time
             }
             
             if (HasJustHappened(state.LastSound?.packet, basePacket))
             {
                 chatPacketIdToSound[basePacket.Number] = state.LastSound!.Value.sound;
                 soundPacketIdToChatPacketId[state.LastSound!.Value.packet.Number] = basePacket.Number;
+                state.LastSound = null;
             }
 
             numberToChat[basePacket.Number] = packet;

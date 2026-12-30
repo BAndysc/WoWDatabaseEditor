@@ -53,7 +53,7 @@ public sealed class ReplayJournal
     private readonly string?[] texts;
 
     // the server sends the voice of a line right after or before the line
-    private const long VoiceMs = 100;
+    private const long VoiceMs = 250;
 
     public ReplayJournal(SniffReplay replay, ReplayNames names)
     {
@@ -95,7 +95,7 @@ public sealed class ReplayJournal
         {
             var (time, worldEvent) = replay.WorldEvents.GetEntry(i);
             if (worldEvent.Kind == SniffWorldEventKind.Sound && replay.AllObjects.TryGetValue(worldEvent.Source, out var speaker) &&
-                FindText(speaker, time) is var text and >= 0)
+                FindText(worldEvent.Source, speaker, time, voices) is var text and >= 0)
                 voices[(worldEvent.Source, text)] = worldEvent.Id;
             else
                 lines.Add(new JournalLine(time, worldEvent.Packet, worldEvent.Kind == SniffWorldEventKind.WorldState ? JournalLineKind.WorldState : JournalLineKind.World,
@@ -104,11 +104,16 @@ public sealed class ReplayJournal
         return voices;
     }
 
-    // what they say at a time, -1 = nothing
-    private static int FindText(SniffObject speaker, long time)
+    // the line of a voice, -1 = none: the one before it, unless that has its voice already, else the one after it
+    private static int FindText(UniversalGuid guid, SniffObject speaker, long time, Dictionary<(UniversalGuid, int), uint> voices)
     {
-        int last = speaker.Chats.GetIndexAt(time + VoiceMs);
-        return last >= 0 && speaker.Chats.GetEntry(last) is var (said, message) && !message.IsEmpty && time - said <= VoiceMs ? last : -1;
+        int before = speaker.Chats.GetIndexAt(time);
+        if (IsSaidAt(before) && !voices.ContainsKey((guid, before)))
+            return before;
+        return IsSaidAt(before + 1) ? before + 1 : -1;
+
+        bool IsSaidAt(int text) => text >= 0 && text < speaker.Chats.Count && speaker.Chats.GetEntry(text) is var (said, message) &&
+                                   !message.IsEmpty && Math.Abs(time - said) <= VoiceMs;
     }
 
     public int Count => lines.Count;
