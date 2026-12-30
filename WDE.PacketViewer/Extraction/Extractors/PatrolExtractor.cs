@@ -134,7 +134,12 @@ public class PatrolExtractor : ISniffCandidateExtractor
         verdict.AtMost(path.Confidence);
         await Judge(context, walker, spawn, existing is { Count: > 1 }, stops, walkTogether, verdict);
         notes.AddRange(verdict.Notes);
-        if (path.Confidence != ExtractionConfidence.Low && WalkedSpawns.Doubles(context, unit, path, spawn.Guid) is { Count: > 0 } twins)
+        List<ICreature> onPath = path.Confidence == ExtractionConfidence.Low ? [] : WalkedSpawns.Doubles(context, unit, path, spawn.Guid);
+        var unseen = onPath.ToLookup(s => WalkedSpawns.AreSideBySide(new Vector3(s.X, s.Y, s.Z), new Vector3(spawn.X, spawn.Y, spawn.Z)));
+        if (unseen[true].ToList() is { Count: > 0 } beside)
+            notes.Add($"{beside.First(ShownItems.InNote, s => $"Spawn {s.Guid}", ", ")} of the entry {(beside.Count == 1 ? "stands" : "stand")} right beside this one and {(beside.Count == 1 ? "was" : "were")} not seen: " +
+                      "probably they walk together, then they need a formation");
+        if (unseen[false].ToList() is { Count: > 0 } twins)
             notes.Add($"{twins.First(ShownItems.InNote, t => $"Spawn {t.Guid}", ", ")} of the entry {(twins.Count == 1 ? "has its" : "have their")} place on this path and {(twins.Count == 1 ? "was" : "were")} not seen: " +
                       "probably the same creature was added more than once, delete what is too much");
 

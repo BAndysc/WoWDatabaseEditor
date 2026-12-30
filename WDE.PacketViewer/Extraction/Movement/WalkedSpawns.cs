@@ -26,6 +26,14 @@ internal static class WalkedSpawns
     public static List<ICreature> Doubles(SniffExtractionContext context, SniffedObject walker, PatrolPath path, uint owner) =>
         path.Shape == PatrolShape.Partial ? [] : Find(context, walker, path, s => s.Guid != owner && !s.MovementType.HasPath());
 
+    /// <summary>In yards: closer they are the same spot.</summary>
+    private const float SameSpot = 0.5f;
+    /// <summary>In yards: who walks with another one is not farther away.</summary>
+    private const float NextTo = 6;
+
+    /// <summary>Whether one stands beside the other: nobody adds a creature twice like that, it is somebody who walks with it.</summary>
+    public static bool AreSideBySide(Vector3 one, Vector3 other) => Vector3.Distance(one, other) is > SameSpot and <= NextTo;
+
     private static List<ICreature> Find(SniffExtractionContext context, SniffedObject walker, PatrolPath path, Func<ICreature, bool> isWanted)
     {
         var seen = context.Creatures.Where(c => c.Entry == walker.Entry).Select(c => c.DatabaseGuid).ToHashSet();
