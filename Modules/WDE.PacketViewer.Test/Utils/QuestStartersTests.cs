@@ -13,10 +13,26 @@ public class QuestStartersTests
     public void AnAutomaticQuestIsAcceptedOnceAndHasTheGiverOfItsWindow()
     {
         var quests = new QuestStarters();
-        quests.Offered(Quest, Dampwick);
+        Offer(quests, false);
         Assert.That(quests.Accept(Quest, default, out var giver));
         Assert.That(giver?.Entry, Is.EqualTo(Dampwick.Entry));
         Assert.That(quests.Accept(Quest, default, out _), Is.False, "the window is closed once more");
+    }
+
+    [Test]
+    public void TheWindowGivesAnAutomaticQuest()
+    {
+        var quests = new QuestStarters();
+        Assert.That(Offer(quests, true));
+        Assert.That(Offer(quests, true), Is.False, "the window is opened once more");
+        Assert.That(quests.Accept(Quest, Dampwick, out _), Is.False, "the client only confirms it");
+        Assert.That(quests.Accept(Quest, Dampwick, out _), "given up and taken again");
+    }
+
+    private static bool Offer(QuestStarters quests, bool isAutomatic)
+    {
+        var window = new PacketQuestGiverQuestDetails { QuestId = Quest, QuestGiver = Dampwick, AutoAccept = isAutomatic };
+        return quests.Offered(in window);
     }
 
     [Test]

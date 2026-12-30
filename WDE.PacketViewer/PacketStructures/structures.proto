@@ -1189,6 +1189,8 @@ message PacketQuestGiverQuestDetails {
   uint32 questId = 1;
   repeated QuestEmote emotes = 2;
   UniversalGuid questGiver = 3;
+  // the player has the quest as soon as the window opens
+  bool autoAccept = 4;
 }
 
 message LootItem {

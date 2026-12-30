@@ -1,4 +1,5 @@
 using WDE.Common.Database;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
@@ -36,9 +37,17 @@ public partial class SniffReplayBuilder
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
     {
-        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestAccepted(basePacket.Number, packet.QuestId));
+        if (questStarters.Accept(packet.QuestId, packet.QuestGiver, out _))
+            AddAcceptedQuest(in basePacket, packet.QuestId);
         return base.Process(in basePacket, in packet);
+    }
+
+    private readonly QuestStarters questStarters = new();
+
+    private void AddAcceptedQuest(ref readonly PacketBase basePacket, uint quest)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestAccepted(basePacket.Number, quest));
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestComplete packet)

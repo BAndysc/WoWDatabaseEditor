@@ -295,8 +295,9 @@ public unsafe partial class SniffEventCollector
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
         QuestWindows.Add(new QuestWindow(basePacket.Number, QuestTextKind.Details, packet.QuestId, new QuestTextRow(null, EmotesOf(packet.Emotes.AsSpan())) { Build = gameBuild }));
-        questStarters.Offered(packet.QuestId, packet.QuestGiver);
         Add(basePacket, SniffEventType.QuestDetails, packet.QuestGiver).Quest = packet.QuestId;
+        if (questStarters.Offered(in packet))
+            Add(basePacket, SniffEventType.QuestAccept, packet.QuestGiver).Quest = packet.QuestId;
         return base.Process(in basePacket, in packet);
     }
 

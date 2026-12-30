@@ -18,6 +18,8 @@ public partial class SniffReplayBuilder
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
     {
         ShowQuest(in basePacket, PlayerUpdateKind.QuestOffered, packet.QuestId, null, packet.QuestGiver, EmotesOf(packet.Emotes.AsSpan()));
+        if (questStarters.Offered(in packet))
+            AddAcceptedQuest(in basePacket, packet.QuestId);
         return base.Process(in basePacket, in packet);
     }
 

@@ -442,22 +442,25 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
         {
-            questStarters.Offered(packet.QuestId, packet.QuestGiver);
+            if (questStarters.Offered(in packet))
+                AddAcceptedQuest(in basePacket, packet.QuestId, packet.QuestGiver);
             return base.Process(in basePacket, in packet);
         }
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverAcceptQuest packet)
         {
-            if (!questStarters.Accept(packet.QuestId, packet.QuestGiver, out var giver))
-                return base.Process(in basePacket, in packet);
+            if (questStarters.Accept(packet.QuestId, packet.QuestGiver, out var giver))
+                AddAcceptedQuest(in basePacket, packet.QuestId, giver);
+            return base.Process(in basePacket, in packet);
+        }
+
+        private void AddAcceptedQuest(ref readonly PacketBase basePacket, uint quest, UniversalGuid? giver) =>
             Event(basePacket, EventType.QuestAccepted)
-                .SetDescription($"Quest {packet.QuestId} accepted")
+                .SetDescription($"Quest {quest} accepted")
                 .AddActor(giver)
                 .AddActor(playerGuidFollower.PlayerGuid)
                 .SetTimeFactor(0.4f)
                 .Push();
-            return base.Process(in basePacket, in packet);
-        }
 
         private PacketClientQuestGiverChooseReward? lastChooseReward;
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientQuestGiverChooseReward packet)
