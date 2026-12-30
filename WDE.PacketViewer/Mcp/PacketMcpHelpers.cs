@@ -19,7 +19,8 @@ internal static class PacketMcpHelpers
         return packetDocument;
     }
 
-    /// <summary>Waits until the document is neither loading the sniff nor filtering packets.</summary>
+    /// <summary>Waits until the document is neither loading the sniff nor filtering packets. Fails when the sniff
+    /// couldn't be loaded.</summary>
     public static async Task WaitUntilIdle(PacketDocumentViewModel document, CancellationToken token)
     {
         while (document.LoadingInProgress || document.FilteringInProgress)
@@ -27,6 +28,8 @@ internal static class PacketMcpHelpers
             token.ThrowIfCancellationRequested();
             await Task.Delay(50, token);
         }
+        if (document.LoadError is { } error)
+            throw new McpToolException($"'{document.Title}' has no packets, it couldn't be loaded: {error}");
     }
 
     /// <summary>Sets the filter text and applies it exactly like the user typing it and pressing apply.</summary>
