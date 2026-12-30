@@ -7,6 +7,7 @@ using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Pools;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction;
@@ -83,11 +84,14 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
                 verdict.AtMost(ExtractionConfidence.Medium, area is { } wandered
                     ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
                     : item.First.Spawned ? "It appeared here and walked away" : "It was moving: the first seen position is not its home");
-            if (area == null && !hasPath && IsOnTheWay(place))
+            var wave = area == null && !hasPath ? WaveAt(place) : [];
+            if (wave.Count > 0)
+                verdict.HasNoHome($"{wave.Count} of them appeared on this very point (packets {wave.First(ShownItems.InNote, one => $"{one.First.FirstPacket}")}) soon after each other and went away: a wave, which a script or an event sends");
+            else if (area == null && !hasPath && IsOnTheWay(place))
                 verdict.HasNoHome("It went away and no path was found: where it belongs is not known, or a script moves it");
             // (who was seen going around its home does not belong to a spawn far away from there)
-            if (nearest is { } free && (area is not { } around || free.Yards <= around.Distance + WanderDistanceOf(item.Entry, free.Guid) + BesideArea))
-                verdict.IsKnown($"Probably the spawn {free.Guid}, {free.Yards:0} yd away, which was not seen elsewhere");
+            if (wave.Count == 0 && nearest is { } free && (area is not { } around || free.Yards <= around.Distance + WanderDistanceOf(item.Entry, free.Guid) + BesideArea))
+                verdict.IsKnown($"Probably the spawn {free.Guid}, {free.Distance}, which was not seen elsewhere");
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
                 verdict.AtMost(ExtractionConfidence.Low, "The player escorted a creature of the entry: probably another player escorts this one");
         }
@@ -98,10 +102,35 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         else if (!hasPool && AppearedFor(place) is { } taken)
             verdict.AtMost(ExtractionConfidence.Medium, $"It appeared {taken.AfterMs.Seconds()} after another one of the entry was taken {taken.Yards:0} yd away: probably only some of the places have one at a time, then they need a pool");
         else if (!item.IsGameObject && nearest is { } wanderer && WanderDistanceOf(item.Entry, wanderer.Guid) is > 0 and var distance && wanderer.Yards <= distance + BesideArea)
-            verdict.IsKnown($"Probably the spawn {wanderer.Guid}, {wanderer.Yards:0} yd away, which was not seen elsewhere: in the database it wanders up to {distance:0} yd, and gets near this place. If it stands here, move it");
+            verdict.IsKnown($"Probably the spawn {wanderer.Guid}, {wanderer.Yards:0} yd away, which was not seen elsewhere: in the database it wanders up to {distance:0} yd{(wanderer.Yards <= distance ? ", and gets near this place" : "")}. If it stands here, move it");
         // (an empty place of a node is nothing special)
         else if (!isNode && pool is not { IsOfSpot: true } && nearest is { } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
+    }
+
+    /// <summary>With fewer it can be a respawn.</summary>
+    private const int LeastInWave = 3;
+
+    /// <summary>A usual creature is not back that soon after its death.</summary>
+    private const int LongestWavePauseMs = 60000;
+
+    /// <param name="Unit">which appeared</param>
+    /// <param name="TimeMs">when</param>
+    private readonly record struct Arrival(SniffedObject Unit, long TimeMs);
+
+    /// <summary>All of the entry which appeared on the point while the player watched, soon after each other, and went away.</summary>
+    /// <returns>empty = no wave</returns>
+    private IReadOnlyList<SniffedObject> WaveAt(SeenPlace place)
+    {
+        var item = place.Units[0];
+        if (item.IsGameObject || !item.First.Spawned || ScenePosition.Of(item.First.FirstPosition) is not { } from)
+            return [];
+        // (not their homes: after a fight that is where they stood then)
+        var all = context.Creatures.Where(c => c.Entry == item.Entry && c.Map == item.Map && !c.IsSummon && c.First.Spawned && c.Sightings[0].Sniff == item.Sightings[0].Sniff
+                && c.First.EventCounts.ContainsKey(SniffEventType.Move) && ScenePosition.Of(c.First.FirstPosition) is { } at && at.DistanceTo(from) <= SharedSpots.SameSpot)
+            .Select(c => new Arrival(c, context.Sniffs[c.Sightings[0].Sniff].EventsByGuid[c.GuidString].FirstOrDefault(e => e.Type == SniffEventType.Spawn)?.TimeMs ?? 0)).OrderBy(a => a.TimeMs).ToList();
+        var soon = all.Skip(1).Zip(all, (next, last) => next.TimeMs - last.TimeMs).Count(pause => pause <= LongestWavePauseMs);
+        return all.Count >= LeastInWave && soon * 2 >= all.Count - 1 ? [.. all.Select(a => a.Unit)] : [];
     }
 
     /// <summary>It was seen going far from one place to another, and not on a path.</summary>
@@ -150,7 +179,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var item = place.Units[0];
         return context.SpawnsOf(item).ToList() is [var only] && only.Map == item.Map
                && !context.Creatures.Exists(c => c.Entry == item.Entry && !place.Units.Contains(c) && place.Units.Exists(u => SniffExtractionContext.Overlap(u, c)))
-            ? new FreeSpawn(only.Guid, Vector3.Distance(only.Position, place.Position)) : null;
+            ? new FreeSpawn(only.Guid, Vector3.Distance(only.Position, place.Position), Vector3.Distance(only.Position, place.Position)) : null;
     }
 
     /// <summary>Whether something of the entry is on the same spot already, or only very far away.</summary>

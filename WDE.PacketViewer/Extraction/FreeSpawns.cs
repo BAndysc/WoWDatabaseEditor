@@ -7,7 +7,14 @@ namespace WDE.PacketViewer.Extraction;
 
 /// <param name="Guid">of a spawn which was not seen</param>
 /// <param name="Yards">from what was seen, at its closest</param>
-internal readonly record struct FreeSpawn(uint Guid, float Yards);
+/// <param name="YardsAtFirst">from where it was seen first</param>
+internal readonly record struct FreeSpawn(uint Guid, float Yards, float YardsAtFirst)
+{
+    private const float SameDistance = 3;
+
+    /// <summary>e.g. "18 yd from its way (45 yd from here)"</summary>
+    public string Distance => YardsAtFirst - Yards < SameDistance ? $"{Yards:0} yd away" : $"{Yards:0} yd from its way ({YardsAtFirst:0} yd from here)";
+}
 
 /// <summary>Tells which spawns that nobody was matched to are maybe the creatures without a spawn. Each is the one of the closest creature: two which were there at once can't both be it.</summary>
 /// <param name="freeOf">the spawns of the entry of one which it can be, and which were not seen</param>
@@ -21,7 +28,7 @@ internal sealed class FreeSpawns(Func<SniffedObject, IEnumerable<PlacedSpawn>> f
     /// <param name="units">all of one entry without a spawn</param>
     public void Add(IEnumerable<SniffedObject> units)
     {
-        var pairs = units.SelectMany(unit => freeOf(unit).Select(spawn => new Pair(unit, new FreeSpawn(spawn.Guid, Yards(unit, spawn.Position)))))
+        var pairs = units.SelectMany(unit => freeOf(unit).Select(spawn => new Pair(unit, new FreeSpawn(spawn.Guid, Yards(unit, spawn.Position), unit.Position is { } first ? Vector3.Distance(first, spawn.Position) : float.MaxValue))))
             .Where(pair => pair.Spawn.Yards <= farthest).OrderBy(pair => pair.Spawn.Yards);
         var taken = new Dictionary<uint, List<SniffedObject>>();
         foreach (var (unit, spawn) in pairs)
