@@ -155,6 +155,7 @@ public class StoryBuilderTests
         var parts = Build(part, Suggest("coverage", Driver), Suggest("vehicle", Wagon)).Single().Chapters.Single().Parts;
         Assert.That(parts.Select(p => p.Candidate.Kind), Is.EqualTo(new[] { "scene", "vehicle" }));
         Assert.That(parts[0].Candidate.Scene!.Actors, Is.EqualTo(new[] { Guid(Driver), Guid(Wolf) }), "who only is there has nothing to do");
+        Assert.That(parts[0].Candidate.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on", $"0:04  npc{Wolf}: Grr" }));
     }
 
     [TestCase("New line", 1)]

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -18,11 +19,11 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff</param>
     /// <param name="scene">of a quest</param>
-    /// <param name="facts">what happens in it</param>
+    /// <param name="title">what the player does</param>
     /// <param name="parts">the suggestions which are there for it</param>
     /// <param name="database">of the actors</param>
     /// <returns>null = nothing is played, or one suggestion has all of it already</returns>
-    public static WholeScene? Of(int sniff, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IReadOnlyList<string> facts,
+    public static WholeScene? Of(int sniff, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, string title,
         IReadOnlyList<SniffCandidate> parts, IStoryDatabase database)
     {
         var actors = scene.FirstActors.Where(guid => objects.GetValueOrDefault(guid) is { IsCreature: true }).ToList();
@@ -32,11 +33,16 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         var (from, to) = (scene.Trigger.Packet, scene.Ranges[0].To);
         var acting = new HashSet<string>();
         var (isPlayed, isNew) = (false, false);
+        var lines = new List<string>();
         for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
             if (events[i] is { Guid: { } guid } e && actors.Contains(guid))
             {
                 isPlayed |= e.Type == SniffEventType.Chat || StoryFacts.IsLongMove(e);
-                isNew |= e.Type == SniffEventType.Chat && !(e.Text is { } line && database.IsScripted(line));
+                if (e is { Type: SniffEventType.Chat, Text: { } line })
+                {
+                    isNew |= !database.IsScripted(line);
+                    lines.Add($"{TimeSpan.FromMilliseconds(e.TimeMs - scene.Trigger.TimeMs):m\\:ss}  {database.Object(objects[guid].Entry, false)}: {line}");
+                }
                 if (e.Type is SniffEventType.Chat or SniffEventType.Move or SniffEventType.SpellCast or SniffEventType.SpellCastStart or SniffEventType.Emote)
                     acting.Add(guid);
             }
@@ -56,8 +62,9 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         {
             Id = $"story:{scene.Quest}:{scene.Step}:{scene.Trigger.Packet}", Kind = SceneExtractor.KindName, Subject = "The whole scene", Quest = scene.Quest, Confidence = ExtractionConfidence.Medium,
             Title = $"The whole scene: {actors.Count} {(actors.Count == 1 ? "actor" : "actors")}, {string.Join(", ", entries.Take(ShownItems.InTitle).Select(entry => database.Object(entry, false)))}{(entries.Count > ShownItems.InTitle ? "..." : "")}",
-            SniffGuids = actors, Packets = [from, to], Scene = new SniffSceneRange(sniff, from, to, actors), Summary = facts,
-            Notes = [.. scenes.SelectMany(s => s.Notes).Distinct()]
+            SniffGuids = actors, Packets = [from, to], Scene = new SniffSceneRange(sniff, from, to, actors),
+            Summary = [.. StoryFacts.Of(events, objects, scene, database, hasLines: false), .. lines],
+            Notes = [$"What starts it: {title}"]
         };
         return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
     }

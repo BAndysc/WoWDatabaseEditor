@@ -57,7 +57,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
                 {
                     var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, database);
                     var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges);
-                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, scene, facts, [.. parts.Select(p => p.Candidate)], database) is { } whole)
+                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, scene, TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (facts.Count > 0 || parts.Count > 0)
                         chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });

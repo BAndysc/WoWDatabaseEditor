@@ -13,8 +13,8 @@ internal static class StoryFacts
 
     public static bool IsLongMove(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: >= LongMoveMs };
 
-    /// <summary>Of the first time when the player did it.</summary>
-    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryDatabase database)
+    /// <summary>Of the first time when the player did it. Without the lines, when the reader gets all of them.</summary>
+    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryDatabase database, bool hasLines = true)
     {
         var (from, to) = scene.Ranges[0];
         var (come, lines, boards) = (new List<uint>(), new List<SniffEvent>(), new List<string>());
@@ -40,7 +40,7 @@ internal static class StoryFacts
             facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => database.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
         facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
-        if (lines.Count > 0)
+        if (hasLines && lines.Count > 0)
             facts.Add($"{lines.Count} {(lines.Count == 1 ? "line" : "lines")}, the first one: \"{lines[0].Text}\"");
         return facts;
     }
