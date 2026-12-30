@@ -41,6 +41,19 @@ public class ScenePlaysStartTests
         Assert.That((start.Example.Spell, start.Plays), Is.EqualTo(((uint?)Ejected, 2)));
     }
 
+    [TestCase(62_000, "Hurry!", true)]
+    [TestCase(65_000, "Hurry!", false, Description = "at another moment")]
+    [TestCase(62_000, Line, false)]
+    public void AnotherLineAfterTheSameStartIsTold(long saidAt, string text, bool isTold)
+    {
+        var other = Said(saidAt);
+        other.Text = text;
+        SniffEvent[] events = [Spawn(10_000), Said(12_000), Spawn(60_000), other];
+        SceneStep[] steps = [new() { Kind = SceneStepKind.Talk, Entry = Goon, Time = 0, Text = Line }];
+        var variants = SceneLineVariants.Find(events, Goon, steps, SceneTrigger.Of(events[0])!, 12_000).ToList();
+        Assert.That(variants.SelectMany(v => v.Instead).Select(e => e.Text), isTold ? Is.EqualTo(new[] { text }) : Is.Empty);
+    }
+
     [Test]
     public void OnePlayTellsNothing() => Assert.That(ScenePlaysStart.Find(Events, Goon, [39_000]), Is.Empty);
 
