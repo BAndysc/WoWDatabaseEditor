@@ -71,6 +71,18 @@ public class SceneEndTests
         Assert.That(steps.Select(s => s.Packet), Is.EqualTo(new[] { 1, 9 }));
     }
 
+    [Test]
+    public void ALongWayIsNoFear()
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Spell).Returns(true);
+        spells.GetSpellEffectsCount(Spell).Returns(1);
+        spells.GetSpellAuraType(Spell, 0).Returns(SpellAuraType.ModConfuse);
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Move, Entry = A, Actor = "a", Time = 500, MovesMs = 106_000 }];
+        SceneFear.RemoveMoves(steps, [new SniffEvent { Packet = 4, TimeMs = 400, Type = SniffEventType.AuraApplied, Guid = "a", Entry = A, Spell = Spell, DurationMs = 5000 }], 0, spells);
+        Assert.That(steps, Has.Count.EqualTo(1));
+    }
+
     [TestCase(true, 20, 1)]
     [TestCase(true, 5, 3, Description = "it only moves in the scene")]
     [TestCase(false, 20, 3, Description = "it is no companion")]

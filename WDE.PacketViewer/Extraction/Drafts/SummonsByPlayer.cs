@@ -22,7 +22,7 @@ public static class SummonsByPlayer
     public static void Add(List<SceneStep> steps, long sceneStart, IReadOnlyList<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         IReadOnlyList<SniffEvent> events, IDbcSpellService spells, List<string> notes)
     {
-        var bySteps = SceneNotes.SummonedBy(steps, actors, objects);
+        var bySteps = SceneNotes.SummonedBy(steps, actors, objects, spells);
         var summoned = actors.Skip(1).Where(a => !bySteps.Contains(a) && objects[a].CreatedBySpell is > 0).GroupBy(a => objects[a].CreatedBySpell!.Value).ToList();
         foreach (var together in summoned)
         {
@@ -30,7 +30,7 @@ public static class SummonsByPlayer
             if (first is not { AppearedAt: > 0 and var appeared } || FindCast(spell, sceneStart, sceneStart + appeared, events) is not { } cast)
                 continue;
             var time = cast.TimeMs - sceneStart;
-            var order = FindOrder(cast, events) is { } ordered ? steps.LastOrDefault(s => s.Packet == ordered.Packet && s.Kind == SceneStepKind.Cast) : null;
+            var order = FindOrder(cast, events) is { } ordered ? steps.LastOrDefault(s => s.Kind == SceneStepKind.Cast && s.Id == ordered.Spell && s.Actor == ordered.Guid && s.Time <= time) : null; // (the step can be of the packet in which the cast began)
             var caster = order ?? steps.FirstOrDefault(s => s.Actor == actors[0]);
             if (caster == null)
                 continue;

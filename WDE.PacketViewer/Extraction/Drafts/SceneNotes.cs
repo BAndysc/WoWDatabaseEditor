@@ -30,11 +30,13 @@ public static class SceneNotes
     /// <param name="steps">of the scene</param>
     /// <param name="actors">the guids</param>
     /// <param name="objects">all objects of the sniff by the guid</param>
-    public static HashSet<string> SummonedBy(IReadOnlyList<SceneStep> steps, IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    /// <param name="spells">one can make the player cast the other one which summons</param>
+    public static HashSet<string> SummonedBy(IReadOnlyList<SceneStep> steps, IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         summoned.UnionWith(actors.Where(guid => objects.GetValueOrDefault(guid) is { CreatedBySpell: > 0 and var spell } info &&
-            steps.Any(s => s.Id == spell && (s.Kind == SceneStepKind.PlayerCast || s.Kind == SceneStepKind.Cast && (info.SummonedBy == null || info.SummonedBy == s.Actor)))));
+            steps.Any(s => s.Id == spell && (s.Kind == SceneStepKind.PlayerCast || s.Kind == SceneStepKind.Cast && (info.SummonedBy == null || info.SummonedBy == s.Actor))
+                || s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } && spells.TriggeredSpells(s.Id).Contains(spell))));
         return summoned;
     }
 
@@ -48,7 +50,7 @@ public static class SceneNotes
     public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SceneStep> steps,
         IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
     {
-        var summoned = SummonedBy(steps, actors, objects);
+        var summoned = SummonedBy(steps, actors, objects, spells);
         var spawns = new List<(int Index, uint? Spell)>();
         for (int i = events.FirstAt(startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))
@@ -197,7 +199,7 @@ public static class SceneNotes
     public static List<string> OfLateActors(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
     {
         var late = steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null }).DistinctBy(s => s.Actor).ToList();
-        var summoned = SummonedBy(steps, late.Select(s => s.Actor!), objects);
+        var summoned = SummonedBy(steps, late.Select(s => s.Actor!), objects, spells);
         return [.. late.Where(s => !summoned.Contains(s.Actor!) && !IsSummonedByEffect(s)).Select(s =>
             $"{s.Entry} is spawned at {s.AppearedAt} ms, {(objects.GetValueOrDefault(s.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "nothing tells by whom")}: " +
             "no step of the draft summons it. Without it, its steps don't happen")];

@@ -11,6 +11,8 @@ public static class SceneArrivals
     private const int SoonMs = 10_000;
     /// <summary>The same step of another one can come so much later.</summary>
     private const int ToleranceMs = 3000;
+    /// <summary>The first line of a creature can come so long before the packet in which it appears.</summary>
+    private const int EarlyMs = 500;
     /// <summary>In percent of the summons: when fewer do it, the scene is the reason.</summary>
     private const int Usual = 75;
 
@@ -24,7 +26,7 @@ public static class SceneArrivals
         var ofScript = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         foreach (var actor in actors.Skip(1))
             if (objects[actor] is { IsSummon: true } info && !ofScript.Contains(actor) && actors.Count(a => objects[a].Entry == info.Entry) == 1
-                && steps.FirstOrDefault(s => s.Actor == actor) is { AppearedAt: { } appeared, Hit: null } first && first.Time - appeared is >= -SceneBuilder.SameMomentMs and <= SoonMs and var delay
+                && steps.FirstOrDefault(s => s.Actor == actor) is { AppearedAt: { } appeared, Hit: null } first && first.Time - appeared is >= -EarlyMs and <= SoonMs and var delay
                 && DoAll(info.Entry, first, delay + ToleranceMs, events))
                 first.StartsWithSummon = true;
     }
@@ -34,21 +36,28 @@ public static class SceneArrivals
     {
         var (all, same) = (0, 0);
         var waiting = new Dictionary<string, long>();
+        var early = new Dictionary<string, long>();
         foreach (var e in events)
         {
             if (e.Entry != entry || e.Guid == null)
                 continue;
             if (e.Type == SniffEventType.Spawn)
             {
-                waiting[e.Guid] = e.TimeMs + within;
                 ++all;
+                if (early.TryGetValue(e.Guid, out var before) && e.TimeMs - before <= EarlyMs)
+                    ++same;
+                else
+                    waiting[e.Guid] = e.TimeMs + within;
             }
-            else if (waiting.TryGetValue(e.Guid, out var until) && SceneBuilder.KindOf(e) == step.Kind && (step.Kind != SceneStepKind.Cast || e.Spell == step.Id))
+            else if (SceneBuilder.KindOf(e) != step.Kind || step.Kind == SceneStepKind.Cast && e.Spell != step.Id)
+                continue;
+            else if (waiting.Remove(e.Guid, out var until))
             {
-                waiting.Remove(e.Guid);
                 if (e.TimeMs <= until)
                     ++same;
             }
+            else
+                early[e.Guid] = e.TimeMs;
         }
         return Amounts.IsAtLeast(same, all, Usual);
     }

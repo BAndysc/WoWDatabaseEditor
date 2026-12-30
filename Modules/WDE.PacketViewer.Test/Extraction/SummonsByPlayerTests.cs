@@ -20,19 +20,21 @@ public class SummonsByPlayerTests
     private static SniffEvent OfPlayer(SniffEventType type, long time, uint spell) => new()
         { Type = type, Packet = 57, TimeMs = Start + time, Spell = spell, ObjectType = UniversalHighGuid.Player, Guid = "player" };
 
-    private static (List<SceneStep> Steps, List<string> Notes) Add(uint order, params SniffEvent[] events)
+    private static (List<SceneStep> Steps, List<string> Notes) Add(uint order, params SniffEvent[] events) => Add(order, Substitute.For<IDbcSpellService>(), events);
+
+    private static (List<SceneStep> Steps, List<string> Notes) Add(uint order, IDbcSpellService spells, params SniffEvent[] events)
     {
         var objects = new[] { Jokkum, Veranus }.ToDictionary(ActorOf,
             entry => new SniffObjectInfo { Guid = ActorOf(entry), ObjectType = UniversalHighGuid.Creature, Entry = entry, CreatedBySpell = entry == Veranus ? Summons : null });
         List<SceneStep> steps =
         [
             new() { Kind = SceneStepKind.Talk, Entry = Jokkum, Actor = ActorOf(Jokkum), Time = 0, Text = "Hold on!" },
-            new() { Kind = SceneStepKind.Cast, Entry = Jokkum, Actor = ActorOf(Jokkum), Time = 44_000, Id = order, Packet = OrderPacket },
+            new() { Kind = SceneStepKind.Cast, Entry = Jokkum, Actor = ActorOf(Jokkum), Time = 44_000, Id = order, Packet = OrderPacket - 1, TargetsPlayer = true },
             new() { Kind = SceneStepKind.Move, Entry = Veranus, Actor = ActorOf(Veranus), Time = 44_000, AppearedAt = 44_006 }
         ];
         var ordered = new SniffEvent { Type = SniffEventType.SpellCast, Packet = OrderPacket, TimeMs = Start + 44_000, Spell = order, ObjectType = UniversalHighGuid.Creature, Guid = ActorOf(Jokkum), Entry = Jokkum, Targets = ["player"] };
         var notes = new List<string>();
-        SummonsByPlayer.Add(steps, Start, [ActorOf(Jokkum), ActorOf(Veranus)], objects, [ordered, .. events], Substitute.For<IDbcSpellService>(), notes);
+        SummonsByPlayer.Add(steps, Start, [ActorOf(Jokkum), ActorOf(Veranus)], objects, [ordered, .. events], spells, notes);
         return (steps, notes);
     }
 
@@ -44,6 +46,16 @@ public class SummonsByPlayerTests
         Assert.That(notes.Single(), Does.Contain($"{Order}").And.Contain("spell_script_names"));
         Assert.That(SceneNotes.OfLateActors(steps, new Dictionary<string, SniffObjectInfo> { [ActorOf(Veranus)] = new() { Guid = ActorOf(Veranus), Entry = Veranus, CreatedBySpell = Summons } },
             Substitute.For<IDbcSpellService>()), Is.Empty);
+    }
+
+    [Test]
+    public void ASpellWhichForcesThePlayerNeedsNoScript()
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Order).Returns(true);
+        spells.GetSpellEffectsCount(Order).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Order, 0).Returns(Summons);
+        Assert.That(Add(Order, spells, OfPlayer(SniffEventType.SpellCast, 44_003, Summons)).Steps, Has.Count.EqualTo(3));
     }
 
     [Test]

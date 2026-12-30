@@ -106,7 +106,7 @@ public class SceneNotesTests
     {
         var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a" }, ["b"] = new() { Guid = "b", CreatedBySpell = createdBy, SummonedBy = summoner } };
         var cast = new SceneStep { Kind = SceneStepKind.Cast, Entry = 1, Id = Spell, Actor = "a", Time = 0 };
-        Assert.That(SceneNotes.SummonedBy([cast], ["a", "b"], objects).Contains("b"), Is.EqualTo(isKnown));
+        Assert.That(SceneNotes.SummonedBy([cast], ["a", "b"], objects, Substitute.For<IDbcSpellService>()).Contains("b"), Is.EqualTo(isKnown));
     }
 
     [Test]
