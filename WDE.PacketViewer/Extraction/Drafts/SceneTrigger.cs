@@ -85,6 +85,14 @@ public sealed record SceneTrigger
     public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer
         || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.TextEmote && Entry == mainEntry || Kind == SceneTriggerKind.LowHealth || Kind == SceneTriggerKind.Death && Entry == mainEntry;
 
+    /// <summary>With so many other deaths one before a scene is no wonder.</summary>
+    private const int ManyDeaths = 5;
+
+    /// <summary>Of a death: how many others of the entry died at other times.</summary>
+    /// <returns>0 = too few to call it a coincidence</returns>
+    public int CountOtherDeaths(IReadOnlyList<SniffEvent> events) =>
+        events.Count(e => e is { Type: SniffEventType.Death, IsOfCreature: true } && e.Entry == Entry) - 1 is >= ManyDeaths and var others ? others : 0;
+
     /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
     public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
     {

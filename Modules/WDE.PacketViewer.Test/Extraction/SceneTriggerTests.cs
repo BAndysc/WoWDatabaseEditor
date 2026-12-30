@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -213,6 +214,15 @@ public class SceneTriggerTests
             new SniffEvent { TimeMs = diesAt, Type = SniffEventType.Death, Guid = "enemy", Entry = 9, ObjectType = UniversalHighGuid.Creature }
         ];
         Assert.That(SceneTrigger.Find(events, "friend", new HashSet<string> { "friend" }, 5200)!.Kind, Is.EqualTo(kind));
+    }
+
+    [TestCase(1, 0)]
+    [TestCase(5, 0)]
+    [TestCase(6, 5, Description = "they die all the time")]
+    public void OtherDeathsMakeADeathACoincidence(int deaths, int others)
+    {
+        var events = Enumerable.Range(1, deaths).Select(i => new SniffEvent { TimeMs = i * 60000, Type = SniffEventType.Death, Guid = $"enemy{i}", Entry = 9, ObjectType = UniversalHighGuid.Creature }).ToList();
+        Assert.That(SceneTrigger.Find(events, "friend", new HashSet<string> { "friend" }, 60200)!.CountOtherDeaths(events), Is.EqualTo(others));
     }
 
     /// <summary>The player asks somebody for a fight, wins it, and the prisoner next to it cheers at once and speaks later.</summary>

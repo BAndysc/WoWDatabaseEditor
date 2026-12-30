@@ -31,6 +31,12 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         if (scene.Plays.Count > 1 && !scene.NeedsPlayer &&
             scene.Plays.Count(p => SceneTrigger.Find(events, scene.MainActor, starters, p.TimeMs)?.Description == trigger.Description) * 2 <= scene.Plays.Count)
             return null;
+        if (trigger is { Kind: SceneTriggerKind.Death, Entry: { } dead } && !scene.Actors.Any(a => scene.Content.Objects[a].Entry == dead) && scene.Plays.Count <= 1 && trigger.CountOtherDeaths(events) is > 0 and var otherDeaths)
+        {
+            scene.StartsWithSignal = true;
+            notes.Add($"{trigger.Description} right before the scene, but {otherDeaths} others of them died without it: rather a coincidence, the draft does not start with it");
+            return null;
+        }
         trigger = await WithGiver(trigger, scene.MainEntry);
         var acting = steps.Select(s => s.Entry).ToHashSet();
         var isSummon = trigger.Kind == SceneTriggerKind.UseItem && spells.SummonedBy(trigger.Id).Any(acting.Contains);
