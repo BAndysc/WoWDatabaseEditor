@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
@@ -19,17 +20,8 @@ internal sealed class SmartScriptsInUse(IDatabaseProvider database, IMcpToolCall
     /// <summary>A second scene gets its own signals and texts. The script which is open in the editor counts, saved or not.</summary>
     public async Task<SmartScriptUse> Of(uint entry)
     {
-        if (!tools.Has(ScriptTools.SmartScriptGet))
+        if (await ScriptOf(entry) is not { } script)
             return default;
-        SmartScript script;
-        try
-        {
-            script = DraftJson.Read<SmartScript>(await tools.Call(ScriptTools.SmartScriptGet, new SmartScriptReference(entry, SmartScriptType.Creature)));
-        }
-        catch (McpNotFoundException) // it has no script
-        {
-            return default;
-        }
         long signal = 0, group = 0;
         foreach (var e in script.Events)
         {
@@ -40,6 +32,32 @@ internal sealed class SmartScriptsInUse(IDatabaseProvider database, IMcpToolCall
                     group = Math.Max(group, action.Params[0] + 1);
         }
         return new SmartScriptUse(signal, group);
+    }
+
+    /// <summary>What it plays apart from its lines.</summary>
+    public async Task<IReadOnlySet<uint>> EmotesOf(uint entry)
+    {
+        var emotes = new HashSet<uint>();
+        if (await ScriptOf(entry) is { } script)
+            foreach (var action in script.Events.SelectMany(e => e.Actions ?? []))
+                if (action.Id is SmartActionType.Emote or SmartActionType.RandomEmote)
+                    emotes.UnionWith(action.Params.Where(p => p != 0).Select(p => (uint)p));
+        return emotes;
+    }
+
+    /// <returns>null = it has none</returns>
+    private async Task<SmartScript?> ScriptOf(uint entry)
+    {
+        if (!tools.Has(ScriptTools.SmartScriptGet))
+            return null;
+        try
+        {
+            return DraftJson.Read<SmartScript>(await tools.Call(ScriptTools.SmartScriptGet, new SmartScriptReference(entry, SmartScriptType.Creature)));
+        }
+        catch (McpNotFoundException)
+        {
+            return null;
+        }
     }
 
     public async Task AddNotes(uint entry, SmartScriptType type, List<string> notes)

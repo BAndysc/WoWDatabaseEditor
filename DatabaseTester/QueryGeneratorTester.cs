@@ -49,6 +49,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IVendorItemProvider> vendorItems;
     private readonly IEnumerable<ILootRowProvider> lootRows;
     private readonly IEnumerable<IQuestTextProvider> questTexts;
+    private readonly IEnumerable<ICreatureTextChangeProvider> creatureTexts;
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
     private readonly IEnumerable<ISpellClickProvider> spellClicks;
     private readonly IEnumerable<IGossipOptionConditionProvider> gossipConditions;
@@ -95,6 +96,7 @@ public class QueryGeneratorTester
         IEnumerable<IVendorItemProvider> vendorItems,
         IEnumerable<ILootRowProvider> lootRows,
         IEnumerable<IQuestTextProvider> questTexts,
+        IEnumerable<ICreatureTextChangeProvider> creatureTexts,
         IEnumerable<ICreatureEquipmentProvider> equipment,
         IEnumerable<ISpellClickProvider> spellClicks,
         IEnumerable<IGossipOptionConditionProvider> gossipConditions,
@@ -138,6 +140,7 @@ public class QueryGeneratorTester
         this.vendorItems = vendorItems;
         this.lootRows = lootRows;
         this.questTexts = questTexts;
+        this.creatureTexts = creatureTexts;
         this.creature = creature;
         this.gameobject = gameobject;
         this.spawnGroupTemplate = spawnGroupTemplate;
@@ -437,6 +440,8 @@ public class QueryGeneratorTester
                 };
                 yield return () => questText.Update(kind, 0xFFFFFF - 1, "abc", [new QuestTextEmote(1, 2)], false, "test");
             }
+        foreach (var texts in creatureTexts)
+            yield return () => texts.Change([new CreatureTextChange(UnusedEntry, 0, 0, 1, 2, "it's"), new CreatureTextChange(UnusedEntry, 0, 1, 1, null, null), new CreatureTextChange(UnusedEntry, 0, 2, null, 2, null)]);
         foreach (var held in equipment)
         {
             yield return () => held.Change(new EquipmentChange(UnusedEntry, "it's")
