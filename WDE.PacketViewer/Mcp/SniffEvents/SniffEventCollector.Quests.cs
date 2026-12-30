@@ -195,27 +195,30 @@ public unsafe partial class SniffEventCollector
     }
 
     /// <summary>The difficulties of the maps, each from the packet on. In order.</summary>
-    private readonly List<(int Packet, DungeonModes? Mode)> modes = new();
+    private readonly List<(int Packet, SeenDifficulty Difficulty)> difficulties = new();
 
     /// <returns>null = not known: the client is not told, or it is a difficulty which old clients don't have</returns>
     public DungeonModes? ModeOf(SniffEvent e) =>
-        e.Map is { } map && maps.GetMapById((uint)map) is { Type: InstanceType.RegularMap } ? DungeonModes.Outside : ModeAt(e.Packet);
+        e.Map is { } map && maps.GetMapById((uint)map) is { Type: InstanceType.RegularMap } ? DungeonModes.Outside : DifficultyAt(e.Packet)?.Mode;
 
     public bool IsInDungeon(SniffEvent e) => e.Map is { } map && IsDungeon(map);
 
+    public bool IsRaid(int map) => maps.GetMapById((uint)map) is { Type: InstanceType.Raid };
+
     public bool IsDungeon(int map) => maps.GetMapById((uint)map) is { Type: not InstanceType.RegularMap };
 
-    private DungeonModes? ModeAt(int packet)
+    /// <returns>of the map where the player was, null = the client is not told</returns>
+    public SeenDifficulty? DifficultyAt(int packet)
     {
-        for (int i = modes.Count - 1; i >= 0; --i)
-            if (modes[i].Packet <= packet)
-                return modes[i].Mode;
+        for (int i = difficulties.Count - 1; i >= 0; --i)
+            if (difficulties[i].Packet <= packet)
+                return difficulties[i].Difficulty;
         return null;
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketWorldServerInfo packet)
     {
-        modes.Add((basePacket.Number, packet.IsIndex ? DungeonModesExtensions.OfIndex(packet.DifficultyId) : DungeonModesExtensions.OfDifficulty(packet.DifficultyId)));
+        difficulties.Add((basePacket.Number, new SeenDifficulty(packet.DifficultyId, packet.IsIndex)));
         return base.Process(in basePacket, in packet);
     }
 

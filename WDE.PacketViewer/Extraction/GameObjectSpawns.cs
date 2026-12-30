@@ -16,6 +16,8 @@ public sealed class GameObjectSpawns
     private readonly Dictionary<uint, IReadOnlyList<IGameObject>> spawns = new();
 
     public IReadOnlyList<IGameObject> Of(uint entry) => spawns.GetValueOrDefault(entry) ?? [];
+    /// <summary>Of all wanted entries.</summary>
+    public IEnumerable<IGameObject> All => spawns.Values.SelectMany(s => s);
 
     public static async Task<GameObjectSpawns> Load(IDatabaseProvider database, IReadOnlyCollection<uint> entries, CancellationToken token)
     {

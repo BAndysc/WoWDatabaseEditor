@@ -208,6 +208,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
             siblings = siblings with { Respawn = usualRespawn };
             notes.Add($"The entry has no other spawn: it gets the respawn time which creatures of its rank usually have on the map ({usualRespawn}), check it");
         }
+        if (siblings is { SpawnMask: null, Difficulties: null } && context.DifficultiesOf(item) is { } difficulties)
+        {
+            siblings = siblings with { SpawnMask = difficulties.Mask, Difficulties = difficulties.List };
+            notes.Add(difficulties.Note);
+        }
         return siblings;
     }
 

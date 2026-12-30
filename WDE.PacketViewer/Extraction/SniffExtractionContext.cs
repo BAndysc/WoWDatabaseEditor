@@ -176,6 +176,15 @@ public sealed class SniffExtractionContext
     /// <summary>The spawn at the spot can't be the one of the object: another entry stood exactly there at the same time.</summary>
     public bool IsSpotTakenFrom(SniffedObject item, Vector3 spot) => (item.IsGameObject ? ObjectsOnSpots : CreaturesOnSpots).IsTakenFrom(item, spot);
 
+    /// <summary>What the known spawns of each map have, of the seen entries.</summary>
+    private ILookup<int, MapDifficulties.OfSpawn> DifficultiesOfSpawns => field ??= CreatureSpawns.Values.SelectMany(s => s).Select(s => (s.Map, Of: new MapDifficulties.OfSpawn(s.SpawnMask, s.Difficulties)))
+        .Concat(GameObjectSpawns.All.Select(s => (s.Map, Of: new MapDifficulties.OfSpawn(s.SpawnMask, s.Difficulties)))).ToLookup(s => s.Map, s => s.Of);
+
+    /// <returns>null = it is in no dungeon, or the client was not told the difficulty</returns>
+    internal MapDifficulties? DifficultiesOf(SniffedObject item) =>
+        Sniffs[item.Sightings[0].Sniff] is var sniff && sniff.IsDungeon(item.Map) && sniff.DifficultyAt(item.First.FirstPacket) is { } seen
+            ? MapDifficulties.Of(seen, sniff.IsRaid(item.Map), DifficultiesOfSpawns[item.Map]) : null;
+
     /// <summary>What creatures say after the hits of a spell.</summary>
     internal HitLineFinder HitLines => field ??= new HitLineFinder(Sniffs);
 
