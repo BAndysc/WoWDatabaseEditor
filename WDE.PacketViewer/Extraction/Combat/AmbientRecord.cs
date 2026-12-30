@@ -29,11 +29,13 @@ public readonly record struct AmbientFollow(uint First, int DelayMs, int Times);
 /// <param name="Seen">the casts</param>
 public readonly record struct AmbientAnswer(SpellReaction Reaction, AmbientObservation Seen)
 {
+    /// <summary>The same hit ends the creature: this is all what comes of it.</summary>
+    public bool IsItsLast { get; init; }
     /// <summary>An event of the hit in the script of the creature does it. When a player clicks, the scene of the click does it, and some spells cast the other one on their own.</summary>
-    public bool IsOfScript(IDbcSpellService spells) => Reaction is { ByClick: false, GoesOn: false, IsChain: false } && (spells.SpellCount == 0 || spells.Exists(Reaction.Spell)) && !IsOfSpell(spells) &&
+    public bool IsOfScript(IDbcSpellService spells) => (!Reaction.ByClick || IsItsLast) && Reaction is { GoesOn: false, IsChain: false } && (spells.SpellCount == 0 || spells.Exists(Reaction.Spell)) && !IsOfSpell(spells) &&
                                                        (Seen.MostFrequentTarget != null || IsOnCaster || !spells.NeedsTarget(Reaction.Spell));
     /// <summary>It answers to the player who cast the spell at it.</summary>
-    public bool IsOnCaster => Reaction is { Source: HitSource.Player or HitSource.Item } && Seen.OnPlayers * 2 > Seen.Count;
+    public bool IsOnCaster => Reaction is { Source: HitSource.Player or HitSource.Item or HitSource.Click } && Seen.OnPlayers * 2 > Seen.Count;
     /// <summary>The spell of the hit casts it.</summary>
     public bool IsOfSpell(IDbcSpellService spells) => spells.TriggeredSpells(Reaction.To).Contains(Reaction.Spell);
 }

@@ -81,7 +81,7 @@ public sealed class AmbientObserver
             var answers = new Dictionary<uint, AmbientAnswer>();
             foreach (var reaction in record.Hits.Find())
                 if (record.Actions.Remove(AmbientKey.Of(reaction.Spell), out var seen))
-                    answers[reaction.Spell] = new AmbientAnswer(reaction, seen);
+                    answers[reaction.Spell] = new AmbientAnswer(reaction, seen) { IsItsLast = record.EndsOfHits.Any(end => end.Hit == reaction.To) };
             record.Answers = answers;
             var casts = record.Actions.Keys.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).ToList();
             record.StepsOfAnswers = [.. record.Hits.StepsAfter(answers.Keys, casts).Where(step => step.After.Length <= MaxStepSpreadMs)];

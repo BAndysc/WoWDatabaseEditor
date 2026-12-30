@@ -14,18 +14,12 @@ using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class AmbientObserverTests
 {
     private const uint Entry = 7, Butchering = 100;
     private readonly SniffEventCollector sniff = new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
         Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
-
-    [SetUp]
-    public void Clear()
-    {
-        sniff.Events.Clear();
-        sniff.Objects.Clear();
-    }
 
     private void Add(SniffEventType type, long time, string guid = "a", uint? spell = null, string? text = null) => sniff.Events.Add(new SniffEvent
     {
@@ -399,6 +393,27 @@ public class AmbientObserverTests
         Add(SniffEventType.Death, 20000);
         var record = new AmbientObserver(Substitute.For<IDbcSpellService>()).Observe([sniff], null).Single(r => r.Entry == Entry);
         Assert.That(record.Actions.GetValueOrDefault(AmbientKey.Of(Butchering))?.Count ?? 0, Is.EqualTo(casts));
+    }
+
+    /// <summary>The player clicks an egg: it gives the player something and is gone.</summary>
+    [TestCase(true, true)]
+    [TestCase(false, false, Description = "a scene can come of the click")]
+    public void WhatAClickEndsNeedsNoScene(bool isGone, bool isOfScript)
+    {
+        const uint click = 200;
+        for (int i = 0; i < 4; ++i)
+        {
+            var (egg, time) = ($"egg{i}", 20000 * (i + 1));
+            sniff.Objects[new UniversalGuid { Entry = (uint)i }] = new SniffObjectInfo { Guid = egg, Entry = Entry, ObjectType = UniversalHighGuid.Creature };
+            Add(SniffEventType.InRange, time - 9000, egg);
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.PlayerSpellClick, TimeMs = time, Packet = sniff.Events.Count, Guid = egg, Entry = Entry, ObjectType = UniversalHighGuid.Creature });
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = time + 200, Packet = sniff.Events.Count, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = click, Target = egg, Targets = [egg], ByPlayer = true });
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = time + 300, Packet = sniff.Events.Count, Guid = egg, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = Butchering, Target = "player", Targets = ["player"] });
+            if (isGone)
+                Add(SniffEventType.Despawn, time + 300, egg);
+        }
+        var answer = Observe().Answers[Butchering];
+        Assert.That((answer.Reaction.ByClick, answer.IsOfScript(Substitute.For<IDbcSpellService>())), Is.EqualTo((true, isOfScript)));
     }
 
     [TestCase(100, HitSource.Player, true)]
