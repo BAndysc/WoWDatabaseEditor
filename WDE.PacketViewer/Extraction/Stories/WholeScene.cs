@@ -38,6 +38,9 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         foreach (var part in parts)
             if (part.Scene is { } known && known.FromPacket > from && known.FromPacket <= to && IsOfFight(known))
                 to = known.FromPacket - 1;
+        var again = PlayedAgain(events, actors, from, to);
+        if (again != null)
+            to = again.Packet - 1;
         var acting = new HashSet<string>();
         var playing = new HashSet<string>();
         var lines = new List<SniffEvent>();
@@ -103,10 +106,37 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
             SniffGuids = actors, Packets = [from, to], Scene = new SniffSceneRange(sniff, from, to, actors),
             Summary = [.. StoryFacts.Of(events, objects, scene, database, others, hasLines: false),
                 .. lines.Select(e => $"{TimeSpan.FromMilliseconds(e.TimeMs - scene.Trigger.TimeMs):m\\:ss}  {database.Object(objects[e.Guid!].Entry, false)}: {e.Text}")],
-            Notes = [$"What starts it: {title}"]
+            Notes = [$"What starts it: {title}", .. again == null ? Array.Empty<string>() : [$"{SceneTrigger.Of(again)!.Description} in packet {again.Packet}, and it is played once more: that has to start the same script"]]
         };
         return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
 
         bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => fights.Has(guid, start));
+    }
+
+    /// <summary>The answer to what the player did comes sooner.</summary>
+    private const int AnswerMs = 1000;
+
+    /// <summary>The player asks for the same once more, e.g. "Did I miss it?", and the first line is said again.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">of the scene</param>
+    /// <param name="from">the first packet of the scene</param>
+    /// <param name="to">the last one</param>
+    /// <returns>what the player did, null = it is played only once</returns>
+    private static SniffEvent? PlayedAgain(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, int from, int to)
+    {
+        SniffEvent? first = null, asked = null;
+        for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
+        {
+            var e = events[i];
+            if (e.Packet > from && e.Type == SniffEventType.GossipSelect && e.Guid != null && actors.Contains(e.Guid))
+                asked = e;
+            if (e is not { Type: SniffEventType.Chat, Guid: { } speaker, Text.Length: > 0 } || !actors.Contains(speaker))
+                continue;
+            if (first == null)
+                first = e;
+            else if (asked != null && speaker == first.Guid && e.Text == first.Text && e.TimeMs - asked.TimeMs <= AnswerMs)
+                return asked;
+        }
+        return null;
     }
 }

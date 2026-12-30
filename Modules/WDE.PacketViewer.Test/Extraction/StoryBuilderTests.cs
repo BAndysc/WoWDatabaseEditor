@@ -74,6 +74,21 @@ public class StoryBuilderTests
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
     }
 
+    [TestCase("It is done.", true)]
+    [TestCase("Go now.", false, Description = "another answer")]
+    public void AWholeSceneEndsBeforeItIsPlayedAgain(string answer, bool isAgain)
+    {
+        var reward = Add(1000, SniffEventType.QuestReward, Giver, Quest);
+        Add(1100, SniffEventType.Chat, Giver, text: "It is done.");
+        Add(9000, SniffEventType.Chat, Driver, text: "At last.");
+        var asked = Add(60_000, SniffEventType.GossipSelect, Giver, text: "Did I miss it?");
+        Scene(reward, Add(60_200, SniffEventType.Chat, Giver, text: answer), Giver, Driver);
+
+        var whole = Build().SelectMany(s => s.Chapters).SelectMany(c => c.Parts).Single(p => p.Candidate.Id.StartsWith("story:")).Candidate;
+        Assert.That(whole.Scene!.ToPacket, Is.EqualTo(isAgain ? asked - 1 : asked + 1));
+        Assert.That(whole.Notes, Has.Exactly(isAgain ? 2 : 1).Items);
+    }
+
     /// <summary>Everybody who is near is an actor of both, but the line comes after the second step.</summary>
     [Test]
     public void ALineAfterTheNextStepIsOfThatOne()
