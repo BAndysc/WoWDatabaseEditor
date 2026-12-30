@@ -11,10 +11,14 @@ namespace WDE.PacketViewer.Extraction.Verification;
 internal sealed class EventVerifier(CreatureComparison comparison)
 {
     private const int AtOnceMs = 100;
+    /// <summary>The network and the steps of the server.</summary>
+    private const int EndToleranceMs = 1000;
 
     private readonly ScriptedCreature script = comparison.Script;
     private readonly CombatRecord fights = comparison.Fights;
     private readonly IDbcSpellService spells = comparison.Spells;
+    /// <summary>The events which only end the creature, and give the credit for it: all of them is compared.</summary>
+    private readonly HashSet<ScriptPlace> endsWithHit = [];
 
     public void VerifyDifficulties()
     {
@@ -105,11 +109,34 @@ internal sealed class EventVerifier(CreatureComparison comparison)
     private bool WasPlayed(uint emote) => comparison.Ambient?.Actions.Any(a => a.Key.Kind == AmbientKind.Emotes && a.Value.Emotes.ContainsKey(emote)) == true
                                              || comparison.Ambient?.EmotesOfHits?.Seen.Emotes.ContainsKey(emote) == true;
 
+    private void VerifyHitEnds()
+    {
+        var seen = comparison.Ambient?.EndsOfHits ?? [];
+        foreach (var end in script.EndsOfHits)
+        {
+            if (seen.FirstOrDefault(s => s.Hit == end.Hit) is not { } found)
+                continue;
+            var credits = script.Credits.Where(c => c.Place == end.Place).Select(c => c.Creature).ToList();
+            var part = comparison.Part(end.Place, $"{(credits.Count > 0 ? $"gives the credit for {string.Join(", ", credits)} and " : "")}goes away when {spells.Named(end.Hit)} hits it");
+            if (end.AfterMs < found.After.Min - EndToleranceMs || end.AfterMs > found.After.Max + EndToleranceMs)
+                part.Differ($"It despawned {found.After} after the hit, the script lets it despawn after {end.AfterMs.Seconds()}", found.Packets);
+            else if (found.Credit is { } credit && !credits.Contains(credit) && !spells.LeadsToCredit(end.Hit, credit))
+                part.Differ($"The player got the credit for {credit} in the same moment, the event does not give it", found.Packets);
+            else
+                part.Confirm(packets: found.Packets);
+            if (script.Others.Count(o => o.Place == end.Place) == credits.Count + 1)
+                endsWithHit.Add(end.Place);
+        }
+        foreach (var end in seen.Where(s => !script.AwaitedHits.ContainsValue(s.Hit)))
+            comparison.AddMissing(new MissingInScript { What = $"goes away {end.After} after {spells.Named(end.Hit)} hits it{(end.Credit is { } credit ? $", with the credit for {credit}" : "")}" }, end.Packets);
+    }
+
     public void VerifyOthers()
     {
         foreach (var (index, why) in script.EventsWhichNeverRun)
             comparison.AddNeverRun(index, why);
-        foreach (var others in script.Others.GroupBy(o => o.Place))
+        VerifyHitEnds();
+        foreach (var others in script.Others.GroupBy(o => o.Place).Where(o => !endsWithHit.Contains(o.Key)))
         {
             foreach (var other in others)
                 if (other.EndsFightAfterMs is { } end && fights.Fights.Count(f => f.StartMs is { } start && TimerComparison.IsOver(f.EndMs - start, end)) is > 0 and var longer)

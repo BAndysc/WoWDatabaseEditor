@@ -272,8 +272,10 @@ public class CreatureDrafter
         var does = casts.Select(c => $"{c.Describe()} {spells.Named(c.Spell)}")
             .Concat(ambient).Concat(subjects.Where(s => s.Kind is not (ScriptSubjectKind.Spell or ScriptSubjectKind.Credit) && !(ambient.Count > 0 && IsAmbient(s.Kind))).Select(Describe)).Distinct();
         var lines = script.Lines.Where(l => l.Place == place).ToList();
+        does = does.Concat(script.Credits.Where(c => c.Place == place).Select(c => $"gives the credit for {c.Creature}"));
         if (subjects.Count == 0)
-            does = does.Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : l.Hit is { } hit ? $"a line when {spells.Named(hit)} hits it" : "a line").Distinct());
+            does = does.Concat(script.EndsOfHits.Where(e => e.Place == place).Select(e => $"goes away when {spells.Named(e.Hit)} hits it"))
+                .Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : l.Hit is { } hit ? $"a line when {spells.Named(hit)} hits it" : "a line").Distinct());
         if (script.Started.TryGetValue(place, out var started) && started.Casts.Count > 0)
             does = does.Append($"{(started.AfterSpawn is { } after ? $"once {after} after its spawn casts" : "starts scripts which cast")} {spells.Named(started.Casts)}");
         var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
@@ -295,6 +297,7 @@ public class CreatureDrafter
         ScriptSubjectKind.SpawnLine => $"a line {CombatLine.NameOf(CombatCast.Spawn)}",
         ScriptSubjectKind.FightLine => $"a line {CombatLine.NameOf(CombatCast.Timed)}",
         ScriptSubjectKind.HitLine => $"a line when {spells.Named(subject.Id)} hits it",
+        ScriptSubjectKind.HitEnd => $"goes away when {spells.Named(subject.Id)} hits it",
         ScriptSubjectKind.Credit => $"gives the credit for {subject.Id}",
         _ => "runs for help"
     };

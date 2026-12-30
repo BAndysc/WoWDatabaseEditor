@@ -717,6 +717,38 @@ public class CreatureVerifierTests
         Assert.That(verification.Missing, Is.Empty);
     }
 
+    [TestCase(500, Entry, VerificationResult.Confirmed)]
+    [TestCase(9000, Entry, VerificationResult.Differs, Description = "it is gone much earlier")]
+    [TestCase(500, null, VerificationResult.Differs, Description = "the credit is not in the event")]
+    public void TheEndAfterAHitIsCompared(int afterMs, uint? credit, VerificationResult expected)
+    {
+        var place = new ScriptPlace(ScriptPart.Event, 0);
+        script.AwaitedHits[place.Index] = Bolt;
+        script.EndsOfHits.Add(new ScriptedHitEnd(place, Bolt, afterMs));
+        script.Others.Add(new ScriptedOther(place, "Despawn"));
+        if (credit is { } entry)
+        {
+            script.Credits.Add(new ScriptedCredit(place, entry));
+            script.Others.Add(new ScriptedOther(place, "CallKilledMonster"));
+        }
+
+        var verification = CreatureVerifier.Verify(script, fights, EndedByHits(), spells, emotes);
+
+        Assert.That(verification.Checks.Select(c => c.Result), Is.EqualTo(new[] { expected }), verification.Checks[0].Why);
+        Assert.That(verification.Missing, Is.Empty);
+    }
+
+    [TestCase(true, 0, Description = "what the event does was chosen by its author")]
+    [TestCase(false, 1)]
+    public void AnEndAfterAHitIsMissingWhenNoEventWaitsForIt(bool isAwaited, int missing)
+    {
+        if (isAwaited)
+            script.AwaitedHits[0] = Bolt;
+        Assert.That(CreatureVerifier.Verify(script, fights, EndedByHits(), spells, emotes).Missing, Has.Count.EqualTo(missing));
+    }
+
+    private static AmbientRecord EndedByHits() => new() { Entry = Entry, EndsOfHits = [new HitEnd(Bolt, 12, 12, new TimeRange(100, 400), Entry, [5])] };
+
     [Test]
     public void TheLinesAfterHitsAreMissing()
     {

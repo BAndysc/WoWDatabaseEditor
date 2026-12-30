@@ -20,7 +20,9 @@ public enum ScriptSubjectKind
     AmbientEmotes,
     AmbientLines,
     /// <summary>Of a creature, for the player.</summary>
-    Credit
+    Credit,
+    /// <summary>It despawns when a spell hits it.</summary>
+    HitEnd
 }
 
 public readonly record struct ScriptSubject(ScriptSubjectKind Kind, uint Id = 0)
@@ -85,7 +87,9 @@ public sealed class CreatureScriptMerger
         (this.script, this.check, this.draft) = (script, check, draft);
         // (the script has a spell which stands for them)
         var replaced = check.Checks.Where(c => c.Result == VerificationResult.CantTell).Select(c => c.RightSpell).OfType<uint>().Select(spell => new EventSubject(null, new ScriptSubject(ScriptSubjectKind.Spell, spell)));
-        known = SubjectsOf(script).Concat(replaced).ToLookup(s => s.Subject, s => s.Event);
+        // (what else an event of the same hit does is chosen by its author)
+        var answered = script.AwaitedHits.Select(h => new EventSubject(h.Key, new ScriptSubject(ScriptSubjectKind.HitEnd, h.Value)));
+        known = SubjectsOf(script).Concat(answered).Concat(replaced).ToLookup(s => s.Subject, s => s.Event);
         ownSubjects = ByEvent(script);
         drafted = ByEvent(draft);
     }
@@ -346,6 +350,8 @@ public sealed class CreatureScriptMerger
                 yield return Of(line.Place, ScriptSubjectKind.HitLine, hit);
         foreach (var credit in script.Credits)
             yield return Of(credit.Place, ScriptSubjectKind.Credit, credit.Creature);
+        foreach (var end in script.EndsOfHits)
+            yield return Of(end.Place, ScriptSubjectKind.HitEnd, end.Hit);
         foreach (var flight in script.Flights)
             yield return Of(flight.Place, ScriptSubjectKind.Flight);
         foreach (var answer in script.EmotesOfHits)

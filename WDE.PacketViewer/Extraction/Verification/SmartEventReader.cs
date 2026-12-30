@@ -50,6 +50,8 @@ internal sealed class SmartEventReader
 
     public async Task Read()
     {
+        if (e is { Id: SmartEventType.SpellHit, Params: [> 0 and var awaited, ..] })
+            creature.AwaitedHits[place.Index] = (uint)awaited;
         foreach (var action in e.Actions ?? [])
             // (its source is the one who gets it)
             if (action.Id == SmartActionType.CallKilledMonster)
@@ -193,6 +195,8 @@ internal sealed class SmartEventReader
         if (action.Id != SmartActionType.CallKilledMonster || e.Actions!.Count > 1)
             creature.EventsWithMore.Add(place.Index);
         creature.Dies |= action.Id == SmartActionType.Die;
+        if (action.Id == SmartActionType.Despawn && IsAlways && creature.AwaitedHits.TryGetValue(place.Index, out var hit))
+            creature.EndsOfHits.Add(new ScriptedHitEnd(place, hit, listTime.Max + (int)action.Params[0]));
         int? comesAfter = chance != Always || !IsPlain ? null : e.Id switch
         {
             SmartEventType.Aggro => 0,

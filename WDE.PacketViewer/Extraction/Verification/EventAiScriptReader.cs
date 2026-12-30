@@ -121,6 +121,8 @@ public class EventAiScriptReader : ISniffScriptReader
     private async Task Read(ScriptedCreature creature, PlacedEvent placed, ScriptDrafts drafts)
     {
         var (e, place) = placed;
+        if (e is { Id: EventAiEventType.SpellHit, Params: [> 0 and var awaited, ..] })
+            creature.AwaitedHits[place.Index] = (uint)awaited;
         foreach (var action in e.Actions ?? [])
         {
             switch (action.Id)
@@ -240,6 +242,8 @@ public class EventAiScriptReader : ISniffScriptReader
         if (action.Id != EventAiActionType.KillCredit || e.Actions!.Count(a => a.Id != EventAiActionType.None) > 1)
             creature.EventsWithMore.Add(place.Index);
         creature.Dies |= action.Id == EventAiActionType.Die;
+        if (action.Id == EventAiActionType.Despawn && placed.IsPlain && placed.Chance == EventAiEvent.Always && creature.AwaitedHits.TryGetValue(place.Index, out var hit))
+            creature.EndsOfHits.Add(new ScriptedHitEnd(place, hit, (int)action.Params[0]));
         int? comesAfter = !placed.IsPlain || placed.Chance != EventAiEvent.Always ? null : e.Id switch
         {
             EventAiEventType.Aggro => 0,

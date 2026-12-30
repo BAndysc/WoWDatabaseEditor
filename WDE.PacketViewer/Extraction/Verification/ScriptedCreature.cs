@@ -91,6 +91,12 @@ public readonly record struct ScriptedEmoteAnswer(ScriptPlace Place, uint Hit, I
 /// <param name="EndsFightAfterMs">the creature dies, leaves or stops to fight at the latest so long after the beginning of each fight, null = it does not</param>
 public readonly record struct ScriptedOther(ScriptPlace Place, string Name, int? EndsFightAfterMs = null);
 
+/// <summary>It despawns when the spell hits it.</summary>
+/// <param name="Place">the event</param>
+/// <param name="Hit">the spell</param>
+/// <param name="AfterMs">from the hit to the despawn</param>
+public readonly record struct ScriptedHitEnd(ScriptPlace Place, uint Hit, int AfterMs);
+
 /// <summary>The player gets the credit for a creature, without a spell.</summary>
 public readonly record struct ScriptedCredit(ScriptPlace Place, uint Creature);
 
@@ -162,6 +168,9 @@ public sealed class ScriptedCreature
     public HashSet<uint> Auras { get; } = new();
     public List<ScriptedOther> Others { get; } = new();
     public List<ScriptedCredit> Credits { get; } = new();
+    public List<ScriptedHitEnd> EndsOfHits { get; } = new();
+    /// <summary>The spells whose hits its events wait for, by the event.</summary>
+    public Dictionary<int, uint> AwaitedHits { get; } = new();
     public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
     /// <summary>The events which run only under conditions or in some difficulties: two of them can do the same.</summary>
     public HashSet<int> LimitedEvents { get; } = new();
@@ -226,6 +235,9 @@ public sealed class ScriptedCreature
         part.EmotesOfHits.AddRange(EmotesOfHits.Where(e => RunsIn(e.Place, modes)));
         part.Others.AddRange(Others.Where(o => RunsIn(o.Place, modes)));
         part.Credits.AddRange(Credits.Where(c => RunsIn(c.Place, modes)));
+        part.EndsOfHits.AddRange(EndsOfHits.Where(e => RunsIn(e.Place, modes)));
+        foreach (var (index, hit) in AwaitedHits)
+            part.AwaitedHits[index] = hit;
         foreach (var (place, started) in Started.Where(s => RunsIn(s.Key, modes)))
             part.Started[place] = started;
         foreach (var (index, reason) in EventsWhichNeverRun)
