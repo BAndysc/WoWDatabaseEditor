@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Verification;
@@ -29,8 +30,12 @@ internal static class SpellChoices
     private const int ManySpells = 3, ManyPauses = 20, NeverSoonerMs = 2000, MaxWideSpread = 4;
     /// <summary>In percent of the shared pauses: the ones of one spell alone are longer.</summary>
     private const int AloneIsLonger = 150;
-    /// <summary>In percent: the same spell twice in a row. Without it they take turns, and nothing is random.</summary>
+    /// <summary>In percent: the same spell twice in a row. Without it nothing is random.</summary>
     private const int MinSameTwice = 10;
+    /// <summary>Two spells in turns, never one of them twice: fewer pauses can be an accident.</summary>
+    private const int MinTurns = 6;
+    /// <summary>From the one to the other and back again: only one way is a sequence which something starts.</summary>
+    private const int MinEachWay = 2;
     /// <summary>One of so many pauses at each end is no pause of the timer: something was not seen.</summary>
     private const int Outliers = 10;
 
@@ -55,7 +60,7 @@ internal static class SpellChoices
         var together = new List<int>();
         var alone = spells.ToDictionary(spell => spell, _ => new List<int>());
         var last = new Dictionary<uint, long>();
-        int sameTwice = 0;
+        var (sameTwice, fromFirst) = (0, 0);
         foreach (var run in runs)
         {
             last.Clear();
@@ -69,6 +74,8 @@ internal static class SpellChoices
                     together.Add((int)(cast.TimeMs - previous.TimeMs));
                     if (previous.Spell == cast.Spell)
                         sameTwice++;
+                    else if (previous.Spell == spells[0])
+                        fromFirst++;
                 }
                 if (last.TryGetValue(cast.Spell, out var own))
                     pauses.Add((int)(cast.TimeMs - own));
@@ -77,9 +84,13 @@ internal static class SpellChoices
             }
         }
         var isWide = spells.Count >= ManySpells && together.Count >= ManyPauses && together.Min() >= NeverSoonerMs;
-        if (together.Count < MinPauses || !isWide && !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count)
+        var takeTurns = spells.Count == 2 && sameTwice == 0 && together.Count >= MinTurns && Math.Min(fromFirst, together.Count - fromFirst) >= MinEachWay;
+        if (!takeTurns && (together.Count < MinPauses || !isWide && !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count))
             return null;
         var shared = WithoutOutliers(together);
+        // (a creature seen for a short time does each of them only once)
+        if (takeTurns)
+            return shared.Max <= shared.Min * MaxSpread ? new SpellChoice(spells, together) { Round = spells } : null;
         if (shared.Max > shared.Min * (isWide ? MaxWideSpread : MaxSpread) || alone.Values.Any(pauses => pauses.Count == 0 ? !isWide : !Amounts.IsAtLeast(WithoutOutliers(pauses).Max, shared.Max, AloneIsLonger)))
             return null;
         return new SpellChoice(spells, together) { Round = RoundOf([.. runs.Select(run => run.Where(cast => alone.ContainsKey(cast.Spell)).Select(cast => cast.Spell).ToList())]) };

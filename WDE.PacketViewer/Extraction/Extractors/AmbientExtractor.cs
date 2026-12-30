@@ -95,7 +95,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
     {
         var triggered = record.Actions.Keys.Where(t => t.Kind == AmbientKind.Spell).SelectMany(t => spells.TriggeredSpells(t.Spell)).ToHashSet();
         bool IsOfScript(AmbientKey key, AmbientObservation seen) =>
-            seen.Intervals.Count >= MinIntervals || record.OnceAfterSpawn(key, seen, spells) != null || record.BuffDurationOf(key, seen, spells) != null;
+            seen.Intervals.Count >= MinIntervals || key.Kind == AmbientKind.Spell && record.Choices.Any(c => c.Round.Contains(key.Spell)) || record.OnceAfterSpawn(key, seen, spells) != null || record.BuffDurationOf(key, seen, spells) != null;
         var repeated = record.Actions.Where(t => IsOfScript(t.Key, t.Value) && t.Key.Kind switch
             {
                 AmbientKind.Spell => !triggered.Contains(t.Key.Spell) && (spells.SpellCount == 0 || spells.Exists(t.Key.Spell)),

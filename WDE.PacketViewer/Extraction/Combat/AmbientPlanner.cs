@@ -122,6 +122,9 @@ internal sealed class AmbientPlanner
                 continue;
             else if (record.OnceAfterSpawn(key, seen, spells) is { } afterSpawn)
                 AddOnce(key, seen, afterSpawn);
+            // (one of two spells in turns, but no list can cast both)
+            else if (seen.Intervals.Count == 0 && ChoiceOf(key) == null)
+                plan.Notes.Add($"Not in the draft: {namer.NameOf(key, seen)}, {seen.Count.Times()}. No creature was seen doing it twice, so nobody knows its pauses");
             else
                 AddTimer(key, seen);
         return plan;
@@ -357,16 +360,32 @@ internal sealed class AmbientPlanner
             : new AmbientFollower(n.Key.Spell, (int)TimeRounding.Pause(n.DelayMs), TargetOf(n.Key.Spell), spells.NeedsTarget(n.Key.Spell)) { TargetYards = YardsOf(n.Key.Spell) })];
     }
 
+    /// <summary>When a script has to take the aura of the spell away again.</summary>
+    /// <param name="spell">which the creature casts on itself</param>
+    /// <param name="beforeMs">the next step</param>
+    /// <returns>after the cast, null = never</returns>
+    private int? EndOfAura(uint spell, int beforeMs)
+    {
+        if (isDrafted[AmbientKey.Of(spell)] is not { AuraEnds: { } ends } seen || CombatTimes.Median(seen.AuraKept) is var kept && kept >= beforeMs)
+            return null;
+        plan.Notes.Add($"{spells.Named(spell)}: the aura has no end of its own, but it was gone {ends} after the cast ({seen.AuraKept.Count} of {seen.Count} times): the draft removes it then");
+        return (int)TimeRounding.Pause(kept);
+    }
+
     /// <summary>The same casts in the same order again and again: one list does all of them.</summary>
     private void AddRound(SpellChoice choice)
     {
-        var pause = CombatTimes.Median(choice.Pauses);
+        var pause = (int)TimeRounding.Pause(CombatTimes.Median(choice.Pauses));
         var length = pause * choice.Round.Count;
         var first = choice.Round[0];
+        var steps = choice.Round.Skip(1).Select((spell, i) => new AmbientFollower(spell, pause * (i + 1), TargetOf(spell), spells.NeedsTarget(spell)) { TargetYards = YardsOf(spell) }).ToList();
+        for (int i = 0; i < choice.Round.Count; ++i)
+            if (EndOfAura(choice.Round[i], pause) is { } kept)
+                steps.Add(AmbientFollower.OfAuraEnd(choice.Round[i], pause * i + kept));
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = first, TargetEntry = TargetOf(first), TargetYards = YardsOf(first), NeedsTarget = spells.NeedsTarget(first), First = AfterBegin, RepeatMin = length, RepeatMax = length,
-            Then = [.. choice.Round.Skip(1).Select((spell, i) => new AmbientFollower(spell, pause * (i + 1), TargetOf(spell), spells.NeedsTarget(spell)) { TargetYards = YardsOf(spell) })]
+            Then = [.. steps.OrderBy(s => s.DelayMs)]
         });
         plan.Notes.Add($"{string.Join(", ", choice.Round.Select(s => spells.Named(s)))}: they come in this order again and again, one every {TimeRange.Of(choice.Pauses)}: one list casts all of them");
     }
@@ -391,11 +410,8 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
                            $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. So one timer casts a random one");
         var after = FollowersOf(key);
-        if (key.Kind == AmbientKind.Spell && choice == null && seen.AuraEnds is { } ends && CombatTimes.Median(seen.AuraKept) is var kept && kept < min)
-        {
-            after = [.. after.Append(AmbientFollower.OfAuraEnd(key.Spell, (int)TimeRounding.Pause(kept))).OrderBy(a => a.DelayMs)];
-            plan.Notes.Add($"{spells.Named(key.Spell)}: the aura has no end of its own, but it was gone {ends} after the cast ({seen.AuraKept.Count} of {seen.Count} times): the draft removes it then");
-        }
+        if (key.Kind == AmbientKind.Spell && choice == null && EndOfAura(key.Spell, min) is { } kept)
+            after = [.. after.Append(AmbientFollower.OfAuraEnd(key.Spell, kept)).OrderBy(a => a.DelayMs)];
         var together = record.TogetherOf(key);
         if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)
         {
