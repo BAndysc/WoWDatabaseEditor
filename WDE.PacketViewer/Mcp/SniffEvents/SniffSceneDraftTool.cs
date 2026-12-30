@@ -78,6 +78,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         starts.CompareWithOtherPlays(scene, trigger);
         if (trigger != null && scene.Steps.Count > 0)
             GossipCasts.Add(scene.Steps, scene.StartMs, trigger, scene.Sniff.Events, spells.Value, scene.Notes);
+        scene.Notes.AddRange(SpawnAuras.Remove(scene.Steps, scene.Sniff.Events, spells.Value));
         scene.QuestsOfOthers = await starts.FindQuestsOfOthers(scene);
         var toPacket = CutAtNextStart(scene, trigger, seen);
         toPacket = CutAtLooseLine(scene, toPacket);
