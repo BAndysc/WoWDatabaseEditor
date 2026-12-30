@@ -44,10 +44,12 @@ public sealed class ReplayPointers
     private const float RingGrowth = 0.7f;
     private const float CastThickness = 2;
     private const float HitThickness = 3;
+    private const float SelectionThickness = 2;
 
     private static readonly Vector4 EnemiesColor = new(1, 0.35f, 0.25f, 1);
     private static readonly Vector4 FriendsColor = new(0.4f, 1, 0.45f, 1);
     private static readonly Vector4 AnybodyColor = new(1, 0.82f, 0.3f, 1);
+    private static readonly Vector4 SelectionColor = new(1, 0.95f, 0.6f, 0.75f);
     private static readonly Vector4 ActionColor = new(0.35f, 0.85f, 1, 1);
 
     private readonly ReplayScene scene;
@@ -61,6 +63,8 @@ public sealed class ReplayPointers
     public SpellTargetsShown SpellTargets = SpellTargetsShown.PlayerAndSelected;
     /// <summary>Off = what the player clicks on isn't pointed at</summary>
     public bool ShowActions = true;
+    /// <summary>A ring around whom the player has selected in the game, a line to whom the selected one has</summary>
+    public bool ShowSelections = true;
 
     public ReplayPointers(ReplayScene scene, ReplayNames names, IGameContext gameContext, ISpellService spells)
     {
@@ -74,15 +78,17 @@ public sealed class ReplayPointers
     /// <param name="selected">whose spells are shown besides the ones of the player, -1 = nobody</param>
     public void Draw(int selected)
     {
-        if (!scene.IsOnMap || SpellTargets == SpellTargetsShown.Nobody && !ShowActions)
+        if (!scene.IsOnMap || SpellTargets == SpellTargetsShown.Nobody && !ShowActions && !ShowSelections)
             return;
         if (ImGui.Begin("3D"u8))
         {
             var overlay = new WorldOverlay(gameContext.Engine.CameraManager.MainCamera, gameContext.Engine.GameView.ViewRect, ImGui.GetWindowDrawList());
             var time = scene.Clock.Time;
+            var selectedGuid = selected >= 0 ? scene.GetGuid(selected) : default;
+            if (ShowSelections)
+                DrawSelections(in overlay, time, selectedGuid);
             if (SpellTargets != SpellTargetsShown.Nobody)
             {
-                var selectedGuid = selected >= 0 ? scene.GetGuid(selected) : default;
                 DrawCasts(in overlay, time, selectedGuid);
                 DrawChannels(in overlay, time, selectedGuid);
             }
@@ -94,6 +100,22 @@ public sealed class ReplayPointers
 
     private bool IsWanted(UniversalGuid guid, UniversalGuid selected) => !guid.IsEmpty() &&
         (guid == selected || guid == scene.Replay.PlayerGuid || guid == scene.Replay.ActionBars.GetValueAt(scene.Clock.Time)?.Unit);
+
+    private void DrawSelections(in WorldOverlay overlay, long time, UniversalGuid selected)
+    {
+        var player = scene.Replay.PlayerGuid;
+        if (TryFindTargetOf(player, time, out _, out var ofPlayer))
+            overlay.DrawRing(ofPlayer.At + new Vector3(0, 0, 0.1f), ofPlayer.Radius, SelectionColor, SelectionThickness);
+        if (selected != player && TryFindTargetOf(selected, time, out var from, out var to))
+            Point(in overlay, from, to, 1, SelectionColor, 0);
+    }
+
+    private bool TryFindTargetOf(UniversalGuid guid, long time, out Place from, out Place to)
+    {
+        from = to = default;
+        return TryFind(guid, time, out from) && scene.Replay.AllObjects[guid].Target.GetValueAt(time) is var target && target != guid
+            && TryFind(target, time, out to);
+    }
 
     private void DrawCasts(in WorldOverlay overlay, long time, UniversalGuid selected)
     {

@@ -234,6 +234,9 @@ public sealed class ReplayWindow
             if (Pointers != null)
             {
                 ImGui.Checkbox("What the player clicks on"u8, ref Pointers.ShowActions);
+                ImGui.Checkbox("Whom the player has as target"u8, ref Pointers.ShowSelections);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("A ring around the target of the player, and a line from the one you selected here to its target"u8);
                 int shownTargets = (int)Pointers.SpellTargets;
                 ImGui.SetNextItemWidth(ImGui.GetFontSize() * 14);
                 if (ImGui.Combo("Targets of spells"u8, ref shownTargets, SpellTargetsNames))
