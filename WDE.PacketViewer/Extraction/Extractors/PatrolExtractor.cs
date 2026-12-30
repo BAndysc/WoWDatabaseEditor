@@ -79,6 +79,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 continue;
 
             var shared = routes.Close(units, path);
+            if (shared == null && PatrolPathFinder.IsZigzag(path))
+                continue;
             var walker = new Walker(units, shared?.Path ?? path) { SharedWith = shared?.Others ?? 0 };
             if (walker.Unit.DatabaseCreature is { } spawn)
             {

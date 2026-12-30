@@ -173,6 +173,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var look = item.IsGameObject ? null : await looks.Of(place.Units, path != null);
         if (look != null && !verdict.IsOnlyTold)
             notes.Add(looks.NoteOf(look));
+        if (look != null && !verdict.IsOnlyTold && await invisibility.DoubtOf(context.Sniffs, place.Units, CreatureAddonExtensions.AuraSpells(look.Difference.Auras)) is { } doubt)
+            verdict.AtMost(ExtractionConfidence.Medium, doubt);
         var added = new NewSpawn(item, position, phases, row, pool, ofEvents, look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"),
             path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon));
         var suggestion = new SniffCandidate

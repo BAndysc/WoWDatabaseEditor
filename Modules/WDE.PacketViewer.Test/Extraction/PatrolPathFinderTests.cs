@@ -216,6 +216,16 @@ public class PatrolPathFinderTests
         Assert.That(path.IsRunTo(new Vector3(home, 0, 0)), Is.EqualTo(expected));
     }
 
+    [TestCase(new float[] { 0, 0, 30, 2, 8, 6, 34, 9 }, true)]
+    [TestCase(new float[] { 0, 0, 30, 0, 30, 30, 0, 30 }, false, Description = "three sides of a square")]
+    [TestCase(new float[] { 0, 0, 30, 2, 8, 6 }, false, Description = "it turned once")]
+    public void AWayWhichTurnsRoundAgainAndAgainIsNoPath(float[] xy, bool isZigzag)
+    {
+        var path = new PatrolPath { Shape = PatrolShape.Partial, Reason = "", Confidence = ExtractionConfidence.Low,
+            Points = [.. xy.Chunk(2).Select(p => new TrackPoint(new Vector3(p[0], p[1], 0)))] };
+        Assert.That(PatrolPathFinder.IsZigzag(path), Is.EqualTo(isZigzag));
+    }
+
     [Test]
     public void StraightWalkIsPartial()
     {

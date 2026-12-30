@@ -109,6 +109,26 @@ public static partial class PatrolPathFinder
     internal static bool IsShuffling(PatrolPath path) =>
         Extent(path.Points.Select(p => p.Position).ToArray()) is < MinLoopYards and var extent && path.Length > extent * MaxWindings;
 
+    /// <summary>Who turns round so often without going back the same way goes somewhere at random.</summary>
+    private const int ManySharpTurns = 2;
+    /// <summary>The cosine of the angle between the way before and after a point: it goes more back than forth.</summary>
+    private const float SharpTurn = -0.5f;
+
+    /// <summary>A single way seen once which turns round again and again: the path finding of the server around obstacles, or random moves.</summary>
+    internal static bool IsZigzag(PatrolPath path)
+    {
+        if (path.Shape != PatrolShape.Partial)
+            return false;
+        int turns = 0;
+        for (int i = 1; i + 1 < path.Points.Count; ++i)
+        {
+            var (before, after) = (path.Points[i].Position - path.Points[i - 1].Position, path.Points[i + 1].Position - path.Points[i].Position);
+            if (before.LengthSquared() > 0 && after.LengthSquared() > 0 && Vector3.Dot(Vector3.Normalize(before), Vector3.Normalize(after)) < SharpTurn)
+                ++turns;
+        }
+        return turns >= ManySharpTurns;
+    }
+
     /// <param name="units">the same creature, once for each time it was in sight</param>
     public static PatrolPath? Find(IReadOnlyCollection<SniffedObject> units) => units.Count == 0 ? null : Find([.. units.SelectMany(u => u.Tracks)], units.Max(u => u.RandomRatio));
 

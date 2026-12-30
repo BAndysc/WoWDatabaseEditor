@@ -234,7 +234,9 @@ public class LootExtractor : ISniffCandidateExtractor
         {
             Id = $"loot:{typeName}:{entry}", Kind = Kind, Entry = entry, Notes = notes,
             Packets = seen.Packets.Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = loot.Replaced.Count > 0 ? ExtractionConfidence.Low : seen.Openings >= GoodSample ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Confidence = loot.Replaced.Count > 0 ? ExtractionConfidence.Low
+                // (one drop tells that it drops, but not how often)
+                : seen.Openings >= GoodSample && (missing.Count == 0 || missing.Any(i => i.Value.Times > 1)) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{loot.Name} ({entry}){(type is LootSourceType.Creature or LootSourceType.GameObject ? "" : $", {typeName}")}: " +
                     (missing.Count > 0 ? $"drops {missing.OrderByDescending(i => i.Value.Times).Select(i => i.Key).ToList().First(ShownItems.InTitle, TitleOf)}, not in its loot" : loot.SetMoney
                         ? "has money, but none in the database" : "drops what the database has"),
