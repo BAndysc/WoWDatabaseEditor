@@ -20,6 +20,9 @@ public sealed class SpawnFormations(IReadOnlyDictionary<uint, FormationPlace> pl
 
     /// <summary>It goes where another one goes, so it needs no path.</summary>
     public bool IsFollower(uint guid) => Of(guid) is { } place && place.Leader != guid;
+
+    /// <summary>The formation tells where it goes: it follows, or it leads on the path of the formation.</summary>
+    public bool IsLed(uint guid) => IsFollower(guid) || Of(guid)?.PathId != null;
 }
 
 /// <summary>Reads the formations with the tables of the current core.</summary>

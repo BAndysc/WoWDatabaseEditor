@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
@@ -29,16 +30,20 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
 
     private readonly IQueryGenerator<CreatureMovementUpdate> movement;
 
-    public RandomMovementExtractor(IQueryGenerator<CreatureMovementUpdate> movement)
+    private readonly SpawnFormationsLoader formations;
+
+    public RandomMovementExtractor(IQueryGenerator<CreatureMovementUpdate> movement, SpawnFormationsLoader formations)
     {
         this.movement = movement;
+        this.formations = formations;
     }
 
     public string Kind => "wander";
     public string Description => "Random movement with its distance, for spawns which stand still in the database";
 
-    public Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
+    public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
+        var walkTogether = await context.FormationsOf(formations);
         // (without a track it only ran after somebody)
         foreach (var group in context.Creatures.Where(c => c.DatabaseCreature != null && c.Tracks.Count > 0)
                      .GroupBy(c => c.DatabaseCreature!.Guid))
@@ -47,6 +52,9 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var units = all.Where(WanderArea.Wanders).ToList();
             var spawn = all[0].DatabaseCreature!;
             var moves = units.Sum(u => u.Moves);
+            // (the formation leads it: alone it would leave the others)
+            if (walkTogether.IsLed(spawn.Guid))
+                continue;
             if (spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
                 continue;
             if (moves < WanderArea.MinMoves)
@@ -79,7 +87,6 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                 notes.Add($"The spawn is {away:0} yd away from the middle of the places it went to: it stays there, as {(isFew ? "these are few" : "it can have gone further")}");
             result.Add(CandidateOf(units, distance, notes, home, !area.IsTooWide));
         }
-        return Task.CompletedTask;
     }
 
     /// <summary>So many times farther than the others go it is somewhere else.</summary>

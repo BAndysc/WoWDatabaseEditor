@@ -197,6 +197,16 @@ public class PatrolPathFinderTests
         Assert.That(path.Reason.Contains("different times"), Is.EqualTo(isJoined));
     }
 
+    [TestCase(PatrolShape.Partial, 9.9f, 60, true)]
+    [TestCase(PatrolShape.Partial, 2.5f, 60, false, Description = "it walks")]
+    [TestCase(PatrolShape.Partial, 9.9f, 30, false, Description = "its home is on the way")]
+    [TestCase(PatrolShape.Loop, 9.9f, 60, false)]
+    public void WhoRunsHomeIsOnNoPath(PatrolShape shape, float speed, float home, bool expected)
+    {
+        var path = new PatrolPath { Shape = shape, Confidence = ExtractionConfidence.Low, Speed = speed, Reason = "", Points = [new(new Vector3(0, 0, 0)), new(new Vector3(60, 0, 0))] };
+        Assert.That(path.IsRunTo(new Vector3(home, 0, 0)), Is.EqualTo(expected));
+    }
+
     [Test]
     public void StraightWalkIsPartial()
     {

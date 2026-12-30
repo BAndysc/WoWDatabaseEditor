@@ -152,4 +152,11 @@ public sealed class PatrolPath
     /// <summary>Creatures walk with 2.5 yd/s and run with 7 by default.</summary>
     public const float RunSpeed = 4.5f;
     public bool IsRun => Speed > RunSpeed;
+
+    /// <summary>In yards: a creature comes back to its very home.</summary>
+    private const float AtHome = 1;
+
+    /// <summary>It was only seen running home, like after a fight.</summary>
+    /// <param name="home">the place of its spawn</param>
+    public bool IsRunTo(Vector3 home) => Shape == PatrolShape.Partial && IsRun && Vector3.Distance(Points[^1].Position, home) <= AtHome;
 }
