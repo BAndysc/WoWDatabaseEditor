@@ -107,7 +107,14 @@ public class PhaseExtractor : ISniffCandidateExtractor
                 quests.Add(await database.NamedQuest(needed));
             notes.Add($"Each time when it came ({aura.Applied.Times()}) the player had {string.Join(" and ", quests)} in progress: perhaps the area gives it only then");
         }
-        if (aura.End == 0 && whileInProgress == 0)
+        if (aura.MaybeEndedBy.Count > 0)
+        {
+            var quests = new List<string>();
+            foreach (var done in aura.MaybeEndedBy.Order())
+                quests.Add(await database.NamedQuest(done));
+            notes.Add($"It went in the moment in which the objectives of {string.Join(" and ", quests)} were done: probably that ends it");
+        }
+        else if (aura.End == 0 && whileInProgress == 0)
             notes.Add("The quest which ends it was not seen");
         var isOfScene = spells.HoldsFast(aura.Spell);
         if (isOfScene)
@@ -115,7 +122,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
         // a row without conditions would give it always
         var contradicted = aura is { Start: 0, End: 0, WhileInProgress: 0, Areas.Count: 0, MissedAtPacket: > 0 };
         if (contradicted)
-            notes.Add($"The player came into the zone again and did not get it (packet {aura.MissedAtPacket}): it depends on something which the sniff does not tell, find it out first");
+            notes.Add($"The player was in the zone without it (packet {aura.MissedAtPacket}): it depends on something which the sniff does not tell, find it out first");
         var ofRide = aura is { ComesAfterRide: true, Start: 0, WhileInProgress: 0 };
         if (ofRide)
             notes.Insert(0, "The player got it in the moment of leaving a vehicle: the end of the ride gives it, and not the area. Nothing is written for it");

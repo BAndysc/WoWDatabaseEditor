@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
 using WDE.SqlQueryGenerator;
@@ -31,6 +32,10 @@ public class SpellClickExtractor : ISniffCandidateExtractor
 
     public string Kind => "spellclick";
     public string Description => "Creatures the player clicked in the sniff (vehicles, quest objects) and the spell it cast, which the database does not cast";
+
+    private static List<ClickAftermath.Clicked> LastClicks(SniffExtractionContext context, uint entry) =>
+        [.. context.Sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.PlayerSpellClick && e.Entry == entry && e.Guid != null).GroupBy(e => e.Guid!)
+            .Select(ofOne => new ClickAftermath.Clicked([.. s.EventsByGuid[ofOne.Key]], ofOne.Max(e => e.Packet))))];
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -65,6 +70,8 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 notes.Add("Not cast between the player and the creature: it was the first spell of the one after the click, it can be of something else");
             if (best != null && !exists)
                 notes.Add("The editor does not have the spell");
+            if (ClickAftermath.Find(LastClicks(context, entry)) is { } aftermath)
+                notes.Add(aftermath.Describe());
             result.Add(new SniffCandidate
             {
                 Id = $"spellclick:{entry}", Kind = Kind, Entry = entry, Notes = notes,

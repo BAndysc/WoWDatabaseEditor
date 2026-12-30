@@ -424,9 +424,8 @@ internal sealed class AmbientPlanner
         // (one which was not seen doing it can have waited just then)
         if ((record.UnitsWithTimeFor(seen) - seen.UnitsAlike) * MuteShare >= record.UnitsWithTimeFor(seen))
         {
-            var spawns = creatures.Where(c => c.DatabaseGuid != null && seen.Units.Contains(c.GuidString)).Select(c => c.DatabaseGuid!.Value).Distinct().Order().ToList();
             plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
-                                            (spawns.Count > 0 ? $": give it only to the spawns which did it (guid {spawns.First(ShownItems.InNote)}), when they have something in common" : "")));
+                                            ScriptOwners.Of(creatures, seen.DoingTheSame.ToHashSet()).Describe()));
         }
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count.Creatures()}, every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
         if (seen.TimesOfAll is { } always)

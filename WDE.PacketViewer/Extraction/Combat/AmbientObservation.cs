@@ -113,9 +113,16 @@ public sealed class AmbientObservation
         }
     }
 
-    /// <summary>How many creatures do the same as the busiest one. One which only kneels does something else than one which talks.</summary>
-    public int UnitsAlike => emotesOf.Count == 0 ? Units.Count : emotesOf.Values.MaxBy(e => e.Values.Sum()) is var busiest
-        ? Units.Count - emotesOf.Values.Count(own => !own.Keys.Any(busiest!.ContainsKey)) : 0;
+    /// <summary>The creatures which do the same as the busiest one. One which only kneels does something else than one which talks.</summary>
+    public IEnumerable<string> DoingTheSame
+    {
+        get
+        {
+            var busiest = emotesOf.Count == 0 ? null : emotesOf.Values.MaxBy(e => e.Values.Sum());
+            return busiest == null ? Units : Units.Where(unit => !emotesOf.TryGetValue(unit, out var own) || own.Keys.Any(busiest.ContainsKey));
+        }
+    }
+    public int UnitsAlike => DoingTheSame.Count();
     /// <summary>What was heard in the same moment.</summary>
     internal Dictionary<uint, int> Sounds { get; } = [];
     /// <summary>In percent.</summary>

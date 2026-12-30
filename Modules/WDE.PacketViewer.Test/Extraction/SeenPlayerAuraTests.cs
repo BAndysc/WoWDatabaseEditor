@@ -43,6 +43,16 @@ public class SeenPlayerAuraTests
         Assert.That(auras, Is.Empty);
     }
 
+    [TestCase(Zone, 100)]
+    [TestCase(OldZone, 0)]
+    public void WhoWasInTheZoneBeforeWithoutItDisprovesTheZone(int before, int missedAt) =>
+        Assert.That(Read([Other, Gets(9000), Loses(20000)], At(100, before, 5), At(8900, Zone, Area)).MissedAtPacket, Is.EqualTo(missedAt));
+
+    /// <summary>The auras of the login come in several packets.</summary>
+    [Test]
+    public void WhatThePlayerHasAtTheLoginWasThereBefore() =>
+        Assert.That(Read([Other, Gets(500), Loses(20000)], At(0, Zone, 5), At(8900, Zone, Area)).MissedAtPacket, Is.Zero);
+
     [Test]
     public void AnAreaWhereItStaysHasItToo()
     {

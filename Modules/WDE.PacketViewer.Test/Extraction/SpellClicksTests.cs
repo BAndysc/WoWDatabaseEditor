@@ -31,6 +31,16 @@ public class SpellClicksTests
         return (click.Spell, click.Flags, click.BetweenBoth);
     }
 
+    [TestCase(15000, true)]
+    [TestCase(60000, false, Description = "something else took it away")]
+    public void WhoIsGoneAfterEachClickIsUsedUp(int goneMs, bool isUsed)
+    {
+        List<ClickAftermath.Clicked> clicks = [.. Enumerable.Range(1, 3).Select(i => new ClickAftermath.Clicked(
+            [new SniffEvent { Packet = i, TimeMs = i, Type = SniffEventType.PlayerSpellClick }, new SniffEvent { Packet = 100, TimeMs = i + goneMs, Type = SniffEventType.Despawn }], i))];
+        Assert.That(ClickAftermath.Find(clicks)?.Gone?.Min, isUsed ? Is.EqualTo(goneMs) : Is.Null);
+        Assert.That(ClickAftermath.Find(clicks[..1]), Is.Null, "one can be chance");
+    }
+
     [Test]
     public void SpellBetweenBothIsTheOne()
     {

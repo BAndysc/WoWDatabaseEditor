@@ -35,7 +35,7 @@ public sealed class SeenPlayerAura(uint spell)
     public int Removed { get; private set; }
     /// <summary>null = the player or nobody</summary>
     public string? Caster { get; private set; }
-    /// <summary>Where the player came into the zone and did not get it, 0 = never.</summary>
+    /// <summary>Where the player was in the zone without it, 0 = never.</summary>
     public int MissedAtPacket { get; private set; }
     /// <summary>The player also got it in another zone, and no quest gave it: it is of the player, e.g. a talent, and not of the zone.</summary>
     public bool IsOfPlayer => gotElsewhere && Start == 0 && End == 0;
@@ -45,6 +45,8 @@ public sealed class SeenPlayerAura(uint spell)
     private readonly HashSet<uint> done = [];
     /// <summary>The player has it while this quest is taken and its objectives are not done, 0 = nothing tells that.</summary>
     public uint WhileInProgress => End == 0 && inProgress != null ? done.FirstOrDefault(inProgress.Contains) : 0;
+    /// <summary>Quests whose objectives were done when it went, and nobody saw that they were taken before it came.</summary>
+    public IReadOnlyCollection<uint> MaybeEndedBy => End == 0 && WhileInProgress == 0 ? done : [];
     /// <summary>These were in progress each time when it came: rather one of them is needed for it.</summary>
     public IReadOnlyCollection<uint> MaybeNeeded => Start == 0 && WhileInProgress == 0 && inProgress is { Count: <= MaxMaybeNeeded } ? inProgress : [];
     /// <summary>With more of them nothing tells which.</summary>
@@ -121,6 +123,13 @@ public sealed class SeenPlayerAura(uint spell)
             endedInZone = true;
     }
 
+    /// <summary>The player was at these places before it came for the first time.</summary>
+    private void CameAfter(IEnumerable<AreaChange> before)
+    {
+        if (Zone != 0 && MissedAtPacket == 0)
+            MissedAtPacket = before.FirstOrDefault(p => p.Zone == Zone).Packet;
+    }
+
     private void Visit(AreaChange place)
     {
         if (hasAura)
@@ -175,7 +184,13 @@ public sealed class SeenPlayerAura(uint spell)
                 foreach (var before in ends[e.Packet])
                     aura.appliedAtEndOf[before] = aura.appliedAtEndOf.GetValueOrDefault(before) + 1;
             if (e.Type == SniffEventType.AuraApplied)
+            {
+                bool isFirst = aura.Packets.Count == 0;
                 aura.Apply(e, step, to, e.Packet == firstAuras, exits.Exists(exit => Math.Abs(e.TimeMs - exit) <= SameMomentMs), progress);
+                // (what the player has at the login was there before the first place)
+                if (isFirst && e.TimeMs - ofPlayer[0].TimeMs > SameMomentMs)
+                    aura.CameAfter(places.Take(next));
+            }
             else
                 aura.Remove(e, step, here, to, progress);
         }
