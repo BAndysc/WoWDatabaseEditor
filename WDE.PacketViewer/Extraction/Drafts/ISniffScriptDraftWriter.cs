@@ -111,6 +111,8 @@ public enum SceneStepKind
     Cast,
     Move,
     Jump,
+    /// <summary>It is at the place at once.</summary>
+    Teleport,
     Despawn,
     /// <summary>Only the facing changes, to the target or to the orientation.</summary>
     Turn,
@@ -223,7 +225,7 @@ public sealed class SceneStep
     public required long Time { get => time; init => time = value; }
     /// <summary>0 = it is from another play.</summary>
     public int Packet { get; init; }
-    /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry, the creature of the credit.</summary>
+    /// <summary>The spell, the sound, the emote (of a line too: 0 = none), the state, the flags, the faction, the summoned entry, the creature of the credit, the map of a teleport.</summary>
     public uint Id { get; init; }
     public string? Text { get; init; }
     /// <summary>The sound which is a part of the line, 0 = none.</summary>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -19,15 +20,24 @@ public static class SceneTeleports
     public static IEnumerable<string> NotesOf(IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, long startMs, IDbcSpellService spells)
     {
         for (int i = events.FirstOfPacket(fromPacket); i < events.Count && events[i].Packet <= toPacket; ++i)
-            if (events[i] is { Type: SniffEventType.PlayerTeleported } teleport && ScenePosition.Of(teleport.Position) is { } place && !IsBySpell(events, i, spells))
+            if (events[i] is { Type: SniffEventType.PlayerTeleported } teleport && ScenePosition.Of(teleport.Position) is { } place && !IsBySpell(events, teleport.TimeMs, spells, _ => true))
                 yield return $"The player is teleported to {place}{(teleport.Orientation is { } facing ? $", facing {facing:0.##}," : "")} on map {teleport.Map} at {teleport.TimeMs - startMs} ms (packet {teleport.Packet}), and no spell of the sniff does it. " +
                     "The draft has no step for that: the script has to teleport the player, unless the player used a portal or an area trigger";
     }
 
-    private static bool IsBySpell(IReadOnlyList<SniffEvent> events, int teleport, IDbcSpellService spells)
+    /// <summary>A creature which casts a spell that sets it somewhere else needs no step of its own for that.</summary>
+    /// <param name="steps">of the scene, without these teleports afterwards</param>
+    /// <param name="events">of the sniff, in the order of time</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    /// <param name="spells">to know the ones which teleport</param>
+    public static IReadOnlyList<LeftOutSteps> RemoveOfSpells(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs, IDbcSpellService spells) =>
+        LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Teleport, Actor: { } actor } && IsBySpell(events, s.Time + startMs, spells, cast => cast.Guid == actor || cast.IsOn(actor)),
+            "a spell sets it there", "teleports");
+
+    private static bool IsBySpell(IReadOnlyList<SniffEvent> events, long time, IDbcSpellService spells, Func<SniffEvent, bool> isAbout)
     {
-        for (int i = events.FirstAt(events[teleport].TimeMs - SameMomentMs); i < events.Count && events[i].TimeMs <= events[teleport].TimeMs + SameMomentMs; ++i)
-            if (events[i] is { Type: SniffEventType.SpellCast, Spell: { } spell } && (spells.TeleportsSomebody(spell) || spells.MovesCaster(spell)))
+        for (int i = events.FirstAt(time - SameMomentMs); i < events.Count && events[i].TimeMs <= time + SameMomentMs; ++i)
+            if (events[i] is { Type: SniffEventType.SpellCast, Spell: { } spell } && (spells.TeleportsSomebody(spell) || spells.MovesCaster(spell)) && isAbout(events[i]))
                 return true;
         return false;
     }

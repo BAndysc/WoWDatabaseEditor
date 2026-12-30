@@ -11,7 +11,7 @@ public sealed partial class SceneVerifier
     private static long MiddleOf(TimeRange time) => ((long)time.Min + time.Max) / 2;
 
     /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
-    private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump
+    private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump or SceneStepKind.Teleport
         or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit or SceneStepKind.CompleteQuest or SceneStepKind.SummonObject;
 
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
@@ -35,7 +35,7 @@ public sealed partial class SceneVerifier
         return script.Kind switch
         {
             SceneStepKind.Talk => script.Texts.Any(t => SceneText.IsSameLine(t, step.Text) || step.OtherTexts.Any(other => SceneText.IsSameLine(t, other))),
-            SceneStepKind.Move or SceneStepKind.Jump => DistanceOf(script, step) <= SameMoveYards,
+            SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Teleport => DistanceOf(script, step) <= SameMoveYards,
             _ when IsOfFlags(script.Kind) => script.Ids.Any(id => (id & step.Id) != 0),
             SceneStepKind.Turn or SceneStepKind.Despawn => true,
             SceneStepKind.Equip => script.Equipment == null || script.Equipment == step.Equipment,

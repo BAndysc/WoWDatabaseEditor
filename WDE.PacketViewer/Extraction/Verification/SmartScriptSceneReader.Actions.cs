@@ -71,6 +71,8 @@ public partial class SmartScriptSceneReader
                     return step with { Kind = SceneStepKind.Move, Relative = relative, Runs = runs.TryGetValue(actor, out var isRunning) ? isRunning : null };
                 case SmartActionType.Jump when position.HasValue:
                     return step with { Kind = SceneStepKind.Jump, Position = position, Jump = library.SpeedOfJump(action) };
+                case SmartActionType.Teleport when position.HasValue && action.Source is null or { Id: not SmartTargetType.Invoker }:
+                    return step with { Kind = SceneStepKind.Teleport, Position = position };
                 case SmartActionType.SetOrientation:
                     return step with
                     {

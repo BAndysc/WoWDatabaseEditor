@@ -320,6 +320,14 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task WhoIsTeleportedDoesNotWalk()
+    {
+        SceneStep[] steps = [new() { Kind = SceneStepKind.Teleport, Entry = 1, Actor = "a", Time = 0, Id = 571, Position = [1, 2, 3], Orientation = 1.5f }];
+        var action = Json((await Writer.Scene(1, steps, null, null, new List<string>()))[0]).SelectToken("script.events[0].actions")!.Last!;
+        Assert.That($"{action["id"]} {action["params"]![0]} {action["source"]!["id"]} {action["source"]!["x"]} {action["source"]!["y"]} {action["source"]!["z"]} {action["source"]!["o"]}", Is.EqualTo("62 571 1 1 2 3 1.5"));
+    }
+
+    [Test]
     public async Task SecondSceneHasItsOwnSignalsAndTexts()
     {
         var open = new OpenScripts();

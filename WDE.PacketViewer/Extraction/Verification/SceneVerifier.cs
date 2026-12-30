@@ -385,7 +385,7 @@ public sealed partial class SceneVerifier
 
     private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + (step.Relative is { } relative ? $" {relative}" : step.ToPlayer ? " to the player" : step.ToHome ? " back to its place" : step.Goal is { } goal ? $" to the closest {SceneGoal.Describe(goal)}" : "") + step.Runs switch { true => ", runs", false => ", walks", _ => "" } + Describe(step.Equipment);
 
-    private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump
+    private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Teleport
         or SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Attack or SceneStepKind.Equip ? [] : [step.Id],
         [.. step.Texts], ScenePosition.Of(step.Position)) + (step.Kind != SceneStepKind.Move ? "" : step.Runs ? ", runs" : ", walks") + Describe(step.Equipment);
 

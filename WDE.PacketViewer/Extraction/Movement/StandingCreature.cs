@@ -43,7 +43,7 @@ internal static class StandingCreature
                     break;
                 case SniffEventType.CombatEnter or SniffEventType.AiReaction or SniffEventType.Death or SniffEventType.Despawn:
                     return goneAt == null ? Length(e.TimeMs) : Length(until);
-                case SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump or SniffEventType.InRange or SniffEventType.Spawn or SniffEventType.VehicleEnter:
+                case SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump or SniffEventType.Teleported or SniffEventType.InRange or SniffEventType.Spawn or SniffEventType.VehicleEnter:
                     return Length(until);
                 default:
                     if (goneAt == null)

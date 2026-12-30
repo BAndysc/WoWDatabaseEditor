@@ -71,6 +71,7 @@ public static class SceneBuilder
         SniffEventType.SpellCast or SniffEventType.SpellCastStart => SceneStepKind.Cast,
         SniffEventType.Move => e.Falls == true ? null : SceneStepKind.Move,
         SniffEventType.Jump => SceneStepKind.Jump,
+        SniffEventType.Teleported => SceneStepKind.Teleport,
         SniffEventType.Despawn => SceneStepKind.Despawn,
         SniffEventType.Turn => SceneStepKind.Turn,
         SniffEventType.StandState => SceneStepKind.StandState,
@@ -252,7 +253,7 @@ public static class SceneBuilder
         // a line which was not heard is only its gesture, and a line can be a random one of several
         if (a.Type is SniffEventType.Chat or SniffEventType.Emote && b.Type is SniffEventType.Chat or SniffEventType.Emote)
             return a.Emote == b.Emote && (a.Emote is > 0 || a.Text == b.Text);
-        if (a.Type is SniffEventType.Move or SniffEventType.Jump && ScenePosition.Of(a.Position) is { } to && ScenePosition.Of(b.Position) is { } other && to.DistanceTo(other) > SamePlaceYards)
+        if (a.Type is SniffEventType.Move or SniffEventType.Jump or SniffEventType.Teleported && ScenePosition.Of(a.Position) is { } to && ScenePosition.Of(b.Position) is { } other && to.DistanceTo(other) > SamePlaceYards)
             return false;
         return a.Type == b.Type && a.Id == b.Id && a.Spell == b.Spell && a.Sound == b.Sound && a.Equipment == b.Equipment;
     }

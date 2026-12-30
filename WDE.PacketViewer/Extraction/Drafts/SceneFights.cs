@@ -37,8 +37,8 @@ public static class SceneFights
     /// <param name="startMs">when the scene starts in the sniff</param>
     public static IReadOnlyList<LeftOutSteps> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
     {
-        var fights = FightsOf(steps, SceneStepKind.Move, events);
-        return LeftOutSteps.Remove(steps, step => step.Kind == SceneStepKind.Move && IsInFight(step, fights, startMs), "it goes to its enemy in a fight");
+        var fights = FightsOf(steps, kind => kind is SceneStepKind.Move or SceneStepKind.Teleport, events);
+        return LeftOutSteps.Remove(steps, step => step.Kind is SceneStepKind.Move or SceneStepKind.Teleport && IsInFight(step, fights, startMs), "it goes to its enemy in a fight");
     }
 
     /// <summary>Nobody can talk to who fights: the server takes the flags away when the fight begins, and gives them back.</summary>
@@ -47,7 +47,7 @@ public static class SceneFights
     /// <param name="startMs">when the scene starts in the sniff</param>
     public static IReadOnlyList<LeftOutSteps> RemoveFlags(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
     {
-        var fights = FightsOf(steps, SceneStepKind.RemoveNpcFlags, events);
+        var fights = FightsOf(steps, kind => kind == SceneStepKind.RemoveNpcFlags, events);
         var ofFights = new HashSet<SceneStep>(ReferenceEqualityComparer.Instance);
         foreach (var taken in steps.Where(s => s.Kind == SceneStepKind.RemoveNpcFlags && s.Actor != null && fights[s.Actor].Exists(f => Math.Abs(s.Time + startMs - f.FromMs - OpeningMs) <= OpeningMs)))
         {
@@ -65,7 +65,7 @@ public static class SceneFights
     /// <param name="spells">tells credits and signals</param>
     public static void MarkCasts(IReadOnlyList<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs, IDbcSpellService spells)
     {
-        var fights = FightsOf(steps, SceneStepKind.Cast, events);
+        var fights = FightsOf(steps, kind => kind == SceneStepKind.Cast, events);
         foreach (var step in steps)
             step.IsOfFight = step.Kind == SceneStepKind.Cast && IsInFight(step, fights, startMs) && !spells.IsNoCombatSpell(step.Id) &&
                              !steps.Any(line => line.Kind == SceneStepKind.Talk && line.Actor == step.Actor && step.Time - line.Time is >= 0 and <= WithLineMs);
@@ -78,10 +78,10 @@ public static class SceneFights
         step.Actor is { } actor && step.Time + startMs is var at && fights.TryGetValue(actor, out var ofActor) && ofActor.Exists(f => at >= f.FromMs && at < f.ToMs);
 
     /// <summary>The fights of the actors with such steps, by the guid.</summary>
-    private static Dictionary<string, List<Fight>> FightsOf(IReadOnlyList<SceneStep> steps, SceneStepKind kind, IReadOnlyList<SniffEvent> events)
+    private static Dictionary<string, List<Fight>> FightsOf(IReadOnlyList<SceneStep> steps, Func<SceneStepKind, bool> isIt, IReadOnlyList<SniffEvent> events)
     {
         var fights = new Dictionary<string, List<Fight>>();
-        foreach (var actor in steps.Where(s => s.Kind == kind && s.Actor != null).Select(s => s.Actor!).Distinct())
+        foreach (var actor in steps.Where(s => isIt(s.Kind) && s.Actor != null).Select(s => s.Actor!).Distinct())
             fights[actor] = [];
         var since = new Dictionary<string, long>();
         foreach (var e in events)

@@ -159,6 +159,10 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 AddVariant(roles, DbScriptCommand.SetMovement, DbScriptParameters.JumpVariant, [new(DbScriptParameters.X, p[0]), new(DbScriptParameters.Y, p[1]),
                     new(DbScriptParameters.Z, p[2]), new(DbScriptParameters.Speed, jump.Horizontal), new(DbScriptParameters.VerticalSpeed, jump.Vertical)]);
                 break;
+            case SceneStepKind.Teleport when step.Position is { } p:
+                AddVariant(roles, DbScriptCommand.Move, DbScriptParameters.TeleportVariant, [new(DbScriptParameters.X, p[0]), new(DbScriptParameters.Y, p[1]),
+                    new(DbScriptParameters.Z, p[2]), new(DbScriptParameters.O, step.Orientation ?? 0)]);
+                break;
             case SceneStepKind.Turn:
                 Turn(step, roles);
                 break;

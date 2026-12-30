@@ -277,6 +277,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.Jump when step.Position is { } p:
                 actions.Add(scene.Dialect.JumpTo(p, step.Jump ?? JumpSpeed.Default));
                 break;
+            case SceneStepKind.Teleport when step.Position is { } p:
+                actions.Add(new SmartAction(SmartActionType.Teleport, [step.Id]) { Source = Self with { X = p[0], Y = p[1], Z = p[2], O = step.Orientation ?? 0 } });
+                break;
             case SceneStepKind.Turn when step.TargetsPlayer:
                 Add(SmartActionType.SetOrientation, player, default);
                 break;

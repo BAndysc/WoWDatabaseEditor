@@ -343,7 +343,7 @@ public partial class SmartScriptSceneReader
                 places.Remove(actor);
                 arrivals[actor] = ways.NextArrival(actor.Entry, step.Goal, time, scene);
             }
-            if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
+            if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Teleport, Position: { } position })
                 places[actor] = position;
             if (step.Kind == SceneStepKind.Despawn)
                 time = time.Later((int)action.Params[0]);

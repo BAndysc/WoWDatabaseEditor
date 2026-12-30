@@ -16,7 +16,7 @@ internal static class SceneTimeline
         text.Append($": {step.Kind} ");
         if (step.Kind is SceneStepKind.Cast or SceneStepKind.PlayerCast or SceneStepKind.RemoveAura)
             text.Append($"{step.Id} {spells.GetName(step.Id)}");
-        else if (step.Id != 0)
+        else if (step.Id != 0 && step.Kind != SceneStepKind.Teleport)
             text.Append(step.Kind == SceneStepKind.Talk ? $"with emote {step.Id}: " : step.Id.ToString());
         if (step.Equipment is { } held)
             text.Append($"{held.MainHand}, {held.OffHand}, {held.Ranged}{(step.IsUsualEquipment ? " (its usual equipment)" : "")}");

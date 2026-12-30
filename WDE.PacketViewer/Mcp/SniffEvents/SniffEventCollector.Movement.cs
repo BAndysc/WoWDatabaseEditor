@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
 using WDE.PacketViewer.Utils;
@@ -65,6 +66,51 @@ public unsafe partial class SniffEventCollector
         if (packet.IsOtherMap)
             e.Map = (int)packet.Map;
         return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>In yards. The server also tells creatures this way where they are.</summary>
+    private const float LeastTeleport = 2;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUnitMove packet)
+    {
+        if (!packet.Teleported || !packet.TransportGuid.IsEmpty() || packet.Mover.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle) || Guid(packet.Mover) is not { } guid)
+            return base.Process(in basePacket, in packet);
+        var to = new Vec3 { X = packet.Position.X, Y = packet.Position.Y, Z = packet.Position.Z };
+        var now = TimeOf(basePacket.Time.ToDateTime());
+        // (not before it appears, nor when it gets out of a vehicle)
+        if (LastPlaceOf(guid, now) is not { } from || Vector3.Distance(from, new Vector3(to.X, to.Y, to.Z)) < LeastTeleport || LeavesVehicle(packet.Mover, guid, now))
+            return base.Process(in basePacket, in packet);
+        var e = Add(basePacket, SniffEventType.Teleported, packet.Mover);
+        e.Position = Vec(to);
+        e.Orientation = packet.Position.O;
+        e.From = [from.X, from.Y, from.Z];
+        return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>In the same moment, in milliseconds.</summary>
+    private const int LeavingMs = 1000;
+
+    private bool LeavesVehicle(UniversalGuid mover, string guid, long now)
+    {
+        // (some clients don't tell the end of the ride)
+        if (Objects.TryGetValue(mover, out var info) && info.RidesOn != null)
+            return true;
+        for (int i = Events.Count - 1; i >= 0 && now - Events[i].TimeMs <= LeavingMs; --i)
+            if (Events[i].Guid == guid && Events[i].Type == SniffEventType.VehicleExit)
+                return true;
+        return false;
+    }
+
+    /// <summary>null = nothing told where it is</summary>
+    private Vector3? LastPlaceOf(string guid, long now)
+    {
+        for (int i = Events.Count - 1; i >= 0; --i)
+            if (Events[i].Guid == guid && ActorWay.Of(Events[i]) is { } way)
+            {
+                var place = way.PlaceAt(now);
+                return new Vector3(place.X, place.Y, place.Z);
+            }
+        return null;
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)

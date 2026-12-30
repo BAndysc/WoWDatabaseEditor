@@ -377,6 +377,14 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task WhoIsTeleportedDoesNotWalk()
+    {
+        var step = new SceneStep { Kind = SceneStepKind.Teleport, Entry = 7, Time = 0, Id = 571, Position = [1, 2, 3], Orientation = 1.5f };
+        var row = Json((await Writer(new OpenRelays()).Scene(7, [step], null, null, new List<string>())).Single())["rows"]!.Single();
+        Assert.That($"{row["command"]} {row["variant"]} {string.Join(",", row["params"]!.Select(p => $"{p["name"]}={p["value"]}"))}", Is.EqualTo("3 Teleport to position X=1,Y=2,Z=3,O=1.5"));
+    }
+
+    [Test]
     public async Task SceneDoesNotTakeTheRelayOfAnotherUnsavedOne()
     {
         Assert.That(await RelayOfNewScene(), Is.EqualTo(700));

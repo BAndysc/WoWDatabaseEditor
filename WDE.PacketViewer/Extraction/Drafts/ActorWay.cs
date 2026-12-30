@@ -11,11 +11,11 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="Places">one place = it is just there</param>
 internal readonly record struct ActorWay(long TimeMs, long ArrivesMs, IReadOnlyList<ScenePosition> Places)
 {
-    public static bool IsWay(SniffEvent e) => e.Position != null && e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump;
+    public static bool IsWay(SniffEvent e) => e.Position != null && e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Jump or SniffEventType.Teleported;
 
     /// <returns>null = the event does not tell a place</returns>
     public static ActorWay? Of(SniffEvent e) => !IsWay(e) || ScenePosition.Of(e.Position) is not { } to ? null
-        : e.Type is SniffEventType.Spawn or SniffEventType.InRange ? new ActorWay(e.TimeMs, e.TimeMs, [to])
+        : e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Teleported ? new ActorWay(e.TimeMs, e.TimeMs, [to])
         : new ActorWay(e.TimeMs, e.TimeMs + (e.DurationMs ?? 0), PlacesOf(e, to));
 
     public ScenePosition PlaceAt(long timeMs)

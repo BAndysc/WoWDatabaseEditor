@@ -22,9 +22,9 @@ public static class SceneFollowers
         if (companions.Count == 0)
             return [];
         foreach (var e in events)
-            if ((e.Packet < fromPacket || e.Packet > toPacket) && e is { Type: SniffEventType.Move, Entry: { } entry } && companions.TryGetValue(entry, out var moves))
+            if ((e.Packet < fromPacket || e.Packet > toPacket) && e is { Type: SniffEventType.Move or SniffEventType.Teleported, Entry: { } entry } && companions.TryGetValue(entry, out var moves))
                 companions[entry] = moves + 1;
-        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn, TargetsPlayer: false }
+        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn or SceneStepKind.Teleport, TargetsPlayer: false }
             && companions.GetValueOrDefault(s.Entry) >= MinOtherMoves, "it follows the player");
     }
 

@@ -57,6 +57,8 @@ public enum SniffEventType
     SpellLearned,
     /// <summary>The server sets the player somewhere else, on this map or on another one: a spell, a script, an area trigger...</summary>
     PlayerTeleported,
+    /// <summary>The same with a creature: it is somewhere else at once. <see cref="SniffEvent.From"/> is where it was. Without the ones who get out of a vehicle.</summary>
+    Teleported,
     PlayerEnterAreatrigger,
     PlayerLeaveAreatrigger,
     PhaseShift,

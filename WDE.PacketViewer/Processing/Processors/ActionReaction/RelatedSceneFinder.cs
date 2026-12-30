@@ -255,7 +255,7 @@ public sealed partial class RelatedSceneFinder
     /// <summary>What ambient creatures do again and again.</summary>
     private static bool CanBeHabit(SniffEventType type) => type is SniffEventType.Emote or SniffEventType.Sound or SniffEventType.ObjectSound or SniffEventType.AnimKitOneshot or SniffEventType.AnimKitSet or
         SniffEventType.SpellVisualKit or SniffEventType.SpellVisual or SniffEventType.AuraApplied or SniffEventType.AuraRemoved or SniffEventType.SpellCastStart or SniffEventType.SpellCast or SniffEventType.SpellCastFailed or
-        SniffEventType.Move or SniffEventType.Jump or SniffEventType.StandState or SniffEventType.EmoteState or SniffEventType.GameobjectCustomAnim or SniffEventType.GameobjectAnimKit or SniffEventType.GameobjectState or SniffEventType.Music;
+        SniffEventType.Move or SniffEventType.Jump or SniffEventType.Teleported or SniffEventType.StandState or SniffEventType.EmoteState or SniffEventType.GameobjectCustomAnim or SniffEventType.GameobjectAnimKit or SniffEventType.GameobjectState or SniffEventType.Music;
 
     private bool CanAct(string guid) => guid != player && objects.TryGetValue(guid, out var info) &&
                                         info.ObjectType is not (UniversalHighGuid.Player or UniversalHighGuid.Pet or UniversalHighGuid.Item or UniversalHighGuid.Corpse or UniversalHighGuid.DynamicObject or UniversalHighGuid.Transport);
@@ -337,7 +337,7 @@ public sealed partial class RelatedSceneFinder
 
     private static bool IsFightState(SniffEventType type) => type is SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death;
 
-    private static bool IsPlace(SniffEvent e) => e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Move or SniffEventType.Jump && e.Position != null;
+    private static bool IsPlace(SniffEvent e) => e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Move or SniffEventType.Jump or SniffEventType.Teleported && e.Position != null;
 
     /// <summary>When what the event starts is over: a walk, a cast, a fight, the life of a summon.</summary>
     private long EndOf(List<int> own, int k)

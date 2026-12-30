@@ -120,7 +120,7 @@ public partial class DbScriptSceneReader
             // (a buddy can be another creature of the entry)
             if (step.Kind == SceneStepKind.Despawn && !isOptional && lost == LostReason.None && row.Target != DbScriptObject.Buddy)
                 gone.TryAdd(actor, time.Max + (long)row[DbScriptParameters.DespawnDelay]);
-            if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
+            if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Teleport, Position: { } position })
                 places[actor] = position;
             scene.Steps.Add(WithTarget(step, target, areSame) with
             {
@@ -215,6 +215,8 @@ public partial class DbScriptSceneReader
                         Kind = SceneStepKind.Move, Position = Position(), Runs = runs.GetValueOrDefault(actor),
                         Orientation = row[DbScriptParameters.O] is not 0 and var o ? (float)o : null
                     };
+                case DbScriptCommand.Move when row.Variant == DbScriptParameters.TeleportVariant:
+                    return step with { Kind = SceneStepKind.Teleport, Position = Position() };
                 case DbScriptCommand.MoveDynamic when row[DbScriptParameters.MaxDistance] == 0 && target.CanBePlayer:
                     return step with { Kind = SceneStepKind.Move, ToPlayer = true, Runs = runs.GetValueOrDefault(actor) };
                 case DbScriptCommand.MoveDynamic when row[DbScriptParameters.MaxDistance] == 0 && ThingOf(row) is { } goal:

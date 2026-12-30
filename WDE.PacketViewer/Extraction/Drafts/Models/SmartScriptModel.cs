@@ -101,6 +101,7 @@ public enum SmartActionType
     WaypointStart = 53,
     WaypointPause = 54,
     SetRun = 59,
+    Teleport = 62,
     StoreTarget = 64,
     SetOrientation = 66,
     CreateTimedEvent = 67,

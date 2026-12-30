@@ -155,7 +155,7 @@ internal sealed class SceneStepReader
                 AddFlags(e, SceneStepKind.AddUnitFlags, SceneStepKind.RemoveUnitFlags);
                 break;
             case { } kind:
-                if (kind == SceneStepKind.Move)
+                if (kind is SceneStepKind.Move or SceneStepKind.Teleport)
                     actor.Facing = null;
                 steps.Add(StepOf(e, kind, actor));
                 break;
@@ -319,7 +319,7 @@ internal sealed class SceneStepReader
             Kind = kind, Entry = e.Entry!.Value, Actor = e.Guid, AppearedAt = actor.AppearedAt, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = IdOf(e, kind, info),
             Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language,
             Position = e.Position, Equipment = e.Equipment, IsUsualEquipment = e.Equipment != null && e.Equipment == info?.Look?.Equipment,
-            Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
+            Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind is SceneStepKind.Turn or SceneStepKind.Teleport ? e.Orientation : null,
             Previous = kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
             Route = route, StraightWay = isMove && hasPlace && route == null && relative?.Direction != RelativeDirection.Up ? SceneRoute.WayOf(e) : null,
             ToPlayer = toPlayer, Goal = goal, ToHome = toHome, Relative = relative, Distance = isMove ? SceneRoute.YardsOf(e) : null, Rise = isMove ? SceneRoute.RiseOf(e) : null,
@@ -341,6 +341,7 @@ internal sealed class SceneStepReader
         SceneStepKind.Cast or SceneStepKind.RemoveAura => e.Spell ?? 0,
         SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
         SceneStepKind.Sound => e.Sound ?? 0,
+        SceneStepKind.Teleport => (uint)Math.Max(actor?.Map ?? 0, 0),
         SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState => e.Id ?? 0,
         // (0 = back to its own)
         SceneStepKind.Faction => actor?.Faction == e.Id ? 0 : e.Id ?? 0,
