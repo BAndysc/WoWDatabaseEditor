@@ -69,6 +69,25 @@ public class SceneFinderTests
         Assert.That(SceneFinder.Find([one, other], objects, 0), Has.Count.EqualTo(scenes));
     }
 
+    [TestCase(null, 2)]
+    [TestCase("b", 1, Description = "one speaks to another one")]
+    public void EachOfAnEntryHasItsOwnRescue(string? target, int scenes)
+    {
+        const uint wounded = 39270;
+        SniffEvent[] events =
+        [
+            Event(1, 3000, SniffEventType.Chat, "a", "I will follow."), Event(2, 7000, SniffEventType.Chat, "b", "Thank you."), Event(3, 11000, SniffEventType.Chat, "c", "I can't fight any longer."),
+            Event(4, 20000, SniffEventType.Chat, "a", "I will leave you now."), Event(5, 30000, SniffEventType.Chat, "b", "I feel much better.")
+        ];
+        events[0].Target = target;
+        SniffObjectInfo[] objects = [At("a", 0), At("b", 10), At("c", 20)];
+        foreach (var o in objects)
+            (o.ObjectType, o.Entry) = (UniversalHighGuid.Creature, wounded);
+        foreach (var e in events)
+            e.Entry = wounded;
+        Assert.That(SceneFinder.Find(events, objects, 0), Has.Count.EqualTo(scenes));
+    }
+
     [TestCase("c", "c", 1, Description = "both speak to the same creature")]
     [TestCase("b", null, 1)]
     [TestCase(null, "a", 1)]

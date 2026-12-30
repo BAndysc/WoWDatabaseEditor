@@ -307,13 +307,20 @@ public static class SceneFinder
         yield return lines[first..];
     }
 
-    /// <summary>Shopkeepers next to each other, each speaks to another player: that is no talk of theirs.</summary>
+    /// <summary>Shopkeepers next to each other, each speaks to another player: that is no talk of theirs. Nor are the lines of several of one entry.</summary>
     private static IEnumerable<List<SniffEvent>> SplitAnswers(List<SniffEvent> lines, IReadOnlyDictionary<string, SniffObjectInfo> creatures)
     {
         var speakers = lines.GroupBy(l => l.Guid).Select(l => l.ToList()).ToList();
         var players = speakers.Where(own => own[0].Target is { } player && !creatures.ContainsKey(player) && own.TrueForAll(l => l.Target == player)).Select(own => own[0].Target).Distinct();
-        return speakers.Count > 1 && players.Count() == speakers.Count ? speakers : [lines];
+        return speakers.Count > 1 && players.Count() == speakers.Count || AreAlone(speakers) ? speakers : [lines];
     }
+
+    /// <summary>Two of an entry can talk to each other.</summary>
+    private const int FewestAlone = 3;
+
+    /// <summary>Several of one entry which speak to nobody of them, and have more than one line on their own: each does what the script of the entry tells, e.g. after its own rescue.</summary>
+    private static bool AreAlone(List<List<SniffEvent>> speakers) => speakers.Count >= FewestAlone && speakers.Exists(own => own.Count > 1) &&
+        speakers.TrueForAll(own => own.TrueForAll(l => l.Entry == speakers[0][0].Entry && !speakers.Exists(other => other[0].Guid == l.Target)));
 
     /// <summary>The talk begins again with its first two lines: for the next player, or somebody came back.</summary>
     private static IEnumerable<List<SniffEvent>> SplitPlays(List<SniffEvent> lines)
