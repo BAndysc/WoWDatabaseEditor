@@ -61,6 +61,6 @@ public readonly record struct SceneDeed(SceneStepKind Kind, long Id = 0);
 
 /// <summary>So many events of the script of a creature were put before a draft.</summary>
 /// <param name="EntryOrGuid">the creature</param>
-/// <param name="Count">of the events</param>
+/// <param name="Count">of the events, 0 = it has none, or all of them were replaced</param>
 /// <param name="Replaced">the others: they only do what the draft does as well, when the same happens</param>
 public readonly record struct KeptEvents(long EntryOrGuid, int Count, int Replaced = 0);

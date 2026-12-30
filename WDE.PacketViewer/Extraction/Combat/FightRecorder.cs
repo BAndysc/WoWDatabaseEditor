@@ -254,8 +254,11 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
 
     private void CountLastCasts(Unit unit, uint entry, SniffEvent end)
     {
+        // (killed at once: what it casts then can come from the beginning of the fight as well)
+        var isOverAtOnce = end.Type == SniffEventType.Death &&
+            (end.TimeMs - unit.ReactedAt <= LastCastMs || RecordOf(entry).Fights.FindLast(f => f.Guid == end.Guid) is { StartMs: { } start } && end.TimeMs - start <= LastCastMs);
         foreach (var (spell, time, _) in unit.LastCasts)
-            if (end.TimeMs - time <= (end.Type == SniffEventType.Death ? LastCastMs : FarewellMs))
+            if (!isOverAtOnce && end.TimeMs - time <= (end.Type == SniffEventType.Death ? LastCastMs : FarewellMs))
                 RecordOf(entry).Moments[spell].AtEnd++;
         unit.LastCasts.Clear();
         if (end.Type == SniffEventType.Death)

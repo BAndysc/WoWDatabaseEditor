@@ -80,6 +80,8 @@ public static class KillCredits
                               $"({string.Join(", ", same.Select(f => f.Giver.Guid).Distinct().Take(MaxShownPackets))}): it is of its script, and not in the draft",
                           { Entry: { } hit, IsHit: true } => $"the draft gives it with the script of {hit}, which the player hit right before it",
                           { Entry: { } giver } => $"the draft gives it with the script of {giver}",
+                          _ when FindTalk(first, events) is { } talk => $"the player begins to talk to {talk.Entry} right before it (packet {talk.Packet}). A quest whose objective is to talk needs nothing more, " +
+                                                                        $"for another one the event 'gossip hello' of {talk.Entry} has to give the credit. It is not in the draft",
                           _ => "no actor does something in this moment, find out what gives it"
                       }) +
                       (FindAreaTrigger(first, events) is { } area
@@ -104,6 +106,19 @@ public static class KillCredits
             if (events[i] is { Type: SniffEventType.PlayerEnterAreatrigger, Id: { } id })
                 return id;
         return null;
+    }
+
+    /// <summary>The server answers when it gets the packet, but the sniff has the time of the client.</summary>
+    private const int TalkBeforeMs = 1000;
+
+    /// <summary>The player begins to talk to the creature of the credit right before it, null = no.</summary>
+    private static SniffEvent? FindTalk(SniffEvent credit, IReadOnlyList<SniffEvent> events)
+    {
+        SniffEvent? found = null;
+        for (int i = events.FirstAt(credit.TimeMs - TalkBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
+            if (events[i] is { Type: SniffEventType.GossipHello } talk && talk.Entry == credit.Id)
+                found = talk;
+        return found;
     }
 
     /// <summary>The last spell of a player before the credit, null = none.</summary>

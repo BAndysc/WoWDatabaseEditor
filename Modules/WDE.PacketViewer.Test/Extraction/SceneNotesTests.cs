@@ -99,6 +99,16 @@ public class SceneNotesTests
         Assert.That(SceneNotes.OfSpawnsBefore(events, ["a", "b", "c"], [], objects, Substitute.For<IDbcSpellService>(), 2000).Count(), Is.EqualTo(1));
     }
 
+    [TestCase(Spell, "a", true)]
+    [TestCase(Spell, "x", false, Description = "somebody else casts the same")]
+    [TestCase(Spell + 1, "a", false)]
+    public void WhoIsSummonedByACastOfTheSceneIsKnown(uint createdBy, string summoner, bool isKnown)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a" }, ["b"] = new() { Guid = "b", CreatedBySpell = createdBy, SummonedBy = summoner } };
+        var cast = new SceneStep { Kind = SceneStepKind.Cast, Entry = 1, Id = Spell, Actor = "a", Time = 0 };
+        Assert.That(SceneNotes.SummonedBy([cast], ["a", "b"], objects).Contains("b"), Is.EqualTo(isKnown));
+    }
+
     [Test]
     public void WhatCarriesAnActorIsToldWhenItMoves()
     {

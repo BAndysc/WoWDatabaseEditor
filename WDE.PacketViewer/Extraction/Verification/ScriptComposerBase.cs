@@ -77,8 +77,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             var drafted = arguments[Script]![Events]!.AsArray();
             var replaced = await RemoveDoneTwice(events, drafted, DeedsOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
             allReplaced.AddRange(replaced.Select(e => new ReplacedEvent(entryOrGuid, e)));
-            if (events.Count + replaced.Count > 0)
-                kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced.Count));
+            kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced.Count));
             foreach (var e in drafted)
                 events.Add(e!.DeepClone());
             arguments[Script]![Events] = events;

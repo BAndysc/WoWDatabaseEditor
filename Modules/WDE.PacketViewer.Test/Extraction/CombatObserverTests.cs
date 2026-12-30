@@ -880,6 +880,20 @@ public class CombatObserverTests
         Assert.That(record.FarewellSpells, Is.EqualTo(new[] { Charge }));
     }
 
+    [TestCase(0, 0, true, true)]
+    [TestCase(0, 300, false, true, Description = "killed at once, so nothing tells if it is of the beginning or of the end")]
+    [TestCase(20000, 20300, false, false)]
+    public void ACastOfAFightWhichIsOverAtOnceIsNoFarewell(long cast, long death, bool onlyReacts, bool isPossiblyOfTheBeginning)
+    {
+        foreach (var guid in new[] { "a", "b" })
+        {
+            Add(onlyReacts ? SniffEventType.AiReaction : SniffEventType.CombatEnter, 0, guid: guid);
+            Add(SniffEventType.SpellCast, cast, Charge, guid: guid);
+            Add(SniffEventType.Death, death, guid: guid);
+        }
+        Assert.That(Observe().FarewellSpells.Contains(Charge), Is.Not.EqualTo(isPossiblyOfTheBeginning));
+    }
+
     [TestCase(9000, false)]
     [TestCase(8000, true, Description = "a second before the end")]
     public void ACastInTheMomentOfTheExitIsNotOfTheFight(long time, bool isOfFight)

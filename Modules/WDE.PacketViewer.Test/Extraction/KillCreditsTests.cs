@@ -47,6 +47,14 @@ public class KillCreditsTests
         return steps;
     }
 
+    [TestCase(Crusader, true)]
+    [TestCase(Speaker, false)]
+    public void ACreditOfATalkIsExplained(uint talksTo, bool isExplained)
+    {
+        Add(new SniffEvent { Type = SniffEventType.GossipHello, Packet = 8, TimeMs = Start + 5000, Entry = talksTo, Guid = ActorOf(talksTo) }, Credit(5130));
+        Assert.That(notes.Single().Contains("gossip hello"), Is.EqualTo(isExplained));
+    }
+
     [Test]
     public void TheActorOfTheCreditGivesIt()
     {

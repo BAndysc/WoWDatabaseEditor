@@ -23,7 +23,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         var (events, input, steps, notes) = (scene.Sniff.Events, scene.Input, scene.Steps, scene.Notes);
         var firstLine = events.FirstOrDefault(e => e.Packet >= input.FromPacket && e.Packet <= input.ToPacket && e.Type == SniffEventType.Chat && e.Guid != null && scene.Actors.Contains(e.Guid));
         // who is summoned by the scene does not start it
-        var starters = scene.Actors.Except(steps.Select(s => s.SummonedActor).OfType<string>()).ToHashSet();
+        var starters = scene.Actors.Except(SceneNotes.SummonedBy(steps, scene.Actors, scene.Content.Objects)).ToHashSet();
         // (long before the first line there are other steps)
         if ((SceneTrigger.Find(events, scene.MainActor, starters, firstLine?.TimeMs ?? scene.StartMs) ?? SceneTrigger.Find(events, scene.MainActor, starters, scene.StartMs)) is not { } trigger)
             return null;

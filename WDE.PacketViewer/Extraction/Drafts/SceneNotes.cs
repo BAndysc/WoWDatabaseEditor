@@ -26,6 +26,18 @@ public static class SceneNotes
     public static string NotWritten(SceneStep step) => $"{step.Entry}: the step {step.Kind} {step.Id} at {step.Time} ms (packet {step.Packet}) lacks something the scripts of this core need, it is left out";
     public static string NoUnitFlags(SceneStep step) => $"{step.Entry} changes its unit flag 0x{step.Id:X} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";
 
+    /// <summary>The actors which a step of the scene brings: it summons them, or casts the spell which does.</summary>
+    /// <param name="steps">of the scene</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="objects">all objects of the sniff by the guid</param>
+    public static HashSet<string> SummonedBy(IReadOnlyList<SceneStep> steps, IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    {
+        var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
+        summoned.UnionWith(actors.Where(guid => objects.GetValueOrDefault(guid) is { CreatedBySpell: > 0 and var spell } info &&
+            steps.Any(s => s.Kind == SceneStepKind.Cast && s.Id == spell && (info.SummonedBy == null || info.SummonedBy == s.Actor))));
+        return summoned;
+    }
+
     /// <summary>Actors which came together with the main one: no step of the draft summons them.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="actors">the guids, the main one first</param>
@@ -36,7 +48,7 @@ public static class SceneNotes
     public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SceneStep> steps,
         IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
     {
-        var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
+        var summoned = SummonedBy(steps, actors, objects);
         var spawns = new List<(int Index, uint? Spell)>();
         for (int i = events.FirstAt(startMs - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= startMs; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, Guid: { } guid } && guid != actors[0] && actors.Contains(guid) && !summoned.Contains(guid))

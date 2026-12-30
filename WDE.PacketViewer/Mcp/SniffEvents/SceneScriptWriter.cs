@@ -26,7 +26,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
         List<string> notesOfScene = [.. notes];
         var written = await WriteSteps(scene, steps, repeat, trigger);
         // the creatures keep the events which they have: what those do in the scene is not written once more
-        if (!scene.Input.IgnoreExisting && written.Verification?.Steps.Select(s => s.Repeats).OfType<RepeatedStep>().ToList() is { Count: > 0 } repeated &&
+        if (!scene.Input.IgnoreExisting && written.Verification?.Steps.Select(s => s.Repeats).OfType<RepeatedStep>().Where(r => !scene.IsNew(r.By)).ToList() is { Count: > 0 } repeated &&
             steps.Where(s => !repeated.Any(r => r.Kind == s.Kind && r.Packet == s.Packet)).ToList() is { Count: > 0 } others)
         {
             notes.Clear();
@@ -63,8 +63,10 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
         var (drafts, kept, gone) = await composer.KeepExisting(written);
         scene.Replaced.Clear();
         scene.Replaced.UnionWith(gone.Select(e => ScriptedScene.NameOfEvent(e.EntryOrGuid, e.Event)));
+        scene.Kept.Clear();
         foreach (var (entry, count, replaced) in kept)
         {
+            scene.Kept[ScriptedScene.NameOfCreature(entry)] = count;
             if (count > 0)
                 notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
             if (replaced > 0)

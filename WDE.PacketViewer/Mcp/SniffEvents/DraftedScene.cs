@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -17,6 +18,10 @@ internal sealed record DraftedScene(SniffSceneDraftInput Input, SniffEventCollec
     public string? AlreadyPlayedBy { get; set; }
     /// <summary>The events of the database which the draft does not keep, as it does the same. By the names of their scripts</summary>
     public HashSet<string> Replaced { get; } = [];
+    /// <summary>How many events of the database are before the new ones in the drafts. By the names of their scripts</summary>
+    public Dictionary<string, int> Kept { get; } = [];
+    /// <summary>The draft has the event, and the creature does not have it yet.</summary>
+    public bool IsNew(ScriptRow row) => Kept.TryGetValue(row.Script, out var kept) && row.Row >= kept;
     /// <summary>The player takes or finishes them during the scene, but no actor has them.</summary>
     public IReadOnlySet<uint> QuestsOfOthers { get; set; } = new HashSet<uint>();
     public string MainActor => Content.Actors[0];
