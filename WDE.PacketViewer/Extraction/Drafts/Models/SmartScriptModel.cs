@@ -46,6 +46,8 @@ public enum SmartEventType
     /// <summary>When its AI is made, before the first spawn.</summary>
     AiInit = 37,
     JustSummoned = 54,
+    /// <summary>Only the first spawn, or a summon.</summary>
+    JustCreated = 63,
     WaypointEnded = 58,
     GossipSelect = 62,
     GossipHello = 64,

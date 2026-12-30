@@ -139,7 +139,7 @@ internal sealed class SmartEventReader
         var inPlainEvent = !IsPlain || action.Id == SmartActionType.InvokerCast ? null : e.Id switch
         {
             SmartEventType.Death => new CombatSpell { Spell = spell, Cast = CombatCast.Death },
-            SmartEventType.Respawn or SmartEventType.JustSummoned => new CombatSpell { Spell = spell, Cast = CombatCast.Spawn },
+            SmartEventType.Respawn or SmartEventType.JustSummoned or SmartEventType.JustCreated => new CombatSpell { Spell = spell, Cast = CombatCast.Spawn },
             _ => how
         };
         creature.Casts.Add(new ScriptedCast(place, chance, spell, inPlainEvent,
@@ -177,7 +177,7 @@ internal sealed class SmartEventReader
     {
         _ when isInPhase => null,
         // (some creatures wait before they say it)
-        SmartEventType.Respawn or SmartEventType.JustSummoned => CombatCast.Spawn,
+        SmartEventType.Respawn or SmartEventType.JustSummoned or SmartEventType.JustCreated => CombatCast.Spawn,
         _ when isInList => null,
         SmartEventType.Aggro => CombatCast.Aggro,
         SmartEventType.Death => CombatCast.Death,

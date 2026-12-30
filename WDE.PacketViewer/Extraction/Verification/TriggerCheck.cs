@@ -50,7 +50,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         },
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
         (SmartScriptType.Creature, SmartEventType.ReceiveEmote) => new ScriptedTrigger(SceneTriggerKind.TextEmote, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
-        (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
+        (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn or SmartEventType.JustCreated or SmartEventType.AiInit) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
         (SmartScriptType.Creature, SmartEventType.Health) => new ScriptedTrigger(SceneTriggerKind.LowHealth)

@@ -9,6 +9,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
@@ -127,7 +128,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             notes.Add(drafts.All.Count > 0
                 ? "The drafts have no step which can be compared: nothing in them is done by an actor. " +
                     "Check the source, the target and the buddy of each row, also of the ones which start another script"
-                : "No script was found: draft one with sniff_scene_draft, or give the script");
+                : await DescribeOtherScripts(scene) ?? "No script was found: draft one with sniff_scene_draft, or give the script");
         else
         {
             results[0] = scene.WithTrigger(results[0]);
@@ -143,6 +144,19 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList()
             : null, Notes = notes
         };
+    }
+
+    /// <summary>E.g. one which only follows another actor.</summary>
+    /// <returns>null = no actor has a script</returns>
+    private async Task<string?> DescribeOtherScripts(SniffScene scene)
+    {
+        var scripted = new List<string>();
+        foreach (var entry in scene.Actors.Select(a => scene.Objects[a]).Where(a => a.IsCreature).Select(a => a.Entry).Distinct())
+            if (await database.GetCreatureTemplate(entry) is { } template && (template.AIName, template.ScriptName) is not ("" or null, "" or null))
+                scripted.Add($"{template.Name} ({entry})");
+        return scripted.Count == 0 ? null
+            : $"No script does what the actors do in this packet range. But the database has a script for {scripted.First(ShownItems.InNote)}: " +
+              "it can wait for another moment, or let the creature follow somebody. Add who starts the scene to the actors, and read the script before you write another one";
     }
 
     /// <summary>A random line is another one in other plays, and one play can have lines which the player did not hear.</summary>

@@ -402,7 +402,7 @@ public partial class SmartScriptSceneReader
         }
 
         /// <summary>What runs when a summon appears.</summary>
-        private static readonly SmartEventType[] EventsOfSummons = [SmartEventType.AiInit, SmartEventType.Respawn, SmartEventType.JustSummoned];
+        private static readonly SmartEventType[] EventsOfSummons = [SmartEventType.AiInit, SmartEventType.Respawn, SmartEventType.JustSummoned, SmartEventType.JustCreated];
 
         /// <returns>the events which were started</returns>
         private async Task<IReadOnlyList<int>> Start(SmartActor actor, SmartEventType id, Func<SmartEvent, bool> isIt, TimeRange time, bool isOptional, int depth)
