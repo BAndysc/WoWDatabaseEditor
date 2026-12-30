@@ -4,9 +4,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -50,6 +52,42 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay,
             IsOfSummon = trigger.Entry == scene.MainEntry && scene.Content.Objects[scene.MainActor].IsSummon,
             SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
+        };
+    }
+
+    private const int MaxShownStarts = 3;
+
+    /// <summary>One play can't tell a start from a coincidence, or a pause from something which happened by chance after that time: the other plays can.</summary>
+    /// <param name="scene">gets a note when another event has a better pause</param>
+    /// <param name="trigger">of the draft, null = none was found</param>
+    public void CompareWithOtherPlays(DraftedScene scene, SceneTrigger? trigger)
+    {
+        // (the health tells when it gives up, and not the time)
+        if (trigger?.Kind == SceneTriggerKind.LowHealth || scene.Steps.Find(s => s.Kind == SceneStepKind.Talk && s.Entry == scene.MainEntry && !string.IsNullOrEmpty(s.Text)) is not { Text: { } line })
+            return;
+        var events = scene.Sniff.Events;
+        var plays = ScenePlaysStart.PlaysOf(events, scene.MainEntry, line);
+        // the ones of this scene first
+        plays = [.. plays.OrderBy(p => Math.Abs(p - scene.StartMs))];
+        var pauses = trigger == null ? null : ScenePlaysStart.PausesOf(events, trigger, plays);
+        if (pauses is { } same && ScenePlaysStart.IsConstant(same) || ScenePlaysStart.Find(events, scene.MainEntry, plays) is not { Count: > 0 } starts)
+            return;
+        var start = trigger == null ? "no start was found for the draft" : pauses is { } others ? $"{trigger.Cause} is {others} before it, another time in each play" : $"{trigger.Cause} is not before each of them";
+        scene.Notes.Insert(0, DraftQuestion.Of($"'{line}' is said in {plays.Count} plays, and {start}. These come with the same pause: " +
+            string.Join("; ", starts.Take(MaxShownStarts).Select(s => $"{Describe(s.Example)} (packet {s.Example.Packet}), {s.After} before {s.Plays} of the {plays.Count} plays")) + ". Start the scene with one of them"));
+    }
+
+    private string Describe(SniffEvent e)
+    {
+        var who = e.ObjectType == UniversalHighGuid.Player ? "the player" : $"{e.Entry}";
+        return SceneTrigger.Of(e)?.Cause ?? e.Type switch
+        {
+            SniffEventType.SpellCast => $"{who} casts {spells.Named(e.Spell ?? 0)}",
+            SniffEventType.Chat => $"{who} says '{e.Text}'",
+            SniffEventType.Death => $"{who} dies",
+            SniffEventType.VehicleEnter => $"{who} gets on a vehicle",
+            SniffEventType.VehicleExit => $"{who} leaves a vehicle",
+            _ => $"{who}: {e.Type.ToName()}"
         };
     }
 

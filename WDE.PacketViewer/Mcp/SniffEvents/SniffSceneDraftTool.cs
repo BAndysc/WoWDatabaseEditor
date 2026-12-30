@@ -74,6 +74,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             draft.Notes.Insert(0, $"{scene.MainEntry} spawns only after {trigger!.Description}: {trigger.Entry}, which was there, is the main actor of this draft");
             return draft;
         }
+        starts.CompareWithOtherPlays(scene, trigger);
         scene.QuestsOfOthers = await starts.FindQuestsOfOthers(scene);
         var toPacket = CutAtNextStart(scene, trigger, seen);
         ShortenBarrages(scene, seen);
