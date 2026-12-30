@@ -180,6 +180,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private async Task JudgeCreature(SeenPlace place, bool sharesSpot, bool hasHome, SuggestionVerdict verdict)
     {
         var item = place.Units[0];
+        if (!hasHome && place.IsOnlyOfFights)
+            verdict.AtMost(ExtractionConfidence.Low, "It was in a fight already when it came into sight: its home can be somewhere else");
         if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (NextWaveAt(item) is { Count: > 0 } wave)
@@ -195,6 +197,19 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.Lower("The entry has no spawn at all: check that no script or event of the server summons it");
         if (!sharesSpot && verdict.Confidence > ExtractionConfidence.Low && stops.Find(place) is { } seconds)
             verdict.AtMost(ExtractionConfidence.Medium, $"It stood, but it was seen for {seconds} s only and most others of the entry walk around: maybe its home is some yards away, and it wanders like them");
+    }
+
+    /// <summary>Hardly ever the place of a fight is a home. (2 % of them have a spawn of another database there, of the others 25 %)</summary>
+    /// <param name="place">what was seen</param>
+    /// <param name="fighters">gets it</param>
+    /// <returns>false = it is something else, or the only thing which is known about the entry</returns>
+    public bool IsFighter(SeenPlace place, SeenFighters fighters)
+    {
+        var item = place.Units[0];
+        if (item.IsGameObject || !place.IsOnlyOfFights || !context.SpawnsOf(item).Any(s => s.Map == item.Map))
+            return false;
+        fighters.Add(place, Free.Of(place)?.Guid);
+        return true;
     }
 
     /// <returns>null = there are several of the entry</returns>

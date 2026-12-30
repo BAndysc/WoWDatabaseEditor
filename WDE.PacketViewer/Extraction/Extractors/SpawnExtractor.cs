@@ -77,6 +77,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
         var sources = new SourcePoints(places);
+        var fighters = new SeenFighters();
         uint previewIndex = 0;
         foreach (var place in places)
         {
@@ -99,9 +100,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
                     result.Add(await sharedSpots.Suggest(spot, spots));
                 continue;
             }
+            if (WanderArea.Of(place.Units) == null && knowledge.Doubts.IsFighter(place, fighters))
+                continue;
             // each has its own: the previews of several can be run together
             result.Add(await Suggest(context, place, knowledge, pools, previewIndex++));
         }
+        result.AddRange(fighters.Suggest(Kind));
     }
 
     /// <summary>What is known about all spawns.</summary>

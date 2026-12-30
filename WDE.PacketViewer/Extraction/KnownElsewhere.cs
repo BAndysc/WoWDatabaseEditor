@@ -9,8 +9,8 @@ using WDE.PacketViewer.Extraction.Movement;
 
 namespace WDE.PacketViewer.Extraction;
 
-/// <summary>Tells the creatures without a spawn next to them which the database has nevertheless: it walks the path of a spawn, another creature of a
-/// spawn with several stands there, or it came to a fight from somewhere else.</summary>
+/// <summary>Tells the creatures without a spawn next to them which the database has nevertheless: it walks the path of a spawn, or another creature of a
+/// spawn with several stands there.</summary>
 internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, SharedSpots spots, SpawnPaths paths, SpawnFormations formations)
 {
     /// <summary>So close to the path it is on it.</summary>
@@ -31,8 +31,6 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     /// <returns>why it is no new spawn, null = nothing tells that</returns>
     public async Task<string?> Find(SeenPlace place)
     {
-        if (place.Units.TrueForAll(u => u.First is { FoughtAtFirst: true, AfterFight: null }))
-            return "It was in a fight already when it came into sight: its home can be somewhere else";
         if (place.Units.TrueForAll(u => u.First.WasDeadAtFirst))
             return "It was dead already when it came into sight: it can have died far from its home";
         if (await FindPath(place) is { } walked)

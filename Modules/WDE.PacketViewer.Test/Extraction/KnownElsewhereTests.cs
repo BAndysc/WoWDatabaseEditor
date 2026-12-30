@@ -99,7 +99,12 @@ public class KnownElsewhereTests
     }
 
     [Test]
-    public async Task WhoFightsCanBeFarFromHome() => Assert.That(await Find(OtherEntry, 50, Unit(Entry, 10, 0, 100, fought: true)), Is.Not.Null);
+    public void WhereItFightsIsNotItsHome()
+    {
+        var (fighter, other) = (Unit(Entry, 10, 0, 100, fought: true), Unit(Entry, 10, 200, 300));
+        Assert.That(new SeenPlace(default, [fighter]).IsOnlyOfFights, Is.True);
+        Assert.That(new SeenPlace(default, [fighter, other]).IsOnlyOfFights, Is.False);
+    }
 
     [TestCase(true)]
     [TestCase(false)]
