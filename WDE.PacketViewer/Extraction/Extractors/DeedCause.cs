@@ -15,6 +15,9 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 /// <param name="All">the times which were looked at</param>
 internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int All)
 {
+    /// <summary>The times of the deed were looked at, and not the ones of what the creature did.</summary>
+    public bool IsOfDeeds { get; init; }
+
     /// <summary>More tell nothing new.</summary>
     private const int MaxLooked = 10;
     /// <summary>What comes sooner after the last deed belongs to it.</summary>
@@ -60,6 +63,27 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
         return quests.Count > 0 && Amounts.IsAtLeast(quests.Count, causes.Count, MostTimes)
             ? [.. quests.GroupBy(c => c.Description, (_, same) => same.ToList()).Select(same => new DeedCause(same[^1], same.Count, causes.Count))]
             : [];
+    }
+
+    /// <summary>The gossip options of the creatures after which they cast at once, whatever else they cast at other times.</summary>
+    /// <param name="events">of the sniff, in the order of time</param>
+    /// <param name="entry">of the creatures</param>
+    /// <param name="withinMs">the cast comes that soon</param>
+    /// <returns>counted are the times when the option was selected</returns>
+    public static IEnumerable<DeedCause> OfOwnOptions(IReadOnlyList<SniffEvent> events, uint entry, int withinMs)
+    {
+        var selected = events.Where(e => e is { Type: SniffEventType.GossipSelect, IsOfCreature: true, Guid: not null } && e.Entry == entry).Select(e => SceneTrigger.Of(e)!).GroupBy(t => t.Deed);
+        foreach (var option in selected)
+            if (option.Where(t => IsAnsweredWithCast(events, t, withinMs)).ToList() is { Count: > 0 } answered)
+                yield return new DeedCause(answered[^1], answered.Count, option.Count()) { IsOfDeeds = true };
+    }
+
+    private static bool IsAnsweredWithCast(IReadOnlyList<SniffEvent> events, SceneTrigger option, int withinMs)
+    {
+        for (int i = events.FirstAt(option.TimeMs); i < events.Count && events[i].TimeMs <= option.TimeMs + withinMs; ++i)
+            if (events[i] is { Type: SniffEventType.SpellCast, Spell: > 0 } cast && cast.Guid == option.Guid)
+                return true;
+        return false;
     }
 
     /// <returns>null = nothing, or it only appeared: that is told in another place</returns>

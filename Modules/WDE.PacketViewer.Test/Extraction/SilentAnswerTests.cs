@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -37,4 +38,20 @@ public class SilentAnswerTests
 
     [Test]
     public void ALateCastIsNoAnswer() => Assert.That(Find(Event(11, 203_000, SniffEventType.SpellCast, Spell)), Is.Null);
+
+    /// <summary>It casts all the time in its fights as well, but at once after its option there is a cast each time.</summary>
+    [Test]
+    public void TheOwnOptionsCountHoweverOftenItCasts()
+    {
+        List<SniffEvent> events = [Event(1, 1000, SniffEventType.SpellCast, 5), Event(2, 9000, SniffEventType.SpellCast, 5), Option(3, 20_000, "Take me back."), Event(4, 20_100, SniffEventType.SpellCast, Spell), Option(5, 90_000, "Who are you?")];
+        var cause = DeedCause.OfOwnOptions(events, Entry, 1000).Single();
+        Assert.That((cause.Trigger.OptionText, cause.Times, cause.All), Is.EqualTo(("Take me back.", 1, 1)));
+
+        static SniffEvent Option(int packet, long time, string text)
+        {
+            var option = Event(packet, time, SniffEventType.GossipSelect);
+            option.Text = text;
+            return option;
+        }
+    }
 }

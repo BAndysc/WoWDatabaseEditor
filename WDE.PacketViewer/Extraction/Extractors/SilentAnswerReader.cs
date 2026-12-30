@@ -33,6 +33,7 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
             for (int i = 0; i < context.Sniffs.Count; ++i)
             {
                 var causes = DeedCause.Find([context.Sniffs[i].Events], group.Key, Casts).Where(c => IsAnswer(c, group.Key)).ToList();
+                causes.AddRange(DeedCause.OfOwnOptions(context.Sniffs[i].Events, group.Key, AtOnceMs).Where(own => !causes.Exists(c => c.Trigger.Deed == own.Trigger.Deed)));
                 foreach (var cause in causes)
                     if (SilentAnswer.Find(context.Sniffs[i].Events, group.Key, cause.Trigger, cause.Times >= FewestOfOthers ? SceneTrigger.MaxDelay : AtOnceMs) is { } answer && await SpellsWithoutCore(context.Sniffs[i], answer, cause.Trigger) is { Count: > 0 } left)
                         result.Add(await Suggest(i, template, cause, answer, left));
@@ -66,6 +67,14 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
         return left;
     }
 
+    private static string Describe(DeedCause cause) => (cause.IsOfDeeds, cause.Times == cause.All) switch
+    {
+        (true, true) => $"Each time it was selected ({cause.All.Times()}) the cast came at once",
+        (true, false) => $"The cast came at once after {cause.Times} of the {cause.All} times when it was selected",
+        (false, true) => $"Every time it cast something ({cause.All.Times()}) it came after that",
+        _ => $"{cause.Times} of the {cause.All} times when it cast something came after that"
+    };
+
     private async Task<SniffCandidate> Suggest(int sniff, ICreatureTemplate template, DeedCause cause, SilentAnswer answer, IReadOnlyCollection<uint> left)
     {
         var when = await cause.Trigger.Describe(database, spells);
@@ -76,7 +85,7 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
             Scene = new SniffSceneRange(sniff, answer.FromPacket, answer.ToPacket, [answer.Guid]),
             Confidence = cause.Times > 1 && cause.Times == cause.All ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{template.Name} ({template.Entry}): casts {left.First(ShownItems.InTitle, spells.Named)} when {when}",
-            Notes = [cause.Times == cause.All ? $"Every time it cast something ({cause.All.Times()}) it came after that" : $"{cause.Times} of the {cause.All} times when it cast something came after that"],
+            Notes = [Describe(cause)],
             Details = new { sniff, fromPacket = answer.FromPacket, toPacket = answer.ToPacket, actors = new[] { answer.Guid }, spells = left }
         };
     }
