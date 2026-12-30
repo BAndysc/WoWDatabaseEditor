@@ -98,7 +98,7 @@ internal sealed class SceneStepReader
                     actor.LeftAt = e.TimeMs;
             }
             if (e.Packet >= fromPacket && e.Packet <= toPacket && e.Entry != null && !(e.Type == SniffEventType.SpellCastStart && interrupted.Contains(e.Packet)))
-                reader.Add(e, actor, e.Type == SniffEventType.AuraRemoved && endedAuras.Contains(e.Packet));
+                reader.Add(e, actor, e is { Type: SniffEventType.AuraRemoved, Spell: { } gone } && endedAuras.Contains(new EndedAura(e.Packet, e.Guid, gone)));
         }
         reader.AddEarlySummons();
         reader.AddStays();

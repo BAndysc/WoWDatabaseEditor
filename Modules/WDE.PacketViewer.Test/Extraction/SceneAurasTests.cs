@@ -14,7 +14,9 @@ public class SceneAurasTests
     private const uint Spell = 28892, OtherSpell = 100;
     private const int EndPacket = 10;
 
-    private static HashSet<int> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false)
+    private static readonly EndedAura[] TheAura = [new(EndPacket, Actor, Spell)];
+
+    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false)
     {
         var spells = Substitute.For<IDbcSpellService>();
         spells.Exists(Spell).Returns(true);
@@ -39,7 +41,7 @@ public class SceneAurasTests
     };
 
     [Test]
-    public void AnEndlessAuraIsTakenOffByTheScript() => Assert.That(EndedByScript(null), Is.EquivalentTo(new[] { EndPacket }));
+    public void AnEndlessAuraIsTakenOffByTheScript() => Assert.That(EndedByScript(null), Is.EquivalentTo(TheAura));
 
     [Test]
     public void AnAuraWithATimeEndsAlone() => Assert.That(EndedByScript(null, durationMs: 8000), Is.Empty);
@@ -49,7 +51,7 @@ public class SceneAurasTests
 
     [Test]
     public void AnAuraWhichWasThereAtTheFirstSightIsTakenOffByTheScript() =>
-        Assert.That(EndedByScript(null, isCast: false, isThereAtFirst: true), Is.EquivalentTo(new[] { EndPacket }));
+        Assert.That(EndedByScript(null, isCast: false, isThereAtFirst: true), Is.EquivalentTo(TheAura));
 
     [TestCase(SniffEventType.Death, false, true)]
     [TestCase(SniffEventType.CombatEnter, false, true)]
@@ -57,6 +59,10 @@ public class SceneAurasTests
     [TestCase(SniffEventType.Move, false, false, Description = "only a channel ends with the next step")]
     public void SomethingElseEndsIt(SniffEventType type, bool isChannel, bool isExplained) =>
         Assert.That(EndedByScript(Event(9, 8990, type, Actor), isChannel), Has.Count.EqualTo(isExplained ? 0 : 1));
+
+    [Test]
+    public void AnotherAuraOfTheSamePacketIsNotOfTheScript() =>
+        Assert.That(EndedByScript(Event(EndPacket, 9000, SniffEventType.AuraRemoved, Actor, OtherSpell)), Is.EquivalentTo(TheAura));
 
     [TestCase(Actor, 0)]
     [TestCase("other", 1)]

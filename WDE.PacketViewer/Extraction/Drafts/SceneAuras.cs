@@ -5,6 +5,8 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
+internal readonly record struct EndedAura(int Packet, string Owner, uint Spell);
+
 /// <summary>The auras which an actor gave itself for as long as it wants: a step of the script takes them away again.</summary>
 internal static class SceneAuras
 {
@@ -13,10 +15,10 @@ internal static class SceneAuras
     /// <param name="fromPacket">the first of the scene</param>
     /// <param name="toPacket">the last of the scene</param>
     /// <param name="spells">of the client</param>
-    /// <returns>the packets which end such auras, and nothing else explains why</returns>
-    public static HashSet<int> EndedByScript(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, IDbcSpellService spells)
+    /// <returns>the ends of such auras which nothing else explains. (one packet can end other auras as well)</returns>
+    public static HashSet<EndedAura> EndedByScript(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, IDbcSpellService spells)
     {
-        var ended = new HashSet<int>();
+        var ended = new HashSet<EndedAura>();
         var cast = new HashSet<(string Caster, uint Spell)>();
         var active = new HashSet<(string Owner, uint Spell)>();
         var seenSince = new Dictionary<string, long>();
@@ -38,7 +40,7 @@ internal static class SceneAuras
                         cast.Add((guid, spell));
                     break;
                 case SniffEventType.AuraRemoved when active.Remove((guid, spell)) && cast.Contains((guid, spell)) && e.Packet >= fromPacket && !IsExplained(events, i, spells):
-                    ended.Add(e.Packet);
+                    ended.Add(new EndedAura(e.Packet, guid, spell));
                     break;
             }
         }
