@@ -28,6 +28,10 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject
         or SceneTriggerKind.TextEmote or SceneTriggerKind.Spawn or SceneTriggerKind.Death or SceneTriggerKind.SpellEvent or SceneTriggerKind.Boarding;
 
+    /// <summary>It happens to the creature which has the script: when it happens to several of them, each runs it.</summary>
+    public bool StartsEachOnItsOwn => Kind is SceneTriggerKind.Spawn or SceneTriggerKind.UseItem or SceneTriggerKind.SpellClick or SceneTriggerKind.Boarding or SceneTriggerKind.Aggro or SceneTriggerKind.LowHealth
+        or SceneTriggerKind.Death;
+
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
 

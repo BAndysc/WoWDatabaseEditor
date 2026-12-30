@@ -201,9 +201,29 @@ public sealed partial class SceneVerifier
     private bool IsEndOfSummon(SceneStep step, long start) => step.Kind == SceneStepKind.Despawn
         && summons[step.Entry].Any(s => s.StaysMs != null && Math.Abs(s.LeavesAt + start - step.Time) <= TimeTolerance);
 
+    /// <summary>All creatures of the entry have the script, and each starts it on its own: the script is compared with one of them, the others do the same at their own times.</summary>
+    /// <returns>the indexes of what the others do in the sniff, and which step of the script it is</returns>
+    private Dictionary<int, ScriptRow> DoneByTwins()
+    {
+        var done = new Dictionary<int, ScriptRow>();
+        if (trigger is not { StartsEachOnItsOwn: true })
+            return done;
+        var twice = new HashSet<(string Actor, int Step)>();
+        for (int i = 0; i < seen.Count; ++i)
+            for (int step = 0; !isTaken[i] && seen[i].Actor is { } actor && step < scripted.Count; ++step)
+                if (matches[step] != -1 && scripted[step].IsByAnother != true && seen[matches[step]] is { Actor: { } first } known && first != actor && known.Entry == seen[i].Entry
+                    && IsSame(scripted[step], seen[i]) && twice.Add((actor, step)))
+                {
+                    done[i] = scripted[step].Place;
+                    break;
+                }
+        return done;
+    }
+
     private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others, long start)
     {
         var missing = new List<MissingSceneStep>();
+        var doneByTwins = DoneByTwins();
         for (int i = 0; i < seen.Count; ++i)
             if (!isTaken[i] && !seen[i].IsOfFight && !seen[i].IsLeftByRider && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
                 missing.Add(new MissingSceneStep
@@ -215,7 +235,7 @@ public sealed partial class SceneVerifier
                     SeenAt = seen[i].Time,
                         Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
-                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i]) || EndsOnWay(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
+                    DoneBy = doneByTwins.TryGetValue(i, out var ofTwin) ? ofTwin : seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i]) || EndsOnWay(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         for (int i = 0; i < scripted.Count; ++i)
             if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))

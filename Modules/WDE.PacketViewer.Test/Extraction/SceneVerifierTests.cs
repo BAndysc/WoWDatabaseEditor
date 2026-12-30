@@ -270,6 +270,23 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
     }
 
+    /// <summary>Two creatures of the entry are summoned, each runs the script. One of them does something else as well.</summary>
+    [TestCase(SceneTriggerKind.Spawn, 1)]
+    [TestCase(SceneTriggerKind.QuestAccept, 3, Description = "only the quest giver gets the event")]
+    public void EachCreatureOfTheEntryRunsTheScript(SceneTriggerKind kind, int missing)
+    {
+        foreach (var (time, text) in new[] { (0, "a"), (4000, "b") })
+        {
+            script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = [text], IsByAnother = false });
+            seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "first", Time = time, Text = text });
+            seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "second", Time = time + 9000, Text = text });
+        }
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "second", Time = 20000, Text = "c" });
+        script.Trigger = new ScriptedTrigger(kind);
+
+        Assert.That(Verify().Missing.Count(m => m.DoneBy == null), Is.EqualTo(missing));
+    }
+
     [TestCase(false, VerificationResult.Differs)]
     [TestCase(true, VerificationResult.Confirmed)]
     public void WhoSummonsIsOnlyComparedWhenItIsKnown(bool isUnknown, VerificationResult expected)

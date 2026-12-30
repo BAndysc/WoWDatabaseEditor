@@ -33,7 +33,7 @@ public sealed record MissingSceneStep
     public int? Packet { get; init; }
     [Description("It happened so many times, this is the first one: rather one event which repeats, or an aura")]
     public int? Times { get; init; }
-    [Description("Another script which does it: the scene is made of several scripts. Or the same script, when its timer runs again and again")]
+    [Description("Another script which does it: the scene is made of several scripts. Or the same script, when its timer runs again and again, or when another creature of the entry runs it, too")]
     public ScriptRow? DoneBy { get; init; }
     [JsonIgnore]
     public SceneStepKind? Kind { get; init; }
