@@ -362,6 +362,8 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             part.Plausible(OnlyBegun(begun.Count), begun);
         else if (occasions >= EnoughOccasions && cast.Chance == Always && MeantBy(cast.Spell) is { } meant)
             ReplaceBy(part, cast, meant, $"Never cast, but {spells.Named(meant)} was, whose number is almost the same: it was typed wrong");
+        else if (occasions >= EnoughOccasions && cast.Chance == Always && AlikeOf(cast.Spell) is { } alike)
+            ReplaceBy(part, cast, alike, $"Never cast in {occasions.Times()} when it had to be, but {spells.Named(alike)} was, which the script lacks");
         else if (occasions >= EnoughOccasions && cast.Chance == Always)
             part.NotSeen($"It had to be cast at least {occasions} times in {times.FightsWithOccasion(cast)} fights, but never was");
         else
@@ -375,6 +377,15 @@ internal sealed class CastVerifier(CreatureComparison comparison)
             return null;
         var like = fights.Spells.Keys.Where(other => MistypedSpell.IsLike(spell, other) && !script.Casts.Any(c => c.Spell == other)).Take(2).ToList();
         return like.Count == 1 ? like[0] : null;
+    }
+
+    /// <returns>the only spell of the fights which the script lacks and whose name is nearly the same, null = there is none</returns>
+    private uint? AlikeOf(uint spell)
+    {
+        if (spells.SpellCount == 0 || spells.GetName(spell) is not { Length: > 0 } name)
+            return null;
+        var alike = fights.Spells.Keys.Where(other => SpellNames.AreAlike(name, spells.GetName(other)) && !script.Casts.Any(c => c.Spell == other)).Take(2).ToList();
+        return alike.Count == 1 ? alike[0] : null;
     }
 
     /// <summary>The right spell can be for somebody else, or at other times, too.</summary>

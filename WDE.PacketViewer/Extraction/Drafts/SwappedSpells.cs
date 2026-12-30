@@ -18,9 +18,9 @@ internal static class SwappedSpells
     {
         if (sniffs.FirstOrDefault(s => s.IsNewer) is not { IsNewer: true } newer)
             return null;
-        var added = after.Except(before).Where(spells.Exists).ToLookup(spells.GetName);
-        var swapped = before.Except(after).Where(spells.Exists).Where(old => added.Contains(spells.GetName(old)))
-            .Select(old => $"{spells.Named(old)} by {string.Join(" or ", added[spells.GetName(old)])}").ToList();
+        var added = after.Except(before).Where(spells.Exists).ToList();
+        var swapped = before.Except(after).Where(spells.Exists).Select(old => (Old: old, New: added.FindAll(spell => SpellNames.AreAlike(spells.GetName(old), spells.GetName(spell)))))
+            .Where(s => s.New.Count > 0).Select(s => $"{spells.Named(s.Old)} by {string.Join(" or ", s.New.Select(spell => spells.Named(spell)))}").ToList();
         return swapped.Count == 0 ? null : DraftQuestion.Of($"The correction replaces {string.Join(", ", swapped)}. The sniff is of a {newer.Client}.x client and the core is {newer.Core}.x: " +
             "the creature can have got another spell in between. Compare both (damage, level, difficulty), and keep the old one when it fits the creature");
     }

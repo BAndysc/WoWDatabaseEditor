@@ -10,6 +10,17 @@ public class SwappedSpellsTests
 {
     private const uint Frostbolt = 15530, OtherFrostbolt = 9672, Cleave = 5;
 
+    [TestCase("Ravenous Claw", "Claw", true)]
+    [TestCase("Claw", "Claw", true)]
+    [TestCase("Bearclaw", "claw", false)]
+    [TestCase("Claw", "", false)]
+    [TestCase("Shadow Bolt", "Shadow Bolt Volley", false)]
+    public void NamesOfOneKind(string a, string b, bool areAlike)
+    {
+        Assert.That(SpellNames.AreAlike(a, b), Is.EqualTo(areAlike));
+        Assert.That(SpellNames.AreAlike(b, a), Is.EqualTo(areAlike));
+    }
+
     [TestCase(7u, OtherFrostbolt, true)]
     [TestCase(3u, OtherFrostbolt, false, Description = "a client of that time")]
     [TestCase(7u, Cleave, false, Description = "another spell is no replacement")]
