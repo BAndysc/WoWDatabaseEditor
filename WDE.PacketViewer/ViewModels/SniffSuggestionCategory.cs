@@ -15,6 +15,7 @@ public partial class SniffSuggestionCategory : ObservableBase
     private static readonly (string Kind, string Name, string Icon)[] Known =
     {
         ("spawn", "Spawns", "document_creatures"),
+        ("double", "Doubled spawns", "document_pool_creature"),
         ("formation", "Walking together", "document_creature_summon_groups"),
         ("patrol", "Patrol paths", "document_waypoints"),
         ("pathscript", "Scripts of paths", "document_waypoints2"),
