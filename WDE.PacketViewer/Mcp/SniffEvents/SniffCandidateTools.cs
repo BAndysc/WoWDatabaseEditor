@@ -35,6 +35,7 @@ public class SniffExtractCandidatesInput
     public bool IncludeExisting { get; init; }
     [Description("Add the SQL and the numbers (path points, cast timings) to every candidate - long, use it with 'entry' or a small limit")]
     public bool Details { get; init; }
+    [Description("Of the first candidate. The pages after the first one are of the same list, without what changed in the database since: begin with 0 to see that")]
     public int Offset { get; init; }
     [Description("Max candidates to return (default 50)")]
     public int Limit { get; init; } = 50;
@@ -87,6 +88,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
     private readonly IDocumentManager documentManager;
     private readonly SniffEventIndexService index;
     private readonly Lazy<SniffExtractionService> service;
+    private readonly CandidateListings listings = new();
 
     public SniffExtractCandidatesTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service)
     {
@@ -108,13 +110,15 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
 
     protected override async Task<SniffExtractCandidatesOutput> Execute(SniffExtractCandidatesInput input, CancellationToken token)
     {
-        var all = (await SniffCandidateHelpers.Extract(documentManager, index, service.Value, input.DocumentIndexes, input.Kinds, input.Entry, input.IncludeExisting, token))
-            .Where(c => c.Confidence >= input.MinConfidence)
-            .OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
         var documents = input.DocumentIndexes.Distinct().ToList();
-        var compared = new List<SniffEventCollector>();
-        foreach (var document in documents)
-            compared.Add(await SniffQueryHelpers.Load(documentManager, index, document, token));
+        var compared = await SniffCandidateHelpers.Load(documentManager, index, documents, token);
+        var query = new CandidateQuery(input.Kinds, input.Entry, input.IncludeExisting, input.MinConfidence);
+        var window = new CandidatePage(input.Offset, input.Limit);
+        var all = listings.Find(compared, query, window) ??
+                  (await SniffCandidateHelpers.Extract(compared, service.Value, input.Kinds, input.Entry, input.IncludeExisting, token))
+                  .Where(c => c.Confidence >= input.MinConfidence)
+                  .OrderBy(c => c.Kind, StringComparer.Ordinal).ThenByDescending(c => c.Confidence).ThenBy(c => c.Entry).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
+        listings.Keep(compared, query, window, all);
         List<IReadOnlyList<SniffEvent>> sniffs = [.. compared.Select(c => c.Events)];
         var page = new List<SniffCandidateDto>();
         foreach (var candidate in all.Skip(input.Offset).Take(input.Limit))
@@ -205,7 +209,8 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
         var ids = input.Ids.Distinct().ToList();
         var kinds = ids.Select(i => i.Split(':')[0]).Distinct().ToList();
         // one spawn per id is written: the candidates are found in the whole sniff, so the ids are the same as in the review
-        var candidates = (await SniffCandidateHelpers.Extract(documentManager, index, service.Value, input.DocumentIndexes, kinds, null, false, token))
+        var sniffs = await SniffCandidateHelpers.Load(documentManager, index, input.DocumentIndexes, token);
+        var candidates = (await SniffCandidateHelpers.Extract(sniffs, service.Value, kinds, null, false, token))
             .ToDictionary(c => c.Id);
 
         var applied = new List<SniffAppliedCandidate>();
@@ -255,18 +260,23 @@ public class SniffApplyCandidatesTool : McpTool<SniffApplyCandidatesInput, Sniff
 
 internal static class SniffCandidateHelpers
 {
-    public static async Task<List<SniffCandidate>> Extract(IDocumentManager documentManager, SniffEventIndexService index, SniffExtractionService service,
-        List<int> documentIndexes, List<string>? kinds, uint? entry, bool includeExisting, CancellationToken token)
+    public static async Task<List<SniffEventCollector>> Load(IDocumentManager documentManager, SniffEventIndexService index, List<int> documentIndexes, CancellationToken token)
     {
         if (documentIndexes.Count == 0)
             throw new McpToolException("Give at least one packet document index");
+        var sniffs = new List<SniffEventCollector>();
+        foreach (var documentIndex in documentIndexes.Distinct())
+            sniffs.Add(await SniffQueryHelpers.Load(documentManager, index, documentIndex, token));
+        return sniffs;
+    }
+
+    public static Task<List<SniffCandidate>> Extract(IReadOnlyList<SniffEventCollector> sniffs, SniffExtractionService service, List<string>? kinds, uint? entry,
+        bool includeExisting, CancellationToken token)
+    {
         if (kinds is { Count: 0 })
             kinds = null;
         if (kinds?.FirstOrDefault(k => !service.Extractors.Any(e => string.Equals(e.Kind, k, StringComparison.OrdinalIgnoreCase))) is { } unknown)
             throw new McpToolException($"Unknown kind '{unknown}'. Kinds: " + string.Join("; ", service.Extractors.Select(e => $"{e.Kind} - {e.Description}")));
-        var sniffs = new List<SniffEventCollector>();
-        foreach (var documentIndex in documentIndexes.Distinct())
-            sniffs.Add(await SniffQueryHelpers.Load(documentManager, index, documentIndex, token));
-        return await Task.Run(() => service.Extract(sniffs, kinds, entry, includeExisting, token), token);
+        return Task.Run(() => service.Extract(sniffs, kinds, entry, includeExisting, token), token);
     }
 }
