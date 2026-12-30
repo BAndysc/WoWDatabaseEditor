@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -25,6 +27,32 @@ public static class KillCredits
     /// <param name="IsHit">the spell of the player hit it right before the credit</param>
     private readonly record struct CreditGiver(uint? Entry, string? Guid, bool IsActor, bool IsHit);
 
+    /// <summary>The death of the creature counts as one of another entry.</summary>
+    public readonly record struct SharedKill(uint Entry, uint Credit);
+
+    /// <summary>The creatures which die right before a credit, and whose template has it: they are often no actors.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="database">of the templates</param>
+    public static async Task<IReadOnlySet<SharedKill>> FindShared(IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDatabaseProvider database)
+    {
+        var found = new HashSet<SharedKill>();
+        var dead = events.Where(e => e is { Type: SniffEventType.QuestKillCredit, Id: not null } && e.Packet >= fromPacket && e.Packet <= toPacket)
+            .SelectMany(credit => events.Where(death => IsDeathBefore(death, credit)).Select(death => death.Entry!.Value)).ToHashSet();
+        foreach (var entry in dead)
+            if (await database.GetCreatureTemplate(entry) is { } template)
+            {
+                if (template.KillCredit1 != 0)
+                    found.Add(new SharedKill(entry, template.KillCredit1));
+                if (template.KillCredit2 != 0)
+                    found.Add(new SharedKill(entry, template.KillCredit2));
+            }
+        return found;
+    }
+
+    private static bool IsDeathBefore(SniffEvent death, SniffEvent credit) => death is { Type: SniffEventType.Death, IsOfCreature: true, Entry: not null } && IsCause(death, credit);
+
     /// <summary>Adds a step for each credit next to a step of the scene. The packet does not tell who gives it: it is the one
     /// which the player hit with a spell right before, the actor the credit is for, or the one who does something in this moment.</summary>
     /// <param name="steps">of the scene, in their order</param>
@@ -35,16 +63,17 @@ public static class KillCredits
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="spells">of the client</param>
+    /// <param name="shared">the credits of the creatures which die then</param>
     /// <param name="notes">each credit is explained</param>
     public static void Add(List<SceneStep> steps, long sceneStart, IReadOnlyCollection<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, List<string> notes)
+        IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, IReadOnlySet<SharedKill> shared, List<string> notes)
     {
         var found = new List<(SniffEvent Credit, CreditGiver Giver)>();
         foreach (var e in events)
         {
             // (the credit can come before the first step of the actor which was hit)
             if (e.Type != SniffEventType.QuestKillCredit || e.Packet > toPacket || e.Packet < fromPacket && sceneStart - e.TimeMs is < 0 or > CauseBeforeMs
-                || e.Id is not { } credit || !IsOfScript(e, credit, events, spells))
+                || e.Id is not { } credit || !IsOfScript(e, credit, events, spells, shared))
                 continue;
             var time = e.TimeMs - sceneStart;
             var hit = FindHitCreature(FindSpellOfPlayer(e, events), actors, objects);
@@ -148,14 +177,14 @@ public static class KillCredits
         return other;
     }
 
-    private static bool IsOfScript(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells)
+    private static bool IsOfScript(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells, IReadOnlySet<SharedKill> shared)
     {
         // an object which was used
         if (e.Guid != null && !e.IsOfCreature)
             return false;
         return SpellOf(e, credit, events, spells) == null &&
             // (not every packet tells who died)
-            !events.Any(cause => cause.Type == SniffEventType.Death && IsCause(cause, e) && (e.Guid != null ? cause.Guid == e.Guid : cause.Entry == credit && cause.IsOfCreature));
+            !events.Any(cause => cause.Type == SniffEventType.Death && IsCause(cause, e) && (e.Guid != null ? cause.Guid == e.Guid : IsDeathBefore(cause, e) && (cause.Entry == credit || shared.Contains(new SharedKill(cause.Entry!.Value, credit)))));
     }
 
     private static bool IsCause(SniffEvent cause, SniffEvent credit) => cause.TimeMs - credit.TimeMs is >= -CauseBeforeMs and <= CauseAfterMs;

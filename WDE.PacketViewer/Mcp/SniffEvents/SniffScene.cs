@@ -145,7 +145,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
                     "The server casts it when it is the RewardSpell of the quest, a script must not");
         if (steps.Count > 0)
         {
-            KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells, notes);
+            KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells,
+                await KillCredits.FindShared(sniff.Events, fromPacket, toPacket, database), notes);
             QuestCompletions.Add(steps, start, actors, sniff.Events, fromPacket, toPacket, notes);
         }
         if (steps.Count > 0)

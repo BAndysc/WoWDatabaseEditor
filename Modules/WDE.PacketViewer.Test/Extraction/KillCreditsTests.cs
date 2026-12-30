@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -40,10 +42,24 @@ public class KillCreditsTests
     private static SniffEvent Credit(long time, string? victim = null) =>
         new() { Type = SniffEventType.QuestKillCredit, Packet = 10, TimeMs = Start + time, Id = Crusader, Quest = 12509, Guid = victim, ObjectType = victim != null ? UniversalHighGuid.Creature : null };
 
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task ACreatureWhichCountsAsTheOneOfTheCreditDied(bool hasCredit, bool isOfScript)
+    {
+        const uint stalker = 47401;
+        SniffEvent[] events = [new() { Type = SniffEventType.Death, Packet = 9, TimeMs = Start + 2000, Guid = "stalker", Entry = stalker, ObjectType = UniversalHighGuid.Creature }, Credit(2000)];
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetCreatureTemplate(stalker).Returns(new AbstractCreatureTemplate { Entry = stalker, KillCredit1 = hasCredit ? Crusader : 0 });
+        shared = await KillCredits.FindShared(events, 1, 20, database);
+        Assert.That(Add(events).Exists(s => s.Kind == SceneStepKind.KillCredit), Is.EqualTo(isOfScript));
+    }
+
+    private IReadOnlySet<KillCredits.SharedKill> shared = new HashSet<KillCredits.SharedKill>();
+
     private List<SceneStep> Add(params SniffEvent[] events)
     {
         List<SceneStep> steps = [Say(Speaker, 0), Say(Crusader, 2000), Say(Speaker, 2500), Say(Speaker, 9000)];
-        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, events, 1, 20, spells, notes);
+        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, events, 1, 20, spells, shared, notes);
         return steps;
     }
 
