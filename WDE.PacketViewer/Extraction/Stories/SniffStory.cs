@@ -40,12 +40,14 @@ public sealed record SniffStory(StoryKind Kind, string Id, string Name, IReadOnl
     public uint? Quest { get; init; }
 }
 
-/// <summary>The names of things for the titles of stories.</summary>
-public interface IStoryNames
+/// <summary>What the stories need to know from the database.</summary>
+public interface IStoryDatabase
 {
     string Quest(uint quest);
     string Object(uint entry, bool isGameObject);
     string Spell(uint spell);
     /// <summary>Of a kind of suggestions</summary>
     string Kind(string kind);
+    /// <summary>A script of the database says the line already.</summary>
+    bool IsScripted(string line);
 }

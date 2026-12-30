@@ -5,6 +5,7 @@ using PropertyChanged.SourceGenerator;
 using WDE.Common.Types;
 using WDE.MVVM;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Stories;
 
 namespace WDE.PacketViewer.ViewModels;
@@ -35,6 +36,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("loot", "Loot", "document_loot"),
         ("spellclick", "Spell clicks", "document_npc_spellclick_spell"),
         ("spelltarget", "Spell targets", "document_spell_conditions"),
+        (SpellPlaceExtractor.CandidateKind, "Spell destinations", "document_spell_target_position"),
         ("phase", "Phase auras", "document_spell_phase"),
         ("areaphase", "Area phases", "document_phasing"),
         ("scene", "Scenes", "document_movie"),

@@ -131,6 +131,8 @@ internal static class SpellServiceExtensions
     /// <summary>The target flies away.</summary>
     public static bool ThrowsTarget(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasEffect(spell, e => e is SpellEffectType.KnockBack or SpellEffectType.KnockBackDest);
 
+    public static bool TeleportsSomebody(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasEffect(spell, e => e.IsTeleport());
+
     /// <summary>The caster goes to a place of the database: in a fight that is a phase of a boss, or the step of a scene.</summary>
     public static bool IsTravel(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.HasEffect(spell, e => e.IsTeleport()) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster) && spells.HasTarget(spell, t => t == SpellTarget.DestDb);

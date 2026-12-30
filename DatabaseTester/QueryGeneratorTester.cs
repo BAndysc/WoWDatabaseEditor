@@ -56,6 +56,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<ISharedSpawnProvider> sharedSpawns;
     private readonly IEnumerable<ISpawnPhaseProvider> spawnPhases;
     private readonly IEnumerable<ISpellTargetProvider> spellTargets;
+    private readonly IEnumerable<ISpellPlaceProvider> spellPlaces;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
 
@@ -99,6 +100,7 @@ public class QueryGeneratorTester
         IEnumerable<ISharedSpawnProvider> sharedSpawns,
         IEnumerable<ISpawnPhaseProvider> spawnPhases,
         IEnumerable<ISpellTargetProvider> spellTargets,
+        IEnumerable<ISpellPlaceProvider> spellPlaces,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
         IQueryGenerator<ICreatureFormation> creatureFormation,
@@ -123,6 +125,7 @@ public class QueryGeneratorTester
         this.sharedSpawns = sharedSpawns;
         this.spawnPhases = spawnPhases;
         this.spellTargets = spellTargets;
+        this.spellPlaces = spellPlaces;
         this.vehicleRiders = vehicleRiders;
         this.creatureTemplates = creatureTemplates;
         this.questRelations = questRelations;
@@ -472,6 +475,12 @@ public class QueryGeneratorTester
                 spellTarget.GetTargets(1).GetAwaiter().GetResult();
                 NewSpellTarget[] found = [new(new(SpellTargetKind.Creature, 1), 5), new(new(SpellTargetKind.GameObject, 2))];
                 return spellTarget.Add(0xFFFFFF - 1, 1, found, "it's").GetAwaiter().GetResult();
+            };
+        foreach (var spellPlace in spellPlaces)
+            yield return () =>
+            {
+                spellPlace.GetPlaces(1).GetAwaiter().GetResult();
+                return spellPlace.Set(0xFFFFFF - 1, [0, 2], new SpellPlace(1, new Vector3(1, 2, 3), 1.5f), "it's");
             };
         foreach (var riders in vehicleRiders)
             yield return () =>

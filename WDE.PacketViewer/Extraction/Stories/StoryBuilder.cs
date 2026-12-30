@@ -7,7 +7,7 @@ using WDE.PacketViewer.Processing.Processors.ActionReaction;
 namespace WDE.PacketViewer.Extraction.Stories;
 
 /// <summary>Sorts suggestions into stories: all of a quest, all of a scene, what is left of a creature. Each suggestion is in one of them.</summary>
-public sealed class StoryBuilder(IStoryNames names)
+public sealed class StoryBuilder(IStoryDatabase database)
 {
     private sealed record Sniff(int Index, IReadOnlyList<SniffEvent> Events, IReadOnlyDictionary<string, SniffObjectInfo> Objects, QuestScenes Scenes);
 
@@ -16,9 +16,9 @@ public sealed class StoryBuilder(IStoryNames names)
 
     /// <param name="sniffs">which were compared</param>
     /// <param name="candidates">what was found in them</param>
-    /// <param name="names">of what the stories are about</param>
-    public static List<SniffStory> Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, IStoryNames names) =>
-        new StoryBuilder(names).Build([.. sniffs.Select((sniff, i) =>
+    /// <param name="database">of what the stories are about</param>
+    public static List<SniffStory> Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, IStoryDatabase database) =>
+        new StoryBuilder(database).Build([.. sniffs.Select((sniff, i) =>
         {
             var related = RelatedSceneFinder.Of(sniff);
             return new Sniff(i, sniff.Events, sniff.Objects.Values.DistinctBy(o => o.Guid).ToDictionary(o => o.Guid),
@@ -55,9 +55,9 @@ public sealed class StoryBuilder(IStoryNames names)
             foreach (var sniff in sniffs)
                 foreach (var scene in scenes[sniff.Index].Where(s => s.Quest == quest))
                 {
-                    var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, names);
+                    var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, database);
                     var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges);
-                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, scene, facts, [.. parts.Select(p => p.Candidate)], names) is { } whole)
+                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, scene, facts, [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (facts.Count > 0 || parts.Count > 0)
                         chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });
@@ -69,25 +69,25 @@ public sealed class StoryBuilder(IStoryNames names)
             {
                 var parts = Take(candidates, c => c.Entry == target.Entry && !IsOfOneSpawn(c) ? "the quest wants it" : null);
                 if (parts.Count > 0)
-                    chapters[quest].Add(new StoryChapter($"Objective: {names.Object(target.Entry!.Value, !target.IsOfCreature)}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
+                    chapters[quest].Add(new StoryChapter($"Objective: {database.Object(target.Entry!.Value, !target.IsOfCreature)}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
             }
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
-                stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", names.Quest(quest), chapters[quest]) { Quest = quest });
+                stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), chapters[quest]) { Quest = quest });
         }
     }
 
     private string TitleOf(QuestScene scene)
     {
         var trigger = scene.Trigger;
-        var who = trigger.Entry is { } entry ? names.Object(entry, !trigger.IsOfCreature) : null;
+        var who = trigger.Entry is { } entry ? database.Object(entry, !trigger.IsOfCreature) : null;
         var title = (scene.Step, trigger.Type) switch
         {
             (QuestStep.Accept, _) => who == null ? "Accepting it" : $"Accepting it from {who}",
             (QuestStep.TurnIn, _) => who == null ? "Turning it in" : $"Turning it in to {who}",
             (_, SniffEventType.PlayerSpellClick) => $"Click on {who ?? "a creature"}",
             (_, SniffEventType.PlayerUseGameobject) => $"Using {who ?? "an object"}",
-            (_, SniffEventType.PlayerUseItem) => trigger.Spell is { } spell ? $"Using an item: {names.Spell(spell)}" : "Using an item",
+            (_, SniffEventType.PlayerUseItem) => trigger.Spell is { } spell ? $"Using an item: {database.Spell(spell)}" : "Using an item",
             (_, SniffEventType.GossipSelect) => $"Talking to {who ?? "a creature"}{(trigger.Text is { Length: > 0 } option ? $": \"{option}\"" : "")}",
             _ => $"Entering the area trigger {trigger.Id}"
         };
@@ -110,7 +110,7 @@ public sealed class StoryBuilder(IStoryNames names)
         foreach (var group in candidates.Where(left.Contains).GroupBy(c => c.Entry is > 0 ? (c.Entry, c.IsGameObject, Kind: null) : (Entry: (uint?)null, IsGameObject: false, Kind: (string?)c.Kind)))
         {
             var parts = group.Select(c => new StoryPart(c, "")).ToList();
-            var name = group.Key.Entry is { } entry ? names.Object(entry, group.Key.IsGameObject) : names.Kind(group.Key.Kind!);
+            var name = group.Key.Entry is { } entry ? database.Object(entry, group.Key.IsGameObject) : database.Kind(group.Key.Kind!);
             var isCreature = group.Key is { Entry: not null, IsGameObject: false };
             var id = group.Key.Entry is { } id1 ? $"{(isCreature ? "creature" : "object")}:{id1}" : $"kind:{group.Key.Kind}";
             stories.Add(new SniffStory(isCreature ? StoryKind.Creature : StoryKind.World, id, name, [new StoryChapter(name, [], parts)]));

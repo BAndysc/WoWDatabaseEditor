@@ -14,7 +14,7 @@ internal static class StoryFacts
     public static bool IsLongMove(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: >= LongMoveMs };
 
     /// <summary>Of the first time when the player did it.</summary>
-    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryNames names)
+    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryDatabase database)
     {
         var (from, to) = scene.Ranges[0];
         var (come, lines, boards) = (new List<uint>(), new List<SniffEvent>(), new List<string>());
@@ -24,7 +24,7 @@ internal static class StoryFacts
             var e = events[i];
             // the player gets on something: it is no actor
             if (e is { Type: SniffEventType.VehicleEnter, Target: { } vehicle } && scene.Actors.Contains(vehicle) && (e.Guid == null || !scene.Actors.Contains(e.Guid)) && objects.TryGetValue(vehicle, out var ridden))
-                boards.Add(names.Object(ridden.Entry, false));
+                boards.Add(database.Object(ridden.Entry, false));
             if (e.Guid is not { } guid || e.Entry is not { } entry || !scene.Actors.Contains(guid))
                 continue;
             if (e.Type == SniffEventType.Spawn && e.IsOfCreature)
@@ -37,9 +37,9 @@ internal static class StoryFacts
 
         var facts = new List<string>();
         if (come.Count > 0)
-            facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => names.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
+            facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => database.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
-        facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{names.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
+        facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
         if (lines.Count > 0)
             facts.Add($"{lines.Count} {(lines.Count == 1 ? "line" : "lines")}, the first one: \"{lines[0].Text}\"");
         return facts;

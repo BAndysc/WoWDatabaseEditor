@@ -208,7 +208,7 @@ public unsafe partial class SniffEventCollector
         if (e is { Target: not null, Targets: null })
             e.HitNobody = true;
         if (packet.Data->DstLocation != null)
-            e.Position = Vec(*packet.Data->DstLocation);
+            (e.Position, e.Orientation) = (Vec(*packet.Data->DstLocation), packet.Data->DstOrientation);
         AddStateOfCaster(e, packet.Data);
         if (castsWithBar.Remove(CastWithBar.Of(packet.Data)) && e.TriggeredBy == null)
             e.Triggered = null;

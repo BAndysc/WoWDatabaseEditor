@@ -16,13 +16,17 @@ public class StoryBuilderTests
 {
     private const uint Quest = 7, OtherQuest = 8, Giver = 100, Wagon = 200, Driver = 300, Wolf = 400;
 
-    private sealed class Names : IStoryNames
+    private sealed class Names : IStoryDatabase
     {
         public string Quest(uint quest) => $"quest{quest}";
         public string Object(uint entry, bool isGameObject) => $"npc{entry}";
         public string Spell(uint spell) => $"spell{spell}";
         public string Kind(string kind) => kind;
+        public bool IsScripted(string line) => line.StartsWith(Known);
     }
+
+    /// <summary>How a line begins which a script of the database says.</summary>
+    private const string Known = "Known";
 
     private readonly List<SniffEvent> events = [];
     private readonly Dictionary<int, RelatedScene> scenes = [];
@@ -151,5 +155,15 @@ public class StoryBuilderTests
         var parts = Build(part, Suggest("coverage", Driver), Suggest("vehicle", Wagon)).Single().Chapters.Single().Parts;
         Assert.That(parts.Select(p => p.Candidate.Kind), Is.EqualTo(new[] { "scene", "vehicle" }));
         Assert.That(parts[0].Candidate.Scene!.Actors, Is.EqualTo(new[] { Guid(Driver), Guid(Wolf) }), "who only is there has nothing to do");
+    }
+
+    [TestCase("New line", 1)]
+    [TestCase(Known + " line", 0, Description = "the database plays it")]
+    public void ASceneWithNothingNewIsNotSuggested(string line, int stories)
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Scene(click, Add(6000, SniffEventType.Chat, Driver, text: line), Driver);
+        Assert.That(Build(), Has.Count.EqualTo(stories));
     }
 }

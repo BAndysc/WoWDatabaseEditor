@@ -2,7 +2,8 @@
   "id": "spell_target_position",
   "compatibility": [
     "TrinityWrath",
-    "TrinityCata"
+    "TrinityCata",
+    "Azeroth"
   ],
   "name": "Spell Target Position",
   "single_solution_name": "{name} target position editor",
