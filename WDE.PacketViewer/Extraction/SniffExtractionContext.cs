@@ -210,6 +210,9 @@ public sealed class SniffExtractionContext
 
     public SeenHits Hits => field ??= new SeenHits(Sniffs.Select(s => s.Events));
 
+    /// <summary>How soon things came back.</summary>
+    public SeenRespawns Respawns => field ??= new SeenRespawns([.. Sniffs.Select(s => s.Events)], [.. Creatures, .. GameObjects]);
+
     /// <summary>The auras of the players which change what they see or bring a companion, by the spell.</summary>
     public IReadOnlyDictionary<uint, SeenPlayerAura> PhasingAuras => field ??= FindPhasingAuras();
 

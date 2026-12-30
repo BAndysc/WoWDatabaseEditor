@@ -232,6 +232,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 .WithRespawnAround(context.GameObjectSpawns.Of(item.Entry).Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position)
             : SiblingSpawns.Of(context.CreatureSpawns[item.Entry], item.Map)
                 .WithRespawnAround(context.CreatureSpawns[item.Entry].Where(s => s.Map == item.Map).Select(s => (s.Respawn, new Vector3(s.X, s.Y, s.Z))), place.Position);
+        if (context.Respawns.Of(item.IsGameObject, item.Entry, item.Map) is { } seen && !(siblings.Respawn?.Min <= seen.Time.Min))
+        {
+            siblings = siblings with { Respawn = seen.Time };
+            notes.Add($"It gets the respawn time of the sniff ({seen.Time}, seen {seen.Fitting.Times()})");
+        }
         if (siblings.Respawn == null && !item.IsGameObject && await usualRespawns.Of(item.Entry, item.Map) is { } usualRespawn)
         {
             siblings = siblings with { Respawn = usualRespawn };

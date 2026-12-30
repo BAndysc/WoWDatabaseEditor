@@ -42,6 +42,8 @@ public class QueryGeneratorTester
     private readonly IQueryGenerator<IMangosWaypointsPathName> mangosPathName;
     private readonly IQueryGenerator<CreatureAddonUpdate> creatureAddon;
     private readonly IQueryGenerator<CreatureMovementUpdate> creatureMovement;
+    private readonly IQueryGenerator<CreatureRespawnUpdate> creatureRespawn;
+    private readonly IQueryGenerator<GameObjectRespawnUpdate> gameObjectRespawn;
     private readonly IQueryGenerator<SpellAreaUpdate> spellArea;
     private readonly IEnumerable<IPhaseAreaProvider> phaseAreas;
     private readonly IEnumerable<ICreaturePathAttachmentProvider> pathAttachments;
@@ -89,6 +91,8 @@ public class QueryGeneratorTester
         IQueryGenerator<IMangosWaypointsPathName> mangosPathName,
         IQueryGenerator<CreatureAddonUpdate> creatureAddon,
         IQueryGenerator<CreatureMovementUpdate> creatureMovement,
+        IQueryGenerator<CreatureRespawnUpdate> creatureRespawn,
+        IQueryGenerator<GameObjectRespawnUpdate> gameObjectRespawn,
         IQueryGenerator<SpellAreaUpdate> spellArea,
         IEnumerable<IPhaseAreaProvider> phaseAreas,
         IEnumerable<ICreaturePathAttachmentProvider> pathAttachments,
@@ -167,6 +171,8 @@ public class QueryGeneratorTester
         this.mangosPathName = mangosPathName;
         this.creatureAddon = creatureAddon;
         this.creatureMovement = creatureMovement;
+        this.creatureRespawn = creatureRespawn;
+        this.gameObjectRespawn = gameObjectRespawn;
         this.spellArea = spellArea;
         this.phaseAreas = phaseAreas;
         this.pathAttachments = pathAttachments;
@@ -373,6 +379,9 @@ public class QueryGeneratorTester
         {
             Guid = 0xFFFFFF - 1, MovementType = MovementType.Random, WanderDistance = 5, Position = new Vector3(1, 2, 3), Orientation = 1
         });
+        yield return () => creatureRespawn.Update(new CreatureRespawnUpdate { Entry = 0xFFFFFF - 1, Respawn = new RespawnTime(60), WholeMap = 0 });
+        yield return () => creatureRespawn.Update(new CreatureRespawnUpdate { Entry = 0xFFFFFF - 1, Respawn = new RespawnTime(60), Guids = [0xFFFFFF - 1, 0xFFFFFF - 2] });
+        yield return () => gameObjectRespawn.Update(new GameObjectRespawnUpdate { Entry = 0xFFFFFF - 1, Respawn = new RespawnTime(60), WholeMap = 0 });
         // MyISAM on cmangos: the rollback leaves the row there
         yield return () => Queries.Raw(DataDatabaseType.World, $"DELETE FROM `spell_area` WHERE `spell` = {0xFFFFFF - 1}");
         yield return () => spellArea.TryBulkReplace(new[]

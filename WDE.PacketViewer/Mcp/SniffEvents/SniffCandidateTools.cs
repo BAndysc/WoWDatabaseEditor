@@ -23,7 +23,7 @@ public class SniffExtractCandidatesInput
     public required List<int> DocumentIndexes { get; init; }
     /// <summary>All of them, for the description.</summary>
     internal const string KnownKinds = "addon, ambient, areaphase, combat, coverage, creaturetext, double, equipment, formation, gossip, itemspell, loot, missingtext, model, oldquest, pathscript, patrol, phase, questgiver, questspell, questtext, " +
-                                       "scene, spawn, spellclick, spellplace, spelltarget, template, vehicle, vendor, visibility, wander";
+                                       "respawn, scene, spawn, spellclick, spellplace, spelltarget, template, vehicle, vendor, visibility, wander";
 
     [Description("Only these kinds: " + KnownKinds + ". Omitted = all")]
     public List<string>? Kinds { get; init; }
