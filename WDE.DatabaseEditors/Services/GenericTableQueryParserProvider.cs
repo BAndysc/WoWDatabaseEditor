@@ -42,8 +42,18 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
         this.sessionService = sessionService;
     }
 
+    /// <summary>More rows of one condition don't fit into a session.</summary>
+    private const int MostRows = 1000;
+
+    /// <summary>With the name of the table: the definition can join others which have the same columns.</summary>
+    private static string ConditionOf(DatabaseTable table, EqualityWhereCondition condition) =>
+        condition.Columns.Length > 0 && condition.Values.All(v => v is long) && !condition.Columns.Any(c => c.Contains('.'))
+            ? string.Join(" AND ", condition.Columns.Select((column, i) => $"`{table.Table}`.`{column}` = {condition.Values[i]}"))
+            : condition.RawSql;
+
     private async Task<IList<DatabaseKey>> TryEvaluateKeys(DatabaseTableDefinitionJson definition,
         DatabaseForeignTableJson? foreign, 
+        DatabaseTable table,
         EqualityWhereCondition condition,
         IQueryParsingContext context)
     {
@@ -55,12 +65,12 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
         }
         else if (definition.RecordMode == RecordMode.SingleRow)
         {
-            var result = await loader.Load(definition.Id, condition.RawSql, 0, 100, null);
+            var result = await loader.Load(definition.Id, ConditionOf(table, condition), 0, MostRows, null);
             if (result == null)
                 return keys;
-            if (result.Entities.Count == 100)
+            if (result.Entities.Count == MostRows)
             {
-                context.AddError($"Finding keys for table {definition.TableName} with condition '" + condition.RawSql + "' returned more than 100 rows, skpping");
+                context.AddError($"Finding keys for table {definition.TableName} with condition '" + condition.RawSql + "' returned more than " + MostRows + " rows, skipping");
                 return keys;
             }
             keys.AddRange(result.Entities.Select(e => e.Key));
@@ -118,7 +128,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
         {
             foreach (var condition in deleteQuery.Where.Conditions)
             {
-                var keys = await TryEvaluateKeys(defi, null, condition, context);
+                var keys = await TryEvaluateKeys(defi, null, deleteQuery.TableName, condition, context);
                 foreach (var key in keys)
                 {
                     if (key.Count != defi.GroupByKeys.Count)
@@ -319,7 +329,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
         
         foreach (var condition in query.Where.Conditions)
         {
-            var keys = await TryEvaluateKeys(defi, null, condition, context);
+            var keys = await TryEvaluateKeys(defi, null, query.TableName, condition, context);
             foreach (var key in keys)
             {
                 if (foreignTable == null && insertedKeys.Contains((defi.Id, key)))
@@ -442,7 +452,7 @@ public class GenericTableQueryParserProvider : IQueryParserProvider
             .ToList();
         foreach (var condition in deleteQuery.Where.Conditions)
         {
-            var keys = await TryEvaluateKeys(defi, foreign, condition, context);
+            var keys = await TryEvaluateKeys(defi, foreign, deleteQuery.TableName, condition, context);
             foreach (var key in keys)
             {
                 var old = await loader.Load(defi.Id, null, null, null, new[] { key });

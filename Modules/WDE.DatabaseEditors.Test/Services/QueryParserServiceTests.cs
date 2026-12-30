@@ -20,13 +20,14 @@ namespace WDE.DatabaseEditors.Test.Services;
 public class QueryParserServiceTests
 {
     private IQueryParserService parserService = null!;
+    private IDatabaseTableDataProvider dataLoader = null!;
 
     [SetUp]
     public void Setup()
     {
         var tableDefinitionProvider = Substitute.For<ITableDefinitionProvider>();
         var sessionService = Substitute.For<ISessionService>();
-        var dataLoader = Substitute.For<IDatabaseTableDataProvider>();
+        dataLoader = Substitute.For<IDatabaseTableDataProvider>();
 
         var definition = new DatabaseTableDefinitionJson()
         {
@@ -126,6 +127,14 @@ public class QueryParserServiceTests
         Assert.AreEqual(new DatabaseKey(18675, 1), item.Entries[1].Key);
         Assert.AreEqual(false, item.Entries[0].ExistsInDatabase);
         Assert.AreEqual(false, item.Entries[1].ExistsInDatabase);
+    }
+
+    /// <summary>Tables which are joined can have a column with the same name.</summary>
+    [Test]
+    public async Task TestRowsOfAConditionAreFoundWithTheNameOfTheTable()
+    {
+        await parserService.GenerateItemsForQuery("UPDATE `table` SET `a` = 1 WHERE `b` = 5 AND `c` = 2;");
+        await dataLoader.Received().Load(DatabaseTable.HotfixTable("table"), "`table`.`b` = 5 AND `table`.`c` = 2", 0, Arg.Any<int?>(), null);
     }
 
     [Test]
