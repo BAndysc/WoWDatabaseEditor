@@ -29,7 +29,8 @@ public sealed record QuestScene(uint Quest, QuestStep Step, SniffEvent Trigger, 
     public IReadOnlyList<string> FirstActors { get; init; } = [];
     /// <summary>The packets of all the times</summary>
     public List<(int From, int To)> Ranges { get; } = [];
-    public int Times => Ranges.Count;
+    /// <summary>How often the player did it, also when nobody answered</summary>
+    public int Times { get; init; } = 1;
 }
 
 /// <summary>Finds what the player did for each quest of a sniff.</summary>
@@ -89,8 +90,10 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             var isOfOther = step.Scene is { } scene && FindBeginning(scene, steps) is { } beginning && !IsSameAction(owners[beginning], step.Trigger);
             Add(result, step.Quest, step.Kind, step.Trigger, isOfOther ? null : step.Scene, step.Why);
         }
-        return result;
+        return [.. result.Select(scene => scene.Step == QuestStep.Action ? scene with { Times = CountOf(scene) } : scene)];
     }
+
+    private int CountOf(QuestScene scene) => Math.Max(scene.Ranges.Count, events.Count(e => IsSame(e, scene.Trigger) && IsOn(quests[scene.Quest], e.TimeMs)));
 
     /// <summary>The player waits until everybody has spoken and turns the quest in then: who came long before that belongs to what the player did before.</summary>
     private void JoinScenes(List<Step> steps)

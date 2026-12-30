@@ -142,8 +142,10 @@ public class StoryBuilderTests
         Add(0, SniffEventType.QuestAccept, Giver, Quest);
         for (int i = 1; i <= 3; ++i)
             Scene(Add(i * 30000, SniffEventType.PlayerSpellClick, Wagon), i + 1, Wagon);
+        // (nobody answers)
+        Add(120_000, SniffEventType.PlayerSpellClick, Wagon);
 
-        Assert.That(Build(Suggest("vehicle", Wagon)).Single().Chapters.Single().Title, Is.EqualTo($"Click on npc{Wagon}, 3 times"));
+        Assert.That(Build(Suggest("vehicle", Wagon)).Single().Chapters.Single().Title, Is.EqualTo($"Click on npc{Wagon}, 4 times"));
     }
 
     [Test]
