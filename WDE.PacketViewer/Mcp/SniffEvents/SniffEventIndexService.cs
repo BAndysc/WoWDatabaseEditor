@@ -18,8 +18,9 @@ public class SniffEventIndexService
     private readonly ConditionalWeakTable<PacketDocumentViewModel, Index> cache = new();
 
     /// <param name="IsSplit">the packets have the numbers of the split ones</param>
+    /// <param name="Packets">how many the document had: a live one gets more</param>
     /// <param name="Sniff">the events of all the packets</param>
-    private sealed record Index(bool IsSplit, Task<SniffEventCollector> Sniff);
+    private sealed record Index(bool IsSplit, int Packets, Task<SniffEventCollector> Sniff);
 
     public SniffEventIndexService(IContainerProvider containerProvider, SpellsOfDifficulties difficulties)
     {
@@ -31,8 +32,8 @@ public class SniffEventIndexService
     {
         lock (cache)
         {
-            var isSplit = document.IsSplit;
-            if (cache.TryGetValue(document, out var known) && known.IsSplit == isSplit && known.Sniff is { IsFaulted: false, IsCanceled: false })
+            var (isSplit, packets) = (document.IsSplit, document.TotalPacketCount);
+            if (cache.TryGetValue(document, out var known) && known.IsSplit == isSplit && known.Packets == packets && known.Sniff is { IsFaulted: false, IsCanceled: false })
                 return known.Sniff;
             var collector = containerProvider.Resolve<SniffEventCollector>();
             collector.ClientMajorVersion = document.ClientMajorVersion;
@@ -43,7 +44,7 @@ public class SniffEventIndexService
                 await difficulties.UseNormal(collector);
                 return collector;
             });
-            cache.AddOrUpdate(document, new Index(isSplit, task));
+            cache.AddOrUpdate(document, new Index(isSplit, packets, task));
             return task;
         }
     }

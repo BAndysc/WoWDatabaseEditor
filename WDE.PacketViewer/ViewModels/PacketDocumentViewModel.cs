@@ -613,7 +613,10 @@ namespace WDE.PacketViewer.ViewModels
             UpdateHistoryViewModel = AutoDispose(new UpdateHistoryViewModel(historyCreator,  prettyFlagParameter, JumpToPacketCommand, this.ToObservable(p => p.SelectedPacket)));
 
             if (solutionItem.File != null)
-                LoadSniff().ListenErrors();
+            {
+                Loading = LoadSniff();
+                Loading.ListenErrors();
+            }
             else
             {
                 Listen();
@@ -1194,6 +1197,9 @@ namespace WDE.PacketViewer.ViewModels
         
         /// <summary>Why the sniff couldn't be loaded, null when it could (or is still being loaded)</summary>
         public string? LoadError { get; private set; }
+
+        /// <summary>Ends when the packets of the file are there, or when they can't be loaded.</summary>
+        public Task Loading { get; } = Task.CompletedTask;
 
         private async Task LoadSniff()
         {

@@ -193,11 +193,21 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
         IsLoading = true;
         UpdateEmptyText();
-        Status = "Comparing the sniff with the database...";
         try
         {
             var documents = AllSniffs ? documentManager.OpenedDocuments.OfType<PacketDocumentViewModel>().Prepend(document).Distinct().ToList() : new List<PacketDocumentViewModel> { document };
             var sniffs = new List<SniffEventCollector>();
+            if (documents.Exists(d => !d.Loading.IsCompleted))
+            {
+                Status = "Waiting until the sniff is loaded...";
+                await Task.WhenAll(documents.Select(d => d.Loading)).WaitAsync(closed.Token);
+            }
+            if (documents.TrueForAll(d => d.TotalPacketCount == 0))
+            {
+                Status = document.LoadError ?? "The sniff has no packets";
+                return;
+            }
+            Status = "Comparing the sniff with the database...";
             foreach (var sniff in documents)
                 sniffs.Add(await index.Get(sniff));
             var found = await Task.Run(() => extraction.Extract(sniffs, null, null, false, closed.Token), closed.Token);
