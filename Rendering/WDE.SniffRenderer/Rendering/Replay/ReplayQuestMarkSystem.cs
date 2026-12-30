@@ -1,4 +1,5 @@
 using TheEngine.ECS;
+using WDE.Common.Database;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
 using WowPacketParser.Proto;
@@ -12,10 +13,13 @@ public struct ReplayQuestMark : IComponentData
     /// <summary>Which of the recorded marks is shown, -1 = none yet</summary>
     public int Shown;
 
-    public static ReplayQuestMark Create() => new() { Shown = -1 };
+    /// <summary>Which of the recorded flags of the npc is shown, -1 = none yet</summary>
+    public int ShownFlags;
+
+    public static ReplayQuestMark Create() => new() { Shown = -1, ShownFlags = -1 };
 }
 
-/// <summary>Shows the marks of quests above the units and gameobjects as the player had them. Who the server said nothing about keeps
+/// <summary>Shows the marks of quests above the units and gameobjects as the player had them, and who could be clicked. Who the server said nothing about keeps
 /// what the database knows.</summary>
 public sealed class ReplayQuestMarkSystem
 {
@@ -37,7 +41,10 @@ public sealed class ReplayQuestMarkSystem
     public void Update(in ReplayClock clock)
     {
         foreach (var index in scene.Units)
+        {
             Update(index, scene.GetUnit(index), clock.Time);
+            UpdateClickable(index, clock.Time);
+        }
         foreach (var index in scene.GameObjects)
             Update(index, scene.GetGameObject(index), clock.Time);
     }
@@ -55,6 +62,26 @@ public sealed class ReplayQuestMarkSystem
         mark.Shown = current;
         var (icon, color) = GetLook(marks.GetEntry(current).Value);
         icons.SetQuestMark(instance, icon, color);
+    }
+
+    private void UpdateClickable(int index, long time)
+    {
+        var flags = scene.GetObject(index).NpcFlags;
+        if (flags.Count == 0)
+            return;
+        ref var mark = ref scene.Get<ReplayQuestMark>(index);
+        int current = Math.Max(0, flags.GetIndexAt(time));
+        if (current == mark.ShownFlags)
+            return;
+        mark.ShownFlags = current;
+        icons.SetClickable(scene.GetUnit(index), flags.GetEntry(current).Value.HasFlag(GameDefines.NpcFlags.SpellClick));
+    }
+
+    /// <summary>Off = who can be clicked isn't marked</summary>
+    public bool ClickableShown
+    {
+        get => icons.ShowToldClicks;
+        set => icons.ShowToldClicks = value;
     }
 
     private static (StatusIcon? Icon, QuestMarkColor Color) GetLook(QuestGiverMark mark) => mark switch

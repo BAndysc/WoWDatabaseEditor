@@ -26,6 +26,7 @@ public sealed class SniffSpellCast
     /// <summary>The angle in which a missile which flies in an arc starts, in radians; only with <see cref="MissileTravelTime"/></summary>
     public float MissilePitch;
     public UniversalGuid[] HitTargets = Array.Empty<UniversalGuid>();
+    public UniversalGuid[] MissedTargets = Array.Empty<UniversalGuid>();
 
     public bool Went => GoTime != Never;
 

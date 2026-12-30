@@ -77,6 +77,27 @@ public sealed class ReplayNames
         return null;
     }
 
+    /// <summary>What the player did with somebody and what came of it, in short</summary>
+    public string OfClick(long time, in PlayerUpdate update) => update.UpdateKind switch
+    {
+        PlayerUpdateKind.SpellClicked => "Click" + OutcomeOf(time, update.GameObject),
+        PlayerUpdateKind.UseGameObject => "Use" + OutcomeOf(time, update.GameObject),
+        PlayerUpdateKind.GossipOpened => "Talk",
+        PlayerUpdateKind.GossipSelected => $"\"{update.Text}\"",
+        PlayerUpdateKind.TextEmote => OfTextEmote(update.TextEmoteId),
+        _ => ""
+    };
+
+    /// <summary>": rides Wagon (41744), seat 1", nothing when nothing came of a click</summary>
+    public string OutcomeOf(long time, UniversalGuid clicked)
+    {
+        var outcome = ClickOutcome.Find(replay, time, clicked);
+        if (outcome.IsNothing)
+            return "";
+        var text = outcome.Spell != 0 ? $": {OfSpell(outcome.Spell)} ({outcome.Spell})" : ":";
+        return outcome.Vehicle.IsEmpty() ? text : $"{text}{(outcome.Spell != 0 ? "," : "")} rides {WithEntry(outcome.Vehicle)}, seat {outcome.Seat}";
+    }
+
     public string OfTextEmote(uint textEmote) => replay.TextEmoteNames.GetValueOrDefault(textEmote) ?? "Emote " + textEmote;
 
     public string OfLoot(SniffLootItem item) =>

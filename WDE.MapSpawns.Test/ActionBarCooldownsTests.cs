@@ -59,7 +59,7 @@ public class ActionBarCooldownsTests
         var replay = Sniff().Add(5000, p => p.PetSpells = new Written.PacketPetSpells()).Build();
 
         Assert.That(replay.ActionBars.GetValueAt(2000)!.Buttons.Select(b => (b.Position, b.Spell)), Is.EqualTo(new[] { (0, Beam), (1, Rocket), (2, Jump) }));
-        Assert.That(replay.ActionBars.GetValueAt(5000), Is.Null);
+        Assert.That((replay.ActionBars.GetValueAt(500), replay.ActionBars.GetValueAt(5000)), Is.EqualTo(((SniffActionBar?)null, (SniffActionBar?)null)));
     }
 
     [Test]

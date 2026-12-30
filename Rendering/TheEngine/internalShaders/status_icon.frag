@@ -123,6 +123,15 @@ float gear(vec2 p)
     return min(ring, teeth);
 }
 
+// pointer of a mouse - a click casts a spell
+float pointer(vec2 p)
+{
+    vec2 tip = vec2(-0.20, 0.36);
+    float head = sdTriangle(p, tip, vec2(-0.20, -0.22), vec2(0.21, -0.05)) - 0.03;
+    float tail = sdSegment(p, vec2(-0.02, -0.08), vec2(0.10, -0.34)) - 0.07;
+    return min(head, tail);
+}
+
 void main()
 {
     // uv (y down) -> icon space (y up), quad spans [-0.5, 0.5]^2
@@ -141,6 +150,7 @@ void main()
     else if (icon == 2) { d = gossip(p);     tint = vec3(0.98, 0.97, 0.92); } // white bubble
     else if (icon == 3) { d = gear(p);       tint = vec3(0.45, 0.78, 1.00); } // blue gear
     else if (icon == 4) { d = crown(p);      tint = vec3(1.00, 0.80, 0.15); } // gold crown
+    else if (icon == 6) { d = pointer(p);    tint = vec3(0.45, 0.88, 1.00); } // light blue pointer
     else                     { d = waypoints(p);  tint = vec3(0.40, 1.00, 0.55); } // green route
 
     float body = fill(d);

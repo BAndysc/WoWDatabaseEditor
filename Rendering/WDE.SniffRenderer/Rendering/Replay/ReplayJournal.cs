@@ -103,7 +103,7 @@ public sealed class ReplayJournal
             case JournalLineKind.Cast:
                 return $"{names.WithEntry(line.Actor)} casts {names.OfSpell(line.Spell)} ({line.Spell})";
             default:
-                return Describe(replay.PlayerUpdates.GetEntry(line.Source).Value);
+                return Describe(line.Time, replay.PlayerUpdates.GetEntry(line.Source).Value);
         }
     }
 
@@ -122,7 +122,7 @@ public sealed class ReplayJournal
         _ => PlayerColor
     };
 
-    private string Describe(in PlayerUpdate update) => update.UpdateKind switch
+    private string Describe(long time, in PlayerUpdate update) => update.UpdateKind switch
     {
         PlayerUpdateKind.QuestAccepted => $"Quest {names.OfQuest(update.QuestId)} ({update.QuestId}) accepted",
         PlayerUpdateKind.QuestFailed => $"Quest {names.OfQuest(update.QuestId)} ({update.QuestId}) failed",
@@ -130,7 +130,9 @@ public sealed class ReplayJournal
         PlayerUpdateKind.QuestRewarded => $"Quest {names.OfQuest(update.QuestId)} ({update.QuestId}) rewarded",
         PlayerUpdateKind.GossipSelected => $"Selected gossip: {update.Text}",
         PlayerUpdateKind.UseItem => $"Used item and cast spell: {names.OfSpell(update.SpellId)} ({update.SpellId})",
-        PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject)}",
+        PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",
+        PlayerUpdateKind.SpellClicked => $"Clicked {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",
+        PlayerUpdateKind.GossipOpened => $"Talked to {names.WithEntry(update.GameObject)}",
         PlayerUpdateKind.Looted => DescribeLoot(update.Loot!),
         PlayerUpdateKind.QuestCredit => $"{names.OfCredit(update.QuestId, update.Credit!)} ({names.OfQuest(update.QuestId)}, {update.QuestId})",
         PlayerUpdateKind.ItemGained => $"Got {names.OfLoot(update.Gain!.Item)} ({update.Gain.Item.Item}){(update.Gain.Item.Count > 1 ? " x" + update.Gain.Item.Count : "")}",

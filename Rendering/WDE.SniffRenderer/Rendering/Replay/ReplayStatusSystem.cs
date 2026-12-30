@@ -1,3 +1,4 @@
+using System.Text;
 using Hexa.NET.ImGui;
 using TheEngine.Components;
 using TheEngine.ECS;
@@ -6,6 +7,7 @@ using TheMaths;
 using WDE.Common.Services;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 using WDE.Common.Utils;
 
@@ -117,13 +119,13 @@ public sealed class ReplayStatusSystem
     /// <summary>Has to be called every frame.</summary>
     private readonly TheEngine.Managers.IEngineView gameView;
     // where the names of spells are in the view this frame: a click on one opens the page of the spell
-    private readonly List<(Vector2 Min, Vector2 Max, uint Spell)> spellTexts = new();
+    private readonly List<(Vector2 Min, Vector2 Max, uint Spell, SniffSpellCast? Cast)> spellTexts = new();
 
-    private void DrawSpellText(ReadOnlySpan<char> text, Vector3 place, in WorldTextStyle style, uint spell)
+    private void DrawSpellText(ReadOnlySpan<char> text, Vector3 place, in WorldTextStyle style, uint spell, SniffSpellCast? cast)
     {
         ui.DrawWorldText(text, place, in style);
         if (ui.TryGetWorldTextRect(text, place, in style, out var min, out var max))
-            spellTexts.Add((min, max, spell));
+            spellTexts.Add((min, max, spell, cast));
     }
 
     /// <summary>Makes the names of spells in the world links, in the GUI of the frame. Gives the spell whose name was clicked, else 0.</summary>
@@ -138,7 +140,7 @@ public sealed class ReplayStatusSystem
             return 0;
         var view = gameView.ViewRect;
         uint clicked = 0;
-        foreach (var (min, max, spell) in spellTexts)
+        foreach (var (min, max, spell, cast) in spellTexts)
         {
             var from = new System.Numerics.Vector2(view.X + min.X * view.Width, view.Y + min.Y * view.Height);
             var to = new System.Numerics.Vector2(view.X + max.X * view.Width, view.Y + max.Y * view.Height);
@@ -148,11 +150,42 @@ public sealed class ReplayStatusSystem
             gameView.BlockClicksOver(new RectangleF(from.X, from.Y, to.X - from.X, to.Y - from.Y));
             ImGui.GetForegroundDrawList().AddLine(new System.Numerics.Vector2(from.X, to.Y), to, 0xFFFFFFFF, 1);
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(DescribeCast(spell, cast));
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
                 clicked = spell;
             break;
         }
         return clicked;
+    }
+
+    private const int MaxTargetsTold = 8;
+
+    /// <summary>The spell and whom it was for</summary>
+    private string DescribeCast(uint spell, SniffSpellCast? cast)
+    {
+        var text = new StringBuilder(GetSpellName(spell)).Append(" (").Append(spell).Append(')');
+        if (cast == null)
+            return text.ToString();
+        if (!cast.Target.IsEmpty())
+            text.Append("\nTarget: ").Append(cast.Target == cast.Caster ? "itself" : names.WithEntry(cast.Target));
+        if (cast.TargetPosition is { } spot)
+            text.Append($"\nAt {spot.X:0.#}, {spot.Y:0.#}, {spot.Z:0.#}");
+        // what is only at its target was told already
+        if (cast.HitTargets.Length != 1 || cast.HitTargets[0] != cast.Target)
+            Append("\nHits: ", cast.HitTargets);
+        Append("\nMisses: ", cast.MissedTargets);
+        return text.ToString();
+
+        void Append(string title, UniversalGuid[] targets)
+        {
+            if (targets.Length == 0)
+                return;
+            text.Append(title);
+            for (int i = 0; i < targets.Length && i < MaxTargetsTold; ++i)
+                text.Append(i == 0 ? "" : ", ").Append(targets[i] == cast.Caster ? "itself" : names.WithEntry(targets[i]));
+            if (targets.Length > MaxTargetsTold)
+                text.Append(" and ").Append(targets.Length - MaxTargetsTold).Append(" more");
+        }
     }
 
     public void Draw(long time)
@@ -234,7 +267,7 @@ public sealed class ReplayStatusSystem
                     Color = CastColor,
                     BackgroundColor = BackgroundColor,
                     Lift = lift
-                }, cast?.Spell ?? channel);
+                }, cast?.Spell ?? channel, cast);
                 lift += LineHeight;
             }
 
@@ -257,7 +290,7 @@ public sealed class ReplayStatusSystem
                     Color = color,
                     BorderColor = new Vector4(0, 0, 0, color.W),
                     Lift = lift + rise
-                }, wentOff[i].Spell);
+                }, wentOff[i].Spell, wentOff[i]);
             }
 
             for (int i = lastHit; i >= 0 && i > lastHit - MaxHitsShown; --i)

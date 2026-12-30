@@ -15,5 +15,7 @@ public enum PlayerUpdateKind
     ItemGained,
     ExperienceGained,
     LevelGained,
-    TextEmote
+    TextEmote,
+    SpellClicked,
+    GossipOpened
 }

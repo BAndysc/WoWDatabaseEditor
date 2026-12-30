@@ -55,6 +55,7 @@ public class SniffGameModule : IGameModule
     private ReplayQuestMessages questMessages = null!;
     private readonly ISpellButtonService spellButtons;
     private ReplayActionBar actionBar = null!;
+    private ReplayPointers pointers = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly ISpawnsContainer spawnsContainer;
     private readonly ReplacedSpawns replacedSpawns;
@@ -127,6 +128,7 @@ public class SniffGameModule : IGameModule
         spells = new ReplaySpellSystem(scene, gameContext);
         status = new ReplayStatusSystem(scene, gameContext, names);
         questMessages = new ReplayQuestMessages(scene, names, gameContext.Engine.GameView);
+        pointers = new ReplayPointers(scene, names, gameContext, spellService);
         actionBar = new ReplayActionBar(scene, names, gameContext, spellButtons);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext);
@@ -142,6 +144,7 @@ public class SniffGameModule : IGameModule
         window.QuestMarks = questMarks;
         window.QuestMessages = questMessages;
         window.ActionBar = actionBar;
+        window.Pointers = pointers;
         mapDots = new ReplayMapDots(scene, names, camera, selection);
         worldMapLayers.Add(mapDots);
         mcpBroker.Opened(this, sniffDocument.SniffName);
@@ -418,6 +421,7 @@ public class SniffGameModule : IGameModule
 
     public void RenderGUI()
     {
+        pointers.Draw(selection.Selected);
         questMessages.Draw();
         window.RenderGUI(selection.Selected);
         uint spellToShow = window.TakeRequestedSpell();

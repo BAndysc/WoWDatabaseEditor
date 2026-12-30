@@ -36,6 +36,8 @@ public sealed class ReplayWindow
     public ReplayQuestMarkSystem? QuestMarks { get; set; }
     public ReplayQuestMessages? QuestMessages { get; set; }
     public ReplayActionBar? ActionBar { get; set; }
+    public ReplayPointers? Pointers { get; set; }
+    private static ReadOnlySpan<byte> SpellTargetsNames => "Nobody\0Player and selected\0Everybody\0"u8;
     private readonly ReplayDatabaseSpawns databaseSpawns;
     // in the order of DatabaseSpawnsShown
     private static ReadOnlySpan<byte> DatabaseSpawnsNames => "Those the sniff doesn't have\0All\0None\0"u8;
@@ -216,9 +218,20 @@ public sealed class ReplayWindow
                 bool showMarks = QuestMarks.Shown;
                 if (ImGui.Checkbox("Marks of quests as the player had them"u8, ref showMarks))
                     QuestMarks.Shown = showMarks;
+                bool showClickable = QuestMarks.ClickableShown;
+                if (ImGui.Checkbox("Who can be clicked (spell click)"u8, ref showClickable))
+                    QuestMarks.ClickableShown = showClickable;
             }
             if (QuestMessages != null)
                 ImGui.Checkbox("How the player gets on with quests"u8, ref QuestMessages.Enabled);
+            if (Pointers != null)
+            {
+                ImGui.Checkbox("What the player clicks on"u8, ref Pointers.ShowActions);
+                int shownTargets = (int)Pointers.SpellTargets;
+                ImGui.SetNextItemWidth(ImGui.GetFontSize() * 14);
+                if (ImGui.Combo("Targets of spells"u8, ref shownTargets, SpellTargetsNames))
+                    Pointers.SpellTargets = (SpellTargetsShown)shownTargets;
+            }
             if (ActionBar != null)
                 ImGui.Checkbox("Action bar of what the player steers"u8, ref ActionBar.Enabled);
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);

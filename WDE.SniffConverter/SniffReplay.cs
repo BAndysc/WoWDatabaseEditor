@@ -106,5 +106,6 @@ public class SniffReplay
     {
         PlayerUpdates.Add(0, default);
         PlayerAuras.Add(0, default);
+        ActionBars.Add(0, null);
     }
 }

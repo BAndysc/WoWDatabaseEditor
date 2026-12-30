@@ -48,6 +48,7 @@ public class StatusIconsManager : System.IDisposable
         // the dropdown, obey ShowStatusIcons + the hidden mask).
         Leader = 4,    // spawn group formation leader crown (set by the spawn-group tool)
         Waypoints = 5, // creature has a movement path assigned (set by the waypoints tool)
+        SpellClick = 6, // a click on it casts a spell
     }
 
     /// <summary>Bit registry driving both the renderer and the settings dropdown; adding an icon
@@ -62,6 +63,7 @@ public class StatusIconsManager : System.IDisposable
         (StatusIcon.Ai, "Scripted AI"),
         (StatusIcon.Leader, "Group leader"),
         (StatusIcon.Waypoints, "Has waypoints"),
+        (StatusIcon.SpellClick, "Can be clicked (spell click)"),
     };
 
     /// <summary>The kinds of the marks of quests, in the colors of the client</summary>
@@ -84,6 +86,8 @@ public class StatusIconsManager : System.IDisposable
         public uint Mask;       // StaticMask | quest bits (re-stamped when relations arrive)
         public bool QuestTold;  // the quest bits are of a sniff, not of the database
         public QuestMarkColor QuestColor;
+        public bool ClickTold;  // and so is if it can be clicked
+        public bool Clickable;
         public uint Dynamic;    // editor-set bits (leader crown...) - bypass ShowStatusIcons/hidden mask
     }
 
@@ -95,6 +99,9 @@ public class StatusIconsManager : System.IDisposable
 
     /// <summary>The marks of <see cref="SetQuestMark"/> are shown also when the other icons are not</summary>
     public bool ShowToldQuestMarks { get; set; } = true;
+    /// <summary>The same for <see cref="SetClickable"/></summary>
+    public bool ShowToldClicks { get; set; } = true;
+    private const uint ClickMask = 1u << (int)StatusIcon.SpellClick;
     private const uint QuestMask = 1u << (int)StatusIcon.QuestGiver | 1u << (int)StatusIcon.QuestEnder;
 
     private readonly IGameContext gameContext;
@@ -141,6 +148,8 @@ public class StatusIconsManager : System.IDisposable
             mask |= BitOf(StatusIcon.Gossip);
         if (!string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName))
             mask |= BitOf(StatusIcon.Ai);
+        if ((template.NpcFlags & GameDefines.NpcFlags.SpellClick) != 0)
+            mask |= BitOf(StatusIcon.SpellClick);
         return mask;
     }
 
@@ -213,6 +222,21 @@ public class StatusIconsManager : System.IDisposable
         entry.Mask = entry.StaticMask | (icon == null ? 0 : BitOf(icon.Value));
     }
 
+    /// <summary>Shows if a click on a creature cast a spell at that time (it is a vehicle to get on...), in place of what the
+    /// database knows, until it goes away.</summary>
+    public void SetClickable(CreatureInstance owner, bool clickable)
+    {
+        if (!indexOf.TryGetValue(owner, out var index))
+        {
+            if (!clickable)
+                return;
+            index = Add(owner, 0, 0);
+        }
+        ref var entry = ref CollectionsMarshal.AsSpan(entries)[index];
+        entry.ClickTold = true;
+        entry.Clickable = clickable;
+    }
+
     /// <summary>Sets a DYNAMIC (editor-driven) icon bit - one not derived from the creature template -
     /// on exactly the given owners, clearing it from everyone else. The bit renders like any other
     /// status icon (obeys ShowStatusIcons + the hidden mask); only its source is different. Cheap to
@@ -274,7 +298,7 @@ public class StatusIconsManager : System.IDisposable
 
     public void Render()
     {
-        if (entries.Count == 0 || !properties.ShowStatusIcons && !ShowToldQuestMarks)
+        if (entries.Count == 0 || !properties.ShowStatusIcons && !ShowToldQuestMarks && !ShowToldClicks)
             return;
 
         EnsureResources();
@@ -298,6 +322,8 @@ public class StatusIconsManager : System.IDisposable
             uint mask = (e.Mask | e.Dynamic) & enabledMask;
             if (e.QuestTold)
                 mask = mask & ~QuestMask | (ShowToldQuestMarks ? e.Mask & QuestMask : 0);
+            if (e.ClickTold)
+                mask = mask & ~ClickMask | (ShowToldClicks && e.Clickable ? ClickMask : 0);
             if (mask == 0)
                 continue;
 

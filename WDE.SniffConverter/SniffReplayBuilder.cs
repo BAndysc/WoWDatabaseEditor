@@ -191,6 +191,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.GameObjectCustomAnim or
         PacketHolder.KindOneofCase.GameObjectAnimKit or
         PacketHolder.KindOneofCase.AttackerStateUpdate or
+        PacketHolder.KindOneofCase.GossipHello or
         PacketHolder.KindOneofCase.GossipSelect or
         PacketHolder.KindOneofCase.SpellClick or
         PacketHolder.KindOneofCase.LootResponse or
@@ -594,6 +595,9 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.VirtualItems.Add(time, default);
         obj.IsDead.Add(time, !values.TryGetInt(UpdateFields.UnitHealth, out _) && values.TryGetInt(UpdateFields.UnitMaxHealth, out _));
         obj.Health.Add(time, 0);
+        obj.Power.Add(time, 0);
+        obj.MaxPower.Add(time, 0);
+        obj.NpcFlags.Add(time, GameDefines.NpcFlags.None);
         obj.Target.Add(time, default);
     }
 
@@ -709,6 +713,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);
         }
+        if (values.TryGetInt(UpdateFields.UnitNpcFlags, out var npcFlags))
+            obj.NpcFlags.Add(time, (GameDefines.NpcFlags)(uint)npcFlags);
         if (values.TryGetInt(UpdateFields.UnitFlags2, out var unitFlags2))
             obj.FeignsDeath.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.FeignDeath) != 0);
         if (values.TryGetChannelSpell(out var channelSpell))
@@ -812,6 +818,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var hitTargets = packet.Data->HitTargets.Count == 0 ? Array.Empty<UniversalGuid>() : packet.Data->HitTargets.AsSpan().ToArray();
         var cast = spellCasts.Go(time, packet.Data->Caster, packet.Data->Spell, packet.Data->TargetUnit,
             packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null, hitTargets);
+        if (packet.Data->MissedTargets.Count > 0)
+            cast.MissedTargets = packet.Data->MissedTargets.AsSpan().ToArray();
         if (cast.Packet == 0) // it had no start
             cast.Packet = basePacket.Number;
         actors.Add(hitTargets);
@@ -1368,14 +1376,23 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (lastGossipOptions.TryGetValue(packet.OptionId, out var text))
         {
-            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipSelected(basePacket.Number, text));
+            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipSelected(basePacket.Number, text, packet.GossipUnit));
         }
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipHello packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipOpened(basePacket.Number, packet.GossipSource));
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellClick packet)
     {
         actors.Add(packet.Target);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.SpellClicked(basePacket.Number, packet.Target));
         return base.Process(in basePacket, in packet);
     }
 

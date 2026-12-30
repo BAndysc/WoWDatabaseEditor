@@ -1,3 +1,4 @@
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
@@ -17,7 +18,7 @@ public readonly record struct PlayerUpdate
     public static PlayerUpdate QuestFailed(int packetId, uint questId) => new(packetId, PlayerUpdateKind.QuestFailed, questId, null);
     public static PlayerUpdate QuestCompleted(int packetId, uint questId) => new(packetId, PlayerUpdateKind.QuestCompleted, questId, null);
     public static PlayerUpdate QuestRewarded(int packetId, uint questId) => new(packetId, PlayerUpdateKind.QuestRewarded, questId, null);
-    public static PlayerUpdate GossipSelected(int packetId, string? text) => new(packetId, PlayerUpdateKind.GossipSelected, 0, text);
+    public static PlayerUpdate GossipSelected(int packetId, string? text, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipSelected, 0, text, source);
     public static PlayerUpdate UseItem(int packetId, uint spellId) => new(packetId, PlayerUpdateKind.UseItem, spellId);
     public static PlayerUpdate UseGameObject(int packetId, UniversalGuid gameObject) => new(packetId, PlayerUpdateKind.UseGameObject, 0, null, gameObject);
 
@@ -28,6 +29,9 @@ public readonly record struct PlayerUpdate
     public static PlayerUpdate ExperienceGained(int packetId, uint amount, UniversalGuid victim) => new(packetId, PlayerUpdateKind.ExperienceGained, amount, guid: victim);
     public static PlayerUpdate LevelGained(int packetId, uint level) => new(packetId, PlayerUpdateKind.LevelGained, level);
     public static PlayerUpdate TextEmote(int packetId, uint textEmote, UniversalGuid target) => new(packetId, PlayerUpdateKind.TextEmote, textEmote, guid: target);
+
+    public static PlayerUpdate SpellClicked(int packetId, UniversalGuid creature) => new(packetId, PlayerUpdateKind.SpellClicked, guid: creature);
+    public static PlayerUpdate GossipOpened(int packetId, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipOpened, guid: source);
 
     private readonly uint number;
 
@@ -42,6 +46,9 @@ public readonly record struct PlayerUpdate
     public string? Text { get; }
     /// <summary>What was used, killed or waved at</summary>
     public UniversalGuid GameObject { get; init; }
+    /// <summary>Did the player click on something in the world?</summary>
+    public bool IsClick => UpdateKind is PlayerUpdateKind.SpellClicked or PlayerUpdateKind.GossipOpened or PlayerUpdateKind.GossipSelected or
+        PlayerUpdateKind.UseGameObject or PlayerUpdateKind.TextEmote && !GameObject.IsEmpty();
     public SniffLoot? Loot { get; private init; }
     public SniffQuestCredit? Credit { get; private init; }
     public SniffItemGain? Gain { get; private init; }

@@ -1,3 +1,4 @@
+using WDE.Common.Database;
 using WDE.Common.Utils;
 using WowPacketParser.Proto;
 
@@ -141,6 +142,7 @@ public class SniffObject
     /// <summary>0 of both = the sniff never said it</summary>
     public TimedValue<long> Health { get; } = new();
     public TimedValue<long> MaxHealth { get; } = new();
+    public TimedValue<GameDefines.NpcFlags> NpcFlags { get; } = new();
     /// <summary>The first kind of power of the unit, for a vehicle its energy</summary>
     public TimedValue<long> Power { get; } = new();
     public TimedValue<long> MaxPower { get; } = new();
