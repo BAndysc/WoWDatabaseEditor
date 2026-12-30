@@ -26,6 +26,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("addon", "Emotes, poses, auras", "document_aura"),
         ("equipment", "Equipment", "document_sword"),
         ("template", "Creature templates", "document_creature_template"),
+        (CreatureMoveExtractor.CandidateKind, "Flying and rooted", "document_creature_template"),
         ("model", "Model sizes", "document_creature_model_info"),
         ("vehicle", "Vehicle riders", "document_seat"),
         ("visibility", "Visibility", "document_gpssignal"),
@@ -54,7 +55,7 @@ public partial class SniffSuggestionCategory : ObservableBase
 
     /// <summary>What is there without any scene: the scripts of a quest don't need it.</summary>
     private static readonly IReadOnlySet<string> OfWorld = new HashSet<string>
-        { "spawn", "double", RespawnExtractor.CandidateKind, "formation", "patrol", "wander", "addon", "equipment", "template", "model", "visibility", "loot", "vendor" };
+        { "spawn", "double", RespawnExtractor.CandidateKind, "formation", "patrol", "wander", "addon", "equipment", "template", CreatureMoveExtractor.CandidateKind, "model", "visibility", "loot", "vendor" };
 
     /// <summary>A place, a look, loot: it has nothing to do with what is played.</summary>
     internal static bool IsOfWorld(string kind) => OfWorld.Contains(kind);

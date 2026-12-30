@@ -782,6 +782,10 @@ message MovementUpdate {
   optional uint32 fallTime = 11;
   optional float jumpVelocity = 12;
   optional MovementSplineData splineData = 13;
+  // of a creation only. The numbers of the movement flags differ between the clients
+  bool gravityDisabled = 14;
+  bool rooted = 15;
+  bool playsHoverAnimation = 16;
 }
 
 message VehicleCreate {

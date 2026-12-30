@@ -22,7 +22,7 @@ public class SniffExtractCandidatesInput
     [Description("The 'index' of the open sniffs in packet_documents, a list. Give all sniffs of the same content together: a path seen only in parts is joined")]
     public required List<int> DocumentIndexes { get; init; }
     /// <summary>All of them, for the description.</summary>
-    internal const string KnownKinds = "addon, ambient, areaphase, combat, coverage, creaturetext, double, equipment, formation, gossip, itemspell, loot, missingtext, model, oldquest, pathscript, patrol, phase, questgiver, questspell, questtext, " +
+    internal const string KnownKinds = "addon, ambient, areaphase, combat, coverage, creaturetext, double, equipment, formation, gossip, itemspell, loot, missingtext, model, movement, oldquest, pathscript, patrol, phase, questgiver, questspell, questtext, " +
                                        "respawn, scene, spawn, spellclick, spellplace, spelltarget, template, vehicle, vendor, visibility, wander";
 
     [Description("Only these kinds: " + KnownKinds + ". Omitted = all")]

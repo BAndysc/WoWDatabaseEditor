@@ -138,6 +138,11 @@ public readonly record struct SniffChannelling(uint Spell, uint? Target, string?
 /// <param name="UnitFlags">all, also the ones of the moment such as being in combat</param>
 public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun, bool IsMounted = false, GameDefines.UnitFlags UnitFlags = 0);
 
+/// <summary>How a creature moves.</summary>
+/// <param name="Flies">it doesn't fall</param>
+/// <param name="IsRooted">it can't leave its place</param>
+public readonly record struct SniffMoveState(bool Flies, bool IsRooted);
+
 /// <summary>An object came into sight.</summary>
 /// <param name="Map">the id</param>
 /// <param name="Distance">to the player, along the ground</param>
@@ -217,6 +222,8 @@ public sealed class SniffObjectInfo
     public int RideSeat { get; set; }
     /// <summary>The seats which it has as a vehicle, null = it is none.</summary>
     public uint? VehicleId { get; set; }
+    /// <summary>Of a creature, when it came into sight for the first time.</summary>
+    public SniffMoveState? MoveState { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>
     public int TimesInRange { get; set; }
     /// <summary>How far from the player (along the ground) it was each time it came in sight so, with the map; only

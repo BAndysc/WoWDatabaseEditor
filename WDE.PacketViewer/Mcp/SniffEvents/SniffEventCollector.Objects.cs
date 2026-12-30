@@ -245,6 +245,12 @@ public unsafe partial class SniffEventCollector
         info.RideSeat = (int)transport->Seat;
     }
 
+    private const uint FirstVersionWithRootingAuras = 4;
+
+    /// <summary>Since 4.x auras which hold somebody root them, too: only what floats as well is made to stay.</summary>
+    private SniffMoveState MoveStateOf(MovementUpdate* movement) =>
+        new(movement->GravityDisabled, movement->Rooted && (movement->GravityDisabled || ClientMajorVersion < FirstVersionWithRootingAuras));
+
     private void TakeLook(ref readonly CreateObject created, SniffObjectInfo info)
     {
         if (created.Values.TryGetInt(UpdateFields.UnitFaction, out var faction))
@@ -255,6 +261,7 @@ public unsafe partial class SniffEventCollector
             info.DisplayId = display;
         if (!IsCreature(created.Guid) || created.Movement == null)
             return;
+        info.MoveState ??= MoveStateOf(created.Movement);
         var (mainHand, offHand, ranged) = created.Values.GetVirtualItems((ulong)gameBuild);
         info.Look ??= new SniffCreatureLook((uint)created.Values.GetIntOrDefault(UpdateFields.UnitFaction), (uint)created.Values.GetIntOrDefault(UpdateFields.UnitNpcFlags),
             new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed,
