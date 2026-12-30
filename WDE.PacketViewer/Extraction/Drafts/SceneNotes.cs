@@ -34,7 +34,7 @@ public static class SceneNotes
     {
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         summoned.UnionWith(actors.Where(guid => objects.GetValueOrDefault(guid) is { CreatedBySpell: > 0 and var spell } info &&
-            steps.Any(s => s.Kind == SceneStepKind.Cast && s.Id == spell && (info.SummonedBy == null || info.SummonedBy == s.Actor))));
+            steps.Any(s => s.Id == spell && (s.Kind == SceneStepKind.PlayerCast || s.Kind == SceneStepKind.Cast && (info.SummonedBy == null || info.SummonedBy == s.Actor)))));
         return summoned;
     }
 
@@ -194,13 +194,16 @@ public static class SceneNotes
     /// <param name="steps">of the scene</param>
     /// <param name="objects">all objects of the sniff by the guid</param>
     /// <param name="spells">for the names</param>
-    public static IEnumerable<string> OfLateActors(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
+    public static List<string> OfLateActors(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
     {
-        var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
-        foreach (var step in steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null } && !summoned.Contains(s.Actor)).DistinctBy(s => s.Actor))
-            yield return $"{step.Entry} is spawned at {step.AppearedAt} ms, " +
-                $"{(objects.GetValueOrDefault(step.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "by a spell")}: " +
-                "the draft doesn't summon it, check that a cast of the scene does. Without it, its steps don't happen";
+        var late = steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null }).DistinctBy(s => s.Actor).ToList();
+        var summoned = SummonedBy(steps, late.Select(s => s.Actor!), objects);
+        return [.. late.Where(s => !summoned.Contains(s.Actor!) && !IsSummonedByEffect(s)).Select(s =>
+            $"{s.Entry} is spawned at {s.AppearedAt} ms, {(objects.GetValueOrDefault(s.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "nothing tells by whom")}: " +
+            "no step of the draft summons it. Without it, its steps don't happen")];
+
+        // (a cast can trigger the spell which summons)
+        bool IsSummonedByEffect(SceneStep actor) => steps.Any(s => s.Kind is SceneStepKind.Cast or SceneStepKind.PlayerCast && s.Time <= actor.AppearedAt && spells.SummonedBy(s.Id).Contains(actor.Entry));
     }
 
     /// <summary>What the player does in the middle of the scene: it goes on when the player did it, and not at a fixed time.</summary>

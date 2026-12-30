@@ -143,7 +143,9 @@ public enum SceneStepKind
     /// <summary>An object appears.</summary>
     SummonObject,
     /// <summary>It takes something else into its hands.</summary>
-    Equip
+    Equip,
+    /// <summary>The script of the actor makes the player cast a spell.</summary>
+    PlayerCast
 }
 
 /// <summary>In yards per second, as the cores take it: with their gravity it takes as long as in the sniff to fly

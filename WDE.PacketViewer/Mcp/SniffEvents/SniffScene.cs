@@ -83,7 +83,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     /// <param name="spells">for the names</param>
     /// <param name="triggeredAt">when the start of the script happened, from the first step. null = not known</param>
     public SceneVerification Verify(ScriptedScene script, IReadOnlyList<ScriptedScene> others, IDbcSpellService spells, long? triggeredAt) =>
-        SceneVerifier.Verify(script, others, [.. Steps.Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places, triggeredAt);
+        SceneVerifier.Verify(script, others, [.. Steps.Where(s => s.Kind != SceneStepKind.PlayerCast).Concat(Appeared).OrderBy(s => s.Time)], Actors.Select(a => Objects[a].Entry), spells, Places, triggeredAt);
 
     /// <summary>The result with what the sniff tells about the start of the script.</summary>
     public SceneVerification WithTrigger(SceneVerification result) => result.NeverStarts is { } never
@@ -158,6 +158,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
         await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);
+        SummonsByPlayer.Add(steps, start, actors, objects, sniff.Events, spells, notes);
         if (steps.Count > 0)
             await new SceneObjects(sniff.Events, objects, spells, database).Add(steps, actors, start, toPacket);
         var places = new ActorPlaces(sniff.Events, actors, objects, start)

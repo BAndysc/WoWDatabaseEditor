@@ -214,6 +214,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                     : step.TargetEntry is { } target ? Closest(target, step.TargetSearchDistance)
                     : new SmartTarget(SmartTargetType.Victim), [step.Id]); // (the pet of a player)
                 break;
+            case SceneStepKind.PlayerCast:
+                actions.Add(new SmartAction(SmartActionType.CrossCast, [step.Id]) { Source = player, Target = player });
+                break;
             case SceneStepKind.Move when step.Route is { } route:
                 actions.Add(scene.Dialect.StartPath(await scene.Paths.Of(step, route), step.Runs) with { Source = Self });
                 runs = step.Runs;

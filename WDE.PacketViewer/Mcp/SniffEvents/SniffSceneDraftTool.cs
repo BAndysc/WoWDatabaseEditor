@@ -8,6 +8,7 @@ using WDE.Common.Managers;
 using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -84,10 +85,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
 
         var (drafts, verification) = await writer.Write(scene, repeat, trigger, severalActors);
         await AddServerScripts(scene, trigger);
+        var ofServer = await FindServerScripts(drafts);
         var existing = await knownScripts.FindExisting(scene);
         var random = scene.Steps.Where(s => s.Kind == SceneStepKind.Talk).GroupBy(s => s.Entry).Select(lines => RandomOrder.Find(scene.Sniff.Events, lines.Key) is { } order && order.IsIn(lines.Select(l => l.Text)) ? order : null)
             .FirstOrDefault(order => order != null);
-        var doNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : random != null ? RandomOrder.Warning : null;
+        var doNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : random != null ? RandomOrder.Warning
+            : ofServer.Count > 0 ? $"{string.Join(", ", ofServer)}: the server has its own script for it, and runs that one instead of a draft. Compare the script of the server with the timeline; " +
+                                   "to replace it, clear creature_template.ScriptName first" : null;
         if (doNotApply != null && !input.DraftsAnyway)
             (drafts, verification) = ([], null);
         else if (doNotApply == null && verification is { IsMostlyWrong: true })
@@ -140,13 +144,14 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
         notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs));
         notes.AddRange(SceneNotes.OfOtherPlaces(events, steps, scene.Content.Objects));
+        notes.AddRange(SceneSteering.NotesOf(events, scene.Content.Objects, steps, scene.StartMs));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneDeaths.DescribeTimed(steps, events, scene.Actors, scene.StartMs));
         notes.AddRange(SceneNotes.OfRepeats(steps));
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, trigger, spells.Value));
         notes.AddRange(SceneNotes.OfPlaces(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
-        notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));
+        notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value).Select(DraftQuestion.Of));
         notes.AddRange(SceneNotes.OfPlayer(events, scene.Actors, scene.Input.FromPacket, toPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0),
             steps.Select(s => s.Hit?.Spell).OfType<uint>().ToHashSet()));
         if (spells.Value.WarningOfMissingData() is { } warning)
@@ -196,6 +201,23 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             seen.RemoveAll(rest.Contains);
             scene.Notes.Insert(0, barrage.Describe(spells.Value));
         }
+    }
+
+    /// <summary>The creatures whose draft the server would never run.</summary>
+    private async Task<List<string>> FindServerScripts(IReadOnlyList<SniffScriptDraft> drafts)
+    {
+        var found = new List<string>();
+        foreach (var draft in drafts)
+            if (CreatureOf(draft) is { } entry && await database.GetCreatureTemplate(entry) is { ScriptName: { Length: > 0 } script } creature)
+                found.Add($"{creature.Name} ({entry}, '{script}')");
+        return found;
+
+        static uint? CreatureOf(SniffScriptDraft draft) => draft.Arguments switch
+        {
+            SmartScriptDraft { ScriptType: SmartScriptType.Creature, EntryOrGuid: > 0 and var entry } => (uint)entry,
+            EventAiDraft { EntryOrGuid: > 0 and var entry } => (uint)entry,
+            _ => null
+        };
     }
 
     /// <summary>A script of the server runs instead of the one of the database. (The creature which starts the scene gets a script, too.)</summary>

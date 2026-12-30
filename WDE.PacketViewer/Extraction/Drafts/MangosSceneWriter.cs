@@ -138,6 +138,11 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             case SceneStepKind.Cast:
                 await Cast(step, roles);
                 break;
+            case SceneStepKind.PlayerCast:
+                if (!hasPlayer)
+                    notes.Add($"The player casts {step.Id}, and has to be the target of the script for it: start the relay from what the player does");
+                Add(new Roles(DbScriptObject.OriginalTarget, DbScriptObject.OriginalTarget, null), DbScriptCommand.Cast, [new(DbScriptParameters.Spell, step.Id)]);
+                break;
             case SceneStepKind.Move when step.Route is { } route:
                 await FollowPath(step, route, roles);
                 break;

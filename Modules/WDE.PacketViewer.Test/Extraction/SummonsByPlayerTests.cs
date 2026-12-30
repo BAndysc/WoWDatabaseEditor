@@ -1,0 +1,55 @@
+using System.Collections.Generic;
+using System.Linq;
+using NSubstitute;
+using NUnit.Framework;
+using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SummonsByPlayerTests
+{
+    private const uint Jokkum = 30331, Veranus = 30393, Order = 56650, Summons = 56649;
+    private const long Start = 5000;
+    private const int OrderPacket = 36;
+
+    private static string ActorOf(uint entry) => $"guid of {entry}";
+
+    private static SniffEvent OfPlayer(SniffEventType type, long time, uint spell) => new()
+        { Type = type, Packet = 57, TimeMs = Start + time, Spell = spell, ObjectType = UniversalHighGuid.Player, Guid = "player" };
+
+    private static (List<SceneStep> Steps, List<string> Notes) Add(uint order, params SniffEvent[] events)
+    {
+        var objects = new[] { Jokkum, Veranus }.ToDictionary(ActorOf,
+            entry => new SniffObjectInfo { Guid = ActorOf(entry), ObjectType = UniversalHighGuid.Creature, Entry = entry, CreatedBySpell = entry == Veranus ? Summons : null });
+        List<SceneStep> steps =
+        [
+            new() { Kind = SceneStepKind.Talk, Entry = Jokkum, Actor = ActorOf(Jokkum), Time = 0, Text = "Hold on!" },
+            new() { Kind = SceneStepKind.Cast, Entry = Jokkum, Actor = ActorOf(Jokkum), Time = 44_000, Id = order, Packet = OrderPacket },
+            new() { Kind = SceneStepKind.Move, Entry = Veranus, Actor = ActorOf(Veranus), Time = 44_000, AppearedAt = 44_006 }
+        ];
+        var ordered = new SniffEvent { Type = SniffEventType.SpellCast, Packet = OrderPacket, TimeMs = Start + 44_000, Spell = order, ObjectType = UniversalHighGuid.Creature, Guid = ActorOf(Jokkum), Entry = Jokkum, Targets = ["player"] };
+        var notes = new List<string>();
+        SummonsByPlayer.Add(steps, Start, [ActorOf(Jokkum), ActorOf(Veranus)], objects, [ordered, .. events], Substitute.For<IDbcSpellService>(), notes);
+        return (steps, notes);
+    }
+
+    [Test]
+    public void TheScriptMakesThePlayerCastWhatSummonsAnActor()
+    {
+        var (steps, notes) = Add(Order, OfPlayer(SniffEventType.SpellCast, 44_003, Summons));
+        Assert.That(steps.Select(s => (s.Kind, s.Entry, s.Id, s.Time)).ElementAt(2), Is.EqualTo((SceneStepKind.PlayerCast, Jokkum, Summons, 44_000L)), "before the summoned one acts");
+        Assert.That(notes.Single(), Does.Contain($"{Order}").And.Contain("spell_script_names"));
+        Assert.That(SceneNotes.OfLateActors(steps, new Dictionary<string, SniffObjectInfo> { [ActorOf(Veranus)] = new() { Guid = ActorOf(Veranus), Entry = Veranus, CreatedBySpell = Summons } },
+            Substitute.For<IDbcSpellService>()), Is.Empty);
+    }
+
+    [Test]
+    public void WhoIsSummonedWithAnItemIsNotOfTheScript() =>
+        Assert.That(Add(Order, OfPlayer(SniffEventType.PlayerUseItem, 43_900, Summons), OfPlayer(SniffEventType.SpellCast, 44_003, Summons)).Steps, Has.Count.EqualTo(3));
+
+    [Test]
+    public void AnActorWhoSummonsItNeedsNoPlayer() => Assert.That(Add(Summons, OfPlayer(SniffEventType.SpellCast, 44_003, Summons)).Steps, Has.Count.EqualTo(3));
+}

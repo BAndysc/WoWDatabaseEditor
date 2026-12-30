@@ -46,6 +46,6 @@ internal static class SceneActivity
     private static SceneStep Active(SceneStep of, long time, bool isActive) => new()
     {
         Kind = SceneStepKind.Active, Entry = of.Entry, Actor = of.Actor, Number = of.Number, SpawnGuid = of.SpawnGuid, AppearedAt = of.AppearedAt, Time = time, Packet = of.Packet,
-        Id = isActive ? 1u : 0, TargetsSelf = true, FromMain = isActive ? of.FromMain : of.FromMainAtEnd
+        Id = isActive ? 1u : 0, TargetsSelf = true, StartsWithSummon = isActive && of.StartsWithSummon, FromMain = isActive ? of.FromMain : of.FromMainAtEnd
     };
 }
