@@ -44,6 +44,29 @@ public static class SceneDeaths
         ? $"{death.Entry} dies at {death.Time} ms: the draft goes on when it is dead, not after a fixed time"
         : DraftQuestion.Of($"{death.Entry} dies at {death.Time} ms: the draft goes on at a fixed time. Start what comes after it from the event of the death");
 
+    /// <summary>The actors which go on after the death of another one, but did not summon it: no event tells them about it, so the draft lets them do it after a fixed time.</summary>
+    /// <param name="steps">of the scene, in their order, after <see cref="Mark"/></param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="sceneStart">the time of the first step in the sniff</param>
+    public static IEnumerable<string> DescribeTimed(IReadOnlyList<SceneStep> steps, IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, long sceneStart)
+    {
+        if (steps.Count == 0)
+            yield break;
+        for (int i = events.FirstAt(sceneStart); i < events.Count && events[i].TimeMs <= sceneStart + steps[^1].Time; ++i)
+        {
+            if (events[i] is not { Type: SniffEventType.Death, Guid: { } dead, Entry: { } entry } || !actors.Contains(dead))
+                continue;
+            var time = events[i].TimeMs - sceneStart;
+            // (who comes only after the death is told by the one who brings it)
+            var timed = steps.Where(s => s.Actor != null && s.Actor != dead && s.Time >= time).DistinctBy(s => s.Actor)
+                .Where(s => s.After == null && s.Time <= time + GoesOnMs && !steps.Any(summon => summon.SummonedActor == s.Actor && summon.Time >= time)).Select(s => s.Entry).Distinct().ToList();
+            if (timed.Count > 0)
+                yield return DraftQuestion.Of($"{string.Join(", ", timed)} {(timed.Count > 1 ? "go" : "goes")} on after {entry} died at {time} ms (packet {events[i].Packet}), but the draft does it at a fixed time, dead or not. " +
+                    $"When the death is the reason, let the event of the death start that part: 'summoned unit dies' of who summons {entry}, or its own 'on death', with a signal to {(timed.Count > 1 ? "them" : timed[0])}");
+        }
+    }
+
     /// <summary>Tells the first step of the summoner after the death about it.</summary>
     /// <param name="steps">of the scene, in their order</param>
     /// <param name="events">of the sniff</param>

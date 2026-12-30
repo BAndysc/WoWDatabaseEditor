@@ -55,6 +55,18 @@ public class SceneDeathsTests
         Assert.That(steps.Exists(s => s.Kind == SceneStepKind.Despawn), Is.Not.EqualTo(isLeftOut));
     }
 
+    [TestCase(Dies + 5000, 1, Description = "nobody tells the guard that the wolf is dead")]
+    [TestCase(Dies - 5000, 0)]
+    [TestCase(Dies + 50000, 0)]
+    public void WhatOthersDoAfterADeathIsQuestioned(long speaks, int notes)
+    {
+        var steps = Steps();
+        steps.Add(new() { Kind = SceneStepKind.Talk, Entry = 9, Actor = "guard", Time = speaks, Text = "We won!" });
+        steps = [.. steps.OrderBy(s => s.Time)];
+        SceneDeaths.Mark(steps, Events, 0);
+        Assert.That(SceneDeaths.DescribeTimed(steps, Events, new HashSet<string> { GirlActor, WolfActor, "guard" }, 0).Count(), Is.EqualTo(notes));
+    }
+
     [Test]
     public void OneOfSeveralIsNoReason()
     {
