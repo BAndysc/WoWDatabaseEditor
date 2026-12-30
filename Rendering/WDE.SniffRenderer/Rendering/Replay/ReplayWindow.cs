@@ -46,11 +46,16 @@ public sealed class ReplayWindow
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly ReplayNames names;
     private readonly Dictionary<uint, string> phaseNames;
+    private readonly ReplayWindowPlaces places;
+    private readonly int number;
+    private int framesUntilFocus = 3;
     private bool closeRequested;
 
     public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayStatusSystem status, ReplayDatabaseSpawns databaseSpawns, ReplayTimeline timeline, IGameContext gameContext,
-        ICachedDatabaseProvider databaseProvider, ReplayNames names)
+        ICachedDatabaseProvider databaseProvider, ReplayNames names, ReplayWindowPlaces places, int number)
     {
+        this.places = places;
+        this.number = number;
         this.sniffDocument = sniffDocument;
         this.scene = scene;
         this.camera = camera;
@@ -72,15 +77,19 @@ public sealed class ReplayWindow
         // without a position both this window and Chat opened at ImGui's default (60, 60), Chat covering this one;
         // place it below the 3D toolbar, right of the docked Spawns panel
         var viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + 110), ImGuiCond.FirstUseEver);
+        places.Place(ReplayWindowKind.Controls, number, new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + 110));
         // a fixed width so the timeline doesn't jump as the texts change; it grows down with its content, but never
         // into the chat window below it (it scrolls instead)
         ImGui.SetNextWindowSizeConstraints(new System.Numerics.Vector2(Width, 0),
             new System.Numerics.Vector2(Width, Math.Max(200, viewport.Size.Y - 110 - ReplayChatWindow.Height - 90)));
         bool replayOpen = true;
-        windowTitle ??= $"{TheEngine.Lucide.Play} Sniff replay - {(sniffDocument.SniffName.StartsWith("Sniff ") ? sniffDocument.SniffName["Sniff ".Length..] : sniffDocument.SniffName)}###SniffReplay";
+        windowTitle ??= $"{TheEngine.Lucide.Play} {ReplayWindowPlaces.ShortName(sniffDocument.SniffName)}###SniffReplay{ReplayWindowPlaces.IdSuffix(number)}";
         ImGui.Begin(windowTitle, ref replayOpen,
             ImGuiWindowFlags.AlwaysAutoResize);
+        places.Began(ReplayWindowKind.Controls);
+        // (its tab exists only since the first frame)
+        if (framesUntilFocus > 0 && --framesUntilFocus == 0)
+            ImGui.SetWindowFocus();
         if (!replayOpen && !closeRequested)
         {
             closeRequested = true; // closes the whole replay (it has no tab any more)

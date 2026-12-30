@@ -58,10 +58,17 @@ public class SniffPathsWindow
         public bool HasWaits;
     }
 
+    private readonly ReplayWindowPlaces places;
+    private readonly int number;
+
     public SniffPathsWindow(SniffReplay replay,
         ICachedDatabaseProvider databaseProvider,
-        IWaypointEditorService waypointService)
+        IWaypointEditorService waypointService,
+        ReplayWindowPlaces places,
+        int number)
     {
+        this.places = places;
+        this.number = number;
         this.replay = replay;
         this.databaseProvider = databaseProvider;
         this.waypointService = waypointService;
@@ -152,8 +159,10 @@ public class SniffPathsWindow
         // ImGui's default (60, 60) is on top of the docked Spawns panel and the Sniff Replay window: open it
         // in the upper middle of the view, left of the spawn inspector
         var viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 660, viewport.Pos.Y + 110), ImGuiCond.FirstUseEver);
-        if (!ImGui.Begin($"Sniffed paths - {name} ({guid.Entry})###sniffed_paths", ref isOpen))
+        places.Place(ReplayWindowKind.Paths, number, new System.Numerics.Vector2(viewport.Pos.X + 660, viewport.Pos.Y + 110));
+        bool isVisible = ImGui.Begin($"Sniffed paths - {name} ({guid.Entry})###sniffed_paths{ReplayWindowPlaces.IdSuffix(number)}", ref isOpen);
+        places.Began(ReplayWindowKind.Paths);
+        if (!isVisible)
         {
             ImGui.End();
             return;

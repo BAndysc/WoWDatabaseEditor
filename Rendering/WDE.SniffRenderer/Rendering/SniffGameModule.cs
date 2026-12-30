@@ -30,6 +30,9 @@ public class SniffGameModule : IGameModule
     private readonly IWorldSpawnEditService spawnEditService;
     private readonly IWorldInteractionService interaction;
     private readonly SniffReplayMcpBroker mcpBroker;
+    private readonly ReplayWindowPlaces windowPlaces;
+    private readonly int windowNumber;
+    private readonly ReplayCameraOwner cameraOwner;
     private readonly SniffPathsWindow pathsWindow;
     private ReplayChatWindow chat = null!;
     private ReplayNames names = null!;
@@ -83,8 +86,13 @@ public class SniffGameModule : IGameModule
         Prism.Events.IEventAggregator eventAggregator,
         ISpawnsContainer spawnsContainer,
         ReplacedSpawns replacedSpawns,
-        ISpellButtonService spellButtons)
+        ISpellButtonService spellButtons,
+        ReplayWindowPlaces windowPlaces,
+        ReplayCameraOwner cameraOwner)
     {
+        this.cameraOwner = cameraOwner;
+        this.windowPlaces = windowPlaces;
+        windowNumber = windowPlaces.Take(this);
         this.spellButtons = spellButtons;
         this.spawnsContainer = spawnsContainer;
         this.replacedSpawns = replacedSpawns;
@@ -100,7 +108,7 @@ public class SniffGameModule : IGameModule
         this.interaction = interaction;
         this.mcpBroker = mcpBroker;
         this.worldMapLayers = worldMapLayers;
-        pathsWindow = new SniffPathsWindow(sniffDocument.Replay, databaseProvider, waypointEditorService);
+        pathsWindow = new SniffPathsWindow(sniffDocument.Replay, databaseProvider, waypointEditorService, windowPlaces, windowNumber);
         this.waypointEditorService = waypointEditorService;
     }
 
@@ -123,7 +131,7 @@ public class SniffGameModule : IGameModule
         questMarks = new ReplayQuestMarkSystem(scene, gameContext.StatusIconsManager);
         names = new ReplayNames(scene.Replay, databaseProvider, spellService, dbcManager);
         var journal = new ReplayJournal(scene.Replay, names);
-        chat = new ReplayChatWindow(journal, sniffDocument.HasPacketDocument);
+        chat = new ReplayChatWindow(journal, sniffDocument.HasPacketDocument, sniffDocument.SniffName, windowPlaces, windowNumber);
         speech = new ReplaySpeechSystem(scene, journal);
         spells = new ReplaySpellSystem(scene, gameContext);
         status = new ReplayStatusSystem(scene, gameContext, names);
@@ -131,14 +139,14 @@ public class SniffGameModule : IGameModule
         pointers = new ReplayPointers(scene, names, gameContext, spellService);
         actionBar = new ReplayActionBar(scene, names, gameContext, spellButtons);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
-        camera = new ReplayCamera(scene, gameContext);
+        camera = new ReplayCamera(scene, gameContext, cameraOwner);
         selectedPath = new ReplaySelectedPath(scene, vehicles, waypointEditorService, gameContext.UiManager);
         visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         weather = new ReplayWeather(scene, gameContext.Weather, gameContext.DbcManager.WeatherStore);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider, sniffDocument, names);
         timeline = new ReplayTimeline(scene.Replay);
-        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, names);
+        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, names, windowPlaces, windowNumber);
         window.SelectedPath = selectedPath;
         window.VisibilityRing = visibilityRing;
         window.QuestMarks = questMarks;
@@ -471,6 +479,9 @@ public class SniffGameModule : IGameModule
     public void Dispose()
     {
         mcpBroker.Closed(this);
+        windowPlaces.Release(this);
+        if (cameraOwner.Current == camera)
+            cameraOwner.Current = null;
         worldMapLayers.Remove(mapDots);
         pathsWindow.Close();
         selectedPath.Hide();

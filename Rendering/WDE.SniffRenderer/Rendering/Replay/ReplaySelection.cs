@@ -122,11 +122,7 @@ public sealed class ReplaySelection : IDisposable
         // frame it alone halved the framerate); the result is a couple frames stale, so the entity may be gone by now.
         // GetRoot (unlike a raw CopyParentTransform walk) is destroyed-entity-safe.
         var picked = renderManager.PickObjectDeferred(inputManager.Mouse.NormalizedPosition);
-        if (!picked.IsEmpty())
-            picked = picked.GetRoot(entityManager);
-        return !picked.IsEmpty() && entityManager.Exist(picked) && entityManager.HasComponent<ReplayModel>(picked)
-            ? entityManager.GetComponent<ReplayModel>(picked).Index
-            : -1;
+        return scene.IndexOfModel(picked.IsEmpty() ? picked : picked.GetRoot(entityManager));
     }
 
     private MenuTarget CreateMenuTarget(int index)

@@ -2,10 +2,19 @@ using TheEngine.PhysicsSystem;
 using TheMaths;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.Module.Attributes;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
+
+/// <summary>Which of the replays the camera goes with.</summary>
+[AutoRegister]
+[SingleInstance]
+public sealed class ReplayCameraOwner
+{
+    public ReplayCamera? Current { get; set; }
+}
 
 /// <summary>Moves the camera to where the replay is.</summary>
 public sealed class ReplayCamera
@@ -66,10 +75,24 @@ public sealed class ReplayCamera
     private float? ground;
     private float freeSight;
 
-    public ReplayCamera(ReplayScene scene, IGameContext gameContext)
+    private readonly ReplayCameraOwner owner;
+    private bool wasFollowing;
+
+    public ReplayCamera(ReplayScene scene, IGameContext gameContext, ReplayCameraOwner owner)
     {
+        this.owner = owner;
         this.scene = scene;
         this.gameContext = gameContext;
+    }
+
+    /// <summary>There is one camera: when another replay begins to follow its player, this one stops.</summary>
+    private void TakeTurns()
+    {
+        if (FollowsPlayer && !wasFollowing)
+            owner.Current = this;
+        else if (FollowsPlayer && owner.Current != this)
+            FollowsPlayer = false;
+        wasFollowing = FollowsPlayer;
     }
 
     /// <summary>null when the sniff doesn't have the player</summary>
@@ -204,6 +227,7 @@ public sealed class ReplayCamera
     /// <summary>The camera goes along with the player and keeps looking the way it was turned.</summary>
     public void Update(float deltaMs)
     {
+        TakeTurns();
         if (!FollowsPlayer)
         {
             followed = null;

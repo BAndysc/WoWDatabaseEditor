@@ -27,6 +27,10 @@ public sealed class ReplayChatWindow
     private const string LineMenu = "##chatLineMenu";
 
     private readonly ReplayJournal journal;
+    private const string FirstTitle = "Chat";
+    private readonly string title;
+    private readonly ReplayWindowPlaces places;
+    private readonly int number;
     private readonly bool hasPacketDocument;
     private readonly ChatLineLayout layout = new();
     private readonly Func<int, bool> isShown;
@@ -49,8 +53,16 @@ public sealed class ReplayChatWindow
     private bool showLater;
     private string filter = "";
 
-    public ReplayChatWindow(ReplayJournal journal, bool hasPacketDocument)
+    /// <param name="journal">the lines</param>
+    /// <param name="hasPacketDocument">the packets can be shown</param>
+    /// <param name="sniffName">for the title when others are played, too</param>
+    /// <param name="places">of the windows</param>
+    /// <param name="number">of the replay, see <paramref name="places"/></param>
+    public ReplayChatWindow(ReplayJournal journal, bool hasPacketDocument, string sniffName, ReplayWindowPlaces places, int number)
     {
+        this.places = places;
+        this.number = number;
+        title = number == 0 ? FirstTitle : $"{FirstTitle} - {ReplayWindowPlaces.ShortName(sniffName)}###{FirstTitle}{ReplayWindowPlaces.IdSuffix(number)}";
         this.journal = journal;
         this.hasPacketDocument = hasPacketDocument;
         isShown = IsShown;
@@ -95,10 +107,11 @@ public sealed class ReplayChatWindow
         // lower left corner of the view, above the hint bar, under the Sniff Replay window (the right edge
         // belongs to the spawn inspector)
         var viewport = ImGui.GetMainViewport();
-        ImGui.SetNextWindowPos(new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + viewport.Size.Y - 70),
-            ImGuiCond.FirstUseEver, new System.Numerics.Vector2(0, 1));
+        places.Place(ReplayWindowKind.Chat, number, new System.Numerics.Vector2(viewport.Pos.X + 340, viewport.Pos.Y + viewport.Size.Y - 70), new System.Numerics.Vector2(0, 1));
 
-        if (ImGui.Begin("Chat"u8))
+        bool isVisible = ImGui.Begin(title);
+        places.Began(ReplayWindowKind.Chat);
+        if (isVisible)
         {
             RenderToolbar();
             ImGui.BeginChild("ScrollRegion"u8, new System.Numerics.Vector2(0, 0), ImGuiChildFlags.None, ImGuiWindowFlags.AlwaysVerticalScrollbar);

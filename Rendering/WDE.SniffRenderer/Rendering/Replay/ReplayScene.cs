@@ -188,6 +188,11 @@ public sealed class ReplayScene : IDisposable
 
     public GameObjectInstance GetGameObject(int index) => (GameObjectInstance)slots[index].Instance!;
 
+    /// <summary>Which object the model shows, -1 = none of this sniff: several can be played at once</summary>
+    public int IndexOfModel(Entity model) =>
+        !model.IsEmpty() && entityManager.Exist(model) && entityManager.HasComponent<ReplayModel>(model) && entityManager.GetComponent<ReplayModel>(model).Index is var index
+        && index < slots.Length && Has(index) && Get<ReplayObject>(index).Entity == model ? index : -1;
+
     /// <summary>The unit when it exists now and its model is loaded</summary>
     public CreatureInstance? GetPresentUnit(int index)
     {
