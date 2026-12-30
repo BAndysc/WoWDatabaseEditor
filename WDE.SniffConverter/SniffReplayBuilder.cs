@@ -36,7 +36,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     // what begins in the part of the sniff (a way, a line, a cast) goes on after its last packet, but not for ever
     private const long LongestAfterPart = 60_000;
     private long goesOnUntil;
-    private bool updatesTellMap;
+    private ulong gameBuild;
     // the packet updates more than one object, which have nothing to do with each other
     private bool isOfMany;
 
@@ -86,7 +86,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         base.Initialize(gameBuild);
         waypointProcessor.Initialize(gameBuild);
-        updatesTellMap = gameBuild >= (ulong)ClientVersionBuild.V4_0_1_13164;
+        this.gameBuild = gameBuild;
     }
 
     private bool TryGetObject(UniversalGuid guid, [NotNullWhen(true)] out SniffObject? sniffObject)
@@ -455,8 +455,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        // older clients have no map id in the update: the parser leaves 0, which is also a real map
-        if (packet.MapId != 0 || updatesTellMap)
+        if (packet.TellsMap(gameBuild))
             SetMap(time, (int)packet.MapId);
         foreach (ref var create in packet.Created.AsSpan())
         {

@@ -25,6 +25,7 @@ namespace WDE.PacketViewer.Processing.Processors
         // an instance is seen further in than the world outside: each map tells its own range
         private readonly Dictionary<int, SniffVisibility> ofMaps = new();
         private int map = -1;
+        private ulong gameBuild;
         private readonly Dictionary<(bool GameObject, uint Entry), List<(int Map, float Distance)>> sightings = new();
         private readonly Dictionary<(bool GameObject, uint Entry), string> names = new();
         // where the gameobjects stand (they don't go anywhere), for how far they are when they go out of range
@@ -35,6 +36,12 @@ namespace WDE.PacketViewer.Processing.Processors
         public VisibilityDumper(ICachedDatabaseProvider databaseProvider)
         {
             this.databaseProvider = databaseProvider;
+        }
+
+        public override void Initialize(ulong gameBuild)
+        {
+            base.Initialize(gameBuild);
+            this.gameBuild = gameBuild;
         }
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientMove packet)
@@ -73,8 +80,7 @@ namespace WDE.PacketViewer.Processing.Processors
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
         {
-            // (older clients don't tell the map here: 0 says nothing)
-            if (packet.MapId != 0)
+            if (packet.TellsMap(gameBuild))
                 map = (int)packet.MapId;
             if (!ofMaps.TryGetValue(map, out var ofThisMap))
                 ofMaps[map] = ofThisMap = new SniffVisibility();
