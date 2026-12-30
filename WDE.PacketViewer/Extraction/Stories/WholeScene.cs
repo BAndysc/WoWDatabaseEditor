@@ -33,6 +33,10 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
             return null;
         // (what was before the player did it is no part of the answer)
         var (from, to) = (scene.Trigger.Packet, scene.Ranges[0].To);
+        // (who gives up in a fight does it when it is beaten: that starts a script of its own)
+        foreach (var part in parts)
+            if (part.Scene is { } known && known.FromPacket > from && known.FromPacket <= to && IsOfFight(known))
+                to = known.FromPacket - 1;
         var acting = new HashSet<string>();
         var (isPlayed, isNew) = (false, false);
         var lines = new List<string>();
@@ -90,7 +94,6 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         };
         return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
 
-        // (who gives up in a fight, is not in here)
         bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => fights.Has(guid, start));
     }
 }

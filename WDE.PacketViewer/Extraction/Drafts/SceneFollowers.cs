@@ -15,7 +15,7 @@ public static class SceneFollowers
     /// <param name="objects">all objects of the sniff by the guid</param>
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
-    public static IReadOnlyList<LeftOutMoves> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, int fromPacket, int toPacket)
+    public static IReadOnlyList<LeftOutSteps> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, int fromPacket, int toPacket)
     {
         var companions = steps.Where(s => s is { Kind: SceneStepKind.Move, Actor: not null } && objects.GetValueOrDefault(s.Actor) is { SummonedByPlayer: true })
             .Select(s => s.Entry).Distinct().ToDictionary(e => e, _ => 0);
@@ -24,7 +24,7 @@ public static class SceneFollowers
         foreach (var e in events)
             if ((e.Packet < fromPacket || e.Packet > toPacket) && e is { Type: SniffEventType.Move, Entry: { } entry } && companions.TryGetValue(entry, out var moves))
                 companions[entry] = moves + 1;
-        return LeftOutMoves.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn, TargetsPlayer: false }
+        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn, TargetsPlayer: false }
             && companions.GetValueOrDefault(s.Entry) >= MinOtherMoves, "it follows the player");
     }
 

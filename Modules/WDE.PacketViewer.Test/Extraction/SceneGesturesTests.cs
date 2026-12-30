@@ -1,0 +1,48 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SceneGesturesTests
+{
+    private const string Goon = "goon", Boss = "boss";
+    private const uint Entry = 34957;
+    private const int From = 100, To = 200;
+
+    private static SniffEvent Event(int packet, SniffEventType type, string who = Goon, int? emote = null) => new() { Packet = packet, TimeMs = packet * 1000L, Type = type, Guid = who, Entry = Entry, Emote = emote };
+
+    private static List<SceneStep> Emotes() => [new() { Kind = SceneStepKind.Emote, Entry = Entry, Actor = Goon, Time = 0, Id = 25, Packet = From }, new() { Kind = SceneStepKind.Talk, Entry = Entry, Actor = Boss, Time = 1000, Text = "Go!" }];
+
+    [TestCase(false, 1, Description = "it goes on without the scene")]
+    [TestCase(true, 2, Description = "the scene is played several times")]
+    public void WhatItDoesAllTheTimeIsNoStep(bool hasLines, int left)
+    {
+        List<SniffEvent> events = [];
+        foreach (var (packet, emote) in new[] { (60, 25), (70, 1), (80, 11), (210, 25), (220, 1) })
+        {
+            events.Add(Event(packet, SniffEventType.Emote, emote: emote));
+            if (hasLines)
+                events.Add(Event(packet + 1, SniffEventType.Chat, Boss));
+        }
+        events.Insert(events.FindIndex(e => e.Packet > To), Event(From, SniffEventType.Emote, emote: 25));
+        var steps = Emotes();
+        SceneGestures.Remove(steps, events, From, To);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
+    [TestCase(1000, 1, Description = "the fight begins")]
+    [TestCase(9000, 3, Description = "nobody fights then")]
+    public void TheFlagsOfAFightAreNoSteps(int fightsAt, int left)
+    {
+        List<SceneStep> steps =
+        [
+            new() { Kind = SceneStepKind.RemoveNpcFlags, Entry = Entry, Actor = Goon, Time = 1000, Id = 1 }, new() { Kind = SceneStepKind.Talk, Entry = Entry, Actor = Goon, Time = 1000, Text = "Mine!" },
+            new() { Kind = SceneStepKind.AddNpcFlags, Entry = Entry, Actor = Goon, Time = 30000, Id = 1 }
+        ];
+        SceneFights.RemoveFlags(steps, [new() { Type = SniffEventType.CombatEnter, Guid = Goon, TimeMs = fightsAt }, new() { Type = SniffEventType.CombatExit, Guid = Goon, TimeMs = 30000 }], 0);
+        Assert.That(steps.Count, Is.EqualTo(left));
+    }
+}

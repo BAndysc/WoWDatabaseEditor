@@ -7,17 +7,18 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>The moves which a scene leaves out.</summary>
+/// <summary>The steps which a scene leaves out.</summary>
 /// <param name="Entry">of the actor</param>
-/// <param name="Count">of the moves</param>
+/// <param name="Count">of the steps</param>
+/// <param name="What">they are, for the reader</param>
 /// <param name="FirstPacket">of the first one</param>
 /// <param name="Why">for the reader of the draft</param>
-public readonly record struct LeftOutMoves(uint Entry, int Count, int FirstPacket, string Why)
+public readonly record struct LeftOutSteps(uint Entry, int Count, string What, int FirstPacket, string Why)
 {
     /// <summary>Removes the steps and tells of which creatures they were.</summary>
-    internal static List<LeftOutMoves> Remove(List<SceneStep> steps, Predicate<SceneStep> isLeftOut, string why)
+    internal static List<LeftOutSteps> Remove(List<SceneStep> steps, Predicate<SceneStep> isLeftOut, string why, string what = "moves")
     {
-        var left = steps.Where(s => isLeftOut(s)).GroupBy(s => s.Entry).Select(g => new LeftOutMoves(g.Key, g.Count(), g.First().Packet, why)).ToList();
+        var left = steps.Where(s => isLeftOut(s)).GroupBy(s => s.Entry).Select(g => new LeftOutSteps(g.Key, g.Count(), what, g.First().Packet, why)).ToList();
         steps.RemoveAll(isLeftOut);
         return left;
     }
@@ -34,10 +35,27 @@ public static class SceneFights
     /// <param name="steps">of the scene, without the moves of fights afterwards</param>
     /// <param name="events">of the sniff</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IReadOnlyList<LeftOutMoves> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
+    public static IReadOnlyList<LeftOutSteps> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
     {
         var fights = FightsOf(steps, SceneStepKind.Move, events);
-        return LeftOutMoves.Remove(steps, step => step.Kind == SceneStepKind.Move && IsInFight(step, fights, startMs), "it goes to its enemy in a fight");
+        return LeftOutSteps.Remove(steps, step => step.Kind == SceneStepKind.Move && IsInFight(step, fights, startMs), "it goes to its enemy in a fight");
+    }
+
+    /// <summary>Nobody can talk to who fights: the server takes the flags away when the fight begins, and gives them back.</summary>
+    /// <param name="steps">of the scene, without these flags afterwards</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    public static IReadOnlyList<LeftOutSteps> RemoveFlags(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
+    {
+        var fights = FightsOf(steps, SceneStepKind.RemoveNpcFlags, events);
+        var ofFights = new HashSet<SceneStep>(ReferenceEqualityComparer.Instance);
+        foreach (var taken in steps.Where(s => s.Kind == SceneStepKind.RemoveNpcFlags && s.Actor != null && fights[s.Actor].Exists(f => Math.Abs(s.Time + startMs - f.FromMs - OpeningMs) <= OpeningMs)))
+        {
+            ofFights.Add(taken);
+            if (steps.Find(s => s.Kind == SceneStepKind.AddNpcFlags && s.Actor == taken.Actor && s.Id == taken.Id && s.Time > taken.Time) is { } back)
+                ofFights.Add(back);
+        }
+        return LeftOutSteps.Remove(steps, ofFights.Contains, "nobody can talk to it while it fights", "changes of the npc flags");
     }
 
     /// <summary>The script of its fights casts them, on the enemy it has then. What comes with a line, or is no attack, is a step all the same.</summary>

@@ -10,10 +10,10 @@ public static class SceneTurns
     private const int ArrivesMs = 1000;
 
     /// <param name="steps">of the scene, without these turns afterwards</param>
-    public static IReadOnlyList<LeftOutMoves> RemoveOnTheWay(List<SceneStep> steps)
+    public static IReadOnlyList<LeftOutSteps> RemoveOnTheWay(List<SceneStep> steps)
     {
         var moves = steps.Where(s => s.Kind == SceneStepKind.Move).ToLookup(s => (s.Entry, s.Number, s.Actor));
-        return LeftOutMoves.Remove(steps, s => s is { Kind: SceneStepKind.Turn, TargetsPlayer: false }
+        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Turn, TargetsPlayer: false }
             && moves[(s.Entry, s.Number, s.Actor)].LastOrDefault(m => m.Time < s.Time) is { } move && s.Time < move.Time + move.MovesMs - ArrivesMs, "it only turns there and goes on");
     }
 }

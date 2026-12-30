@@ -14,7 +14,7 @@ public static class SceneFear
     /// <param name="events">of the sniff</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
     /// <param name="spells">for their auras</param>
-    public static IReadOnlyList<LeftOutMoves> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs, IDbcSpellService spells)
+    public static IReadOnlyList<LeftOutSteps> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs, IDbcSpellService spells)
     {
         var actors = new HashSet<string>();
         foreach (var step in steps)
@@ -46,10 +46,10 @@ public static class SceneFear
             }
         }
 
-        var left = new List<LeftOutMoves>();
+        var left = new List<LeftOutSteps>();
         foreach (var fear in feared)
             // (the steps of one moment have the time of its first packet)
-            left.AddRange(LeftOutMoves.Remove(steps, s => s.Kind == SceneStepKind.Move && s.Actor == fear.Actor && s.Time + startMs is var at
+            left.AddRange(LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Move && s.Actor == fear.Actor && s.Time + startMs is var at
                 && at >= fear.FromMs - SceneBuilder.SameMomentMs && at < fear.ToMs,
                 $"the aura of {spells.Named(fear.Spell)} makes it run around"));
         return left;

@@ -118,7 +118,14 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         if (startLines != null)
             actors.RemoveAll(startLines.Actors.Contains);
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);
-        // before anything is left out: that can be the first step
+        var gestures = SceneGestures.Remove(steps, sniff.Events, fromPacket, toPacket);
+        if (gestures.Count > 0 && steps is [{ Time: > 0, Packet: var first }, ..])
+        {
+            // (all times count from the first step)
+            steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket = first, toPacket, spells, actors[0]);
+            SceneGestures.Remove(steps, sniff.Events, fromPacket, toPacket);
+        }
+        // before anything else is left out: that can be the first step
         var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
         if (startLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
@@ -141,9 +148,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         }
         if (steps.Count > 0)
             new SceneAttacks(sniff.Events, sniff.Melee, objects).Add(steps, actors, start, toPacket);
-        foreach (var left in (IEnumerable<LeftOutMoves>)[.. SceneFights.RemoveMoves(steps, sniff.Events, start),
+        foreach (var left in (IEnumerable<LeftOutSteps>)[.. gestures, .. SceneFights.RemoveMoves(steps, sniff.Events, start), .. SceneFights.RemoveFlags(steps, sniff.Events, start),
             .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket), .. SceneTurns.RemoveOnTheWay(steps)])
-            notes.Add($"Left out: {left.Count} moves of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");
+            notes.Add($"Left out: {left.Count} {left.What} of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");
         SceneFights.MarkCasts(steps, sniff.Events, start, spells);
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
