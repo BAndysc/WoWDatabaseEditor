@@ -18,6 +18,8 @@ internal sealed record DraftedScene(SniffSceneDraftInput Input, SniffEventCollec
     public string? AlreadyPlayedBy { get; set; }
     /// <summary>The events of the database which the draft does not keep, as it does the same. By the names of their scripts</summary>
     public HashSet<string> Replaced { get; } = [];
+    /// <summary>Most creatures of the main entry don't play it: none of their own events can start it.</summary>
+    public bool StartsWithSignal { get; set; }
     /// <summary>How many events of the database are before the new ones in the drafts. By the names of their scripts</summary>
     public Dictionary<string, int> Kept { get; } = [];
     /// <summary>The draft has the event, and the creature does not have it yet.</summary>

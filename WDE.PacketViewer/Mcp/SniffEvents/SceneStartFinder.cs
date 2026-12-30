@@ -40,9 +40,18 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         // what the actors did before it has another reason
         if (delay < -SceneBuilder.SameMomentMs && steps.RemoveAll(s => s.Time < -delay) is > 0 and var before)
             notes.Add($"The first {before} steps of the timeline happened before {trigger.Description} (packet range from {input.FromPacket}): the draft starts with the first one after it");
-        if (trigger.Kind == SceneTriggerKind.Spawn && trigger.Entry == scene.MainEntry && CountSilentSpawns(events, scene.MainEntry, steps) is > 0 and var silent)
+        if (trigger.Kind == SceneTriggerKind.Spawn && trigger.Entry == scene.MainEntry && SceneSpawns.Count(events, scene.MainEntry, steps) is { Silent: > 0 and var silent } spawns)
+        {
+            if (spawns.IsOnlyOfSome)
+            {
+                scene.StartsWithSignal = true;
+                notes.Add(DraftQuestion.Of($"{silent} other creatures {scene.MainEntry} were spawned without the scene, only {spawns.Playing} played it: the draft starts with a signal and not with the spawn. " +
+                    $"What summons this one has to send it {(delay > 0 ? $"{delay.Seconds()} after the summon" : "right after the summon")}" + (trigger.Before is { } action ? $" ({action.Description} right before it)" : "")));
+                return null;
+            }
             notes.Add($"{silent} other creatures {scene.MainEntry} were spawned without the scene, but with the draft every one starts it: " +
                 "use the script of a spawn, a condition, or let the event which spawns it start the relay");
+        }
         if (delay > 0)
             MeasureAt(scene, -delay);
         var summon = trigger is { Kind: SceneTriggerKind.Spawn, Before: { } cause } && trigger.Entry == scene.MainEntry
@@ -150,6 +159,8 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             scene.Notes.Add($"The scene is played {scene.Plays.Count} times, it starts at packets {string.Join(", ", scene.Plays.Take(MaxPlays).Select(p => p.Packet))}, {pauses.Describe()}: " +
                             (trigger == null && repeat != null && !scene.NeedsPlayer ? "the draft starts it with a timer. " : "") + "Compare the plays, one can have a step the others don't have");
         }
+        if (scene.StartsWithSignal)
+            return null;
         if (trigger != null || !scene.NeedsPlayer)
             return repeat;
         scene.Notes.Add("Something in the scene happens to the player, but what the player did to start it was not found: start the script with an event which has the player as its target");
@@ -177,22 +188,5 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
                 last = at;
         }
         return places;
-    }
-
-    /// <summary>The creatures which appear in sight and don't say what the main actor says.</summary>
-    private static int CountSilentSpawns(IReadOnlyList<SniffEvent> events, uint entry, IReadOnlyList<SceneStep> steps)
-    {
-        var lines = steps.Where(s => s.Entry == entry).SelectMany(s => s.Texts).ToHashSet();
-        if (lines.Count == 0)
-            return 0;
-        var spawned = new HashSet<string>();
-        foreach (var e in events)
-            if (e.Entry != entry || e.Guid == null)
-                continue;
-            else if (e.Type == SniffEventType.Spawn)
-                spawned.Add(e.Guid);
-            else if (e is { Type: SniffEventType.Chat, Text: { } text } && lines.Contains(text))
-                spawned.Remove(e.Guid);
-        return spawned.Count;
     }
 }
