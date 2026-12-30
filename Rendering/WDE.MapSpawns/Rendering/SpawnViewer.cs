@@ -1246,12 +1246,18 @@ public partial class SpawnViewer : IGameModule
 
         if (addon != null)
         {
-            creature.Animation = animationSystem.GetAnimationType(creature.Model,
-                addon.Emote, addon.StandState, (AnimTier)addon.AnimTier) ?? M2AnimationType.Stand;
+            // (the emote is stronger than the kit, and the kit than the pose)
+            bool hasKit = gameContext.DbcManager.AnimKitStore.TryGetState(addon.AiAnimKit, out var kit);
+            creature.Animation = addon.Emote == 0 && hasKit && kit.Body > 0
+                ? (M2AnimationType)kit.Body
+                : animationSystem.GetAnimationType(creature.Model, addon.Emote, addon.StandState, (AnimTier)addon.AnimTier) ?? M2AnimationType.Stand;
+            if (hasKit && kit.UpperBody > 0)
+                creature.UpperBodyAnimation = (M2AnimationType)kit.UpperBody;
+            creature.SetSheathState((SheathState)addon.Sheath, false);
 
-            if (addon.Mount != 0)
+            if ((spawnsContainer.Looks?.GetMountModel(addon) ?? addon.Mount) is var mount and not 0)
             {
-                var mountModel = await mdxManager.LoadCreatureModel(addon.Mount);
+                var mountModel = await mdxManager.LoadCreatureModel(mount);
                 if (cancellationToken.IsCancellationRequested || spawn.Creature != main)
                     return false;
                 if (mountModel is { materials.Length: > 0 })

@@ -103,7 +103,7 @@ public static class SpawnDifferences
             return a == b;
         return a.PathId == b.PathId && a.Mount == b.Mount && a.MountCreatureId == b.MountCreatureId
             && a.StandState == b.StandState && a.VisFlags == b.VisFlags && a.AnimTier == b.AnimTier
-            && a.Sheath == b.Sheath && a.PvP == b.PvP && a.Emote == b.Emote
+            && a.Sheath == b.Sheath && a.PvP == b.PvP && a.Emote == b.Emote && a.AiAnimKit == b.AiAnimKit
             && a.VisibilityDistanceType == b.VisibilityDistanceType && (a.Auras ?? "") == (b.Auras ?? "");
     }
 

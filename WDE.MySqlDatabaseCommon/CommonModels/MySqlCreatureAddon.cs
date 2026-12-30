@@ -96,6 +96,9 @@ public class MySqlCreatureAddonCata : MySqlBaseCreatureAddonTrinity, ICreatureAd
     public uint SplinePathId { get; set; }
 
     public override uint MountCreatureId { get; set; }
+
+    [Column(Name = "aiAnimKit")]
+    public uint AiAnimKit { get; set; }
 }
 
 [Table(Name = "creature_template_addon")]
@@ -113,6 +116,9 @@ public class MySqlCreatureTemplateAddonCata : MySqlBaseCreatureAddonTrinity, ICr
     public uint SplinePathId { get; set; }
 
     public override uint MountCreatureId { get; set; }
+
+    [Column(Name = "aiAnimKit")]
+    public uint AiAnimKit { get; set; }
 }
 
 [Table(Name = "creature_addon")]
@@ -128,6 +134,9 @@ public class MySqlCreatureAddonMaster : MySqlBaseCreatureAddonTrinity, ICreature
 
     [Column(Name = "MountCreatureID")]
     public override uint MountCreatureId { get; set; }
+
+    [Column(Name = "aiAnimKit")]
+    public uint AiAnimKit { get; set; }
 }
 
 [Table(Name = "creature_template_addon")]
@@ -143,6 +152,9 @@ public class MySqlCreatureTemplateAddonMaster : MySqlBaseCreatureAddonTrinity, I
 
     [Column(Name = "MountCreatureID")]
     public override uint MountCreatureId { get; set; }
+
+    [Column(Name = "aiAnimKit")]
+    public uint AiAnimKit { get; set; }
 }
 
 [Table(Name = "creature_addon")]

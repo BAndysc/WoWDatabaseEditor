@@ -60,6 +60,8 @@ namespace WDE.Common.Database
         byte Sheath { get; }
         byte PvP { get; }
         uint Emote { get; }
+        /// <summary>What it plays all the time (AnimKit), for cores which have it.</summary>
+        uint AiAnimKit => 0;
         uint VisibilityDistanceType { get; }
         string? Auras { get; }
     }

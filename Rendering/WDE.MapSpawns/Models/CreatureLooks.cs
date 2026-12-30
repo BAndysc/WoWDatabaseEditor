@@ -13,6 +13,7 @@ public sealed class CreatureLooks
     private readonly Dictionary<uint, IBaseEquipmentTemplate>? mangosEquipments;
     private readonly VehicleRiderFinder? riders;
     private readonly ISpellService spells;
+    private readonly Func<uint, ICreatureTemplate?> templates;
 
     public CreatureLooks(IEnumerable<ICreatureTemplateAddon> templateAddons,
         IReadOnlyList<ICreatureEquipmentTemplate>? trinityEquipments,
@@ -20,6 +21,7 @@ public sealed class CreatureLooks
         IEnumerable<VehicleAccessory>? accessories, Func<uint, ICreatureTemplate?> templates, ISpellService spells)
     {
         this.spells = spells;
+        this.templates = templates;
         this.templateAddons = templateAddons.ToDictionary(x => x.Entry);
         this.trinityEquipments = trinityEquipments?.ToDictionary(x => (x.Entry, x.Id), x => (IBaseEquipmentTemplate)x);
         this.mangosEquipments = mangosEquipments?.ToDictionary(x => x.Entry, x => (IBaseEquipmentTemplate)x);
@@ -36,6 +38,10 @@ public sealed class CreatureLooks
         instance.Equipment = FindEquipment(template, (int)data.EquipmentId);
         instance.Riders = riders?.Find(data.Entry, data.Guid);
     }
+
+    /// <summary>The model of what it rides, 0 = it stands on its own feet.</summary>
+    public uint GetMountModel(IBaseCreatureAddon addon) =>
+        addon.Mount != 0 || addon.MountCreatureId == 0 || templates(addon.MountCreatureId) is not { ModelsCount: > 0 } mount ? addon.Mount : mount.GetModel(0);
 
     private IBaseEquipmentTemplate? FindEquipment(ICreatureTemplate template, int equipmentId)
     {

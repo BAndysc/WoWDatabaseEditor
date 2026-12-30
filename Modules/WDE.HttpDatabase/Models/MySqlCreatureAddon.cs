@@ -95,6 +95,8 @@ public class JsonCreatureAddonCata : JsonBaseCreatureAddonTrinity, ICreatureAddo
     public uint SplinePathId { get; set; }
 
     public override uint MountCreatureId { get; set; }
+
+    public uint AiAnimKit { get; set; }
 }
 
 
@@ -111,6 +113,8 @@ public class JsonCreatureTemplateAddonCata : JsonBaseCreatureAddonTrinity, ICrea
     public uint SplinePathId { get; set; }
 
     public override uint MountCreatureId { get; set; }
+
+    public uint AiAnimKit { get; set; }
 }
 
 
@@ -126,6 +130,8 @@ public class JsonCreatureAddonMaster : JsonBaseCreatureAddonTrinity, ICreatureAd
 
     
     public override uint MountCreatureId { get; set; }
+
+    public uint AiAnimKit { get; set; }
 }
 
 
@@ -141,6 +147,8 @@ public class JsonCreatureTemplateAddonMaster : JsonBaseCreatureAddonTrinity, ICr
 
     
     public override uint MountCreatureId { get; set; }
+
+    public uint AiAnimKit { get; set; }
 }
 
 
