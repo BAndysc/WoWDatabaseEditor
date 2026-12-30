@@ -11,7 +11,7 @@ public sealed class PacketSetFilterInput
 {
     [Description("Index of the packet viewer document as returned by packet_documents")]
     public required int DocumentIndex { get; init; }
-    [Description("Packet filter expression, exactly as typed in the filter box. Empty string clears the filter. Fields: packet.opcode (string), packet.id (number), packet.original_id, packet.entry, packet.text (full packet text). Operators: == != < <= > >= && || ! 'in' (substring test), strings in single or double quotes. Examples: \"packet.opcode == 'SMSG_SPELL_GO'\", \"'QUEST' in packet.opcode || packet.entry == 12345\", \"'Hogger' in packet.text\"")]
+    [Description("Packet filter expression, exactly as typed in the filter box. Empty string clears the filter, also the objects which were chosen in another way. Fields: packet.opcode (string), packet.id (number), packet.original_id, packet.entry, packet.text (full packet text). Operators: == != < <= > >= && || ! 'in' (substring test), strings in single or double quotes. Examples: \"packet.opcode == 'SMSG_SPELL_GO'\", \"'QUEST' in packet.opcode || packet.entry == 12345\", \"'Hogger' in packet.text\"")]
     public required string Filter { get; init; }
 }
 

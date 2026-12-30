@@ -20,6 +20,8 @@ public sealed class PacketDocumentInfo
     public required int FilteredPackets { get; init; }
     [Description("Current packet filter text (empty = no filter)")]
     public required string FilterText { get; init; }
+    [Description("Besides the text, the filter chooses objects, opcodes or packets (e.g. after 'Find related packets'). packet_set_filter with an empty text clears that, too")]
+    public required bool HasOtherFilters { get; init; }
     [Description("Whether 'split UPDATE_OBJECT' mode is enabled (each object in an UPDATE_OBJECT packet becomes its own pseudo packet)")]
     public required bool SplitUpdateEnabled { get; init; }
     [Description("True while the document is still loading the sniff or filtering; other packet tools wait for this automatically")]
@@ -56,6 +58,7 @@ public class PacketDocumentsTool : McpTool<EmptyInput, List<PacketDocumentInfo>>
                 TotalPackets = packetDocument.TotalPacketCount,
                 FilteredPackets = packetDocument.FilteredPackets.Count,
                 FilterText = packetDocument.FilterText.ToString(),
+                HasOtherFilters = !packetDocument.FilterData.IsEmpty,
                 SplitUpdateEnabled = packetDocument.SplitUpdate,
                 Busy = packetDocument.LoadingInProgress || packetDocument.FilteringInProgress,
                 Error = packetDocument.LoadError

@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Managers;
 using WDE.Common.Services.Mcp;
+using WDE.PacketViewer.Services;
 using WDE.PacketViewer.ViewModels;
 
 namespace WDE.PacketViewer.Mcp;
@@ -35,8 +36,14 @@ internal static class PacketMcpHelpers
         // an invalid filter would open the modal "Filtering error" box and block the editor (and this call)
         if (document.ValidateFilter(filter) is { } error)
             throw new McpToolException(error.StartsWith("Invalid filter", StringComparison.OrdinalIgnoreCase) ? error : "Invalid filter: " + error);
-        document.FilterText.FromString(filter);
-        await document.ApplyFilterCommand.ExecuteAsync();
+        // (nothing typed can still leave the objects and the packets of "Find related packets")
+        if (string.IsNullOrWhiteSpace(filter) && !document.FilterData.IsEmpty)
+            await document.ShowOnly(new FilterData(), "Clear the filter");
+        else
+        {
+            document.FilterText.FromString(filter);
+            await document.ApplyFilterCommand.ExecuteAsync();
+        }
         await WaitUntilIdle(document, token);
         return document.FilteredPackets.Count;
     }
