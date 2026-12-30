@@ -56,7 +56,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
                     firstStep.TryAdd(guid, e.Packet);
                 if (e.Type == SniffEventType.Chat || StoryFacts.IsLongMove(e))
                     playing.Add(guid);
-                if (e is { Type: SniffEventType.Chat, Text: not null })
+                if (e is { Type: SniffEventType.Chat, Text.Length: > 0 })
                     lines.Add(e);
                 if (e.Type is SniffEventType.Chat or SniffEventType.Move or SniffEventType.SpellCast or SniffEventType.SpellCastStart)
                     acting.Add(guid);

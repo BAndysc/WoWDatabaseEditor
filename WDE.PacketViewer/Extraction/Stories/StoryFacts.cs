@@ -41,13 +41,26 @@ internal static class StoryFacts
             facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => database.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
         facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
-        if (hasLines && lines.Count > 0)
-            facts.Add($"{lines.Count} {(lines.Count == 1 ? "line" : "lines")}, the first one: \"{lines[0].Text}\"");
+        if (hasLines)
+            facts.AddRange(Describe(lines));
         if (scene.Trigger.Spell is > 0 and var spell)
             foreach (var entry in scene.Actors.Select(a => objects.GetValueOrDefault(a)).Where(o => o is { IsCreature: true }).Select(o => o!.Entry).Distinct())
                 if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)
                     facts.Add($"{database.Object(entry, false)} answers {database.Spell(spell)} in two ways: {outcomes.Describe()}");
         return facts;
+    }
+
+    /// <summary>What an enemy of the player says is garbled, unless the player knows its language.</summary>
+    private static IEnumerable<string> Describe(IReadOnlyList<SniffEvent> lines)
+    {
+        var unclear = lines.Where(l => l.UnclearText != null).ToList();
+        var clear = lines.Where(l => l.Text is { Length: > 0 }).ToList();
+        if (clear.Count > 0)
+            yield return $"{Count(clear)}, the first one: \"{clear[0].Text}\"";
+        if (unclear.Count > 0)
+            yield return $"{Count(unclear)} in a language which the player does not understand, e.g. \"{unclear[0].UnclearText!.Trim()}\"";
+
+        static string Count(List<SniffEvent> some) => $"{some.Count} {(some.Count == 1 ? "line" : "lines")}";
     }
 
     private static string Join(IEnumerable<string> all)

@@ -238,6 +238,17 @@ public class StoryBuilderTests
     }
 
     [Test]
+    public void LinesInAnUnknownLanguageHaveNoText()
+    {
+        var accept = Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(100, SniffEventType.Chat, Giver);
+        events[^1].UnclearText = "Anu ri dieb ";
+        Scene(accept, Add(200, SniffEventType.Chat, Giver, text: "Known one"), Giver);
+        Assert.That(Build(Suggest("coverage", Giver)).Single().Chapters.Single().Facts,
+            Is.EqualTo(new[] { "1 line, the first one: \"Known one\"", "1 line in a language which the player does not understand, e.g. \"Anu ri dieb\"" }));
+    }
+
+    [Test]
     public void ASuggestionOfAQuestIsNotTakenByAnotherOne()
     {
         var accept = Add(0, SniffEventType.QuestAccept, Giver, Quest);
