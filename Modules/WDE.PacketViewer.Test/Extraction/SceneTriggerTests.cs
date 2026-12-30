@@ -297,4 +297,16 @@ public class SceneTriggerTests
         events.Add(new SniffEvent { TimeMs = 27600, Type = SniffEventType.Chat, Guid = observer, Entry = 8, Text = "How unfortunate." });
         Assert.That(SceneTrigger.Find(events, observer, new HashSet<string> { observer }, 27600)!.Kind, Is.EqualTo(kind));
     }
+
+    [TestCase(SceneTriggerKind.AreaTrigger, 1003, true, true)]
+    [TestCase(SceneTriggerKind.AreaTrigger, 1003, false, false, Description = "it does something else")]
+    [TestCase(SceneTriggerKind.AreaTrigger, 2000, true, false)]
+    [TestCase(SceneTriggerKind.UseItem, 1003, true, false, Description = "items are used all the time")]
+    public void WhatHappensToThePlayerInTheAreaTriggerBelongsToIt(SceneTriggerKind kind, long time, bool onPlayer, bool expected)
+    {
+        const long sceneStart = 900;
+        var trigger = new SceneTrigger { Kind = kind, Id = 6470, TimeMs = 1000, Description = "" };
+        SceneStep cast = new() { Kind = SceneStepKind.Cast, Entry = 47874, Id = 89976, Time = time - sceneStart, TargetsPlayer = onPlayer };
+        Assert.That(trigger.IsAnsweredAtOnce([cast], sceneStart), Is.EqualTo(expected));
+    }
 }

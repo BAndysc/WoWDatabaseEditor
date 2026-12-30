@@ -109,6 +109,13 @@ public sealed record SceneTrigger
         bool HasOneOf(IReadOnlyList<IQuestRelation> relations) => relations.Any(r => r.Type == QuestRelationObjectType.Creature && entries.Contains(r.Entry));
     }
 
+    /// <summary>The server needs no longer for its answer to an area trigger.</summary>
+    private const int AnswerMs = 250;
+
+    /// <summary>The player enters it and at the same moment something happens to the player: that is no coincidence.</summary>
+    public bool IsAnsweredAtOnce(IEnumerable<SceneStep> steps, long sceneStart) => Kind == SceneTriggerKind.AreaTrigger &&
+        steps.Any(s => (s.TargetsPlayer || s.Kind == SceneStepKind.KillCredit) && sceneStart + s.Time - TimeMs is >= 0 and <= AnswerMs);
+
     /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
     public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)
     {

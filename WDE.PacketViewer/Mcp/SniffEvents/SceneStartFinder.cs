@@ -40,7 +40,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         trigger = await WithGiver(trigger, scene.MainEntry);
         var acting = steps.Select(s => s.Entry).ToHashSet();
         var isSummon = trigger.Kind == SceneTriggerKind.UseItem && spells.SummonedBy(trigger.Id).Any(acting.Contains);
-        if (scene.Plays.Count <= 1 && !isSummon && !await trigger.IsAbout(acting, database))
+        if (scene.Plays.Count <= 1 && !isSummon && !trigger.IsAnsweredAtOnce(steps, scene.StartMs) && !await trigger.IsAbout(acting, database))
             notes.Add($"Nothing in the sniff links '{trigger.Description}' with the scene, it can be a coincidence: check that the scene has something to do with it before you use this start");
         var delay = scene.StartMs - trigger.TimeMs;
         // what the actors did before it has another reason
