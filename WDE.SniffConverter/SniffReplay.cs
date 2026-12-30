@@ -60,6 +60,10 @@ public class SniffReplay
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();
     // every spell cast of the sniff, ordered by start time
     public List<SniffSpellCast> SpellCasts { get; set; } = new();
+    /// <summary>The bar of a vehicle, a pet or somebody controlled as the player had it, null = none</summary>
+    public TimedValue<SniffActionBar?> ActionBars { get; } = new();
+    /// <summary>What the server told of cooldowns, in the order of time</summary>
+    public List<SniffCooldown> Cooldowns { get; } = new();
     // every spell lying on the ground, ordered by start time
     public List<SniffSpellArea> SpellAreas { get; set; } = new();
     // visuals shown on units without a spell, ordered by time

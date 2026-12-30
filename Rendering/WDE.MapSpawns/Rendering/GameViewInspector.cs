@@ -312,7 +312,10 @@ public class GameViewInspector
 
         var hints = flashing ? refusalFlash : section?.Hints;
         if (string.IsNullOrEmpty(hints))
+        {
+            LastHintRect = default;
             return;
+        }
 
         var pad = new Vector2(10, 4);
         // wider than the view (long drag hints, tiny window): wrap instead of clipping both ends
@@ -347,7 +350,11 @@ public class GameViewInspector
             flashing ? accent : ImGui.GetColorU32(ImGuiCol.Text, 0.9f), hints, wrapWidth);
 
         BlockClicks(min, max);
+        LastHintRect = new RectangleF(min.X, min.Y, max.X - min.X, max.Y - min.Y);
     }
+
+    /// <summary>Where the hint at the bottom of the view was drawn last, empty = there is none</summary>
+    public static RectangleF LastHintRect { get; private set; }
 
     private void BlockClicks(Vector2 min, Vector2 max) =>
         engine.GameView.BlockClicksOver(new RectangleF(min.X, min.Y, max.X - min.X, max.Y - min.Y));

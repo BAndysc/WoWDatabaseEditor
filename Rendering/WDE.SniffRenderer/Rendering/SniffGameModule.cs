@@ -53,6 +53,8 @@ public class SniffGameModule : IGameModule
     private ReplayQuestMarkSystem questMarks = null!;
     private ReplayStatusSystem status = null!;
     private ReplayQuestMessages questMessages = null!;
+    private readonly ISpellButtonService spellButtons;
+    private ReplayActionBar actionBar = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly ISpawnsContainer spawnsContainer;
     private readonly ReplacedSpawns replacedSpawns;
@@ -79,8 +81,10 @@ public class SniffGameModule : IGameModule
         WDE.MapRenderer.Modules.WorldMapLayers worldMapLayers,
         Prism.Events.IEventAggregator eventAggregator,
         ISpawnsContainer spawnsContainer,
-        ReplacedSpawns replacedSpawns)
+        ReplacedSpawns replacedSpawns,
+        ISpellButtonService spellButtons)
     {
+        this.spellButtons = spellButtons;
         this.spawnsContainer = spawnsContainer;
         this.replacedSpawns = replacedSpawns;
         this.eventAggregator = eventAggregator;
@@ -123,6 +127,7 @@ public class SniffGameModule : IGameModule
         spells = new ReplaySpellSystem(scene, gameContext);
         status = new ReplayStatusSystem(scene, gameContext, names);
         questMessages = new ReplayQuestMessages(scene, names, gameContext.Engine.GameView);
+        actionBar = new ReplayActionBar(scene, names, gameContext, spellButtons);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext);
         selectedPath = new ReplaySelectedPath(scene, vehicles, waypointEditorService, gameContext.UiManager);
@@ -136,6 +141,7 @@ public class SniffGameModule : IGameModule
         window.VisibilityRing = visibilityRing;
         window.QuestMarks = questMarks;
         window.QuestMessages = questMessages;
+        window.ActionBar = actionBar;
         mapDots = new ReplayMapDots(scene, names, camera, selection);
         worldMapLayers.Add(mapDots);
         mcpBroker.Opened(this, sniffDocument.SniffName);
@@ -417,6 +423,8 @@ public class SniffGameModule : IGameModule
         uint spellToShow = window.TakeRequestedSpell();
         if (status.DrawSpellLinks() is var clickedInWorld && clickedInWorld != 0)
             spellToShow = clickedInWorld;
+        if (actionBar.Draw() is var clickedOnBar && clickedOnBar != 0)
+            spellToShow = clickedOnBar;
         if (spellToShow != 0)
             eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(spellToShow);
         if (window.TakeRequestedSelection() is >= 0 and var requested)
@@ -463,6 +471,7 @@ public class SniffGameModule : IGameModule
         dayTime.Dispose();
         weather.Dispose();
         databaseSpawns.Dispose();
+        actionBar.Dispose();
         spells.Dispose();
         scene.Dispose();
         gameContext.WorldManager.SetTerrainSwaps(null);

@@ -699,6 +699,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         if (values.TryGetInt(UpdateFields.UnitMaxHealth, out var maxHealth))
             obj.MaxHealth.Add(time, maxHealth);
+        if (values.TryGetInt(UpdateFields.UnitPower, out var power))
+            obj.Power.Add(time, power);
+        if (values.TryGetInt(UpdateFields.UnitMaxPower, out var maxPower))
+            obj.MaxPower.Add(time, maxPower);
         if (values.TryGetGuid(UpdateFields.UnitTarget, out var target))
             obj.Target.Add(time, target);
         if (values.TryGetInt(UpdateFields.UnitFlags, out var unitFlags))
@@ -1372,6 +1376,40 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellClick packet)
     {
         actors.Add(packet.Target);
+        return base.Process(in basePacket, in packet);
+    }
+
+    // kinds of buttons: of pets, where the high bits tell if the pet casts it on its own, and from 8 on of vehicles
+    private const uint PetSpellButton = 1, FirstVehicleButton = 8, ButtonKindMask = 0x3F;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPetSpells packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        List<SniffActionButton>? buttons = null;
+        if (!packet.Pet.IsEmpty())
+            foreach (ref readonly var button in packet.Buttons.AsSpan())
+                if (button.Spell != 0 && (button.Kind & ButtonKindMask) is PetSpellButton or >= FirstVehicleButton)
+                    (buttons ??= new List<SniffActionButton>()).Add(new SniffActionButton((int)button.Position, button.Spell));
+        reply.ActionBars.Add(time, buttons != null ? new SniffActionBar(packet.Pet, buttons) : null);
+        foreach (ref readonly var cooldown in packet.Cooldowns.AsSpan())
+            if (cooldown.Duration > 0)
+                reply.Cooldowns.Add(new SniffCooldown(time, packet.Pet, cooldown.Spell, SniffCooldownKind.Told, cooldown.Duration));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellCooldown packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        var kind = packet.Kind switch
+        {
+            SpellCooldownKind.CooldownBegins => SniffCooldownKind.Begins,
+            SpellCooldownKind.CooldownCleared => SniffCooldownKind.Cleared,
+            _ => SniffCooldownKind.Told
+        };
+        // the newest clients only say if it is of the player or of its bar
+        var unit = !packet.Unit.IsEmpty() || packet.OfPet ? packet.Unit : reply.PlayerGuid;
+        foreach (ref readonly var cooldown in packet.Cooldowns.AsSpan())
+            reply.Cooldowns.Add(new SniffCooldown(time, unit, cooldown.Spell, kind, cooldown.Duration));
         return base.Process(in basePacket, in packet);
     }
 
