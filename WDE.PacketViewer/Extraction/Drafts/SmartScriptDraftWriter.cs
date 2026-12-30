@@ -174,7 +174,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         events.Add(new SmartEvent
                         {
                             Id = dialect.PathPointReached, Params = [point, path.Path.Id],
-                            Actions = await new SmartActorWriter(scene, texts, ClosestPlayer, 0, new Queue<SceneStep>()).Write(stop.Stop.Steps)
+                            Actions = await new SmartActorWriter(scene, texts, ClosestPlayer, 0, []).Write(stop.Stop.Steps)
                         });
         return events.Count == 0 ? [] : newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }

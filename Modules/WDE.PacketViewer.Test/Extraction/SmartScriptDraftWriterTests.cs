@@ -204,6 +204,26 @@ public class SmartScriptDraftWriterTests
         Assert.That(string.Join(" | ", events.Select(e => $"{e["id"]} {string.Join(" ", e["params"]!.Take(2))} {string.Join(" ", e["actions"]!.Select(a => a["id"]))}")), Is.EqualTo(script));
     }
 
+    /// <summary>Who acts only when the main actor is at the end of its way is started there, and not with a long timer.</summary>
+    [TestCase(20500, "38 1 1 9997 5 53 | 58 3 100 9997 45 5", "38 1 1 9997 9996 5")]
+    [TestCase(5000, "38 1 1 9997 45 5 53 | 58 3 100 9997 5", "38 1 1 9997 9996 5", Description = "it acts during the way")]
+    public async Task TheOthersStartAtTheEndOfTheWay(int otherActs, string ofMain, string ofOther)
+    {
+        SceneStep Step(uint entry, long time) => new() { Kind = SceneStepKind.Emote, Entry = entry, Time = time, Id = 5 };
+        SceneStep way = new()
+        {
+            Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 20000, Runs = true, Position = [50, 50, 0],
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(40, 0, 0), new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+        };
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect());
+        List<SceneStep> steps = [Step(1, 0), way, Step(1, 20000), Step(2, otherActs)];
+        var drafts = await writer.Scene(1, [.. steps.OrderBy(s => s.Time)], null, null, []);
+        var scripts = drafts.Select(Json).Where(d => d.SelectToken("script.events") != null)
+            .ToDictionary(d => (int)d["entryOrGuid"]!, d => string.Join(" | ", d.SelectToken("script.events")!.Select(e => $"{e["id"]} {string.Join(" ", e["params"]!.Take(2))} {string.Join(" ", e["actions"]!.Select(a => a["id"]))}")));
+        Assert.That(scripts[1], Is.EqualTo(ofMain));
+        Assert.That(scripts[2], Is.EqualTo(ofOther));
+    }
+
     /// <summary>The events of the points have no invoker.</summary>
     [Test]
     public async Task TheStartOfAnEscortRemembersThePlayer([Values(SceneStepKind.CompleteQuest, SceneStepKind.Emote)] SceneStepKind atEnd)

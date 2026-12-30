@@ -20,6 +20,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     private readonly SmartEvent? triggerEvent = trigger == null ? null : EventOf(trigger);
     /// <summary>When the summoned actors are there. The others start with the main actor.</summary>
     private readonly Dictionary<(uint Entry, int Number), long> summons = new();
+    /// <summary>When the main actor is at the end of a long way and starts the ones which act only then: a fight on the way delays them, too.</summary>
+    private readonly Dictionary<(uint Entry, int Number), long> afterWay = new();
     /// <summary>The entries whose creatures all do the same.</summary>
     private readonly HashSet<uint> crowds = SceneCrowds.Find(allSteps, mainEntry);
     private IReadOnlyList<SceneStep> steps = allSteps;
@@ -47,6 +49,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             if (step.Kind == SceneStepKind.Summon && step.SummonedNumber != 0)
                 summons.TryAdd((step.Id, step.SummonedNumber), step.Time);
         var others = steps.Where(s => s.Entry != mainEntry || s.Number != 1).DistinctBy(s => (s.Entry, s.Number)).OrderBy(s => s.Number).ToList();
+
+        FindStartsAfterWay(others);
 
         // the one who starts the main actor, when it is an actor of the scene, too
         var starter = IsStartedByAnother && trigger is { IsGameObject: false, Entry: { } triggered } ? others.Find(o => o.Entry == triggered) : null;
@@ -90,6 +94,18 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             await inUse.AddNotes(owned.Entry, owned.Type, notes);
         }
     }
+
+    private void FindStartsAfterWay(IReadOnlyList<SceneStep> others)
+    {
+        List<SceneStep> ofMain = [.. steps.Where(s => s.Entry == mainEntry && s.Number == 1)];
+        for (int i = 0; i < ofMain.Count; ++i)
+            if (SceneWay.IsLong(ofMain, i, out _) && ofMain[i].Time + ofMain[i].MovesMs - SceneWay.SamePlaceMs is var arrives && ofMain.Find(s => s.Time >= arrives) is { Time: var atEnd })
+                foreach (var other in others.Where(o => o.Time >= atEnd))
+                    afterWay[(other.Entry, other.Number)] = atEnd;
+    }
+
+    /// <summary>When the main actor starts it, null = with its own start.</summary>
+    private long? StartOf(SceneStep first) => afterWay.TryGetValue((first.Entry, first.Number), out var atEnd) && !(first.AppearedAt > atEnd) ? atEnd : first.AppearedAt;
 
     /// <summary>An event with the thing whose script gets it.</summary>
     private readonly record struct OwnedEvent(SmartScriptType Type, uint Entry, SmartEvent Event);
@@ -139,8 +155,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     {
         var isMain = entry == mainEntry && actor.Key == 1;
         // the main actor starts the others, as soon as they are there
-        var toStart = new Queue<SceneStep>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number)) && !StartsOnItsOwn(o)).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
-        var startsAt = summons.TryGetValue((entry, actor.Key), out var summoned) ? summoned : actor.First().AppearedAt ?? -(trigger?.DelayMs ?? 0);
+        var toStart = new Queue<StartedActor>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number)) && !StartsOnItsOwn(o)).Select(o => new StartedActor(o, StartOf(o))).OrderBy(o => o.At ?? long.MinValue) : []);
+        var startsAt = summons.TryGetValue((entry, actor.Key), out var summoned) ? summoned : (StartsOnItsOwn(actor.First()) ? actor.First().AppearedAt : StartOf(actor.First())) ?? -(trigger?.DelayMs ?? 0);
         var isBeaten = isMain && trigger?.Kind == SceneTriggerKind.LowHealth;
         if (isMain && IsStartedByTrigger && trigger is { Kind: SceneTriggerKind.UseItem } && scene.Others.Count == 0 && actor.LastOrDefault() is { Rest: { } rest })
         {

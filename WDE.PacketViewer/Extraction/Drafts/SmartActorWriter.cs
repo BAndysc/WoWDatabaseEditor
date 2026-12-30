@@ -23,13 +23,17 @@ internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScene
     public bool HasSeveral(uint entry) => Others.Any(o => o.Entry == entry && o.Number > 1);
 }
 
+/// <param name="First">the first step of the actor</param>
+/// <param name="At">in the time of the scene, null = as soon as the scene begins</param>
+internal readonly record struct StartedActor(SceneStep First, long? At);
+
 /// <summary>Writes the steps of one actor as an inline action list.</summary>
 /// <param name="scene">of the actor</param>
 /// <param name="texts">of its entry</param>
 /// <param name="starter">the player who takes part in the scene</param>
 /// <param name="startsAt">when its list starts</param>
-/// <param name="toStart">the actors which it starts, as soon as they are there</param>
-internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget starter, long startsAt, Queue<SceneStep> toStart)
+/// <param name="toStart">the actors which it starts, in the order of time</param>
+internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTexts texts, SmartTarget starter, long startsAt, Queue<StartedActor> toStart)
 {
     /// <summary>The variable with the player, for the events of the points.</summary>
     private const int StoredPlayer = 1;
@@ -208,11 +212,11 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
 
     private void StartOthers(long until)
     {
-        while (toStart.TryPeek(out var other) && (other.AppearedAt ?? long.MinValue) <= until)
+        while (toStart.TryPeek(out var next) && (next.At ?? long.MinValue) <= until)
         {
-            toStart.Dequeue();
-            if (other.AppearedAt is { } appears)
-                WaitUntil(appears);
+            var other = toStart.Dequeue().First;
+            if (next.At is { } at)
+                WaitUntil(at);
             actions.Add(scene.Crowds.Contains(other.Entry) ? SetDataOfAll(other.Entry, scene.LastSignal + other.Number, other.SearchDistance)
                 : SetData(other.Entry, scene.LastSignal + other.Number, other.SpawnGuid, other.SearchDistance));
         }
