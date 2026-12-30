@@ -16,7 +16,7 @@ public interface IHitScriptsProvider
     /// <returns>their entries</returns>
     Task<IReadOnlySet<uint>> WaitingFor(uint spell);
 
-    /// <summary>The spell itself has a script in the database, beside the ones of <see cref="IDatabaseProvider.GetSpellScriptNames"/>.</summary>
+    /// <summary>The spell itself has a script in the database, beside the ones of <see cref="IDatabaseProvider.GetSpellScriptNames"/>, or a gameobject waits for it.</summary>
     Task<bool> HasOwnScript(uint spell);
 }
 
@@ -34,7 +34,8 @@ internal class SmartHitScriptsProvider(IMySqlExecutor executor) : IHitScriptsPro
         return rows.Select(row => Convert.ToUInt32(rows.Value(row, 0))).ToHashSet();
     }
 
-    public Task<bool> HasOwnScript(uint spell) => Task.FromResult(false);
+    public async Task<bool> HasOwnScript(uint spell) => (await executor.ExecuteSelectSql("SELECT 1 FROM `smart_scripts` WHERE " +
+        $"`source_type` = {(int)SmartScriptType.GameObject} AND `event_type` = {(int)SmartEventType.SpellHit} AND `event_param1` = {spell} LIMIT 1")).Rows > 0;
 }
 
 [AutoRegister]
@@ -59,13 +60,19 @@ public class SpellsWithoutScript(IDatabaseProvider database, IDbcSpellService sp
 {
     private readonly IHitScriptsProvider? hitScripts = providers.FirstOrDefault();
 
+    /// <summary>One which doesn't depend on the creature which is hit.</summary>
+    public async Task<bool> HasScript(uint spell) => (await database.GetSpellScriptNames((int)spell)).Count > 0 || hitScripts != null && await hitScripts.HasOwnScript(spell);
+
+    /// <returns>the entries of the creatures whose scripts answer the hit</returns>
+    public async Task<IReadOnlySet<uint>> WaitingFor(uint spell) => hitScripts == null ? new HashSet<uint>() : await hitScripts.WaitingFor(spell);
+
     /// <param name="casts">new ones</param>
     /// <returns>null = all of them do something</returns>
     public async Task<string?> NoteOf(IEnumerable<uint> casts)
     {
         var idle = new List<uint>();
         foreach (var spell in casts.Distinct().Where(s => spells.IsOnlyForScripts(s)))
-            if (hitScripts != null && (await database.GetSpellScriptNames((int)spell)).Count == 0 && !await hitScripts.HasOwnScript(spell) && (await hitScripts.WaitingFor(spell)).Count == 0)
+            if (hitScripts != null && !await HasScript(spell) && (await WaitingFor(spell)).Count == 0)
                 idle.Add(spell);
         return idle.Count == 0 ? null
             : $"{spells.Named(idle)}: the spell itself only shows something, and the database has no script for it, nor a creature which answers the hit. The cast is right as it is: only when more should happen a script of the server is missing";
