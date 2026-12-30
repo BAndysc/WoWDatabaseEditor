@@ -113,6 +113,25 @@ public class ActorPlacesTests
         Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
     }
 
+    /// <summary>The range goes on after the last step of the scene: what the creature doesn't do there is wrong, unless nobody sees it any more.</summary>
+    [TestCase(20000, null, VerificationResult.NotSeen)]
+    [TestCase(5000, null, VerificationResult.CantTell)]
+    [TestCase(20000, 6000, VerificationResult.CantTell)]
+    public void ALineAfterTheLastStepIsCompared(int endMs, int? leavesMs, VerificationResult expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        List<SniffEvent> events = [At("main", 0, SniffEventType.InRange, 0)];
+        if (leavesMs is { } ms)
+            events.Add(new SniffEvent { Guid = "main", TimeMs = SceneStart + ms, Type = SniffEventType.OutOfRange });
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Talk, Entry = Main, Time = new TimeRange(12000, 12000), Texts = ["Farewell"] });
+
+        var result = SceneVerifier.Verify(script, [], [new SceneStep { Kind = SceneStepKind.Talk, Entry = Main, Time = 0, Text = "Hello" }], [Main],
+            Substitute.For<IDbcSpellService>(), new ActorPlaces(events, ["main"], objects, SceneStart) { EndMs = endMs });
+
+        Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ASearchWhichIsTooShortDiffersOnce()
     {

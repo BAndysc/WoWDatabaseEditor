@@ -74,7 +74,8 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"The sniff doesn't show how the object {step.Ids[0]} appears: it can have been there already, or too far away" };
         if (!actors.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
-        if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 || step.Time.Max + offset > seen[^1].Time + TimeTolerance)
+        if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 ||
+            step.Time.Max + offset > seen[^1].Time + TimeTolerance && places?.IsWatchedAt(step.Entry, step.Time.Max + offset + TimeTolerance) != true)
             return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
         if (step.Kind == SceneStepKind.KillCredit && places?.IsFoughtByStrangers(step.Entry) == true)
             return check with { Result = VerificationResult.CantTell, Why = "Other players fight it here, not the one who records the sniff: their client isn't told the credits of others. " +

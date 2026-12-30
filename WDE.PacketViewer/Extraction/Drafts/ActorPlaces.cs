@@ -48,6 +48,12 @@ public sealed class ActorPlaces
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
+    /// <summary>When the last packet of the range came, from the start of the scene. null = nobody told a range.</summary>
+    public long? EndMs { get; init; }
+
+    /// <summary>When each guid comes into sight and leaves it, in the order of time.</summary>
+    private readonly Dictionary<string, List<(long TimeMs, bool IsThere)>> presence = new();
+
     /// <summary>The guids of the actors which only other players fight, see <see cref="StrangerFights"/>.</summary>
     public IReadOnlySet<string> FoughtByStrangers { get; init; } = new HashSet<string>();
 
@@ -75,6 +81,8 @@ public sealed class ActorPlaces
                 continue;
             if (ways.ContainsKey(moved) && e.Type is not (SniffEventType.Despawn or SniffEventType.OutOfRange))
                 lastSeen[moved] = e.TimeMs;
+            if (ways.ContainsKey(moved) && e.Type is (SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Despawn or SniffEventType.OutOfRange))
+                (presence.TryGetValue(moved, out var changes) ? changes : presence[moved] = []).Add((e.TimeMs, e.Type is SniffEventType.Spawn or SniffEventType.InRange));
             if (ways.ContainsKey(moved))
                 switch (e.Type)
                 {
@@ -162,6 +170,10 @@ public sealed class ActorPlaces
                 first = seen.TimeMs - start;
         return first;
     }
+
+    /// <summary>The range goes on until this time, and one of the entry is still in sight then: what it did would be in the sniff.</summary>
+    public bool IsWatchedAt(uint entry, long time) => EndMs >= time && guidsOf[entry].Any(guid =>
+        presence.TryGetValue(guid, out var changes) && changes.LastOrDefault(c => c.TimeMs - start <= time) is { IsThere: true });
 
     /// <summary>All actors of the entry fight with other players, not with the one who records the sniff.</summary>
     public bool IsFoughtByStrangers(uint entry) => guidsOf[entry].Any() && guidsOf[entry].All(FoughtByStrangers.Contains);
