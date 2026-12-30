@@ -197,7 +197,8 @@ public static class SceneNotes
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="startMs">when the draft starts in the sniff</param>
-    public static IEnumerable<string> OfPlayer(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    /// <param name="answered">the spells whose hits the draft knows, it tells about them on its own</param>
+    public static IEnumerable<string> OfPlayer(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs, IReadOnlySet<uint> answered)
     {
         var found = new List<(string What, SniffEvent Event)>();
         // (the spells of a fight are no answers to a scene)
@@ -211,7 +212,7 @@ public static class SceneNotes
                 item = e;
             // (nobody fights with the item of a quest)
             var isOfItem = SceneTrigger.IsSpellOfPlayer(e) && item?.Spell == e.Spell && e.TimeMs - item!.TimeMs <= SceneTrigger.MaxDelay;
-            if (e.Packet >= fromPacket && (isOfItem || !(SceneTrigger.IsSpellOfPlayer(e) && e.TimeMs >= fightsFrom)) && DescribeOfPlayer(e, actors, isOfItem) is { } what && HasAnswer(i))
+            if (e.Packet >= fromPacket && !(e.Spell is { } spell && answered.Contains(spell)) && (isOfItem || !(SceneTrigger.IsSpellOfPlayer(e) && e.TimeMs >= fightsFrom)) && DescribeOfPlayer(e, actors, isOfItem) is { } what && HasAnswer(i))
                 found.Add((what, e));
         }
         foreach (var same in found.GroupBy(f => f.What, f => f.Event).Take(MaxShown))

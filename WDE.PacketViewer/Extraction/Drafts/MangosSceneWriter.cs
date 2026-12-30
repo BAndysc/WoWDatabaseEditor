@@ -70,6 +70,8 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 await GoOnAfter(death, needsPlayer: hasPlayer && steps.Skip(i).Any(s => s.TargetsPlayer));
             if (step.After is { } ofStep)
                 notes.Add(SceneDeaths.Describe(ofStep, awaited.Contains(ofStep)));
+            if (step.Hit is { IsKnown: false } hit && (i == 0 || steps[i - 1].Hit != step.Hit))
+                notes.Add(SceneAnswers.Describe(hit, step.Entry, false));
             if (IsAtNextPoint(step))
                 await GoOnAtPoint(way!, step.Time);
             var pause = way == null && events.Count == 0 ? step.Time - time : TimeRounding.Pause(step.Time - time);

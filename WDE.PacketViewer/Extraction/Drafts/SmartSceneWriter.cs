@@ -136,7 +136,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     {
         var isMain = entry == mainEntry && actor.Key == 1;
         // the main actor starts the others, as soon as they are there
-        var toStart = new Queue<SceneStep>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number))).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
+        var toStart = new Queue<SceneStep>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number)) && !StartsOnItsOwn(o)).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
         var startsAt = summons.TryGetValue((entry, actor.Key), out var summoned) ? summoned : actor.First().AppearedAt ?? -(trigger?.DelayMs ?? 0);
         var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart);
         var actions = await writer.Write([.. actor]);
@@ -154,10 +154,18 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         }
         else if (isMain && trigger == null && repeat != null)
             events.Add(new SmartEvent { Id = SmartEventType.UpdateOutOfCombat, Params = [repeat.Min, repeat.Max, repeat.Min, repeat.Max], Actions = actions });
-        else
+        else if (actor.First().StartsWithSummon)
+        {
+            notes.Add($"{entry} does the same each time when a spell summons it: it starts with its own event, and not with a signal of {mainEntry}");
+            events.Add(new SmartEvent { Id = SmartEventType.JustSummoned, Actions = actions });
+        }
+        else if (actions.Count > 1) // (else it only answers)
             events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.LastSignal + actor.Key], Actions = actions });
         events.AddRange(writer.LaterEvents);
     }
+
+    /// <summary>It starts when it is summoned, or with the answer to a hit: nobody has to start it. (With repeated hits it can do more on its own)</summary>
+    private static bool StartsOnItsOwn(SceneStep first) => first.StartsWithSummon || first.Hit is { IsRepeated: false };
 
     /// <summary>The player who started the scene, not another one who stands closer.</summary>
     private SmartTarget PlayerFor(bool isMain) => trigger switch

@@ -181,7 +181,7 @@ public sealed partial class SceneVerifier
     {
         var missing = new List<MissingSceneStep>();
         for (int i = 0; i < seen.Count; ++i)
-            if (!isTaken[i] && !seen[i].IsOfFight && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
+            if (!isTaken[i] && !seen[i].IsOfFight && !seen[i].IsLeftByRider && (!seen[i].IsSummonerUnknown || notSummoned.Contains(seen[i].Id)) && !IsEndOfSummon(seen[i], start))
                 missing.Add(new MissingSceneStep
                 {
                     Kind = seen[i].Kind,
@@ -191,7 +191,7 @@ public sealed partial class SceneVerifier
                     SeenAt = seen[i].Time,
                         Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
                     // (every script turns and despawns somebody)
-                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
+                    DoneBy = seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i]) || EndsOnWay(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         for (int i = 0; i < scripted.Count; ++i)
             if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))
@@ -203,6 +203,10 @@ public sealed partial class SceneVerifier
         return missing.GroupBy(m => (m.What, m.DoneBy))
             .SelectMany(same => same.Count() is >= MinPulses and var times ? [same.First() with { Times = times }] : same.AsEnumerable()).OrderBy(m => m.SeenAt).ToList();
     }
+
+    /// <summary>The script goes a way with the place where the move ends.</summary>
+    private static bool EndsOnWay(ScriptedStep step, SceneStep move) => step is { Kind: SceneStepKind.Move, Route: { } way } && move.Kind == SceneStepKind.Move && step.Entry == move.Entry
+        && ScenePosition.Of(move.Position) is { } end && way.Any(p => p.DistanceTo(end) <= SameMoveYards);
 
     private bool HasEmoteAt(SceneStep line, long start)
     {

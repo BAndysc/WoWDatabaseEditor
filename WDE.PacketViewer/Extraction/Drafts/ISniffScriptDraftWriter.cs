@@ -230,6 +230,8 @@ public sealed class SceneStep
     public const int UsualStayMs = 300000;
     /// <summary>Of a cast: rather the script of its fights does it than the one of the scene.</summary>
     public bool IsOfFight { get; set; }
+    /// <summary>Of the despawn of a vehicle: the player who summoned it got out, <see cref="SceneRides"/>.</summary>
+    public bool IsLeftByRider { get; set; }
     /// <summary>Of an object: the spawn of the database which waits for the script, null = there is none.</summary>
     public uint? ObjectSpawn { get; init; }
     /// <summary>The guid of the summoned creature or object in the sniff.</summary>
@@ -257,6 +259,10 @@ public sealed class SceneStep
     public string FacingAfterPath => (Route ?? StraightWay) != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
     /// <summary>The actor waits for this death, null = it only waits some time. The writer of the draft has to tell what it does with it.</summary>
     public SceneDeath? After { get; set; }
+    /// <summary>The answer to this hit, null = it comes on its own. The writer of the draft has to tell what it does with it.</summary>
+    public SceneHit? Hit { get; set; }
+    /// <summary>The first step of an actor which a spell summons, and which does it each time when it is summoned.</summary>
+    public bool StartsWithSummon { get; set; }
     /// <summary>How long a move takes.</summary>
     public int MovesMs { get; init; }
     /// <summary>Of a summon: see <see cref="SceneStepKind.Active"/>.</summary>

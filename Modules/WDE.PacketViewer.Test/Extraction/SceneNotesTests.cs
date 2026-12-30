@@ -21,7 +21,7 @@ public class SceneNotesTests
     private static SniffEvent Cast(int packet, long time, string target) =>
         new() { Packet = packet, TimeMs = time, Type = SniffEventType.SpellCast, Guid = "p", ObjectType = UniversalHighGuid.Player, Spell = Spell, Target = target };
 
-    private static List<string> NotesOf(params SniffEvent[] events) => SceneNotes.OfPlayer(events, new HashSet<string> { "a" }, 1, 100, 0).ToList();
+    private static List<string> NotesOf(params SniffEvent[] events) => SceneNotes.OfPlayer(events, new HashSet<string> { "a" }, 1, 100, 0, new HashSet<uint>()).ToList();
 
     [TestCase("a b c a b", true)]
     [TestCase("a b a c d", false, Description = "one line which is said again")]

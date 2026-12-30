@@ -133,7 +133,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfPlaces(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
         notes.AddRange(SceneNotes.OfLateActors(steps, scene.Content.Objects, spells.Value));
-        notes.AddRange(SceneNotes.OfPlayer(events, scene.Actors, scene.Input.FromPacket, toPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0)));
+        notes.AddRange(SceneNotes.OfPlayer(events, scene.Actors, scene.Input.FromPacket, toPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0),
+            steps.Select(s => s.Hit?.Spell).OfType<uint>().ToHashSet()));
         if (spells.Value.WarningOfMissingData() is { } warning)
             notes.Insert(0, warning);
     }

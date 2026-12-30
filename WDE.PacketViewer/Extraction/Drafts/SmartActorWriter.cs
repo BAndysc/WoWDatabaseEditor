@@ -44,6 +44,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     /// <summary>The last long way: what comes then starts at its points. Null = there was none.</summary>
     private SceneWay<SmartPathScript>? way;
     private bool isAtEndOfWay, runsOnWay, isInParts;
+    /// <summary>The hit to which the last step was an answer.</summary>
+    private SceneHit? answered;
 
     /// <summary>What it does on its long ways and after deaths, after <see cref="Write(IReadOnlyList{SceneStep})"/>.</summary>
     public List<SmartEvent> LaterEvents { get; } = [];
@@ -56,12 +58,31 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         for (int i = 0; i < steps.Count; ++i)
         {
             var step = steps[i];
+            if (step.IsLeftByRider)
+            {
+                notes.Add(SceneRides.Describe(step));
+                continue;
+            }
             if (step.After is { } death)
             {
                 var canWait = scene.Dialect.TellsDeathsOfSummons && (way == null || isAtEndOfWay || way.IsAtEnd(death.Time));
                 notes.Add(SceneDeaths.Describe(death, canWait));
                 if (canWait)
                     GoOnAfter(death);
+            }
+            if (step.Hit is { } hit)
+            {
+                if (hit != answered && !hit.IsKnown)
+                    notes.Add(SceneAnswers.Describe(hit, step.Entry, true));
+                if (hit.IsRepeated || way != null && !isAtEndOfWay && !way.IsAtEnd(hit.Time))
+                {
+                    if (!hit.IsKnown)
+                        await WriteAside(step, hit);
+                    continue;
+                }
+                if (hit != answered)
+                    GoOnAfter(hit);
+                answered = hit;
             }
             if (way != null && !isAtEndOfWay && step.Time > time + SceneWay.SamePlaceMs)
                 GoOnAtPoint(way, step.Time);
@@ -74,6 +95,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         }
         StartOthers(long.MaxValue);
         FinishWay();
+        foreach (var answer in LaterEvents)
+            if (answer is { Id: SmartEventType.SpellHit, Actions: List<SmartAction> atOnce } && NeedsNoList(atOnce))
+                atOnce.RemoveAt(0);
         if (LaterEvents.SelectMany(e => e.Actions ?? []).Any(a => a.Source?.Id == SmartTargetType.Stored || a.Target?.Id == SmartTargetType.Stored))
             first.Insert(1, Action(SmartActionType.StoreTarget, starter, [StoredPlayer]));
         return first;
@@ -100,6 +124,33 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         LaterEvents.Add(new SmartEvent { Id = SmartEventType.SummonedUnitDies, Params = [death.Entry], Actions = actions });
         (time, isAtEndOfWay) = (death.Time, true);
     }
+
+    private void GoOnAfter(SceneHit hit)
+    {
+        StartPart();
+        player = PlayerOf(hit);
+        LaterEvents.Add(new SmartEvent { Id = SmartEventType.SpellHit, Params = [hit.Spell], Actions = actions });
+        (time, isAtEndOfWay) = (hit.Time, true);
+    }
+
+    /// <summary>The answer to a hit comes at once, and what the actor does otherwise goes on.</summary>
+    private async Task WriteAside(SceneStep step, SceneHit hit)
+    {
+        var (own, ofPlayer) = (actions, player);
+        if (LaterEvents.Find(e => e.Id == SmartEventType.SpellHit && e.Params[0] == hit.Spell) is { Actions: List<SmartAction> same })
+            actions = same;
+        else
+            LaterEvents.Add(new SmartEvent { Id = SmartEventType.SpellHit, Params = [hit.Spell], Actions = actions = [] });
+        player = PlayerOf(hit);
+        await Write(step);
+        (actions, player) = (own, ofPlayer);
+    }
+
+    /// <summary>The invoker is the vehicle when the player drives one, and it hears no whispers: the first event has to remember the player when it knows them.</summary>
+    private SmartTarget PlayerOf(SceneHit hit) => hit.IsByVehicle && starter.Id != SmartTargetType.ClosestPlayer ? new(SmartTargetType.Stored, [StoredPlayer]) : new(SmartTargetType.Invoker);
+
+    /// <summary>A list which only does things at once: without it, they are also done while another list runs.</summary>
+    public static bool NeedsNoList(IReadOnlyList<SmartAction> actions) => actions is [{ Id: SmartActionType.BeginInlineActionList }, ..] && actions.All(a => a.Id != SmartActionType.After);
 
     /// <summary>What comes now is of another event. Nobody made that one happen, so the first event has to remember its player.</summary>
     private void StartPart()
