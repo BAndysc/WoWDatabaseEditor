@@ -68,6 +68,6 @@ public class SpellsWithoutScript(IDatabaseProvider database, IDbcSpellService sp
             if (hitScripts != null && (await database.GetSpellScriptNames((int)spell)).Count == 0 && !await hitScripts.HasOwnScript(spell) && (await hitScripts.WaitingFor(spell)).Count == 0)
                 idle.Add(spell);
         return idle.Count == 0 ? null
-            : $"{spells.Named(idle)}: what {(idle.Count == 1 ? "it does is" : "they do is")} left to a script of the server, and the database has none, nor a creature which answers the hit. The cast is right, but it only shows until one is written";
+            : $"{spells.Named(idle)}: the spell itself only shows something, and the database has no script for it, nor a creature which answers the hit. The cast is right as it is: only when more should happen a script of the server is missing";
     }
 }

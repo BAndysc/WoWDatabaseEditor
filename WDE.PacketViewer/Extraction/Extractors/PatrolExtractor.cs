@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 
@@ -23,6 +24,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     /// <summary>A shorter part of a path is of no use.</summary>
     private const float LeastPartYards = 40;
 
+    private readonly ICachedDatabaseProvider database;
     private readonly PatrolPathWriter writer;
     private readonly SpawnPaths paths;
     private readonly IParameterFactory parameters;
@@ -37,6 +39,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     {
         this.writer = writer;
         this.parameters = parameters;
+        this.database = database;
         this.spells = spells;
         this.formations = formations;
         this.scriptUsage = scriptUsage.FirstOrDefault();
@@ -111,6 +114,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var notes = NotesOf(walker, points, existing, stops);
         if (existing is not { Count: > 1 } && context.StopHabitsOf(spawn.Entry) is { Count: > 0 } habits)
             notes.Add($"The creatures of the entry do the same at all their stops: {string.Join(", ", habits.Select(Describe))}. The points of the path need scripts for that");
+        notes.AddRange(await DeedsOnTheWay(context, walker, spawn));
         // it says how fast it goes, too
         var runsByScript = scriptUsage == null ? null : await scriptUsage.RunsFromSpawn(spawn.Entry, spawn.Guid);
         var speedNote = writer.SpeedNote(path, spawn.Entry, runsByScript);
@@ -170,6 +174,24 @@ public class PatrolExtractor : ISniffCandidateExtractor
             else
                 verdict.AtMost(ExtractionConfidence.Low, note);
         }
+    }
+
+    /// <summary>What the points of a path can't do on their own, and what the addon of the spawn has to leave to them.</summary>
+    /// <param name="context">the sniffs</param>
+    /// <param name="walker">with the path</param>
+    /// <param name="spawn">which gets it</param>
+    private async Task<List<string>> DeedsOnTheWay(SniffExtractionContext context, Walker walker, ICreature spawn)
+    {
+        var notes = new List<string>();
+        var events = walker.Units.SelectMany(u => u.Sightings).SelectMany(s => context.Sniffs[s.Sniff].EventsByGuid[s.Info.Guid]).Where(e => e.InCombat != true).ToList();
+        if (events.Where(e => e is { Type: SniffEventType.Jump, Position: not null }).ToList() is { Count: > 0 } jumps)
+            notes.Add($"It jumps on its way: {jumps.DistinctBy(e => ScenePosition.Of(e.Position)).ToList().First(ShownItems.InNote, e => $"at {ScenePosition.Of(e.Position)} (packet {e.Packet})", ", ")}. A path only walks there: the points need a jump of a script");
+        var always = ((IBaseCreatureAddon?)await database.GetCreatureAddon(spawn.Entry, spawn.Guid) ?? await database.GetCreatureTemplateAddon(spawn.Entry)).AuraSpells();
+        always.IntersectWith(context.SwitchedAuras.Of(walker.Units));
+        if (events.Where(e => e is { Type: SniffEventType.AuraRemoved, Spell: { } spell } && always.Contains(spell)).ToList() is { Count: > 0 } lost)
+            notes.Add($"It has {spells.Named(lost.Select(e => e.Spell!.Value).Distinct())} only on a part of its way (it loses it in the packets {lost.First(ShownItems.InNote, e => $"{e.Packet}", ", ")}), but the addon gives it for always: " +
+                      "better take it out there and let scripts of the points switch it");
+        return notes;
     }
 
     private string Describe(StopHabit habit)
