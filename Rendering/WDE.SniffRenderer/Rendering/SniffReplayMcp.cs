@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using WDE.Common.MPQ;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Services;
@@ -207,10 +208,12 @@ public sealed class SniffReplayControlOutput
 public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffReplayControlOutput>
 {
     private readonly SniffReplayMcpBroker broker;
+    private readonly Lazy<IMpqService> mpqService;
 
-    public SniffReplayControlTool(SniffReplayMcpBroker broker)
+    public SniffReplayControlTool(SniffReplayMcpBroker broker, Lazy<IMpqService> mpqService)
     {
         this.broker = broker;
+        this.mpqService = mpqService;
     }
 
     public override string Name => "sniff_replay_control";
@@ -249,7 +252,9 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
         if (winner != request.Done.Task)
         {
             request.Done.TrySetCanceled();
-            throw new McpToolException("No sniff replay is open in the 3D view - start one with packet_dump and the 'Sniff Replay' dumper.");
+            throw new McpToolException(mpqService.Value.IsConfigured()
+                ? "No sniff replay is open in the 3D view - start one with packet_dump and the 'Sniff Replay' dumper."
+                : "The 3D view can't show a replay: the folder of the game client is not set in the settings, or is not there now.");
         }
         return await request.Done.Task;
     }

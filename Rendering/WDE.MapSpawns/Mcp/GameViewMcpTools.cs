@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Prism.Events;
+using WDE.Common.MPQ;
 using WDE.Common.Services.Mcp;
 using WDE.MapSpawns.Models;
 using WDE.Module.Attributes;
@@ -101,6 +102,8 @@ public sealed class GameViewStatusOutput
 {
     [Description("True when the 3D game view is open and its game loop is running.")]
     public required bool IsRunning { get; init; }
+    [Description("False when the folder of the game client is not set in the settings, or is not there now (e.g. on a disk which is not connected). The 3D view can't be opened then.")]
+    public required bool IsClientFound { get; init; }
     [Description("Currently loaded map id, null when the 3D view is not running.")]
     public int? MapId { get; init; }
     [Description("Current camera position (WoW world coordinates), null when the 3D view is not running.")]
@@ -119,9 +122,11 @@ public class GameViewStatusTool : McpTool<EmptyInput, GameViewStatusOutput>
 {
     private readonly Lazy<IEventAggregator> eventAggregator;
     private readonly Lazy<McpSpawnEditGateway> gateway;
+    private readonly Lazy<IMpqService> mpqService;
 
-    public GameViewStatusTool(Lazy<IEventAggregator> eventAggregator, Lazy<McpSpawnEditGateway> gateway)
+    public GameViewStatusTool(Lazy<IEventAggregator> eventAggregator, Lazy<McpSpawnEditGateway> gateway, Lazy<IMpqService> mpqService)
     {
+        this.mpqService = mpqService;
         this.eventAggregator = eventAggregator;
         this.gateway = gateway;
     }
@@ -140,6 +145,7 @@ public class GameViewStatusTool : McpTool<EmptyInput, GameViewStatusOutput>
         return new GameViewStatusOutput
         {
             IsRunning = running,
+            IsClientFound = running || mpqService.Value.IsConfigured(),
             MapId = info?.MapId,
             CameraPosition = info == null ? null : PositionDto.From(info.CameraPosition),
             FrameTimes = info?.FrameTimes,
