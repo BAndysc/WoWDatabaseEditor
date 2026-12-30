@@ -42,19 +42,17 @@ public class PhaseExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "phase";
-    public string Description => "Phase and invisibility detection auras of the player, with the quest step which gives and removes them (spell_area)";
+    public string Description => "Phase and invisibility detection auras of the player, and auras which bring a companion, with the quest step which gives and removes them (spell_area)";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        if (context.OnlyEntry.HasValue)
-            return;
-
-        var auras = context.PhasingAuras;
+        // (a creature only appears with an aura which summons it)
+        List<SeenPlayerAura> auras = [.. context.PhasingAuras.Values.Where(a => context.OnlyEntry is not { } only || spells.SummonedBy(a.Spell).Contains(only))];
         if (auras.Count == 0)
             return;
 
-        var known = await ReadKnownAreas(auras.Keys);
-        foreach (var aura in auras.Values)
+        var known = await ReadKnownAreas(auras.Select(a => a.Spell));
+        foreach (var aura in auras)
             if (context.IncludeExisting || !known.Contains(aura.Spell) && !aura.IsOfPlayer)
                 result.Add(await ToCandidate(aura, known[aura.Spell].ToList(), GivenBy(context, aura), await CasterOf(context, aura)));
     }
@@ -107,6 +105,9 @@ public class PhaseExtractor : ISniffCandidateExtractor
         if (givenBy is { } atAccept)
             notes.Add($"It comes from {spells.Named(atAccept.Spell)}, which the quest giver casts when the quest is accepted (packet {atAccept.Cast.Packet}): the spell of the quest gives it (kind '{QuestSpellExtractor.CandidateKind}'), " +
                 "and what ends it takes it away. A row of spell_area would give it back all the time");
+        var companions = spells.BringsCompanion(aura.Spell) ? spells.SummonedBy(aura.Spell).Distinct().ToList() : [];
+        foreach (var companion in companions)
+            notes.Add($"It summons {(await database.GetCreatureTemplate(companion))?.Name} ({companion}): without the aura the player never meets it{(await EndsQuests(companion) is { Count: > 0 } ends ? $", and {ends.First(ShownItems.InNote)} can't be turned in" : "")}");
         var whileInProgress = aura.WhileInProgress;
         if (whileInProgress != 0)
             notes.Add($"The player got it only while the quest was taken ({aura.Applied.Times()}), and it went in the moment in which the objectives were done");
@@ -159,13 +160,24 @@ public class PhaseExtractor : ISniffCandidateExtractor
         return new SniffCandidate
         {
             Id = $"phase:{aura.Spell}", Kind = Kind, Confidence = isOfScene || givenBy != null ? ExtractionConfidence.Low : ConfidenceOf(aura), Notes = notes, Packets = aura.Packets.Take(SniffCandidate.MaxPackets).ToList(),
-            Subject = spells.Named(aura.Spell),
+            Subject = spells.Named(aura.Spell), Entry = companions is [var summoned, ..] ? summoned : null,
             Title = $"{spells.Named(aura.Spell)} in {(aura.Areas.Count > 0 ? "area" : "zone")} {string.Join(", ", areas.Select(area => parameters.Named("ZoneAreaParameter", area)))}" +
                     (whileInProgress != 0 ? $", while {await database.NamedQuest(whileInProgress)} is taken and not done" : aura.Start != 0 ? $", from {await database.NamedQuest(aura.Start)} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
                     (aura.End != 0 ? $", until {await database.NamedQuest(aura.End)} rewarded" : ""),
             Details = new { zone = aura.Zone, areas = aura.Areas, questStart = aura.Start, questStartActive = aura.StartActive, questEnd = aura.End, whileInProgress, applied = aura.Applied, removed = aura.Removed },
             CreateQuery = aura.Zone == 0 || contradicted || ofRide || chained != 0 || isOfScene || givenBy != null ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
         };
+    }
+
+    /// <summary>Quests which only this creature ends, while it has no spawn.</summary>
+    private async Task<List<string>> EndsQuests(uint creature)
+    {
+        var quests = new List<string>();
+        if ((await database.GetCreaturesByEntryAsync(creature)).Count > 0)
+            return quests;
+        foreach (var relation in (await database.GetAllQuestEnders() ?? []).Where(r => r.Type == QuestRelationObjectType.Creature && r.Entry == creature))
+            quests.Add(await database.NamedQuest(relation.Quest));
+        return quests;
     }
 
     private static ExtractionConfidence ConfidenceOf(SeenPlayerAura aura) => aura switch

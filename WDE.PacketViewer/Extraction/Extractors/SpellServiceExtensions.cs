@@ -239,6 +239,10 @@ internal static class SpellServiceExtensions
     public static bool IsPhasing(this IDbcSpellService spells, uint spell) => !spells.HasEnd(spell) && !spells.IsBoarding(spell) && spells.HasAura(spell, a =>
         a is SpellAuraType.Phase or SpellAuraType.PhaseGroup or SpellAuraType.PhaseAlwaysVisible or SpellAuraType.ModInvisibilityDetect or SpellAuraType.ModInvisibility);
 
+    /// <summary>A creature is with the target as long as it has the aura, e.g. a helper in the area of a quest. The pets of the classes aren't meant.</summary>
+    public static bool BringsCompanion(this IDbcSpellService spells, uint spell) => spells.HasEffect(spell, e => e == SpellEffectType.Summon) && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura) &&
+        !spells.HasEnd(spell) && !spells.IsBoarding(spell) && !spells.GetSpellFamily(spell).IsOfClass();
+
     /// <summary>One of its effects gives such an aura.</summary>
     public static bool HasAura(this IDbcSpellService spells, uint spell, Func<SpellAuraType, bool> isMeant)
     {
