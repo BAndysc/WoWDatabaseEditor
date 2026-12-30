@@ -361,7 +361,7 @@ public class SniffReplayBuilderTests
             .Add(7000, p => p.Chat = Says(rider, "in the part")) // 11
             .Build(number => number is 9 or 11);
 
-        Assert.That((replay.BeginMilliseconds, replay.MaxMilliseconds), Is.EqualTo((5000L, 7000L)));
+        Assert.That((replay.BeginMilliseconds, replay.MaxMilliseconds), Is.EqualTo((5000L, 12000L))); // until the line at 7000 is read
         // the bystander has nothing to do with it; what the player rides has, with all who are on it
         Assert.That(replay.AllObjects.Keys.Select(guid => guid.Entry), Is.EquivalentTo(new uint[] { 0, 41736, 41737, 41741 }));
         var obj = replay.AllObjects.Single(o => o.Key.Entry == 0).Value;
@@ -792,5 +792,29 @@ public class SniffReplayBuilderTests
         // the third one isn't named, but its packet is there because of it alone
         Assert.That(Sniff().Build(number => number < 2, isNamed: guid => guid.Entry == 100).AllObjects.Keys.Select(guid => guid.Entry), Is.EquivalentTo(new[] { 100u, 300u }));
         Assert.That(Sniff().Build(number => number == 0).AllObjects.Keys.Select(guid => guid.Entry), Is.SupersetOf(new[] { 100u, 200u }));
+    }
+
+    [Test]
+    public void APartGoesOnUntilItsLastWayIsWalked()
+    {
+        var player = SniffPackets.Player(7);
+        var wolf = SniffPackets.Creature(299, 1);
+        var replay = new SniffPackets()
+            .Create(0, wolf, 100, 100, 10)
+            .Add(1000, p => p.MonsterMove = new() { Mover = wolf, Position = SniffPackets.Point(100, 100, 10), MoveTime = 8000, Points = { SniffPackets.Point(140, 100, 10) } })
+            // after the only packet of the part: where the player was all the time
+            .Add(5000, p => p.ClientMove = new() { Mover = player, Position = SniffPackets.Place(105, 100, 10) })
+            .Add(30_000, p => p.ClientMove = new() { Mover = player, Position = SniffPackets.Place(900, 100, 10) })
+            .Build(number => number == 1);
+        Assert.That(replay.MaxMilliseconds, Is.EqualTo(9000));
+        Assert.That(replay.AllObjects[replay.PlayerGuid].Position.LastValue.X, Is.EqualTo(105), "what comes later is not read");
+    }
+
+    [TestCase(12340u, false)]
+    [TestCase(15595u, true)]
+    public void MapZeroIsAMapOnceTheClientTellsIt(uint build, bool isKnown)
+    {
+        var replay = new SniffPackets { GameBuild = build }.Create(0, SniffPackets.Creature(299, 1), 100, 100, 10).Build();
+        Assert.That(replay.HasMapInfo, Is.EqualTo(isKnown));
     }
 }

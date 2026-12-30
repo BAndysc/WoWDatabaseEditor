@@ -33,6 +33,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private readonly SniffReplayActors actors = new();
     private bool hasOtherPackets;
     private bool isInReplay;
+    // what begins in the part of the sniff (a way, a line, a cast) goes on after its last packet, but not for ever
+    private const long LongestAfterPart = 60_000;
+    private long goesOnUntil;
+    private bool updatesTellMap;
     // the packet updates more than one object, which have nothing to do with each other
     private bool isOfMany;
 
@@ -55,6 +59,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     /// <param name="isNamed">Whom the replayed part wants, null = it doesn't name anybody</param>
     public SniffReplay BuildReplay(Func<UniversalGuid, bool>? isHidden = null, Func<UniversalGuid, bool>? isNamed = null)
     {
+        if (hasOtherPackets)
+            reply.MaxMilliseconds = Math.Clamp(goesOnUntil, reply.MaxMilliseconds, reply.MaxMilliseconds + LongestAfterPart);
         // who still goes round when the sniff ends
         while (rounds.Count > 0)
         {
@@ -80,6 +86,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         base.Initialize(gameBuild);
         waypointProcessor.Initialize(gameBuild);
+        updatesTellMap = gameBuild >= (ulong)ClientVersionBuild.V4_0_1_13164;
     }
 
     private bool TryGetObject(UniversalGuid guid, [NotNullWhen(true)] out SniffObject? sniffObject)
@@ -198,6 +205,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         hasOtherPackets = true;
         Read(in packet, false);
+    }
+
+    /// <summary>Is a packet after the last one of the part still of use? As long as something of the part goes on, and
+    /// until the player says where they are.</summary>
+    public bool WantsOther(ref readonly PacketHolder packet)
+    {
+        var time = (long)(packet.BaseData.Time.ToDateTime() - startTime).TotalMilliseconds;
+        bool isPlayerPlaced = reply.AllObjects.TryGetValue(reply.PlayerGuid, out var player) && player.Position.Count > 0;
+        return time <= reply.MaxMilliseconds + LongestAfterPart && (time <= goesOnUntil || !isPlayerPlaced);
+    }
+
+    private void GoesOnUntil(long time)
+    {
+        if (isInReplay)
+            goesOnUntil = Math.Max(goesOnUntil, time);
     }
 
     public override bool Process(ref readonly PacketHolder packet) => Read(in packet, true);
@@ -433,9 +455,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        // older clients have no map id in the update (the parser leaves 0, which is also a real map) - only a
-        // non zero id says something
-        if (packet.MapId != 0)
+        // older clients have no map id in the update: the parser leaves 0, which is also a real map
+        if (packet.MapId != 0 || updatesTellMap)
             SetMap(time, (int)packet.MapId);
         foreach (ref var create in packet.Created.AsSpan())
         {
@@ -900,7 +921,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             return false;
         var message = new ChatMessage(basePacket.Number, packet.Text.ToString() ?? "", (CreatureTextType)packet.Type);
         if (TryGetObject(packet.Sender, out var obj))
+        {
             AddChat(obj, time, message);
+            GoesOnUntil(obj.Chats.LastTimestamp ?? time);
+        }
         else if (!packet.Sender.IsEmpty())
             reply.UnseenChats.Add(new SniffUnseenChat(time, packet.Sender, message));
         return base.Process(in basePacket, in packet);
@@ -913,6 +937,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             return false;
         spellCasts.Start(time, packet.Data->Caster, packet.Data->Spell, packet.Data->CastTime, packet.Data->TargetUnit,
             packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null).Packet = basePacket.Number;
+        GoesOnUntil(time + packet.Data->CastTime);
         if (!spellService.Exists(packet.Data->Spell))
         {
             // if a spell doesn't exist in DBC, then the server will not send a spell go packet
@@ -1029,7 +1054,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                              packet.Flags.HasFlagFast(UniversalSplineFlag.CatmullRom) && packet.Flags.HasFlagFast(UniversalSplineFlag.Cyclic);
             obj.MoveSpeed.Add(time, yardPerSecond);
             if (!goesRound)
+            {
                 obj.MoveSpeed.Add(time + packet.MoveTime, 0);
+                GoesOnUntil(time + packet.MoveTime);
+            }
             obj.IsFlying.Add(time, packet.Flags.HasFlagFast(UniversalSplineFlag.Flying));
 
             if (packet.Jump != null && packet.Jump->Gravity != 0 && packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic))

@@ -21,6 +21,9 @@ internal sealed unsafe class SniffPackets
     private static readonly DateTime Start = new(2020, 1, 1, 12, 0, 0, DateTimeKind.Utc);
     private readonly Written.Packets packets = new();
 
+    /// <summary>Of the client, 0 = an old one</summary>
+    public ulong GameBuild { get; init; }
+
     public static Written.UniversalGuid Player(ulong low) => new()
     {
         Type = Written.UniversalHighGuid.Player, Guid128 = new Written.UniversalGuid128 { Low = low, High = 0x0800000000000000 }
@@ -120,13 +123,19 @@ internal sealed unsafe class SniffPackets
         paths.State.Returns(new Dictionary<UniversalGuid, IWaypointProcessor.UnitMovementState>());
         var builder = new SniffReplayBuilder(Substitute.For<IAuraSlotTracker>(), Substitute.For<IDbcSpellService>(),
             Substitute.For<ICachedDatabaseProvider>(), paths);
-        builder.Initialize(0);
-        foreach (ref var packet in read.Packets_.AsSpan())
+        builder.Initialize(GameBuild);
+        var all = read.Packets_.AsSpan();
+        int last = all.Length - 1;
+        while (last >= 0 && !isInReplay(all[last].BaseData.Number))
+            --last;
+        for (int i = 0; i < all.Length; ++i)
         {
-            if (isInReplay(packet.BaseData.Number))
-                builder.Process(in packet);
+            if (isInReplay(all[i].BaseData.Number))
+                builder.Process(in all[i]);
+            else if (i < last || builder.WantsOther(in all[i]))
+                builder.ProcessOther(in all[i]);
             else
-                builder.ProcessOther(in packet);
+                break;
         }
         return builder.BuildReplay(isHidden, isNamed);
     }

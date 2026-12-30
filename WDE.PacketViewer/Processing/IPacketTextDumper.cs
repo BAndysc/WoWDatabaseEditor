@@ -63,6 +63,10 @@ namespace WDE.PacketViewer.Processing
     public interface IUnfilteredPacketProcessor
     {
         void ProcessUnfiltered(ref PacketHolder unfiltered);
+
+        /// <summary>Asked for one packet after the other when the last filtered one is processed: is this one still of
+        /// use? The first which is not ends it.</summary>
+        bool WantsAfterTheLast(ref readonly PacketHolder unfiltered) => false;
     }
 
     public interface INeedToPostProcess

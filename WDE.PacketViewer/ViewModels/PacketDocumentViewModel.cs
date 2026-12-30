@@ -1175,6 +1175,8 @@ namespace WDE.PacketViewer.ViewModels
                         Report(processed * 1.0f / packetsCount);
                     }
                 }
+                while (j < all.Count && !cancellationToken.IsCancellationRequested && unfilteredPacketProcessor.WantsAfterTheLast(in all[j].Packet))
+                    unfilteredPacketProcessor.ProcessUnfiltered(ref all[j++].Packet);
             }
             else
             {

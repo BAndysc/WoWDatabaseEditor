@@ -97,6 +97,8 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
     /// where they are and on what they ride.</summary>
     public void ProcessUnfiltered(ref PacketHolder unfiltered) => ProcessOther(in unfiltered);
 
+    public bool WantsAfterTheLast(ref readonly PacketHolder unfiltered) => WantsOther(in unfiltered);
+
     public async Task<IDocument> Generate(PacketDocumentViewModel? packetDocumentViewModel)
     {
         var filter = packetDocumentViewModel is { DisableFilters: false } ? packetDocumentViewModel.FilterData : null;
