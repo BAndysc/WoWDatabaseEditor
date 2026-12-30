@@ -47,6 +47,7 @@ internal sealed class SceneStepReader
         public HashSet<uint> Auras { get; } = [];
     }
 
+    private readonly IReadOnlyList<SniffEvent> events;
     private readonly Dictionary<string, ActorState> actors;
     private readonly IReadOnlyDictionary<string, SniffObjectInfo> objects;
     private readonly IDbcSpellService spells;
@@ -60,8 +61,9 @@ internal sealed class SceneStepReader
     private long? start;
     private long lastTime;
 
-    private SceneStepReader(IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, string? mainActor, PlayerTrack? player, SeenVisits? visits)
+    private SceneStepReader(IReadOnlyList<SniffEvent> events, IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, string? mainActor, PlayerTrack? player, SeenVisits? visits)
     {
+        this.events = events;
         this.actors = actors.ToDictionary(a => a, _ => new ActorState());
         this.objects = objects;
         this.spells = spells;
@@ -83,7 +85,7 @@ internal sealed class SceneStepReader
     public static List<SceneStep> Read(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor, long? startMs = null, PlayerTrack? player = null, SeenVisits? visits = null)
     {
-        var reader = new SceneStepReader(actors, objects, spells, mainActor, player, visits) { start = startMs };
+        var reader = new SceneStepReader(events, actors, objects, spells, mainActor, player, visits) { start = startMs };
         var interrupted = InterruptedCasts(events, actors, fromPacket, toPacket, spells);
         var endedAuras = SceneAuras.EndedByScript(events, actors, fromPacket, toPacket, spells);
         foreach (var e in events)
@@ -162,9 +164,13 @@ internal sealed class SceneStepReader
         }
     }
 
+    /// <summary>From the despawn of the riders to the one of the vehicle: the core removes one after the other.</summary>
+    private const int LeaveTogetherMs = 1000;
+
     /// <summary>Riders which come with a vehicle go with it: only the vehicle needs a script for it.</summary>
-    private bool LeavesWithVehicle(SniffEvent e) => objects.GetValueOrDefault(e.Guid!)?.RidesOn is { } on && on.ToHexString() is var vehicle && actors.ContainsKey(vehicle)
-        && objects.GetValueOrDefault(vehicle)?.DespawnPacket == e.Packet;
+    private bool LeavesWithVehicle(SniffEvent e) => objects.GetValueOrDefault(e.Guid!) is { RidesOn: { } on } rider && on.ToHexString() is var vehicle && actors.ContainsKey(vehicle)
+        && objects.GetValueOrDefault(vehicle) is { DespawnPacket: { } gone } ofVehicle
+        && (gone == e.Packet || ofVehicle.FirstPacket == rider.FirstPacket && events.TimeOfPacket(gone) is { } goneAt && Math.Abs(goneAt - e.TimeMs) <= LeaveTogetherMs);
 
     private void AddSpawn(SniffEvent e, ActorState actor)
     {

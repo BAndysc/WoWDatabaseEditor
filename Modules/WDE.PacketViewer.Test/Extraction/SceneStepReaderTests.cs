@@ -6,6 +6,7 @@ using NUnit.Framework;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -120,5 +121,26 @@ public class SceneStepReaderTests
 
         var read = SceneStepReader.Read(events, new HashSet<string> { "a", "b", "c" }, objects, 0, 10, Substitute.For<IDbcSpellService>(), "a");
         Assert.That(read.Single(s => s.Kind == SceneStepKind.Summon).Actor, Is.EqualTo(summoner));
+    }
+
+    [TestCase(400, 1, Description = "the core removes the riders with the vehicle")]
+    [TestCase(9000, 2, Description = "it leaves earlier")]
+    public void RidersWhichComeWithAVehicleGoWithIt(int vehicleGoesLater, int despawns)
+    {
+        Assert.That("0x24309898807044000032D6000007437C".TryParseGuid(37598, UniversalHighGuid.Vehicle, out var parsed), Is.True);
+        var gasbot = parsed!.Value;
+        var vehicle = gasbot.ToHexString();
+        SniffEvent Event(int packet, long time, string guid, SniffEventType type) => new() { Packet = packet, TimeMs = time, Guid = guid, Entry = guid == vehicle ? 37598u : 37599u, Type = type, ObjectType = UniversalHighGuid.Creature };
+        List<SniffEvent> events =
+        [
+            Event(1, 0, vehicle, SniffEventType.Spawn), Event(1, 0, "gas", SniffEventType.Spawn),
+            Event(5, 10_000, "gas", SniffEventType.Despawn), Event(6, 10_000 + vehicleGoesLater, vehicle, SniffEventType.Despawn)
+        ];
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            [vehicle] = new() { Guid = vehicle, Entry = 37598, FirstPacket = 1, DespawnPacket = 6 }, ["gas"] = new() { Guid = "gas", Entry = 37599, FirstPacket = 1, DespawnPacket = 5, RidesOn = gasbot }
+        };
+        var read = SceneStepReader.Read(events, new HashSet<string> { vehicle, "gas" }, objects, 0, 10, Substitute.For<IDbcSpellService>(), vehicle);
+        Assert.That(read.Count(s => s.Kind == SceneStepKind.Despawn), Is.EqualTo(despawns));
     }
 }
