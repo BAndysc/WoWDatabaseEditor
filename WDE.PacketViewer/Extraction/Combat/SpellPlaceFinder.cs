@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Combat;
@@ -19,7 +20,13 @@ public sealed record SeenSpellPlaces(uint Spell, IReadOnlyList<int> Effects, IRe
 
 /// <param name="Place">on its map</param>
 /// <param name="Times">how many casts went there</param>
-public readonly record struct SeenSpellPlace(SpellPlace Place, int Times);
+public readonly record struct SeenSpellPlace(SpellPlace Place, int Times)
+{
+    /// <summary>false = nobody saw who it took away arrive: the map of the place is the one where it was cast.</summary>
+    public bool IsMapKnown { get; init; } = true;
+
+    public bool IsAt(SpellPlace other) => SpellPlaceFinder.IsSame(IsMapKnown ? Place : Place with { Map = other.Map }, other);
+}
 
 public static class SpellPlaceFinder
 {
@@ -43,10 +50,11 @@ public static class SpellPlaceFinder
     public static IEnumerable<SeenSpellPlaces> Find(IEnumerable<SniffEventCollector> sniffs, IDbcSpellService spells)
     {
         var effectsOf = new Dictionary<uint, IReadOnlyList<int>>();
-        var found = new Dictionary<uint, List<(SpellPlace Place, int Packet)>>();
+        var found = new Dictionary<uint, List<(SeenSpellPlace Place, int Packet)>>();
         var actors = new Dictionary<uint, Dictionary<string, uint>>();
         foreach (var sniff in sniffs)
         {
+            var player = sniff.PlayerGuid is { } recorder ? recorder.ToHexString() : null;
             var summons = sniff.Objects.Values.Where(o => o is { IsCreature: true, Spawned: true, CreatedBySpell: > 0 }).ToLookup(o => o.CreatedBySpell!.Value);
             for (int i = 0; i < sniff.Events.Count; ++i)
             {
@@ -58,10 +66,17 @@ public static class SpellPlaceFinder
                     continue;
                 var at = new Vector3(x, y, z);
                 var arrived = summons[spell].FirstOrDefault(o => o.FirstPacket >= cast.Packet && IsAt(o, at));
+                SniffEvent? teleport = null;
+                var isMapKnown = true;
                 if (spells.TeleportsSomebody(spell))
-                    map = MapAfter(sniff.Events, i) ?? map;
+                {
+                    teleport = TeleportAfter(sniff.Events, i, at);
+                    var arrival = teleport?.Map ?? (player == null || cast.Guid == player || cast.IsOn(player) ? MapAfter(sniff.Events, i) : null);
+                    isMapKnown = arrival != null;
+                    map = arrival ?? map;
+                }
                 found.TryAdd(spell, []);
-                found[spell].Add((new SpellPlace(map, at, arrived?.FirstOrientation ?? cast.Orientation ?? 0), cast.Packet));
+                found[spell].Add((new SeenSpellPlace(new SpellPlace(map, at, arrived?.FirstOrientation ?? teleport?.Orientation ?? cast.Orientation ?? 0), 1) { IsMapKnown = isMapKnown }, cast.Packet));
                 actors.TryAdd(spell, []);
                 if (cast is { IsOfCreature: true, Entry: > 0 and var caster, Guid: { } guid })
                     actors[spell][guid] = caster;
@@ -75,6 +90,16 @@ public static class SpellPlaceFinder
 
     private static bool IsAt(SniffObjectInfo item, Vector3 place) => item.FirstPosition is [var x, var y, _] && MathF.Abs(x - place.X) < SamePlace && MathF.Abs(y - place.Y) < SamePlace;
 
+    /// <summary>What brings the player to the place: it tells the map and where they look.</summary>
+    /// <returns>null = somebody else was teleported</returns>
+    private static SniffEvent? TeleportAfter(IReadOnlyList<SniffEvent> events, int cast, Vector3 place)
+    {
+        for (int i = cast + 1; i < events.Count && events[i].TimeMs - events[cast].TimeMs <= LoadingMs; ++i)
+            if (events[i] is { Type: SniffEventType.PlayerTeleported, Position: [var x, var y, _] } teleport)
+                return MathF.Abs(x - place.X) < SamePlace && MathF.Abs(y - place.Y) < SamePlace ? teleport : null;
+        return null;
+    }
+
     /// <summary>The packet has no map: when the player comes to another one, the spell took it there.</summary>
     private static int? MapAfter(IReadOnlyList<SniffEvent> events, int cast)
     {
@@ -84,16 +109,16 @@ public static class SpellPlaceFinder
         return null;
     }
 
-    private static List<SeenSpellPlace> Group(IEnumerable<SpellPlace> places)
+    private static List<SeenSpellPlace> Group(IEnumerable<SeenSpellPlace> places)
     {
         List<SeenSpellPlace> result = [];
-        foreach (var place in places)
+        foreach (var place in places.OrderByDescending(p => p.IsMapKnown))
         {
-            var known = result.FindIndex(r => IsSame(r.Place, place));
+            var known = result.FindIndex(r => place.IsAt(r.Place));
             if (known >= 0)
                 result[known] = result[known] with { Times = result[known].Times + 1 };
             else
-                result.Add(new SeenSpellPlace(place, 1));
+                result.Add(place);
         }
         return [.. result.OrderByDescending(r => r.Times)];
     }

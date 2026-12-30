@@ -55,6 +55,8 @@ public enum SniffEventType
     /// <summary>The player comes to an area for the first time: <see cref="SniffEvent.Id"/>.</summary>
     AreaExplored,
     SpellLearned,
+    /// <summary>The server sets the player somewhere else, on this map or on another one: a spell, a script, an area trigger...</summary>
+    PlayerTeleported,
     PlayerEnterAreatrigger,
     PlayerLeaveAreatrigger,
     PhaseShift,

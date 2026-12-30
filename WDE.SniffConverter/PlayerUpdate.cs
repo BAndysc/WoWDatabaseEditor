@@ -32,6 +32,10 @@ public readonly record struct PlayerUpdate
     /// <param name="source">who has the quest</param>
     public static PlayerUpdate QuestWindow(int packetId, PlayerUpdateKind window, uint questId, string? text, UniversalGuid source) => new(packetId, window, questId, text, source);
     public static PlayerUpdate PlaceShown(int packetId, string name) => new(packetId, PlayerUpdateKind.PlaceShown, text: name);
+    /// <param name="packetId">which tells it</param>
+    /// <param name="place">where the player is from then on</param>
+    /// <param name="map">another one, null = the player stays on the map</param>
+    public static PlayerUpdate Teleported(int packetId, Vector3 place, uint? map) => new(packetId, PlayerUpdateKind.Teleported) { Place = place, OtherMap = map };
     public static PlayerUpdate UseItem(int packetId, uint spellId) => new(packetId, PlayerUpdateKind.UseItem, spellId);
     public static PlayerUpdate UseGameObject(int packetId, UniversalGuid gameObject) => new(packetId, PlayerUpdateKind.UseGameObject, 0, null, gameObject);
 
@@ -67,6 +71,9 @@ public readonly record struct PlayerUpdate
     /// <summary>Did the player click on something in the world?</summary>
     public bool IsClick => UpdateKind is PlayerUpdateKind.SpellClicked or PlayerUpdateKind.GossipOpened or PlayerUpdateKind.GossipSelected or
         PlayerUpdateKind.UseGameObject or PlayerUpdateKind.TextEmote && !GameObject.IsEmpty();
+    /// <summary>Where the player was teleported to</summary>
+    public Vector3 Place { get; private init; }
+    public uint? OtherMap { get; private init; }
     public SniffLoot? Loot { get; private init; }
     public SniffQuestCredit? Credit { get; private init; }
     public SniffGossipMenu? Menu { get; private init; }

@@ -115,6 +115,7 @@ message PacketHolder {
     PacketLearnedSpells learnedSpells = 75;
     PacketHealthUpdate healthUpdate = 76;
     PacketPowerUpdate powerUpdate = 77;
+    PacketTeleport teleport = 78;
   }
 }
 
@@ -1308,4 +1309,18 @@ message PowerAmount {
 message PacketPowerUpdate {
   UniversalGuid unit = 1;
   repeated PowerAmount powers = 2;
+}
+
+// somebody is set somewhere else
+message PacketTeleport {
+  // empty = the player
+  UniversalGuid mover = 1;
+  Vec3 position = 2;
+  float orientation = 3;
+  // the player goes to another map
+  bool isOtherMap = 4;
+  uint32 map = 5;
+  bool leavesVehicle = 6;
+  // the position is on it
+  UniversalGuid transport = 7;
 }

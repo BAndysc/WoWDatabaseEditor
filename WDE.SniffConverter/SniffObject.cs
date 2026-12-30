@@ -56,6 +56,18 @@ public class SniffObject
         AddPosition(time, position);
     }
 
+    /// <summary>Somebody is set to another place at once: they don't go there</summary>
+    public void Teleport(long time, Vector3 position, float facing)
+    {
+        if (Position.LastTimestamp < time - 1)
+        {
+            AddPosition(time - 1, Position.LastValue);
+            if (Orientation.LastTimestamp < time - 1)
+                Orientation.Add(time - 1, Orientation.LastValue);
+        }
+        AddMove(time, position, facing, false);
+    }
+
     /// <summary>Shortest-arc angle lerp: a naive linear blend swings the long way around whenever
     /// the yaw crosses the 0/2π seam (units visibly spinning backwards mid-path).</summary>
     private static float LerpAngle(float a, float b, float t)

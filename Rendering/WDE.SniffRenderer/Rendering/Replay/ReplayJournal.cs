@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using WDE.Common.Database;
 using WDE.Common.Utils;
@@ -216,6 +217,7 @@ public sealed class ReplayJournal
         PlayerUpdateKind.QuestAskedFor => $"Asked for quest {names.OfQuest(update.QuestId)} ({update.QuestId}){DescribeSaid(time, update.GameObject, update.Text)}",
         PlayerUpdateKind.QuestRewardOffered => $"Reward of quest {names.OfQuest(update.QuestId)} ({update.QuestId}){DescribeSaid(time, update.GameObject, update.Text)}",
         PlayerUpdateKind.PlaceShown => $"Shown on the map: {update.Text}",
+        PlayerUpdateKind.Teleported => string.Create(CultureInfo.InvariantCulture, $"Teleported to {update.Place.X:0.#} {update.Place.Y:0.#} {update.Place.Z:0.#}{(update.OtherMap is { } map ? $" on map {map}" : "")}"),
         PlayerUpdateKind.UseItem => $"Used item and cast spell: {names.OfSpell(update.SpellId)} ({update.SpellId})",
         PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",
         PlayerUpdateKind.SpellClicked => $"Clicked {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",

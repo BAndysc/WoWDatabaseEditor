@@ -275,6 +275,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.GossipHello or
         PacketHolder.KindOneofCase.GossipSelect or
         PacketHolder.KindOneofCase.GossipPoi or
+        PacketHolder.KindOneofCase.Teleport or
         PacketHolder.KindOneofCase.VendorInventory or
         PacketHolder.KindOneofCase.SpellClick or
         PacketHolder.KindOneofCase.LootResponse or
@@ -340,6 +341,21 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (packet.Swimming.HasValue)
             obj.IsSwimming.Add(time, packet.Swimming.Value);
 
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketTeleport packet)
+    {
+        var place = new Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z);
+        // on a ship the place is the one on it
+        if (!packet.Transport.IsEmpty() || !SniffObject.IsPlace(place) || !packet.Mover.IsEmpty() && packet.Mover.Type is not UniversalHighGuid.Player)
+            return base.Process(in basePacket, in packet);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        // (from the seat of a vehicle everybody gets to the ground this way)
+        if (!packet.LeavesVehicle)
+            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.Teleported(basePacket.Number, place, packet.IsOtherMap ? packet.Map : null));
+        if (!packet.IsOtherMap && TryGetObject(reply.PlayerGuid, out var player))
+            player.Teleport(time, place, packet.Orientation);
         return base.Process(in basePacket, in packet);
     }
 

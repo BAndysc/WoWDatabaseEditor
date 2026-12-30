@@ -30,6 +30,8 @@ public enum PlayerUpdateKind
     QuestAskedFor,
     /// <summary>The player can take the reward</summary>
     QuestRewardOffered,
+    /// <summary>The server sets the player somewhere else</summary>
+    Teleported,
     /// <summary>The npc puts a mark on the map</summary>
     PlaceShown
 }

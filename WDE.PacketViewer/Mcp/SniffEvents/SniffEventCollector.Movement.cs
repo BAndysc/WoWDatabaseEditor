@@ -42,6 +42,19 @@ public unsafe partial class SniffEventCollector
     private static bool IsMostlyInTheAir(ref readonly PacketMonsterMove packet) =>
         packet.Jump != null && packet.Jump->StartTime < packet.MoveTime && (packet.MoveTime - packet.Jump->StartTime) * MinPartInTheAir >= packet.MoveTime;
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketTeleport packet)
+    {
+        // (the end of a ride is an event of its own, and on a ship the place is the one on it)
+        if (packet.LeavesVehicle || !packet.Transport.IsEmpty() || !packet.Mover.IsEmpty() && packet.Mover.Type != UniversalHighGuid.Player)
+            return base.Process(in basePacket, in packet);
+        var e = Add(basePacket, SniffEventType.PlayerTeleported, null);
+        e.Position = Vec(packet.Position);
+        e.Orientation = packet.Orientation;
+        if (packet.IsOtherMap)
+            e.Map = (int)packet.Map;
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)
     {
         if (packet.Flags.HasFlagFast(UniversalSplineFlag.TransportEnter))

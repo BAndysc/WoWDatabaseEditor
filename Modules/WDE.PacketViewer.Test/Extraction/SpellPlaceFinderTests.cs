@@ -5,6 +5,7 @@ using NUnit.Framework;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Processing.Processors;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -53,6 +54,27 @@ public class SpellPlaceFinderTests
         var sniff = SceneDoubtsTests.NewSniff();
         sniff.Events.AddRange([Cast(5, 100), Cast(6, 200), Cast(7, 200.5f)]);
         Assert.That(SpellPlaceFinder.Find([sniff], Spells(SpellTarget.DestDb)).Single().Places.Select(p => (p.Place.Position.X, p.Times)), Is.EqualTo(new[] { (200f, 2), (100f, 1) }));
+    }
+
+    [TestCase(100, 1.5f)]
+    [TestCase(300, 0, Description = "something else took the player away")]
+    public void TheTeleportTellsTheFacing(float x, float facing)
+    {
+        var sniff = SceneDoubtsTests.NewSniff();
+        sniff.Events.AddRange([Cast(5, 100), new SniffEvent { Type = SniffEventType.PlayerTeleported, Packet = 6, TimeMs = 9, Map = OldMap, Position = [x, 0, 0], Orientation = 1.5f }]);
+        Assert.That(SpellPlaceFinder.Find([sniff], Spells(SpellTarget.DestDb, SpellEffectType.TeleportUnits)).Single().Places.Single().Place.Orientation, Is.EqualTo(facing));
+    }
+
+    [Test]
+    public void NobodySeesOnWhichMapAnotherPlayerComes()
+    {
+        var recorder = Substitute.For<IPlayerGuidFollower>();
+        recorder.PlayerGuid.Returns(new UniversalGuid { Entry = 7, Type = UniversalHighGuid.Player });
+        var sniff = SceneDoubtsTests.NewSniff(recorder);
+        sniff.Events.AddRange([Cast(5, 100), Cast(6, 100), new SniffEvent { Type = SniffEventType.Spawn, Packet = 9, TimeMs = 9, Map = NewMap }]);
+        var place = SpellPlaceFinder.Find([sniff], Spells(SpellTarget.DestDb, SpellEffectType.TeleportUnits)).Single().Places.Single();
+        Assert.That((place.IsMapKnown, place.Times), Is.EqualTo((false, 2)));
+        Assert.That(place.IsAt(place.Place with { Map = 571 }), Is.True, "it can be that one");
     }
 
     [TestCase(SpellEffectType.TeleportUnits, NewMap)]

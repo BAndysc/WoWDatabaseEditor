@@ -82,6 +82,24 @@ public class ReplayJournalTests
     }
 
     [Test]
+    public void TeleportsAreTold()
+    {
+        var player = SniffPackets.Player(1);
+        var replay = new SniffPackets()
+            .Create(0, SniffPackets.Creature(299, 5), 100, 100, 10)
+            .Add(500, p => p.ClientMove = new Written.PacketClientMove { Mover = player, Position = new Written.Vec4 { X = 100, Y = 100, Z = 10 } })
+            .Add(1000, p => p.Teleport = new Written.PacketTeleport { Mover = player, Position = new Written.Vec3 { X = 500.25f, Y = 20, Z = 5 } })
+            .Add(2000, p => p.Teleport = new Written.PacketTeleport { Mover = player, Position = new Written.Vec3 { X = 1, Y = 2, Z = 3 }, LeavesVehicle = true })
+            .Add(3000, p => p.Teleport = new Written.PacketTeleport { Position = new Written.Vec3 { X = 7, Y = 8, Z = 9 }, IsOtherMap = true, Map = 571 })
+            .Build();
+        var journal = Journal(replay);
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[] { "Teleported to 500.3 20 5", "Teleported to 7 8 9 on map 571" }));
+        var places = replay.AllObjects[replay.PlayerGuid].Position;
+        Assert.That((places.GetValueAt(999).X, places.GetValueAt(1000).X), Is.EqualTo((100f, 500.25f)), "nobody goes there");
+    }
+
+    [Test]
     public void NewAreasAndSpellsAreTold()
     {
         var learned = new Written.PacketLearnedSpells { Spells = { 133, 134 } };
