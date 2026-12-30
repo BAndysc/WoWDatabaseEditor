@@ -400,6 +400,28 @@ public class SniffReplayBuilderTests
         Assert.That((obj.HidesBody.GetValueAt(1500), obj.HidesBody.GetValueAt(2500)), Is.EqualTo((false, true)));
     }
 
+    [Test]
+    public void AMirrorImageLooksLikeThePlayerWhoCreatedIt()
+    {
+        var (mage, image, pet) = (SniffPackets.Player(7), SniffPackets.Creature(31216, 5), SniffPackets.Creature(510, 6));
+        Written.PacketUpdateObject OfMage(Written.UniversalGuid who, int flags) =>
+            Told(who, new() { Legacy = new() { Ints = { ["UNIT_FIELD_FLAGS_2"] = flags }, Guids = { ["UNIT_FIELD_CREATEDBY"] = mage } } });
+        var replay = new SniffPackets()
+            .Create(0, mage, 100, 100, 10)
+            .Add(100, p => p.UpdateObject = Told(mage, new() { Legacy = new() { Ints = { ["UNIT_FIELD_BYTES_0"] = 7 | 8 << 8 } } }))
+            .Create(1000, image, 101, 100, 10)
+            .Create(1000, pet, 102, 100, 10)
+            .Add(1000, p => p.UpdateObject = OfMage(image, 0x810))
+            .Add(1000, p => p.UpdateObject = OfMage(pet, 0x800))
+            .Add(2000, p => p.UpdateObject = OfMage(image, 0x800))
+            .Build();
+
+        var ofImage = replay.AllObjects.Single(o => o.Key.Entry == 31216).Value.Appearance;
+        Assert.That(ofImage.GetValueAt(1500)?.Race, Is.EqualTo(7));
+        Assert.That(ofImage.GetValueAt(2500), Is.Null, "not any more");
+        Assert.That(replay.AllObjects.Single(o => o.Key.Entry == 510).Value.Appearance.GetValueAt(1500), Is.Null);
+    }
+
     private static Written.PacketUpdateObject CreatedOn(Written.UniversalGuid who, Written.UniversalGuid ship, float x, float y, float z)
     {
         var update = new Written.PacketUpdateObject();

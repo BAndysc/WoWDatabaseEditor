@@ -63,6 +63,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             EndRounds(any.Current, reply.MaxMilliseconds);
         }
         FindUnknownLooks();
+        FindMirroredLooks();
         if (hasOtherPackets)
             actors.RemoveOthers(reply, isHidden, isNamed);
         reply.Movements = waypointProcessor.State;
@@ -145,6 +146,22 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         // (after a new map all is shown anew: who was not is new for some other reason)
         obj.Exists.Add(lastPlayerCreate == long.MinValue ? 0 : time, true);
         return obj;
+    }
+
+    private void FindMirroredLooks()
+    {
+        foreach (var (guid, image) in reply.AllObjects)
+        {
+            if (!IsCreature(guid.Type) || image.CreatedBy.Type is not UniversalHighGuid.Player ||
+                !reply.AllObjects.TryGetValue(image.CreatedBy, out var player) || player.Appearance.Count == 0)
+                continue;
+            for (int i = 0; i < image.IsMirrorImage.Count; ++i)
+            {
+                var (time, isImage) = image.IsMirrorImage.GetEntry(i);
+                // (a copy: what the player changes later is not on the image)
+                image.Appearance.Add(time, isImage ? player.Appearance.GetValueAt(time) : null);
+            }
+        }
     }
 
     private void FindUnknownLooks()
@@ -796,6 +813,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.Power.Add(time, power);
         if (values.TryGetInt(UpdateFields.UnitMaxPower, out var maxPower))
             obj.MaxPower.Add(time, maxPower);
+        if (values.TryGetGuid(UpdateFields.UnitCreatedBy, out var creator))
+            obj.CreatedBy = creator;
         if (values.TryGetGuid(UpdateFields.UnitTarget, out var target))
             obj.Target.Add(time, target);
         if (values.TryGetInt(UpdateFields.UnitFlags, out var unitFlags))
@@ -808,6 +827,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.FeignsDeath.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.FeignDeath) != 0);
             obj.HidesBody.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.HideBody) != 0);
+            obj.IsMirrorImage.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.MirrorImage) != 0);
         }
         if (values.TryGetChannelSpell(out var channelSpell))
             obj.ChannelSpell.Add(time, channelSpell);

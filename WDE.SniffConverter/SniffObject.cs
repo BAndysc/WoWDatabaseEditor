@@ -68,7 +68,7 @@ public class SniffObject
         return a + diff * t;
     }
     public TimedValue<int> Model { get; } = new();
-    // players only: race, sex, customization and visible items
+    // players and their mirror images: race, sex, customization and visible items
     public TimedValue<PlayerAppearance?> Appearance { get; } = new();
     // gameobjects only: the full rotation of the create block (null = only Orientation is known) and the GO state
     // byte (0 active/open, 1 ready/closed, 2 alternative). Units too: how big it is (0 = not sent)
@@ -138,6 +138,9 @@ public class SniffObject
 
     /// <summary>Only what it wears and holds is seen of it</summary>
     public TimedValue<bool> HidesBody { get; } = new();
+    /// <summary>It looks like the player who created it</summary>
+    internal TimedValue<bool> IsMirrorImage { get; } = new();
+    internal UniversalGuid CreatedBy;
 
     /// <summary>Does it lie there as if it were dead, whether it is or not?</summary>
     public bool LooksDeadAt(long time) => IsDead.GetValueAt(time) || FeignsDeath.GetValueAt(time);

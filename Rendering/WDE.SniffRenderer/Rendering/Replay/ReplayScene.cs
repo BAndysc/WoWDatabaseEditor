@@ -279,7 +279,7 @@ public sealed class ReplayScene : IDisposable
             }
 
             int model = slot.Object.Model.GetValueAt(time);
-            var appearance = slot.Object.Appearance.GetValueAt(time); // players only; a new object when the look changed
+            var appearance = slot.Object.Appearance.GetValueAt(time); // players and their images; a new object when the look changed
             bool hidesBody = slot.Object.HidesBody.GetValueAt(time);
             if (slot.Entity == Entity.Empty || Get<ReplayObject>(i) is var shown && (shown.Model != model || shown.HidesBody != hidesBody) || !ReferenceEquals(slot.Appearance, appearance))
             {
@@ -426,7 +426,8 @@ public sealed class ReplayScene : IDisposable
                 // a creature which the database doesn't know is shown as the sniff has it
                 var template = databaseProvider.GetCachedCreatureTemplate(shownEntry);
                 name = template?.Name ?? Replay.CreatureNames.GetValueOrDefault(shownEntry) ?? "Creature " + shownEntry;
-                var unit = template != null
+                var unit = appearance != null ? SniffPlayerModels.Create(gameContext, name, (uint)model, appearance, renderLayer)
+                    : template != null
                     ? new CreatureInstance(gameContext, template, (uint)model, renderLayer) { HidesBody = hidesBody }
                     : new CreatureInstance(gameContext, name, (uint)model, renderLayer) { HidesBody = hidesBody };
                 unit.Load().FireAndForget();
