@@ -99,6 +99,12 @@ internal static class SceneDoubts
     internal static bool AreAnswers(SeenScene scene, HitLineFinder answers) => scene.Lines.Count > 1 && scene.Lines.DistinctBy(l => l.Guid).Count() == scene.Lines.Count && IsOfOneEntry(scene) &&
         scene.Lines[0].Entry is { } entry && answers.Find(entry) is { } found && scene.Lines.TrueForAll(l => found.Line.Texts.Contains(l.Text));
 
+    /// <summary>One creature speaks, and at least one of its lines comes because somebody died: that is a scene of its own, which begins with the death.</summary>
+    /// <param name="scene">with its lines</param>
+    /// <param name="answers">of the sniffs</param>
+    internal static bool IsAnswerToDeath(SeenScene scene, DeathAnswerFinder answers) => IsOfOneEntry(scene) && scene.Lines[0].Entry is { } entry && answers.Of(entry) is { } found &&
+        scene.Lines.Exists(l => found.Answers.Any(a => a.Sniff == scene.Sniff && a.Line.Packet == l.Packet));
+
     /// <summary>All speakers are of the same entry.</summary>
     public static bool IsOfOneEntry(SeenScene scene) => scene.Lines.TrueForAll(l => l.Entry == scene.Lines[0].Entry);
 

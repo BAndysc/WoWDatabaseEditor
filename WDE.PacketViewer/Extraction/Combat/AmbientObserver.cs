@@ -68,10 +68,11 @@ public sealed class AmbientObserver
     public IReadOnlyList<AmbientRecord> Observe(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, IReadOnlySet<SniffPacket>? atStops = null)
     {
         var records = new Dictionary<uint, AmbientRecord>();
+        var ofDeaths = new DeathAnswerFinder(sniffs).PacketsOf(onlyEntry);
         for (int i = 0; i < sniffs.Count; ++i)
         {
             var sniff = i;
-            new SniffPass(sniffs[i], onlyEntry, records, spells, atStops == null ? null : packet => atStops.Contains(new SniffPacket(sniff, packet))).Observe();
+            new SniffPass(sniffs[i], onlyEntry, records, spells, packet => ofDeaths.Contains(new SniffPacket(sniff, packet)) || atStops?.Contains(new SniffPacket(sniff, packet)) == true).Observe();
         }
         var lines = new HitLineFinder(sniffs);
         foreach (var record in records.Values)
@@ -134,7 +135,7 @@ public sealed class AmbientObserver
         /// <param name="onlyEntry">null = all creatures</param>
         /// <param name="records">by the entry, what was seen is added to them</param>
         /// <param name="spells">for what the spells do</param>
-        /// <param name="isAtStop">the packet is a part of a stop of a path, null = not known</param>
+        /// <param name="isAtStop">the packet is a part of a stop of a path, or an answer to a death: no timer makes it</param>
         public SniffPass(SniffEventCollector sniff, uint? onlyEntry, Dictionary<uint, AmbientRecord> records, IDbcSpellService spells, Func<int, bool>? isAtStop)
         {
             this.isAtStop = isAtStop;

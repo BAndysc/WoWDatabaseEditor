@@ -200,6 +200,8 @@ public sealed class SniffExtractionContext
 
     /// <summary>What creatures say after the hits of a spell.</summary>
     internal HitLineFinder HitLines => field ??= new HitLineFinder(Sniffs);
+    /// <summary>Who waits for the death of somebody.</summary>
+    internal DeathAnswerFinder DeathAnswers => field ??= new DeathAnswerFinder(Sniffs);
     internal HitScenes HitScenes => field ??= new HitScenes(Sniffs, HitLines);
 
     /// <summary>The emotes and lines of creatures in each sniff, in the order of time: few events, for what looks at them again for each entry.</summary>

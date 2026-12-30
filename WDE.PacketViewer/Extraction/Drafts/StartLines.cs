@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -23,8 +24,24 @@ public sealed record StartLines(SniffEventType Start, IReadOnlySet<string> Actor
         public long Pause => Line!.TimeMs - StartMs;
     }
 
+    /// <summary>The entry of who died, when that is the start.</summary>
+    public uint? Dead { get; init; }
+
     /// <summary>The start, in the words of a note.</summary>
-    public string What => Start == SniffEventType.Spawn ? "right after their spawn" : "right after the player clicks or talks to them";
+    public string What => Dead is { } dead ? $"after the death of {dead}" : Start == SniffEventType.Spawn ? "right after their spawn" : "right after the player clicks or talks to them";
+
+    /// <summary>The main actor waits for the death of somebody, like others of its entry.</summary>
+    /// <param name="sniff">with all of them</param>
+    /// <param name="mainActor">the guid</param>
+    /// <param name="entry">of the main actor</param>
+    /// <returns>null = it does not</returns>
+    internal static StartLines? FindAfterDeath(SniffEventCollector sniff, string mainActor, uint entry)
+    {
+        if (new DeathAnswerFinder([sniff]).Of(entry) is not { } found || found.Answers.FirstOrDefault(a => a.Line.Guid == mainActor).Line is not { } own)
+            return null;
+        var others = found.Answers.Where(a => a.Line.Guid != mainActor).Select(a => a.Line).ToList();
+        return new StartLines(SniffEventType.Death, others.Select(l => l.Guid!).ToHashSet(), [.. others.Where(l => l.Text != own.Text).DistinctBy(l => l.Text)]) { Dead = found.Dead };
+    }
 
     /// <returns>null = the main actor does something else, or nobody does the same</returns>
     public static StartLines? Find(IReadOnlyList<SniffEvent> events, string mainActor, uint entry)

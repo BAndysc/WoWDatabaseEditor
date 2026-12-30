@@ -254,7 +254,9 @@ public sealed record SceneTrigger
         later == null || atFirstStep is { Kind: SceneTriggerKind.Death } death && death.Entry != mainEntry && later.TimeMs < death.TimeMs && later is { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth), HitsMainActor: false }
             && (later.IsGameObject || later.Entry != mainEntry) ? atFirstStep : later;
 
-    private static SceneTrigger OfDeath(SniffEvent death) =>
+    /// <summary>Somebody dies, and that starts it.</summary>
+    /// <param name="death">the event</param>
+    internal static SceneTrigger OfDeath(SniffEvent death) =>
         new() { Kind = SceneTriggerKind.Death, Id = 0, Entry = death.Entry, Guid = death.Guid, TimeMs = death.TimeMs, Description = $"{death.Entry} dies" };
 
     /// <summary>The client is told about a new creature with the next update of the map, but its first line comes at once.</summary>

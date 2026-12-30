@@ -116,7 +116,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is taken");
-        var startLines = StartLines.Find(sniff.Events, actors[0], objects[actors[0]].Entry);
+        var startLines = StartLines.FindAfterDeath(sniff, actors[0], objects[actors[0]].Entry) ?? StartLines.Find(sniff.Events, actors[0], objects[actors[0]].Entry);
         if (startLines != null)
             actors.RemoveAll(startLines.Actors.Contains);
         var steps = SceneBuilder.Build(sniff, actors.ToHashSet(), objects, fromPacket, toPacket, spells, actors[0]);

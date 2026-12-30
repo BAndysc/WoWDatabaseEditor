@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
@@ -25,13 +26,15 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         // who is summoned by the scene does not start it
         var starters = scene.Actors.Except(SceneNotes.SummonedBy(steps, scene.Actors, scene.Content.Objects, spells)).ToHashSet();
         // (long before the first line there are other steps)
-        if (SceneTrigger.Closer(FindBefore(firstLine?.TimeMs ?? scene.StartMs), FindBefore(scene.StartMs), scene.MainEntry) is not { } trigger)
+        // (each time when one of them dies: that is no coincidence)
+        var waitedFor = firstLine?.Guid == scene.MainActor ? new DeathAnswerFinder([scene.Sniff]).DeathBefore(scene.MainEntry, 0, firstLine.Packet) : null;
+        if ((waitedFor != null ? SceneTrigger.OfDeath(waitedFor) : SceneTrigger.Closer(FindBefore(firstLine?.TimeMs ?? scene.StartMs), FindBefore(scene.StartMs), scene.MainEntry)) is not { } trigger)
             return null;
         // the player does something all the time: what starts a scene is there in most of the plays
-        if (scene.Plays.Count > 1 && !scene.NeedsPlayer &&
+        if (waitedFor == null && scene.Plays.Count > 1 && !scene.NeedsPlayer &&
             scene.Plays.Count(p => FindBefore(p.TimeMs)?.IsSameAs(trigger) == true) * 2 <= scene.Plays.Count)
             return null;
-        if (trigger is { Kind: SceneTriggerKind.Death, Entry: { } dead } && !scene.Actors.Any(a => scene.Content.Objects[a].Entry == dead) && scene.Plays.Count <= 1 && trigger.CountOtherDeaths(events) is > 0 and var otherDeaths)
+        if (waitedFor == null && trigger is { Kind: SceneTriggerKind.Death, Entry: { } dead } && !scene.Actors.Any(a => scene.Content.Objects[a].Entry == dead) && scene.Plays.Count <= 1 && trigger.CountOtherDeaths(events) is > 0 and var otherDeaths)
         {
             scene.StartsWithSignal = true;
             notes.Add($"{trigger.Description} right before the scene, but {otherDeaths} others of them died without it: rather a coincidence, the draft does not start with it");
@@ -45,7 +48,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         trigger = await WithGiver(trigger, scene.MainEntry);
         var acting = steps.Select(s => s.Entry).ToHashSet();
         var isSummon = trigger.Kind == SceneTriggerKind.UseItem && spells.SummonedBy(trigger.Id).Any(acting.Contains);
-        if (scene.Plays.Count <= 1 && !isSummon && !trigger.IsAnsweredAtOnce(steps, scene.StartMs) && !await trigger.IsAbout(acting, database))
+        if (waitedFor == null && scene.Plays.Count <= 1 && !isSummon && !trigger.IsAnsweredAtOnce(steps, scene.StartMs) && !await trigger.IsAbout(acting, database))
             notes.Add($"Nothing in the sniff links '{trigger.Description}' with the scene, it can be a coincidence: check that the scene has something to do with it before you use this start");
         var delay = scene.StartMs - trigger.TimeMs;
         // what the actors did before it has another reason

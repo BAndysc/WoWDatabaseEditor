@@ -34,6 +34,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     private readonly SurrenderReader surrenders;
     private readonly DepartureReader departures;
     private readonly HitSceneReader hits;
+    private readonly DeathSceneReader deaths;
 
     public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers,
         IEnumerable<IQuestSpellProvider> questSpells, IEnumerable<ISniffScriptReader> scripts)
@@ -45,6 +46,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         surrenders = new SurrenderReader(database, new CombatObserver(database, spells), scripts.FirstOrDefault());
         departures = new DepartureReader(database, spells);
         hits = new HitSceneReader(database, spells);
+        deaths = new DeathSceneReader(database);
         scriptedLines = new ScriptedLines(database, scriptUsage.FirstOrDefault(), linesOfOthers.FirstOrDefault());
     }
 
@@ -96,7 +98,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             var ofServer = entries.Select(e => ServerScript.NoteOf(database.GetCachedCreatureTemplate(e))).OfType<string>().ToList();
             notes.InsertRange(0, ofServer);
             // (the draft of the creature has them)
-            if (SceneDoubts.AreAnswers(scene, context.HitLines))
+            if (SceneDoubts.AreAnswers(scene, context.HitLines) || SceneDoubts.IsAnswerToDeath(scene, context.DeathAnswers))
                 continue;
             var random = entries.Select(e => new RandomSpeaker(e, OrderOf(scene, e)!)).Where(s => s.Order != null).ToList();
             // the order is the one of all plays, another one of them tells nothing new
@@ -116,6 +118,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         result.AddRange(await surrenders.Find(context, scenes, token));
         result.AddRange(departures.Find(context, scenes, token));
         result.AddRange(await hits.Find(context, token));
+        result.AddRange(deaths.Find(context, token));
 
         // the script which seems to say the lines waits for another quest than the one of the player
         async Task<SpeakerOfOldQuest?> OldQuestOf(SeenScene scene)
