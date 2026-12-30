@@ -32,6 +32,7 @@ public class SceneExtractor : ISniffCandidateExtractor
     private readonly SceneStartReader starts;
     private readonly SilentAnswerReader silentAnswers;
     private readonly SurrenderReader surrenders;
+    private readonly DepartureReader departures;
 
     public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers,
         IEnumerable<IQuestSpellProvider> questSpells, IEnumerable<ISniffScriptReader> scripts)
@@ -41,13 +42,14 @@ public class SceneExtractor : ISniffCandidateExtractor
         starts = new SceneStartReader(database, spells);
         silentAnswers = new SilentAnswerReader(database, spells, questSpells.FirstOrDefault());
         surrenders = new SurrenderReader(database, new CombatObserver(database, spells), scripts.FirstOrDefault());
+        departures = new DepartureReader(database, spells);
         this.scriptUsage = scriptUsage.FirstOrDefault();
         this.linesOfOthers = linesOfOthers.FirstOrDefault();
     }
 
     public const string KindName = "scene";
     public string Kind => KindName;
-    public string Description => "Talks of creatures outside of combat, and what they cast without a word when the player does something, and who gives up in a fight: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
+    public string Description => "Talks of creatures outside of combat, and what they cast without a word when the player does something, who gives up in a fight, and who runs away and is gone at the end: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -106,6 +108,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         }
         result.AddRange(await silentAnswers.Find(context, token));
         result.AddRange(await surrenders.Find(context, scenes, token));
+        result.AddRange(departures.Find(context, scenes, token));
 
         RandomOrder? OrderOf(SeenScene scene, uint entry)
         {
