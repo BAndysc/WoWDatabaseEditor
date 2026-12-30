@@ -50,6 +50,20 @@ public class SeenDeedsTests
         Assert.That(deeds.Describe(Substitute.For<IDbcSpellService>(), Substitute.For<IParameterFactory>()), Is.EqualTo(new[] { "Casts spell 2 1x" }));
     }
 
+    [TestCase(SpellFamily.DemonHunter, true, "player", true)]
+    [TestCase(SpellFamily.Generic, true, "player", false, Description = "a spell of creatures")]
+    [TestCase(SpellFamily.DemonHunter, false, "player", false, Description = "it chose to cast it")]
+    [TestCase(SpellFamily.DemonHunter, true, "creature", false, Description = "on itself")]
+    public void WhatSpellsOfPlayersCauseIsNoDeedOfTheCreature(SpellFamily family, bool isTriggered, string target, bool isForPlayer)
+    {
+        const uint spell = 7;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.GetSpellFamily(spell).Returns(family);
+        var deeds = new SeenDeeds();
+        deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = spell, Guid = "creature", Target = target, Triggered = isTriggered ? true : null });
+        Assert.That(deeds.CastsForPlayerClasses(spells).Any(), Is.EqualTo(isForPlayer));
+    }
+
     [TestCase(SpellAuraType.PeriodicTriggerSpell, true)]
     [TestCase(SpellAuraType.ProcTriggerSpell, false, Description = "it needs something to happen")]
     public void AnAuraWhichCastsTheSpellIsNamed(SpellAuraType type, bool isNamed)

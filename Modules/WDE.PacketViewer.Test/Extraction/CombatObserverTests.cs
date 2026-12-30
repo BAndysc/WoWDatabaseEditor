@@ -425,14 +425,16 @@ public class CombatObserverTests
         Assert.That(Observe(spells).AurasUntilFight.Find().Select(a => a.Spell), Is.EqualTo(told));
     }
 
-    [TestCase(false, new[] { Charge })]
-    [TestCase(true, new uint[0], Description = "a spell of the creature makes it")]
-    public void ATriggeredCastWithoutAReasonIsTold(bool isExplained, uint[] unexplained)
+    [TestCase(false, SpellFamily.Generic, new[] { Charge })]
+    [TestCase(true, SpellFamily.Generic, new uint[0], Description = "a spell of the creature makes it")]
+    [TestCase(false, SpellFamily.DemonHunter, new uint[0], Description = "the player makes it")]
+    public void ATriggeredCastWithoutAReasonIsTold(bool isExplained, SpellFamily family, uint[] unexplained)
     {
         var spells = Substitute.For<IDbcSpellService>();
         spells.Exists(Arg.Any<uint>()).Returns(true);
         spells.GetSpellEffectsCount(Rush).Returns(1);
         spells.GetSpellEffectTriggerSpell(Rush, 0).Returns(isExplained ? Charge : 0);
+        spells.GetSpellFamily(Charge).Returns(family);
         Add(SniffEventType.CombatEnter, 0);
         Add(SniffEventType.SpellCast, 2000, Rush);
         for (int i = 0; i < 3; ++i)

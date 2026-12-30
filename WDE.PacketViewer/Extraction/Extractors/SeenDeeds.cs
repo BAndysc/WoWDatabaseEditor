@@ -33,6 +33,8 @@ internal sealed class SeenDeeds
 
     private readonly HashSet<(string Unit, uint Spell)> castOnSelf = [];
     private readonly HashSet<uint> castAgain = [];
+    /// <summary>At least once nothing else caused the cast, or it was for the creature itself.</summary>
+    private readonly HashSet<uint> castOnItsOwn = [];
 
     /// <summary>The endless auras which creatures cast on themselves again though they have them: the server only renews them, they need no script.</summary>
     public IEnumerable<uint> RenewedAuras(IDbcSpellService spellService) => castAgain.Where(spellService.IsOnlyEndlessAura);
@@ -40,6 +42,10 @@ internal sealed class SeenDeeds
     /// <summary>The casts which another cast of the creatures brings along: a script only casts that other one.</summary>
     public IEnumerable<uint> CastsOfCasts(IDbcSpellService spellService) =>
         spells.Keys.SelectMany(spell => spellService.TriggeredSpells(spell).Where(triggered => spells.ContainsKey(triggered) && !spellService.TriggeredSpells(triggered).Contains(spell)));
+
+    /// <summary>The casts which spells of player classes cause, e.g. the souls which come out of who a demon hunter kills.</summary>
+    public IEnumerable<uint> CastsForPlayerClasses(IDbcSpellService spellService) =>
+        spells.Keys.Where(spell => !castOnItsOwn.Contains(spell) && spellService.GetSpellFamily(spell).IsOfClass());
 
     /// <summary>The spells which only a newer client has: the core can't cast them.</summary>
     public IEnumerable<uint> UnknownSpells(IDbcSpellService spellService) => spellService.WarningOfMissingData() != null ? [] : spells.Keys.Where(spell => !spellService.Exists(spell));
@@ -67,6 +73,8 @@ internal sealed class SeenDeeds
         if (e is { Type: SniffEventType.SpellCast, Spell: { } spell })
         {
             CollectionsMarshal.GetValueRefOrAddDefault(spells, spell, out _)++;
+            if (e.Triggered != true || e.Target == null || e.Target == e.Guid)
+                castOnItsOwn.Add(spell);
             if (e.ByPlayer == true)
                 SpellsOfPlayer.Add(spell);
             else if (e.Guid is { } unit && (e.Target == null || e.Target == unit) && !castOnSelf.Add((unit, spell)))

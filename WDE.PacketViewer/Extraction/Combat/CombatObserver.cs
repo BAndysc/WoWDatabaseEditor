@@ -133,10 +133,12 @@ public sealed class CombatObserver
         record.UnknownSpells = spells.SpellCount > 0 ? TakeOut(cast, s => !spells.Exists(s)) : [];
         record.Spells = cast.ToDictionary(spell => spell, spell => Observe(record.Fights, spell));
         var explained = record.AllCasts.Spells.Concat(record.Auras).SelectMany(spells.TriggeredSpells).ToHashSet();
-        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !IsOfHit(d) &&
+        record.DeathSpells = deathSpells.Where(d => d.Entry == record.Entry && !IsOfHit(d) && !(d.IsAlwaysTriggered && IsOfPlayerClass(d.Spell)) &&
             (d.Reason == DeathSpellReason.OfMany || !triggered.Contains(d.Spell) && !(explained.Contains(d.Spell) && record.TriggeredCasts.Contains(d.Spell)) && (spells.SpellCount == 0 || spells.Exists(d.Spell))));
         record.UnexplainedCasts = [.. record.TriggeredCasts.Spells.Where(s => record.TriggeredCasts.Of(s)!.Count >= MinUnexplained && spells.Exists(s) &&
-            s != SpellDazed && !explained.Contains(s) && !record.AllCasts.Contains(s) && !record.Causes.ContainsKey(s) && !record.AllCasts.Spells.Any(own => spells.IsPartOf(s, own)))];
+            s != SpellDazed && !IsOfPlayerClass(s) && !explained.Contains(s) && !record.AllCasts.Contains(s) && !record.Causes.ContainsKey(s) && !record.AllCasts.Spells.Any(own => spells.IsPartOf(s, own)))];
+        // (e.g. the souls which come out of who a demon hunter kills)
+        bool IsOfPlayerClass(uint spell) => spells.GetSpellFamily(spell).IsOfClass();
         // (what makes it cast can kill it, too: the ones which died without that did not cast)
         bool IsOfHit(DeathSpell d) => reactions.Any(r => r.Spell == d.Spell && (d.IsBeforeDeath || r.Source == HitSource.Creature && d.Deaths < record.Deaths));
         var notes = new List<string>();
