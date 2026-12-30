@@ -14,6 +14,7 @@ using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -29,11 +30,11 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly Lazy<Stages>? stages;
 
     /// <summary>The steps on the way to a draft. (The spells are not loaded before the tool is used.)</summary>
-    private sealed record Stages(SceneLoader Loader, SceneStartFinder Starts, KnownSceneScripts KnownScripts, SceneScriptWriter Writer);
+    private sealed record Stages(SceneLoader Loader, SceneStartFinder Starts, KnownSceneScripts KnownScripts, KnownGossipOptions GossipOptions, SceneScriptWriter Writer);
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets,
         IEnumerable<ISniffScriptDraftWriter> writers, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders,
-        IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools)
+        IEnumerable<ISniffScriptComposer> composers, IEnumerable<ICreatureGossipMenusProvider> gossipMenus, IMcpToolCaller tools)
     {
         this.tools = tools;
         this.database = database;
@@ -45,6 +46,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                 new SceneLoader(documentManager, index, database, spells.Value),
                 new SceneStartFinder(database, spells.Value),
                 new KnownSceneScripts(scriptUsage.FirstOrDefault(), sceneReader, creatureReader, spells.Value),
+                new KnownGossipOptions(database, gossipMenus.FirstOrDefault()),
                 new SceneScriptWriter(writer, composers.FirstOrDefault(), sceneReader, creatureReader, spells.Value)));
     }
 
@@ -58,7 +60,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     {
         if (stages == null)
             throw new McpToolException("No script system for this core");
-        var (loader, starts, knownScripts, writer) = stages.Value;
+        var (loader, starts, knownScripts, gossipOptions, writer) = stages.Value;
         var scene = await loader.Load(input, token);
         var sameEntry = SceneBuilder.NumberActors(scene.Steps, scene.Content.Actors, scene.MainEntry);
         await loader.FindSpawns(scene, sameEntry, token);
@@ -76,6 +78,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             return draft;
         }
         starts.CompareWithOtherPlays(scene, trigger);
+        if (trigger != null && await gossipOptions.NoteOf(trigger) is { } otherNumbers)
+            scene.Notes.Add(otherNumbers);
         if (trigger != null && scene.Steps.Count > 0)
             GossipCasts.Add(scene.Steps, scene.StartMs, trigger, scene.Sniff.Events, spells.Value, scene.Notes);
         scene.Notes.AddRange(SpawnAuras.Remove(scene.Steps, scene.Sniff.Events, spells.Value));
