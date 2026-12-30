@@ -48,6 +48,9 @@ public sealed class ActorPlaces
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
+    /// <summary>The guids of the actors which only other players fight, see <see cref="StrangerFights"/>.</summary>
+    public IReadOnlySet<string> FoughtByStrangers { get; init; } = new HashSet<string>();
+
     /// <param name="events">of the whole sniff</param>
     /// <param name="guids">of the actors</param>
     /// <param name="objects">all objects of the sniff by the guid</param>
@@ -159,6 +162,9 @@ public sealed class ActorPlaces
                 first = seen.TimeMs - start;
         return first;
     }
+
+    /// <summary>All actors of the entry fight with other players, not with the one who records the sniff.</summary>
+    public bool IsFoughtByStrangers(uint entry) => guidsOf[entry].Any() && guidsOf[entry].All(FoughtByStrangers.Contains);
 
     /// <returns>when all actors of the entry are dead, null = some of them live on</returns>
     public long? DeathOf(uint entry)
