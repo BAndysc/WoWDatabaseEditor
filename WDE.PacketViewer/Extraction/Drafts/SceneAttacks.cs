@@ -19,6 +19,8 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
     private const int OpenedBySpellMs = 3000;
     /// <summary>The packets of one moment.</summary>
     private const int SameHitMs = 100;
+    /// <summary>The server answers a hit with its next update.</summary>
+    private const int AnswerMs = 300;
     /// <summary>It hits its enemy, or casts something on it, so soon after the fight began.</summary>
     private const int FirstHitMs = 10000;
 
@@ -40,6 +42,8 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
 
     private SceneStep? Find(List<SceneStep> steps, string actor, long startMs, int toPacket)
     {
+        if (FindAnswer(actor, startMs) is { } answer)
+            return answer;
         if (FirstFightOf(actor, startMs) is not { Entry: { } entry } fight || HasPlayerBegun(actor, fight.TimeMs))
             return null;
         var last = steps.FindLast(s => s.Actor == actor && s is not { Kind: SceneStepKind.Move, TargetsPlayer: true } && s.Time + startMs < fight.TimeMs)
@@ -53,6 +57,25 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
         if (begins.TimeMs - startMs - last.Time > MaxPauseMs || begins.Packet > toPacket && HasPlayerActed(actor, toPacket, begins.Packet))
             return null;
         return new SceneStep { Kind = SceneStepKind.Attack, Entry = entry, Actor = actor, Time = begins.TimeMs - startMs, Packet = begins.Packet, TargetsPlayer = true };
+    }
+
+    /// <summary>It attacks at once when the spell of the player hits it. Others of its entry don't, so the spell alone does not begin the fight.</summary>
+    private SceneStep? FindAnswer(string actor, long startMs)
+    {
+        for (int i = events.FirstAt(startMs - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= startMs + SceneBuilder.SameMomentMs; ++i)
+            if (events[i] is { Type: SniffEventType.CombatEnter, Entry: { } entry } fight && fight.Guid == actor && SpellBefore(actor, fight.TimeMs) is { } spell
+                && HitOutcomes.Of(events, objects, entry, spell).IsChoice)
+                return new SceneStep { Kind = SceneStepKind.Attack, Entry = entry, Actor = actor, Time = Math.Max(0, fight.TimeMs - startMs), Packet = fight.Packet, TargetsPlayer = true };
+        return null;
+    }
+
+    /// <returns>the spell of a player which hits it right before the fight, null = none</returns>
+    private uint? SpellBefore(string actor, long fightMs)
+    {
+        for (int i = events.FirstAt(fightMs + SameHitMs + 1) - 1; i >= 0 && events[i].TimeMs >= fightMs - AnswerMs; --i)
+            if (SceneTrigger.IsSpellOfPlayer(events[i]) && events[i].IsOn(actor))
+                return events[i].Spell;
+        return null;
     }
 
     /// <returns>null = it never fights after the start, or it does already</returns>

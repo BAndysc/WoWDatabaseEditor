@@ -10,7 +10,7 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class SceneAttacksTests
 {
-    private const string Npc = "npc", Player = "player", Beast = "beast";
+    private const string Npc = "npc", Player = "player", Beast = "beast", Twin = "twin";
     private const uint Entry = 7;
     /// <summary>In the sniff, the line is said then.</summary>
     private const int Start = 1000;
@@ -19,6 +19,7 @@ public class SceneAttacksTests
     private static readonly Dictionary<string, SniffObjectInfo> Objects = new()
     {
         [Npc] = new() { Guid = Npc, Entry = Entry, ObjectType = UniversalHighGuid.Creature },
+        [Twin] = new() { Guid = Twin, Entry = Entry, ObjectType = UniversalHighGuid.Creature },
         [Beast] = new() { Guid = Beast, Entry = 8, ObjectType = UniversalHighGuid.Creature },
         [Player] = new() { Guid = Player, ObjectType = UniversalHighGuid.Player }
     };
@@ -57,6 +58,19 @@ public class SceneAttacksTests
 
         Assert.That(Attack(), Is.Not.Null.And.Property(nameof(SceneStep.Time)).EqualTo(2000).And.Property(nameof(SceneStep.TargetsPlayer)).True);
         Assert.That(steps.Select(s => s.Kind), Is.EqualTo(new[] { SceneStepKind.Talk, SceneStepKind.Attack }), "the server moves it");
+    }
+
+    /// <summary>The spell alone does not begin a fight when others of the entry do something else after it.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AnAnswerToASpellIsAnAttackWhenOthersDoNotAttack(bool isAnotherHit)
+    {
+        Happens(0, SniffEventType.SpellCast, Player, Npc);
+        Happens(20, SniffEventType.CombatEnter);
+        if (isAnotherHit)
+            Happens(60000, SniffEventType.SpellCast, Player, Twin);
+
+        Assert.That(Attack()?.Time, Is.EqualTo(isAnotherHit ? 20 : (long?)null));
     }
 
     [Test]

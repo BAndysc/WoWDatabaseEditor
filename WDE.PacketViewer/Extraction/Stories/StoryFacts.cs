@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Stories;
@@ -42,6 +43,10 @@ internal static class StoryFacts
         facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
         if (hasLines && lines.Count > 0)
             facts.Add($"{lines.Count} {(lines.Count == 1 ? "line" : "lines")}, the first one: \"{lines[0].Text}\"");
+        if (scene.Trigger.Spell is > 0 and var spell)
+            foreach (var entry in scene.Actors.Select(a => objects.GetValueOrDefault(a)).Where(o => o is { IsCreature: true }).Select(o => o!.Entry).Distinct())
+                if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)
+                    facts.Add($"{database.Object(entry, false)} answers {database.Spell(spell)} in two ways: {outcomes.Describe()}");
         return facts;
     }
 

@@ -73,6 +73,9 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
     {
         if (trigger != null)
             scene.Notes.AddRange(SceneLineVariants.Find(scene.Sniff.Events, scene.MainEntry, scene.Steps, trigger, scene.StartMs).Select(v => v.Note));
+        if (trigger is { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } && HitOutcomes.Of(scene.Sniff.Events, scene.Content.Objects, scene.MainEntry, trigger.Id) is { IsChoice: true } outcomes)
+            scene.Notes.Add(DraftQuestion.Of($"After the spell {trigger.Id} of the player {scene.MainEntry} does not always do the same: {outcomes.Describe()}. " +
+                "The draft has only this scene: draft the other one, too, and let the script choose a random one"));
         // (the health tells when it gives up, and not the time)
         if (trigger?.Kind == SceneTriggerKind.LowHealth || scene.Steps.Find(s => s.Kind == SceneStepKind.Talk && s.Entry == scene.MainEntry && !string.IsNullOrEmpty(s.Text)) is not { Text: { } line })
             return;
