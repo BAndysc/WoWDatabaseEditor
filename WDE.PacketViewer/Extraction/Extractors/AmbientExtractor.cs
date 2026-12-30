@@ -28,10 +28,12 @@ public class AmbientExtractor : ISniffCandidateExtractor
     private readonly AmbientObserver observer;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly SpellsWithoutScript withoutScript;
+    private readonly ICastsOfOtherScriptsProvider? castsOfOthers;
 
     public AmbientExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, SpellsWithoutScript withoutScript)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, SpellsWithoutScript withoutScript, IEnumerable<ICastsOfOtherScriptsProvider> castsOfOthers)
     {
+        this.castsOfOthers = castsOfOthers.FirstOrDefault();
         this.withoutScript = withoutScript;
         namer = new AmbientNamer(spells, emotes);
         this.emotes = emotes;
@@ -141,6 +143,15 @@ public class AmbientExtractor : ISniffCandidateExtractor
         return causes;
     }
 
+    /// <summary>The scripts of single spawns channel already.</summary>
+    private async Task TakeOutChannelsOfSpawns(SniffExtractionContext context, AmbientRecord record)
+    {
+        if (castsOfOthers == null || record.EndlessChannels.Count == 0 || context.CreatureSpawns.GetValueOrDefault(record.Entry) is not { Count: > 0 } spawns)
+            return;
+        var others = await castsOfOthers.Of(record.Entry, [.. spawns.Select(s => s.Guid)], [.. record.EndlessChannels.Select(c => c.Spell).Distinct()]);
+        record.EndlessChannels = [.. record.EndlessChannels.Where(c => !others.Cast([c.Spell], c.Units.Count))];
+    }
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         var partners = new TalkPartners(context.Sniffs, context.Creatures);
@@ -154,6 +165,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             record.TakeOutCastsOf(auras, spells);
+            await TakeOutChannelsOfSpawns(context, record);
             var repeated = RepeatedOf(record);
             var talk = repeated.Exists(t => t.Key == AmbientKey.Emotes) ? partners.Of(entry) : null;
             if (talk is { IsAnswer: true })

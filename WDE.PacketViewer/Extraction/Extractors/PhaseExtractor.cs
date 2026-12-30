@@ -119,6 +119,9 @@ public class PhaseExtractor : ISniffCandidateExtractor
         var ofRide = aura is { ComesAfterRide: true, Start: 0, WhileInProgress: 0 };
         if (ofRide)
             notes.Insert(0, "The player got it in the moment of leaving a vehicle: the end of the ride gives it, and not the area. Nothing is written for it");
+        var chained = aura is { Start: 0, WhileInProgress: 0 } ? aura.ComesAfterAura : 0;
+        if (chained != 0)
+            notes.Insert(0, $"The player got it in the moment in which {spells.Named(chained)} was over: that one gives it as the next step of a chain, and not the area. Nothing is written for it");
         notes.Add(aura.Areas.Count > 0 ? "The player lost it when leaving the area, and not the zone" : "The area is the whole zone: check whether it should be a smaller area or have more rows");
 
         uint[] areas = aura.Areas.Count > 0 ? [.. aura.Areas.Select(area => (uint)area)] : [(uint)aura.Zone];
@@ -142,7 +145,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
                     (whileInProgress != 0 ? $", while {await database.NamedQuest(whileInProgress)} is taken and not done" : aura.Start != 0 ? $", from {await database.NamedQuest(aura.Start)} {(aura.StartActive ? "taken" : "rewarded")}" : "") +
                     (aura.End != 0 ? $", until {await database.NamedQuest(aura.End)} rewarded" : ""),
             Details = new { zone = aura.Zone, areas = aura.Areas, questStart = aura.Start, questStartActive = aura.StartActive, questEnd = aura.End, whileInProgress, applied = aura.Applied, removed = aura.Removed },
-            CreateQuery = aura.Zone == 0 || contradicted || ofRide || isOfScene || givenBy != null ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
+            CreateQuery = aura.Zone == 0 || contradicted || ofRide || chained != 0 || isOfScene || givenBy != null ? null : _ => Task.FromResult<IQuery?>(spellAreas.TryBulkReplace(updates))
         };
     }
 

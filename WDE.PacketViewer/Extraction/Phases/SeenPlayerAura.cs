@@ -52,6 +52,9 @@ public sealed class SeenPlayerAura(uint spell)
     private int appliedAtExit;
     /// <summary>The player got it mostly when leaving a vehicle: it takes the place of the aura of the ride.</summary>
     public bool ComesAfterRide => appliedAtExit > 0 && appliedAtExit * 2 >= Applied;
+    private readonly Dictionary<uint, int> appliedAtEndOf = new();
+    /// <summary>The player got it mostly in the moment in which this one was over: a step of a chain, 0 = it was not so.</summary>
+    public uint ComesAfterAura => appliedAtEndOf.Where(a => a.Value * 2 >= Applied).OrderByDescending(a => a.Value).FirstOrDefault().Key;
     /// <summary>It went when the player left the area, and came back with them, though no quest did anything then: the area gives it.</summary>
     public bool ComesWithArea { get; private set; }
     public List<int> Packets { get; } = [];
@@ -146,6 +149,7 @@ public sealed class SeenPlayerAura(uint spell)
         var ofItems = events.Where(e => e is { Type: SniffEventType.PlayerUseItem, Spell: not null }).Select(e => e.Spell!.Value).ToHashSet();
         var ofPlayer = events.Where(e => e.Guid == player && e is { Spell: not null, Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved }).ToList();
         var renewals = RenewalsOf(ofPlayer);
+        var ends = EndsOfTimed(ofPlayer);
         var exits = events.Where(e => e.Guid == player && e.Type == SniffEventType.VehicleExit).Select(e => e.TimeMs).ToList();
         int next = 0, firstAuras = 0;
         AreaChange here = default;
@@ -167,6 +171,9 @@ public sealed class SeenPlayerAura(uint spell)
                 continue;
             }
             var step = questSteps.Where(q => Math.Abs(q.TimeMs - e.TimeMs) <= SameMomentMs).MinBy(q => Math.Abs(q.TimeMs - e.TimeMs));
+            if (e.Type == SniffEventType.AuraApplied && step == null && e.Packet != firstAuras)
+                foreach (var before in ends[e.Packet])
+                    aura.appliedAtEndOf[before] = aura.appliedAtEndOf.GetValueOrDefault(before) + 1;
             if (e.Type == SniffEventType.AuraApplied)
                 aura.Apply(e, step, to, e.Packet == firstAuras, exits.Exists(exit => Math.Abs(e.TimeMs - exit) <= SameMomentMs), progress);
             else
@@ -184,6 +191,22 @@ public sealed class SeenPlayerAura(uint spell)
                     aura.Visit(here);
             }
         }
+    }
+
+    /// <summary>In milliseconds: with that difference the time of an aura was over.</summary>
+    private const int EndsInTimeMs = 500;
+
+    /// <returns>the auras whose time was over, by the packet of the end</returns>
+    private static ILookup<int, uint> EndsOfTimed(IReadOnlyList<SniffEvent> auras)
+    {
+        var ends = new List<(int Packet, uint Spell)>();
+        var untilMs = new Dictionary<uint, long>();
+        foreach (var e in auras)
+            if (e is { Type: SniffEventType.AuraApplied, DurationMs: > 0 and var duration })
+                untilMs[e.Spell!.Value] = e.TimeMs + duration;
+            else if (e.Type == SniffEventType.AuraRemoved && untilMs.Remove(e.Spell!.Value, out var until) && Math.Abs(e.TimeMs - until) <= EndsInTimeMs)
+                ends.Add((e.Packet, e.Spell!.Value));
+        return ends.ToLookup(e => e.Packet, e => e.Spell);
     }
 
     /// <summary>The auras which went and came back at once: both events.</summary>

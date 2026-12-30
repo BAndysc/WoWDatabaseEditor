@@ -58,7 +58,8 @@ public sealed class CreatureChecker
         var script = await reader.ReadCreature(ScriptIdOf(entry, spawnGuid), entry, drafts);
         // the auras which it has always are cast when it appears
         script.Auras.UnionWith((await database.GetCreatureTemplateAddon(entry)).AuraSpells());
-        if (ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !script.IsEmpty) is { } note)
+        // (a draft has the note already, and it is not in the database)
+        if (script.Origin != ScriptOrigin.Draft && ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !script.IsEmpty) is { } note)
             script.Notes.Add(note);
         AddOthers(entry, script);
         if (fights.TryGetValue(entry, out var seen))

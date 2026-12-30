@@ -60,6 +60,17 @@ public class SeenPlayerAuraTests
     public void AfterARideTheZoneIsNotTheReason(long exit, bool isOfRide) =>
         Assert.That(Read([Other, Of(exit, SniffEventType.VehicleExit), Gets(9000), Loses(20000)], At(100, Zone, Area)).ComesAfterRide, Is.EqualTo(isOfRide));
 
+    /// <summary>Another aura of the player is there from 1 s to 9 s.</summary>
+    [TestCase(8000u, 99)]
+    // (somebody took it away before its time)
+    [TestCase(20000u, 0)]
+    public void WhatComesWhenTheTimeOfAnotherAuraIsOverIsOfAChain(uint duration, int chained)
+    {
+        SniffEvent before = new() { Packet = 1000, TimeMs = 1000, Type = SniffEventType.AuraApplied, Guid = "p", Spell = 99, DurationMs = duration };
+        SniffEvent end = new() { Packet = 9000, TimeMs = 9000, Type = SniffEventType.AuraRemoved, Guid = "p", Spell = 99 };
+        Assert.That(Read([Other, before, end, Gets(9000), Loses(20000)], At(100, Zone, Area)).ComesAfterAura, Is.EqualTo(chained));
+    }
+
     [Test]
     public void LeavingTheZoneSaysNothingOfTheArea() => Assert.That(Read([Other, Gets(9000), Loses(20000)], At(9100, Zone, Area), At(20100, OldZone, 5)).Areas, Is.Empty);
 
