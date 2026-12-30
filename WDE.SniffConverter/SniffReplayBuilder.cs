@@ -1403,26 +1403,85 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
-    private Dictionary<uint, string> lastGossipOptions = new();
+    // the menu which the player looks at, and since when
+    private SniffGossipMenu? gossipMenu;
+    private UniversalGuid gossipSource;
+    private long gossipShownAt;
+
+    // who clicks twice is answered twice
+    private const long SameGossipMs = 2000;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipMessage packet)
     {
-        lastGossipOptions.Clear();
-        foreach (ref var option in packet.Options.AsSpan())
-        {
-            lastGossipOptions[option.OptionIndex] = option.Text.ToString() ?? "";
-        }
+        var options = new SniffGossipOption[packet.Options.Count];
+        for (int i = 0; i < options.Length; ++i)
+            options[i] = new SniffGossipOption(packet.Options[i].OptionIndex, packet.Options[i].Text.ToString() ?? "");
+        var quests = new uint[packet.Quests.Count];
+        for (int i = 0; i < quests.Length; ++i)
+            quests[i] = packet.Quests[i].QuestId;
+        var menu = new SniffGossipMenu(packet.MenuId, packet.TextId, options, quests);
+
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        bool isAgain = time - gossipShownAt < SameGossipMs && gossipSource.Equals(packet.GossipSource) && gossipMenu?.IsSameAs(menu) == true;
+        (gossipMenu, gossipSource, gossipShownAt) = (menu, packet.GossipSource, time);
+        if (isInReplay && !isAgain)
+            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipShown(basePacket.Number, menu, packet.GossipSource));
         return base.Process(in basePacket, in packet);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipSelect packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        if (lastGossipOptions.TryGetValue(packet.OptionId, out var text))
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipSelected(basePacket.Number, packet.OptionId,
+            gossipMenu?.Menu == packet.MenuId ? gossipMenu.FindOption(packet.OptionId) : null, packet.GossipUnit));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcTextOld packet)
+    {
+        foreach (ref readonly var text in packet.Texts.AsSpan())
+            AddNpcText(packet.Entry, text.Text0.ToString(), text.Text1.ToString());
+        return base.Process(in basePacket, in packet);
+    }
+
+    // newer clients: a text is made of broadcast texts, which come in packets of their own, before it or after it
+    private readonly Dictionary<uint, List<uint>> npcTextsOfBroadcasts = new();
+    private readonly Dictionary<uint, (string? Male, string? Female)> broadcastTexts = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcText packet)
+    {
+        foreach (ref readonly var text in packet.Texts.AsSpan())
         {
-            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipSelected(basePacket.Number, text, packet.GossipUnit));
+            if (text.BroadcastTextId == 0)
+                continue;
+            if (broadcastTexts.TryGetValue(text.BroadcastTextId, out var known))
+                AddNpcText(packet.Entry, known.Male, known.Female);
+            else if (npcTextsOfBroadcasts.TryGetValue(text.BroadcastTextId, out var waiting))
+                waiting.Add(packet.Entry);
+            else
+                npcTextsOfBroadcasts[text.BroadcastTextId] = [packet.Entry];
         }
         return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketDbReply packet)
+    {
+        if (packet.KindCase == PacketDbReply.KindOneofCase.BroadcastText)
+        {
+            var (male, female) = (packet.BroadcastText.Text0.ToString(), packet.BroadcastText.Text1.ToString());
+            broadcastTexts[packet.BroadcastText.Id] = (male, female);
+            if (npcTextsOfBroadcasts.Remove(packet.BroadcastText.Id, out var waiting))
+                foreach (var npcText in waiting)
+                    AddNpcText(npcText, male, female);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    // (of more texts to choose from the first one is enough)
+    private void AddNpcText(uint npcText, string? male, string? female)
+    {
+        if ((string.IsNullOrEmpty(male) ? female : male) is { Length: > 0 } text)
+            reply.NpcTexts.TryAdd(npcText, text);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipHello packet)

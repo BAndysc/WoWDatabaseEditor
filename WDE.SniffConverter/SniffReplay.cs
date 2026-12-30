@@ -94,6 +94,8 @@ public class SniffReplay
     public Dictionary<uint, string> QuestNames { get; } = new();
     /// <summary>What the quests ask for, of those which the client asked about</summary>
     public Dictionary<uint, SniffQuestObjective[]> QuestObjectives { get; } = new();
+    /// <summary>What npcs say when they are talked to, by the id of the text, as far as the server told it</summary>
+    public Dictionary<uint, string> NpcTexts { get; } = new();
     /// <summary>Names of what was looted. Not in the sniff: who shows the replay fills them</summary>
     public Dictionary<(int Item, bool IsCurrency), string> LootNames { get; } = new();
     /// <summary>Names of what the player did with a text emote (wave, bow...). Filled as the ones of the loot</summary>

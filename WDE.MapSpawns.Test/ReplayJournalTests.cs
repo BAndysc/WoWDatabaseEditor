@@ -82,6 +82,39 @@ public class ReplayJournalTests
     }
 
     [Test]
+    public void AGossipIsToldWithItsTextAndOptions()
+    {
+        var npc = SniffPackets.Creature(299, 5);
+        Written.PacketGossipMessage Menu(uint menu)
+        {
+            var shown = new Written.PacketGossipMessage { GossipSource = npc, MenuId = menu, TextId = 70 };
+            shown.Options.Add(new Written.GossipMessageOption { OptionIndex = 1, Text = "Who are you?" });
+            shown.Quests.Add(new Written.GossipQuestOption { QuestId = 12, Title = "Wolves" });
+            return shown;
+        }
+        var text = new Written.PacketNpcText { Entry = 70 };
+        text.Texts.Add(new Written.PacketNpcTextEntry { BroadcastTextId = 900 });
+        var replay = new SniffPackets()
+            .Create(0, npc, 100, 100, 10)
+            .Add(1000, p => p.GossipHello = new Written.PacketGossipHello { GossipSource = npc })
+            .Add(1100, p => p.GossipMessage = Menu(8))
+            .Add(1200, p => p.GossipMessage = Menu(8)) // the answer of a second click
+            .Add(1300, p => p.NpcText = text)
+            .Add(1400, p => p.DbReply = new Written.PacketDbReply { BroadcastText = new Written.PacketDbReplyBroadcastText { Id = 900, Text0 = "Greetings!$BSit down." } })
+            .Add(2000, p => p.GossipSelect = new Written.PacketGossipSelect { GossipUnit = npc, MenuId = 8, OptionId = 1 })
+            .Add(3000, p => p.GossipSelect = new Written.PacketGossipSelect { GossipUnit = npc, MenuId = 9, OptionId = 1 })
+            .Build();
+        replay.QuestNames[12] = "Wolves";
+        var journal = Journal(replay);
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
+        {
+            "Talked to unknown (299)", "Menu 8, text 70: Greetings! Sit down.\n   1: Who are you?\n   Quest Wolves (12)",
+            "Selected gossip: Who are you?", "Selected gossip: option 1"
+        }));
+    }
+
+    [Test]
     public void WhoIsNotSeenIsHeard()
     {
         var wolf = SniffPackets.Creature(299, 5);

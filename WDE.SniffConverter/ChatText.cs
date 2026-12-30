@@ -19,13 +19,14 @@ public static partial class ChatText
     {
         null, "Human", "Orc", "Dwarf", "Night Elf", "Undead", "Tauren", "Gnome", "Troll", "Goblin", "Blood Elf", "Draenei",
         null, null, null, null, null, null, null, null, null, null, "Worgen", null, "Pandaren", "Pandaren", "Pandaren",
-        "Nightborne", "Highmountain Tauren", "Void Elf", "Lightforged Draenei"
+        "Nightborne", "Highmountain Tauren", "Void Elf", "Lightforged Draenei", "Zandalari Troll", "Kul Tiran", null, "Dark Iron Dwarf", "Vulpera",
+        "Mag'har Orc", "Mechagnome"
     };
 
     private static readonly string?[] Classes =
     {
         null, "Warrior", "Paladin", "Hunter", "Rogue", "Priest", "Death Knight", "Shaman", "Mage", "Warlock", "Monk", "Druid",
-        "Demon Hunter"
+        "Demon Hunter", "Evoker"
     };
 
     // what the client draws instead of showing: a picture, a color and its end, a link and its ends

@@ -83,7 +83,7 @@ public sealed class ReplayNames
         PlayerUpdateKind.SpellClicked => "Click" + OutcomeOf(time, update.GameObject),
         PlayerUpdateKind.UseGameObject => "Use" + OutcomeOf(time, update.GameObject),
         PlayerUpdateKind.GossipOpened => "Talk",
-        PlayerUpdateKind.GossipSelected => $"\"{update.Text}\"",
+        PlayerUpdateKind.GossipSelected => update.Text == null ? $"Option {update.OptionId}" : $"\"{update.Text}\"",
         PlayerUpdateKind.TextEmote => OfTextEmote(update.TextEmoteId),
         _ => ""
     };

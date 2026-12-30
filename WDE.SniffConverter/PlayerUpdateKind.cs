@@ -17,5 +17,6 @@ public enum PlayerUpdateKind
     LevelGained,
     TextEmote,
     SpellClicked,
-    GossipOpened
+    GossipOpened,
+    GossipShown
 }

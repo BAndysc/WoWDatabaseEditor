@@ -18,7 +18,12 @@ public readonly record struct PlayerUpdate
     public static PlayerUpdate QuestFailed(int packetId, uint questId) => new(packetId, PlayerUpdateKind.QuestFailed, questId, null);
     public static PlayerUpdate QuestCompleted(int packetId, uint questId) => new(packetId, PlayerUpdateKind.QuestCompleted, questId, null);
     public static PlayerUpdate QuestRewarded(int packetId, uint questId) => new(packetId, PlayerUpdateKind.QuestRewarded, questId, null);
-    public static PlayerUpdate GossipSelected(int packetId, string? text, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipSelected, 0, text, source);
+    /// <param name="packetId">which tells it</param>
+    /// <param name="option">the number of the option in its menu</param>
+    /// <param name="text">of the option, null when the sniff doesn't have it</param>
+    /// <param name="source">whose menu it is</param>
+    public static PlayerUpdate GossipSelected(int packetId, uint option, string? text, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipSelected, option, text, source);
+    public static PlayerUpdate GossipShown(int packetId, SniffGossipMenu menu, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipShown, guid: source) { Menu = menu };
     public static PlayerUpdate UseItem(int packetId, uint spellId) => new(packetId, PlayerUpdateKind.UseItem, spellId);
     public static PlayerUpdate UseGameObject(int packetId, UniversalGuid gameObject) => new(packetId, PlayerUpdateKind.UseGameObject, 0, null, gameObject);
 
@@ -41,6 +46,8 @@ public readonly record struct PlayerUpdate
     public uint SpellId => number;
     /// <summary>How much experience, or which level</summary>
     public uint Amount => number;
+    /// <summary>Which of the options of a menu was chosen</summary>
+    public uint OptionId => number;
     /// <summary>A row of EmotesText.dbc</summary>
     public uint TextEmoteId => number;
     public string? Text { get; }
@@ -51,5 +58,6 @@ public readonly record struct PlayerUpdate
         PlayerUpdateKind.UseGameObject or PlayerUpdateKind.TextEmote && !GameObject.IsEmpty();
     public SniffLoot? Loot { get; private init; }
     public SniffQuestCredit? Credit { get; private init; }
+    public SniffGossipMenu? Menu { get; private init; }
     public SniffItemGain? Gain { get; private init; }
 }
