@@ -76,12 +76,19 @@ public class SpawnExtractor : ISniffCandidateExtractor
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
+        var sources = new SourcePoints(places);
         uint previewIndex = 0;
         foreach (var place in places)
         {
             token.ThrowIfCancellationRequested();
             if (place.Units[0].IsGameObject && linkedTraps.Contains(database.GetCachedGameObjectTemplate(place.Units[0].Entry)))
                 continue;
+            if (sources.Of(place) is { } source)
+            {
+                if (source.Places[0] == place)
+                    result.Add(Tell(source));
+                continue;
+            }
             var pools = place.Units[0].IsGameObject
                 ? gameObjectPools ??= await SpawnPools.Load(database, true)
                 : creaturePools ??= await SpawnPools.Load(database, false);
@@ -219,6 +226,19 @@ public class SpawnExtractor : ISniffCandidateExtractor
             return (siblings with { PhaseMask = spot.Spawn.PhaseMask ?? siblings.PhaseMask }, [.. (spot.Spawn.PhaseId ?? []).Where(p => p > 0).Select(p => (uint)p)]);
         }
         return (siblings, ChoosePhases(context, place, seenPhases, siblings, notes));
+    }
+
+    private SniffCandidate Tell(SourcePoint source)
+    {
+        var (item, position) = (source.Places[0].Units[0], source.Places[0].Position);
+        var units = source.Places.SelectMany(p => p.Units).ToList();
+        return new SniffCandidate
+        {
+            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, Confidence = ExtractionConfidence.Low, Notes = [source.Note],
+            SniffGuids = [.. units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids)], Packets = [.. units.Select(u => u.First.FirstPacket).Distinct().Order().Take(SniffCandidate.MaxPackets)],
+            Title = $"{item.Name} ({item.Entry}) appears again and again at one point ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map}), {source.Seen} seen",
+            Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, seen = source.Seen }
+        };
     }
 
     /// <summary>The spawn is there, only somewhere else.</summary>
