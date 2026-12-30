@@ -298,9 +298,9 @@ public unsafe partial class SniffEventCollector
                 AddChange(basePacket, SniffEventType.UnitFlagsChanged, guid, scripted, before);
         }
 
-        if (IsChanged(in updated, UpdateFields.UnitNpcFlags, out var npcFlags))
-            // the client gets no zeros of a new object
-            AddChange(basePacket, SniffEventType.NpcFlagsChanged, guid, npcFlags, updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitNpcFlags, 0));
+        // the client gets no zeros of a new object, and the same flags again when a fight begins
+        if (updated.Values.TryGetInt(UpdateFields.UnitNpcFlags, out var npcFlags) && updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitNpcFlags, 0) is var oldNpcFlags && oldNpcFlags != npcFlags)
+            AddChange(basePacket, SniffEventType.NpcFlagsChanged, guid, npcFlags, oldNpcFlags);
         if (IsChanged(in updated, UpdateFields.UnitFaction, out var faction))
             AddChange(basePacket, SniffEventType.FactionChanged, guid, faction, updateObjectFollower.GetInt(guid, UpdateFields.UnitFaction));
         if (IsCreature(guid))
