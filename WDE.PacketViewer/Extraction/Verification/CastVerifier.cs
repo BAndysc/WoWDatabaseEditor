@@ -256,7 +256,7 @@ internal sealed class CastVerifier(CreatureComparison comparison)
         else if (fights.ChangeSpells.Contains(spell))
             part.Differ("It was cast only in the moment in which its faction changed or a passenger left: a step of a scene, and no timer", fights.PacketsOf(spell));
         else if (fights.CommonSpells.Contains(spell))
-            part.Differ("Several creatures cast it in the same moment, again and again: one signal makes all of them cast it, and no timer of its own", fights.PacketsOf(spell));
+            part.CantTell("Several creatures cast it in the same moment, again and again: one signal makes all of them cast it, or their fights began together", fights.PacketsOf(spell));
         else if (fights.SpellsBetweenFights.Contains(spell))
             part.Differ("It was cast only between its fights: when one was over, or right before one began without an enemy in sight", fights.PacketsOf(spell));
         else if (fights.SpellsAfterDeaths.Contains(spell))
