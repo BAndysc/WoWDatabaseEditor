@@ -110,8 +110,10 @@ public class AmbientExtractor : ISniffCandidateExtractor
         var (entry, things) = (record.Entry, record.Actions);
         if (talk is { } partner)
             notes.Insert(0, DraftQuestion.Of(partner.Describe()));
-        else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.Sniffs.Select(s => s.Events), entry) is { } crowd)
+        else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.EmotesAndLines, entry) is { } crowd)
             notes.Insert(0, DraftQuestion.Of(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", emotes.Of(crowd.Emote))));
+        else if (things.ContainsKey(AmbientKey.Emotes) && SynchronousGesture.Find(context.EmotesAndLines, entry) is { } together)
+            notes.Insert(0, DraftQuestion.Of(together.Describe(database.GetCachedCreatureTemplate(together.Partner)?.Name ?? "another creature")));
         else if (things.ContainsKey(AmbientKey.Emotes))
             notes.Add("Emotes can belong to a talk of two creatures: check with sniff_events if they come as answers");
         if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().ToList() is { Count: > 0 } drafted &&

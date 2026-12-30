@@ -136,7 +136,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
         var isTooLittle = causes.Count == 0 && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
         if (isTooLittle)
             notes.Add("Seen too rarely to tell when it does that");
-        var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.Sniffs.Select(s => s.Events), entry, HasCoreScript) : null;
+        var partner = counts.ContainsKey(SniffEventType.Chat) ? SpeakingPartner.Find(context.EmotesAndLines, entry, HasCoreScript) : null;
         if (partner is { } other && database.GetCachedCreatureTemplate(other.Entry) is { } speaker)
             notes.Insert(0, $"{other.Lines} of its {other.All} lines come together with lines of {speaker.Name} ({speaker.Entry}), whose script {speaker.ScriptName} is in the code of the core: probably that one speaks for both");
         if (summon is { } ofPlayer)
@@ -218,7 +218,9 @@ public class CoverageExtractor : ISniffCandidateExtractor
         {
             if (known.Partners.Of(entry) is { } talk)
                 notes.Add(talk.Describe());
-            if (CrowdGesture.Find(context.Sniffs.Select(s => s.Events), entry) is { } crowd)
+            else if (SynchronousGesture.Find(context.EmotesAndLines, entry) is { } together)
+                notes.Add(together.Describe(database.GetCachedCreatureTemplate(together.Partner)?.Name ?? "another creature"));
+            if (CrowdGesture.Find(context.EmotesAndLines, entry) is { } crowd)
                 notes.Add(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", parameters.Named("EmoteParameter", crowd.Emote)));
         }
         if (RoundOf(context, creatures) is { } round)
