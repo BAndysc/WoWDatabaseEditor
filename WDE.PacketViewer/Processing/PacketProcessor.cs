@@ -147,6 +147,20 @@ namespace WowPacketParser.Proto.Processing
                     return Process(in packet.BaseData, in packet.LootResponse);
                 case PacketHolder.KindOneofCase.WorldServerInfo:
                     return Process(in packet.BaseData, in packet.WorldServerInfo);
+                case PacketHolder.KindOneofCase.PetSpells:
+                    return Process(in packet.BaseData, in packet.PetSpells);
+                case PacketHolder.KindOneofCase.SpellCooldown:
+                    return Process(in packet.BaseData, in packet.SpellCooldown);
+                case PacketHolder.KindOneofCase.ItemPushResult:
+                    return Process(in packet.BaseData, in packet.ItemPushResult);
+                case PacketHolder.KindOneofCase.ClientSetSelection:
+                    return Process(in packet.BaseData, in packet.ClientSetSelection);
+                case PacketHolder.KindOneofCase.ExperienceGain:
+                    return Process(in packet.BaseData, in packet.ExperienceGain);
+                case PacketHolder.KindOneofCase.LevelUp:
+                    return Process(in packet.BaseData, in packet.LevelUp);
+                case PacketHolder.KindOneofCase.ClientTextEmote:
+                    return Process(in packet.BaseData, in packet.ClientTextEmote);
                 case PacketHolder.KindOneofCase.Weather:
                     return Process(in packet.BaseData, in packet.Weather);
                 case PacketHolder.KindOneofCase.SpellCombatLog:
@@ -223,5 +237,12 @@ namespace WowPacketParser.Proto.Processing
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketWorldServerInfo packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketPetSpells packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketSpellCooldown packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketItemPushResult packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketClientSetSelection packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketExperienceGain packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketLevelUp packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketClientTextEmote packet) => default;
     }
 }

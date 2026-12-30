@@ -84,8 +84,12 @@ public class SniffReplay
     public bool TransportsPlaced { get; set; }
     /// <summary>Titles of the quests which the server told the client (asked for, or shown in a gossip)</summary>
     public Dictionary<uint, string> QuestNames { get; } = new();
+    /// <summary>What the quests ask for, of those which the client asked about</summary>
+    public Dictionary<uint, SniffQuestObjective[]> QuestObjectives { get; } = new();
     /// <summary>Names of what was looted. Not in the sniff: who shows the replay fills them</summary>
     public Dictionary<(int Item, bool IsCurrency), string> LootNames { get; } = new();
+    /// <summary>Names of what the player did with a text emote (wave, bow...). Filled as the ones of the loot</summary>
+    public Dictionary<uint, string> TextEmoteNames { get; } = new();
 
     // per-guid movement history from the shared WaypointsProcessor (the same segmentation the 2D
     // "sniff paths" exporter uses: combat-filtered Paths -> Segments -> exact spline points + waits).

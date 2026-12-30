@@ -506,9 +506,20 @@ namespace WDE.PacketViewer.Processing.Processors
             return base.Process(in basePacket, in packet);
         }
 
+        private string GetCreditName(uint objectiveType, uint id)
+        {
+            var name = (QuestObjectiveType)objectiveType switch
+            {
+                QuestObjectiveType.Monster or QuestObjectiveType.TalkTo => databaseProvider.GetCachedCreatureTemplate(id)?.Name,
+                QuestObjectiveType.GameObject => databaseProvider.GetCachedGameObjectTemplate(id)?.Name,
+                _ => null
+            };
+            return name == null ? id.ToString() : $"{name} ({id})";
+        }
+
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
         {
-            AppendLine(basePacket, Unpack(packet.Victim), $"Added kill credit {(databaseProvider.GetCachedCreatureTemplate(packet.KillCredit) is { } killCredit ? $"{killCredit.Name} ({packet.KillCredit})" : packet.KillCredit.ToString())} for quest " + GetQuestName(packet.QuestId) + $" ({packet.Count}/{packet.RequiredCount})");
+            AppendLine(basePacket, Unpack(packet.Victim), $"Added credit {GetCreditName(packet.ObjectiveType, packet.KillCredit)} for quest " + GetQuestName(packet.QuestId) + $" ({packet.Count}/{packet.RequiredCount})");
             return base.Process(in basePacket, in packet);
         }
 

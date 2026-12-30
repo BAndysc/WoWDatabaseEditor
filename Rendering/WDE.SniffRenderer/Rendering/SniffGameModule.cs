@@ -52,6 +52,7 @@ public class SniffGameModule : IGameModule
     private ReplayWeather weather = null!;
     private ReplayQuestMarkSystem questMarks = null!;
     private ReplayStatusSystem status = null!;
+    private ReplayQuestMessages questMessages = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly ISpawnsContainer spawnsContainer;
     private readonly ReplacedSpawns replacedSpawns;
@@ -121,6 +122,7 @@ public class SniffGameModule : IGameModule
         speech = new ReplaySpeechSystem(scene, journal);
         spells = new ReplaySpellSystem(scene, gameContext);
         status = new ReplayStatusSystem(scene, gameContext, names);
+        questMessages = new ReplayQuestMessages(scene, names, gameContext.Engine.GameView);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext);
         selectedPath = new ReplaySelectedPath(scene, vehicles, waypointEditorService, gameContext.UiManager);
@@ -133,6 +135,7 @@ public class SniffGameModule : IGameModule
         window.SelectedPath = selectedPath;
         window.VisibilityRing = visibilityRing;
         window.QuestMarks = questMarks;
+        window.QuestMessages = questMessages;
         mapDots = new ReplayMapDots(scene, names, camera, selection);
         worldMapLayers.Add(mapDots);
         mcpBroker.Opened(this, sniffDocument.SniffName);
@@ -409,6 +412,7 @@ public class SniffGameModule : IGameModule
 
     public void RenderGUI()
     {
+        questMessages.Draw();
         window.RenderGUI(selection.Selected);
         uint spellToShow = window.TakeRequestedSpell();
         if (status.DrawSpellLinks() is var clickedInWorld && clickedInWorld != 0)

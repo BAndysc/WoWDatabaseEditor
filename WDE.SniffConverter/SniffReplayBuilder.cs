@@ -200,7 +200,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.QuestGiverQuestComplete or
         PacketHolder.KindOneofCase.QuestComplete or
         PacketHolder.KindOneofCase.QuestFailed or
-        PacketHolder.KindOneofCase.QuestAddKillCredit;
+        PacketHolder.KindOneofCase.QuestAddKillCredit or
+        PacketHolder.KindOneofCase.ItemPushResult or
+        PacketHolder.KindOneofCase.ExperienceGain or
+        PacketHolder.KindOneofCase.LevelUp or
+        PacketHolder.KindOneofCase.ClientTextEmote;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientMove packet)
     {
@@ -638,6 +642,17 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         if (packet.Title.ToString() is { Length: > 0 } title)
             reply.QuestNames[packet.QuestId] = title;
+        if (packet.Objectives.Count > 0)
+        {
+            var objectives = new SniffQuestObjective[packet.Objectives.Count];
+            for (int i = 0; i < objectives.Length; ++i)
+            {
+                ref readonly var objective = ref packet.Objectives.AsSpan()[i];
+                objectives[i] = new SniffQuestObjective((QuestObjectiveType)objective.Type, objective.ObjectId, objective.Amount,
+                    objective.Description.ToString() is { Length: > 0 } description ? description : null);
+            }
+            reply.QuestObjectives[packet.QuestId] = objectives;
+        }
         return base.Process(in basePacket, in packet);
     }
 
@@ -1362,18 +1377,26 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     // the same corpse can be opened again: what was left in it is not new
     private readonly HashSet<(UniversalGuid Loot, uint Place, int Item)> looted = new();
+    // when an item was last seen in something the player opened
+    private readonly Dictionary<int, long> lootedAt = new();
+    // nobody looks at an open corpse for longer
+    private const long LootOpenMs = 60_000;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLootResponse packet)
     {
         List<SniffLootItem>? items = null;
         // new clients have a guid for each part of the loot of a corpse
         var loot = packet.LootObject.IsEmpty() ? packet.Owner : packet.LootObject;
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         foreach (ref readonly var item in packet.Items.AsSpan())
+        {
+            if (!item.IsCurrency)
+                lootedAt[item.Item] = time;
             if (looted.Add((loot, item.ListId, item.Item)))
                 (items ??= new List<SniffLootItem>()).Add(new SniffLootItem(item.Item, item.IsCurrency, item.Quantity));
+        }
         if (items != null || packet.Coins > 0)
         {
-            var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
             reply.PlayerUpdates.AddEvent(time, PlayerUpdate.Looted(basePacket.Number, new SniffLoot(packet.Owner, packet.Coins, (IReadOnlyList<SniffLootItem>?)items ?? [])));
         }
         return base.Process(in basePacket, in packet);
@@ -1407,9 +1430,46 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         return base.Process(in basePacket, in packet);
     }
 
-    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
+    protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        var credit = new SniffQuestCredit((QuestObjectiveType)packet.ObjectiveType, packet.KillCredit, packet.Count, packet.RequiredCount,
+            packet.Victim != null ? *packet.Victim : default);
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestCredit(basePacket.Number, packet.QuestId, credit));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketItemPushResult packet)
+    {
+        // the others of the group get items too
+        if (packet.Item == 0 || !packet.Player.IsEmpty() && !reply.PlayerGuid.IsEmpty() && packet.Player != reply.PlayerGuid)
+            return base.Process(in basePacket, in packet);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        bool fromLoot = lootedAt.TryGetValue(packet.Item, out var opened) && time - opened < LootOpenMs;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.ItemGained(basePacket.Number,
+            new SniffItemGain(new SniffLootItem(packet.Item, false, Math.Max(1, packet.Count)), packet.InInventory, fromLoot)));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketExperienceGain packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (packet.Amount > 0)
+            reply.PlayerUpdates.AddEvent(time, PlayerUpdate.ExperienceGained(basePacket.Number, packet.Amount, packet.Victim));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLevelUp packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.LevelGained(basePacket.Number, packet.Level));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientTextEmote packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.TextEmote(basePacket.Number, (uint)packet.TextEmote, packet.Target));
         return base.Process(in basePacket, in packet);
     }
 

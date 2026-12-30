@@ -34,14 +34,32 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
         this.parameterFactory = parameterFactory;
     }
 
-    private void FindLootNames(SniffReplay replay)
+    // the ones which are only in the tables of the client
+    private void FindNames(SniffReplay replay)
     {
         for (int i = 0; i < replay.PlayerUpdates.Count; ++i)
-            if (replay.PlayerUpdates.GetEntry(i).Value.Loot is { } loot)
+        {
+            var update = replay.PlayerUpdates.GetEntry(i).Value;
+            if (update.Loot is { } loot)
                 foreach (var item in loot.Items)
-                    if (parameterFactory.Factory(item.IsCurrency ? "CurrencyTypeParameter" : "ItemParameter").Items is { } names && names.TryGetValue(item.Item, out var name))
-                        replay.LootNames[(item.Item, item.IsCurrency)] = name.Name;
+                    FindLootName(replay, item.Item, item.IsCurrency);
+            if (update.Gain is { } gain)
+                FindLootName(replay, gain.Item.Item, gain.Item.IsCurrency);
+            if (update.Credit is { Type: QuestObjectiveType.Item or QuestObjectiveType.Currency } credit)
+                FindLootName(replay, (int)credit.ObjectId, credit.Type == QuestObjectiveType.Currency);
+            if (update.UpdateKind == PlayerUpdateKind.TextEmote && FindName("TextEmoteParameter", update.TextEmoteId) is { } emote)
+                replay.TextEmoteNames[update.TextEmoteId] = emote;
+        }
     }
+
+    private void FindLootName(SniffReplay replay, int item, bool isCurrency)
+    {
+        if (FindName(isCurrency ? "CurrencyTypeParameter" : "ItemParameter", item) is { } name)
+            replay.LootNames[(item, isCurrency)] = name;
+    }
+
+    private string? FindName(string parameter, long value) =>
+        parameterFactory.Factory(parameter).Items is { } names && names.TryGetValue(value, out var option) ? option.Name : null;
 
     /// <summary>What the filter of the sniff leaves out is not replayed, but it tells how those who are replayed look,
     /// where they are and on what they ride.</summary>
@@ -51,7 +69,7 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
     {
         var filter = packetDocumentViewModel is { DisableFilters: false } ? packetDocumentViewModel.FilterData : null;
         var reply = BuildReplay(guid => filter?.ExcludedEntries?.Contains(guid.Entry) == true || filter?.ExcludedGuids?.Contains(guid) == true);
-        FindLootNames(reply);
+        FindNames(reply);
         return Task.FromResult<IDocument>(containerProvider.Resolve<FakeSniffDocumentViewModel>((typeof(SniffReplay), reply), (typeof(PacketDocumentViewModel), packetDocumentViewModel)));
     }
 }

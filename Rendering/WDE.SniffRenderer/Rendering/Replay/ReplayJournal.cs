@@ -37,6 +37,7 @@ public sealed class ReplayJournal
     private static readonly Vector4 CastColor = new(0.55f, 0.75f, 1, 1);
     private static readonly Vector4 QuestColor = new(1, 0.85f, 0.3f, 1);
     private static readonly Vector4 LootColor = new(0.6f, 0.9f, 0.55f, 1);
+    private static readonly Vector4 ExperienceColor = new(0.72f, 0.6f, 1, 1);
     private static readonly Vector4 PlayerColor = new(0.85f, 0.85f, 0.88f, 1);
 
     private readonly SniffReplay replay;
@@ -106,12 +107,18 @@ public sealed class ReplayJournal
         }
     }
 
-    private static bool IsTold(in PlayerUpdate update) => update.UpdateKind != PlayerUpdateKind.None && (update.UpdateKind != PlayerUpdateKind.Looted || update.Loot != null);
+    private static bool IsTold(in PlayerUpdate update) => update.UpdateKind != PlayerUpdateKind.None && update.UpdateKind switch
+    {
+        PlayerUpdateKind.Looted => update.Loot != null,
+        PlayerUpdateKind.ItemGained => update.Gain is { FromLoot: false }, // the line of the loot has it
+        _ => true
+    };
 
     private static Vector4 ColorOf(PlayerUpdateKind kind) => kind switch
     {
-        PlayerUpdateKind.QuestAccepted or PlayerUpdateKind.QuestCompleted or PlayerUpdateKind.QuestRewarded or PlayerUpdateKind.QuestFailed => QuestColor,
-        PlayerUpdateKind.Looted => LootColor,
+        PlayerUpdateKind.QuestAccepted or PlayerUpdateKind.QuestCompleted or PlayerUpdateKind.QuestRewarded or PlayerUpdateKind.QuestFailed or PlayerUpdateKind.QuestCredit => QuestColor,
+        PlayerUpdateKind.Looted or PlayerUpdateKind.ItemGained => LootColor,
+        PlayerUpdateKind.ExperienceGained or PlayerUpdateKind.LevelGained => ExperienceColor,
         _ => PlayerColor
     };
 
@@ -125,6 +132,11 @@ public sealed class ReplayJournal
         PlayerUpdateKind.UseItem => $"Used item and cast spell: {names.OfSpell(update.SpellId)} ({update.SpellId})",
         PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject)}",
         PlayerUpdateKind.Looted => DescribeLoot(update.Loot!),
+        PlayerUpdateKind.QuestCredit => $"{names.OfCredit(update.QuestId, update.Credit!)} ({names.OfQuest(update.QuestId)}, {update.QuestId})",
+        PlayerUpdateKind.ItemGained => $"Got {names.OfLoot(update.Gain!.Item)} ({update.Gain.Item.Item}){(update.Gain.Item.Count > 1 ? " x" + update.Gain.Item.Count : "")}",
+        PlayerUpdateKind.ExperienceGained => update.GameObject.IsEmpty() ? $"{update.Amount} experience" : $"{update.Amount} experience for {names.WithEntry(update.GameObject)}",
+        PlayerUpdateKind.LevelGained => $"Reached level {update.Amount}",
+        PlayerUpdateKind.TextEmote => update.GameObject.IsEmpty() ? $"Emote: {names.OfTextEmote(update.TextEmoteId)}" : $"Emote: {names.OfTextEmote(update.TextEmoteId)} at {names.WithEntry(update.GameObject)}",
         _ => ""
     };
 

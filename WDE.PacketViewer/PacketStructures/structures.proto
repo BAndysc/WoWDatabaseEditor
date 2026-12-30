@@ -104,6 +104,13 @@ message PacketHolder {
     PacketQuestGiverQuestDetails questGiverQuestDetails = 64;
     PacketLootResponse lootResponse = 65;
     PacketWorldServerInfo worldServerInfo = 66;
+    PacketPetSpells petSpells = 67;
+    PacketSpellCooldown spellCooldown = 68;
+    PacketItemPushResult itemPushResult = 69;
+    PacketClientSetSelection clientSetSelection = 70;
+    PacketExperienceGain experienceGain = 71;
+    PacketLevelUp levelUp = 72;
+    PacketClientTextEmote clientTextEmote = 73;
   }
 }
 
@@ -906,6 +913,8 @@ message PacketQuestAddKillCredit {
   uint32 count = 3;
   uint32 requiredCount = 4;
   optional UniversalGuid victim = 5;
+  // as the type of an objective
+  uint32 objectiveType = 6;
 }
 
 message PacketClientUseItem {
@@ -1058,9 +1067,20 @@ enum MeleeVictimState {
   MeleeVictimDeflect = 8;
 }
 
+message QueryQuestObjective {
+  // 0 - kill or credit of a creature, 1 - item, 2 - gameobject, 3 - talk to a creature...
+  uint32 type = 1;
+  // a creature, an item...
+  int32 objectId = 2;
+  int32 amount = 3;
+  // empty - named after the object
+  string description = 4;
+}
+
 message PacketQueryQuestResponse {
   uint32 questId = 1;
   string title = 2;
+  repeated QueryQuestObjective objectives = 3;
 }
 
 message PacketAttackerStateUpdate {
@@ -1188,4 +1208,72 @@ message PacketWorldServerInfo {
   uint32 difficultyId = 1;
   // 4.3.4: difficultyId is from 0 - normal, 1 - heroic, or 0, 1 - raid of 10, 25, 2, 3 - the same on heroic
   bool isIndex = 2;
+}
+
+message PetActionButton {
+  uint32 position = 1;
+  // a spell on bars of vehicles: 8 and more, 1 | 0x80 | 0x40 - a spell, 6 - how it reacts, 7 - a command (spell is which one)
+  uint32 kind = 2;
+  uint32 spell = 3;
+}
+
+message SpellCooldownEntry {
+  uint32 spell = 1;
+  // in milliseconds
+  uint32 duration = 2;
+}
+
+// The bar of a pet or of a vehicle, or of who is possessed
+message PacketPetSpells {
+  // empty - the player has no such bar any more
+  UniversalGuid pet = 1;
+  repeated PetActionButton buttons = 2;
+  repeated SpellCooldownEntry cooldowns = 3;
+}
+
+enum SpellCooldownKind {
+  // for as long as the duration says
+  CooldownTold = 0;
+  // for as long as the data of the spell says
+  CooldownBegins = 1;
+  CooldownCleared = 2;
+}
+
+message PacketSpellCooldown {
+  // empty - the player, or its pet when ofPet
+  UniversalGuid unit = 1;
+  bool ofPet = 2;
+  SpellCooldownKind kind = 3;
+  repeated SpellCooldownEntry cooldowns = 4;
+}
+
+// The player gets an item
+message PacketItemPushResult {
+  UniversalGuid player = 1;
+  int32 item = 2;
+  uint32 count = 3;
+  uint32 inInventory = 4;
+  // made by a spell
+  bool created = 5;
+}
+
+// The player targets somebody
+message PacketClientSetSelection {
+  UniversalGuid target = 1;
+}
+
+message PacketExperienceGain {
+  UniversalGuid victim = 1;
+  uint32 amount = 2;
+}
+
+message PacketLevelUp {
+  uint32 level = 1;
+}
+
+// The player waves, bows...
+message PacketClientTextEmote {
+  UniversalGuid target = 1;
+  // a row of EmotesText.dbc
+  int32 textEmote = 2;
 }

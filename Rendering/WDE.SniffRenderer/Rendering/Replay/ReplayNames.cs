@@ -52,6 +52,33 @@ public sealed class ReplayNames
         return string.IsNullOrEmpty(name) ? "Spell " + spell : name;
     }
 
+    /// <summary>How far the player is with a quest: "Wolf slain: 3/8"</summary>
+    public string OfCredit(uint quest, SniffQuestCredit credit)
+    {
+        var text = DescriptionOf(quest, credit) ?? credit.Type switch
+        {
+            QuestObjectiveType.Monster => OfCreature(credit.ObjectId) + " slain",
+            QuestObjectiveType.TalkTo => OfCreature(credit.ObjectId),
+            QuestObjectiveType.GameObject => OfGameObject(credit.ObjectId),
+            QuestObjectiveType.Item => OfLoot(new SniffLootItem((int)credit.ObjectId, false, 1)),
+            QuestObjectiveType.Currency => OfLoot(new SniffLootItem((int)credit.ObjectId, true, 1)),
+            QuestObjectiveType.LearnSpell => OfSpell(credit.ObjectId),
+            _ => OfQuest(quest)
+        };
+        return credit.Required > 0 ? $"{text}: {credit.Count}/{credit.Required}" : text;
+    }
+
+    private string? DescriptionOf(uint quest, SniffQuestCredit credit)
+    {
+        if (replay.QuestObjectives.TryGetValue(quest, out var objectives))
+            foreach (var objective in objectives)
+                if (objective.Type == credit.Type && objective.ObjectId == credit.ObjectId)
+                    return objective.Description;
+        return null;
+    }
+
+    public string OfTextEmote(uint textEmote) => replay.TextEmoteNames.GetValueOrDefault(textEmote) ?? "Emote " + textEmote;
+
     public string OfLoot(SniffLootItem item) =>
         replay.LootNames.GetValueOrDefault((item.Item, item.IsCurrency)) ?? (item.IsCurrency ? "currency" : "item");
 }

@@ -10,5 +10,10 @@ public enum PlayerUpdateKind
     GossipSelected,
     UseItem,
     UseGameObject,
-    Looted
+    Looted,
+    QuestCredit,
+    ItemGained,
+    ExperienceGained,
+    LevelGained,
+    TextEmote
 }

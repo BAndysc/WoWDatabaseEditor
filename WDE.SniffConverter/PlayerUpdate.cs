@@ -23,13 +23,26 @@ public readonly record struct PlayerUpdate
 
     public static PlayerUpdate Looted(int packetId, SniffLoot loot) => new(packetId, PlayerUpdateKind.Looted) { Loot = loot };
 
+    public static PlayerUpdate QuestCredit(int packetId, uint questId, SniffQuestCredit credit) => new(packetId, PlayerUpdateKind.QuestCredit, questId, guid: credit.Victim) { Credit = credit };
+    public static PlayerUpdate ItemGained(int packetId, SniffItemGain gain) => new(packetId, PlayerUpdateKind.ItemGained) { Gain = gain };
+    public static PlayerUpdate ExperienceGained(int packetId, uint amount, UniversalGuid victim) => new(packetId, PlayerUpdateKind.ExperienceGained, amount, guid: victim);
+    public static PlayerUpdate LevelGained(int packetId, uint level) => new(packetId, PlayerUpdateKind.LevelGained, level);
+    public static PlayerUpdate TextEmote(int packetId, uint textEmote, UniversalGuid target) => new(packetId, PlayerUpdateKind.TextEmote, textEmote, guid: target);
+
     private readonly uint number;
 
     public int PacketId { get; }
     public PlayerUpdateKind UpdateKind { get; }
     public uint QuestId => number;
     public uint SpellId => number;
+    /// <summary>How much experience, or which level</summary>
+    public uint Amount => number;
+    /// <summary>A row of EmotesText.dbc</summary>
+    public uint TextEmoteId => number;
     public string? Text { get; }
+    /// <summary>What was used, killed or waved at</summary>
     public UniversalGuid GameObject { get; init; }
     public SniffLoot? Loot { get; private init; }
+    public SniffQuestCredit? Credit { get; private init; }
+    public SniffItemGain? Gain { get; private init; }
 }

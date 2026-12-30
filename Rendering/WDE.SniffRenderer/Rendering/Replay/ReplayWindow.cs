@@ -34,6 +34,7 @@ public sealed class ReplayWindow
     public ReplaySelectedPath? SelectedPath;
     public ReplayVisibilityRing? VisibilityRing;
     public ReplayQuestMarkSystem? QuestMarks { get; set; }
+    public ReplayQuestMessages? QuestMessages { get; set; }
     private readonly ReplayDatabaseSpawns databaseSpawns;
     // in the order of DatabaseSpawnsShown
     private static ReadOnlySpan<byte> DatabaseSpawnsNames => "Those the sniff doesn't have\0All\0None\0"u8;
@@ -215,6 +216,8 @@ public sealed class ReplayWindow
                 if (ImGui.Checkbox("Marks of quests as the player had them"u8, ref showMarks))
                     QuestMarks.Shown = showMarks;
             }
+            if (QuestMessages != null)
+                ImGui.Checkbox("How the player gets on with quests"u8, ref QuestMessages.Enabled);
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
             if (SelectedPath != null)
                 ImGui.Checkbox("The way of the one who is selected"u8, ref SelectedPath.Enabled);

@@ -36,6 +36,29 @@ public class ReplayJournalTests
     }
 
     [Test]
+    public void AnItemOfALootIsToldOnce()
+    {
+        var wolf = SniffPackets.Creature(299, 5);
+        var replay = new SniffPackets()
+            .Create(0, wolf, 100, 100, 10)
+            .Add(1000, p =>
+            {
+                p.LootResponse = new Written.PacketLootResponse { Owner = wolf };
+                p.LootResponse.Items.Add(new Written.LootItem { Item = 50, Quantity = 1 });
+            })
+            .Add(1500, p => p.ItemPushResult = new Written.PacketItemPushResult { Item = 50, Count = 1 })
+            .Add(2000, p => p.ItemPushResult = new Written.PacketItemPushResult { Item = 60, Count = 2 })
+            .Add(3000, p => p.ExperienceGain = new Written.PacketExperienceGain { Victim = wolf, Amount = 30 })
+            .Build();
+        var journal = Journal(replay);
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
+        {
+            "Loot of unknown (299): item (50)", "Got item (60) x2", "30 experience for unknown (299)"
+        }));
+    }
+
+    [Test]
     public void OnlyTheLinesWhichAreSeenAreLookedFor()
     {
         var layout = new ChatLineLayout();
