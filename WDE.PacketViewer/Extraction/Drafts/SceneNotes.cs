@@ -148,11 +148,17 @@ public static class SceneNotes
         var summons = actors.Select(a => objects.GetValueOrDefault(a)).Where(o => o?.CreatedBySpell is > 0).Select(o => (o!.Entry, o.CreatedBySpell)).ToHashSet();
         var others = new Dictionary<ActorHabit<string>, SniffEvent>();
         var fighters = new HashSet<string>();
+        var partners = new HashSet<string>();
         foreach (var e in events)
         {
             if (e.Packet > toPacket)
                 break;
-            if (e.Packet < fromPacket || e.Guid is not { } guid || !e.IsOfCreature || actors.Contains(guid))
+            if (e.Packet >= fromPacket && PartnerOf(e, actors) is { } partner && objects.TryGetValue(partner, out var found) && found is { IsCreature: true, SummonedByPlayer: false }
+                // (whom the player controls takes the side of the player)
+                && (e.Guid != partner || found.BarSpells.Count == 0) && IsNear(found) && partners.Add(partner))
+                yield return $"{found.Entry} ({partner}) is no actor, but {(e.Guid == partner ? $"its faction changes to {e.Id}" : $"{e.Entry} speaks to it")} at {e.TimeMs - startMs} ms (packet {e.Packet}): " +
+                    "add it to the actors, else the draft lacks what it does";
+            if (e.Packet < fromPacket || e.Guid is not { } guid || !e.IsOfCreature || actors.Contains(guid) || partners.Contains(guid))
                 continue;
             if (e.InCombat == true || e.Type is SniffEventType.CombatEnter or SniffEventType.Death)
                 fighters.Add(guid);
@@ -170,6 +176,14 @@ public static class SceneNotes
             yield return $"{e.Entry} ({e.Guid}) is no actor, but it is close to them and does something unusual at {e.TimeMs - startMs} ms " +
                 $"({e.Type}{(e.Spell is { } spell ? $" {spell}" : "")}, packet {e.Packet}): add it to the actors if it belongs to the scene";
     }
+
+    /// <summary>Who takes part even when it fights, as the actors do: one of them speaks to it, or it changes sides together with one.</summary>
+    private static string? PartnerOf(SniffEvent e, IReadOnlySet<string> actors) => e switch
+    {
+        { Type: SniffEventType.Chat, Guid: { } speaker, Target: { } listener } when actors.Contains(speaker) && !actors.Contains(listener) => listener,
+        { Type: SniffEventType.FactionChanged, Guid: { } own } when !actors.Contains(own) => own,
+        _ => null
+    };
 
     /// <summary>Creatures which are only there for the scene, and are no actors: the draft doesn't summon them.</summary>
     /// <param name="spawns">their spawns</param>

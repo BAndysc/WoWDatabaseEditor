@@ -57,6 +57,19 @@ public class SceneNotesTests
         Assert.That(SceneNotes.OfOthersNearby(events, objects, new HashSet<string> { "a" }, 10, 20, 1000).Any(), Is.EqualTo(isTold));
     }
 
+    [TestCase(SniffEventType.Chat, "a", "b", 1)]
+    [TestCase(SniffEventType.Chat, "a", null, 0)]
+    [TestCase(SniffEventType.FactionChanged, "b", null, 1)]
+    [TestCase(SniffEventType.Emote, "b", null, 0, Description = "what enemies do in their fights is no part of the scene")]
+    public void APartnerIsToldAlsoWhenItFights(SniffEventType type, string guid, string? target, int notes)
+    {
+        static SniffObjectInfo At(string guid, float x) => new() { Guid = guid, Entry = (uint)x, ObjectType = UniversalHighGuid.Creature, FirstPosition = [x, 0, 0] };
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = At("a", 1), ["b"] = At("b", 10) };
+        SniffEvent[] events = [new() { Type = SniffEventType.CombatEnter, Guid = "b", Packet = 10, ObjectType = UniversalHighGuid.Creature },
+            new() { Type = type, Guid = guid, Target = target, Packet = 11, TimeMs = 1000, ObjectType = UniversalHighGuid.Creature }];
+        Assert.That(SceneNotes.OfOthersNearby(events, objects, new HashSet<string> { "a" }, 10, 20, 0).Count(), Is.EqualTo(notes));
+    }
+
     [Test]
     public void TheSpellsWhichTheActorsAnswerAreOneNote()
     {
