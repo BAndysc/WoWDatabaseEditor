@@ -46,12 +46,19 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
     {
         if (targets == null)
             return;
+        var unseen = new UnseenSpellTargets(database, spells, check, targets,
+            context.Sniffs.SelectMany(s => s.Objects.Values).Select(SpellTargetFinder.EntryOf).OfType<SpellTargetEntry>().ToHashSet());
         var creatures = context.Creatures.ToLookup(c => c.GuidString).ToDictionary(c => c.Key, c => c.First());
         foreach (var seen in SpellTargetFinder.Find(context.Sniffs, spells).OrderBy(s => s.Spell))
         {
             token.ThrowIfCancellationRequested();
             if (spells.IsOnlyCredit(seen.Spell) && !context.IncludeExisting)
                 continue;
+            if ((context.OnlyEntry is not { } wanted || seen.Casters.Contains(wanted)) && await unseen.Suggest(seen) is { } place)
+            {
+                result.Add(place);
+                continue;
+            }
             if (context.OnlyEntry is { } only && !seen.Casters.Contains(only) && !seen.Hits.ContainsKey(new SpellTargetEntry(SpellTargetKind.Creature, only))
                 || await check.Compare(seen) is not { } compared)
                 continue;

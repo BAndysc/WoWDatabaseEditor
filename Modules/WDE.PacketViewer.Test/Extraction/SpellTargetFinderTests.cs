@@ -53,6 +53,18 @@ public class SpellTargetFinderTests
         Assert.That(seen.Hits.Keys.Single().Entry, Is.EqualTo(26270));
     }
 
+    [TestCase(1.5f, 1, Description = "it stands somewhere else")]
+    [TestCase(0.5f, 0, Description = "it is the target")]
+    public void ASpellCanGoToSomebodyWhomPlayersCantSee(float away, int emptyPlaces)
+    {
+        var sniff = SceneDoubtsTests.NewSniff();
+        sniff.Objects[new UniversalGuid { Entry = 1 }] = new SniffObjectInfo { Guid = "other", Entry = 7, ObjectType = UniversalHighGuid.Creature, Map = 648, FirstPosition = [10 + away, 0, 0], LastPacket = 100 };
+        foreach (var packet in new[] { 5, 50 })
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "player", Packet = packet, Map = 648, Targets = ["player"], Position = [10, 0, 0] });
+        var seen = SpellTargetFinder.Find([sniff], Spells((SpellTarget.DestNearbyEntry, SpellTarget.NoTarget))).Single();
+        Assert.That((seen.EmptyPlaces.Count, seen.Hits.Count), Is.EqualTo((emptyPlaces, 1 - emptyPlaces)));
+    }
+
     private static IDbcSpellService Spells(params (SpellTarget, SpellTarget)[] effects)
     {
         var spells = Substitute.For<IDbcSpellService>();

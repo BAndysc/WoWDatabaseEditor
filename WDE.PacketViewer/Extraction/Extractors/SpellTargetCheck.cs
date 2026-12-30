@@ -86,6 +86,9 @@ public class SpellTargetCheck
                               ? $"The database only lets {spells.Named(seen.Spell)} hit {string.Join(", ", check.Known.Targets.Take(MaxShown).Select(Describe))}: none of them was hit here. "
                               : $"{spells.Named(seen.Spell)} looks for its targets by their entry, but the database does not say which one: {EffectOf(seen.Search)}. ") +
                           $"In the sniff it hit {string.Join(", ", check.Hits.Take(MaxShown).Select(h => Describe(h.Target)))}: sniff_apply_candidates with '{check.Id}' adds that");
+            else if (seen is { Hits.Count: 0, EmptyPlaces: [var place] } && (await targets.GetTargets(seen.Spell)).IsEmpty && (await database.GetSpellScriptNames((int)seen.Spell)).Count == 0)
+                notes.Add($"{spells.Named(seen.Spell)} goes to somebody at {SpellPlaceExtractor.Describe(place)} whom players can't see, and the database does not say whom: {EffectOf(seen.Search)}. " +
+                          "Put an invisible trigger creature there and let the spell look for its entry, or set the place in a script of the spell");
         return notes;
     }
 

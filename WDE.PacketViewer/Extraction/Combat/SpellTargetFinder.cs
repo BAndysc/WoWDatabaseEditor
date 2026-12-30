@@ -51,6 +51,8 @@ public sealed class SeenSpellTargets
     public Dictionary<SpellTargetEntry, int> Hits { get; } = new();
     /// <summary>It has no list of targets, only a place: they stood there.</summary>
     public bool IsFoundByPlace { get; set; }
+    /// <summary>Where it went though the client knew nobody there, each place once: its target is invisible, or a script of the server chooses the place.</summary>
+    public List<SpellPlace> EmptyPlaces { get; } = [];
     /// <summary>An area spell which left out others of the same entry, though they stood closer to the caster: a script or a limit of the spell chooses.</summary>
     public HashSet<SpellTargetEntry> OnlySome { get; } = [];
     public HashSet<uint> Casters { get; } = new();
@@ -117,8 +119,15 @@ public static class SpellTargetFinder
             }
         if (!seen.Search.IsNearby)
             seen.OnlySome.UnionWith(hits.Where(entry => LeftOutCloser(entry, cast, objects)));
-        if (hits.Count > 0 || !seen.Search.IsNearby || cast.Position is not { } place || StandsAt(place, cast, objects, summoned) is not { } there)
+        if (hits.Count > 0 || !seen.Search.IsNearby || cast.Position is not { } place)
             return;
+        if (StandsAt(place, cast, objects, summoned) is not { } there)
+        {
+            var empty = new SpellPlace(cast.Map ?? 0, new Vector3(place[0], place[1], place[2]), cast.Orientation ?? 0);
+            if (cast.Map != null && !seen.EmptyPlaces.Exists(p => SpellPlaceFinder.IsSame(p, empty)))
+                seen.EmptyPlaces.Add(empty);
+            return;
+        }
         seen.Hits[there] = seen.Hits.GetValueOrDefault(there) + 1;
         seen.IsFoundByPlace = true;
     }
@@ -162,7 +171,8 @@ public static class SpellTargetFinder
         _ => null
     };
 
-    private static SpellTargetEntry? EntryOf(SniffObjectInfo item) => item switch
+    /// <returns>null = a spell can't look for it</returns>
+    internal static SpellTargetEntry? EntryOf(SniffObjectInfo item) => item switch
     {
         { IsCreature: true, Entry: > 0 } => new SpellTargetEntry(SpellTargetKind.Creature, item.Entry),
         { ObjectType: UniversalHighGuid.GameObject, Entry: > 0 } => new SpellTargetEntry(SpellTargetKind.GameObject, item.Entry),

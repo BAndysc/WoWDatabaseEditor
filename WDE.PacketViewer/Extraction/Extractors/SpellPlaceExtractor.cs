@@ -71,5 +71,5 @@ public class SpellPlaceExtractor : ISniffCandidateExtractor
         };
     }
 
-    private static string Describe(SpellPlace place) => $"{place.Position.X:0.#} {place.Position.Y:0.#} {place.Position.Z:0.#} on map {place.Map}";
+    internal static string Describe(SpellPlace place) => $"{place.Position.X:0.#} {place.Position.Y:0.#} {place.Position.Z:0.#} on map {place.Map}";
 }
