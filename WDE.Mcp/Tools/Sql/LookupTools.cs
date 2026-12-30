@@ -35,16 +35,20 @@ public sealed class TextSearchOutput
 {
     public required List<string> SearchedTables { get; init; }
     public required List<TextMatchDto> Matches { get; init; }
+    [Description("What was not searched, and why. Omitted = nothing was left out")]
+    public string? Note { get; init; }
 }
 
 [AutoRegister]
 [SingleInstance]
 public class TextSearchTool : SqlToolBase<TextSearchInput, TextSearchOutput>
 {
+    private const string BroadcastTexts = "broadcast_text";
+
     // every table that holds texts NPCs say or show, across the supported cores - only the existing ones are searched
     private static readonly string[] CandidateTables =
     {
-        "broadcast_text", "creature_text", "dbscript_string", "creature_ai_texts", "script_texts", "custom_texts",
+        BroadcastTexts, "creature_text", "dbscript_string", "creature_ai_texts", "script_texts", "custom_texts",
         "gossip_texts", "npc_text", "gossip_menu_option", "page_text", "quest_template", "quest_offer_reward",
         "quest_request_items", "quest_details", "quest_greeting", "points_of_interest"
     };
@@ -61,6 +65,7 @@ public class TextSearchTool : SqlToolBase<TextSearchInput, TextSearchOutput>
             throw new McpToolException("Text is empty");
         var searched = new List<string>();
         var matches = new List<TextMatchDto>();
+        var isHotfixConnected = true;
         // the world database, and the hotfix one where it is connected (TrinityCore master keeps broadcast_text there)
         foreach (var kind in new[] { McpDatabaseKind.World, McpDatabaseKind.Hotfix })
         {
@@ -71,12 +76,18 @@ public class TextSearchTool : SqlToolBase<TextSearchInput, TextSearchOutput>
             }
             catch (McpToolException) when (kind == McpDatabaseKind.Hotfix)
             {
+                isHotfixConnected = false;
                 continue;
             }
             var prefix = kind == McpDatabaseKind.Hotfix ? "hotfix." : "";
             await SearchDatabase(executor, prefix, input, searched, matches, token);
         }
-        return new TextSearchOutput { SearchedTables = searched, Matches = matches };
+        return new TextSearchOutput
+        {
+            SearchedTables = searched, Matches = matches,
+            Note = searched.Exists(table => table.EndsWith(BroadcastTexts, StringComparison.Ordinal)) ? null
+                : $"{BroadcastTexts} was not searched: the world database does not have it, and {(isHotfixConnected ? "the hotfix database neither" : "no hotfix database is connected (TrinityCore master has it there)")}"
+        };
     }
 
     private async Task SearchDatabase((Func<string, Task<IDatabaseSelectResult>> select, Func<string, Task> execute, Func<Task<IList<string>>> tables, Func<string, Task<IList<MySqlDatabaseColumn>>> columns) executor,

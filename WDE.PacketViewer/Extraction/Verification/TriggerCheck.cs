@@ -116,6 +116,8 @@ public sealed record TriggerCheck
     private const int NearMs = 5000;
     /// <summary>Later than this it is no matter of the network.</summary>
     private const int LateMs = 1500;
+    /// <summary>The client is told some things later than they happen, e.g. a spawn after its first line.</summary>
+    private const int ToldLaterMs = 500;
     /// <summary>In percent: what is seen is rounded, and told later.</summary>
     private const int HealthTolerance = 1;
 
@@ -162,6 +164,26 @@ public sealed record TriggerCheck
             Result = same != null ? VerificationResult.Confirmed
                 : sameKind != null || trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.AreaTrigger or SceneTriggerKind.LowHealth or SceneTriggerKind.SpellEvent)
                 ? VerificationResult.Differs : VerificationResult.CantTell
+        };
+    }
+
+    /// <summary>What a script does can't come before its start: then something else started it, even when its own start happened soon after.</summary>
+    /// <param name="trigger">of the script</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="mainActor">who has the script</param>
+    /// <param name="actors">of the scene</param>
+    /// <param name="sceneMs">the first step of the scene</param>
+    /// <param name="startMs">when the start of the script happened</param>
+    /// <param name="lastStepMs">the last step of the script which was seen, null = none</param>
+    public TriggerCheck WhenAllComesBefore(ScriptedTrigger trigger, IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long sceneMs, long startMs, long? lastStepMs)
+    {
+        if (Result != VerificationResult.Confirmed || !trigger.StartsAtOnce || startMs - lastStepMs is not (> ToldLaterMs and var early))
+            return this;
+        var real = SceneTrigger.Find(events, mainActor, actors, sceneMs)?.Description;
+        return this with
+        {
+            Result = VerificationResult.Differs, Sniff = real,
+            Why = $"All what the script does was seen before that, the last step {early.Seconds()} before: something else starts it{(real == null ? "" : $". Right before the scene: {real}")}"
         };
     }
 

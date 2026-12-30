@@ -32,6 +32,18 @@ public class TriggerCheckTests
         Assert.That(TriggerCheck.Of(trigger, [Event(SniffEventType.QuestAccept, Start - delay, Quest)], Actor, Start, slack).Result, Is.EqualTo(expected));
     }
 
+    [TestCase(1400, VerificationResult.Differs)]
+    [TestCase(200, VerificationResult.Confirmed, Description = "the packet came later")]
+    [TestCase(-3000, VerificationResult.Confirmed)]
+    public void NothingStartsWhatWasBeforeIt(int beforeMs, VerificationResult expected)
+    {
+        const uint finished = 99;
+        var trigger = new ScriptedTrigger(SceneTriggerKind.QuestAccept, Quest);
+        List<SniffEvent> events = [Event(SniffEventType.QuestReward, Start - 2000, finished), Event(SniffEventType.QuestAccept, Start, Quest)];
+        var check = TriggerCheck.Of(trigger, events, Actor, Start).WhenAllComesBefore(trigger, events, Actor, new HashSet<string> { Actor }, Start - 1400, Start, Start - beforeMs);
+        Assert.That((check.Result, check.Sniff), Is.EqualTo((expected, expected == VerificationResult.Differs ? $"quest {finished} is rewarded" : null)));
+    }
+
     [TestCase(60000, false, false, true)]
     [TestCase(35000, false, false, false)]
     [TestCase(60000, false, true, false, Description = "a fight stops the timer")]

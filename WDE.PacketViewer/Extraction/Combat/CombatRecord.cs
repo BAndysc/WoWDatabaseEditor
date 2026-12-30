@@ -78,7 +78,7 @@ public sealed class CombatRecord
     public string? SurrenderNote => Surrenders is [var first, ..] && Surrenders.MinBy(s => s.Yards ?? float.MaxValue) is var closest
         ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: {(first.Faction is { } faction ? $"it takes the faction {faction}" : "players can't attack it any more")} (packets " +
             $"{string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
-          $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {closest.Packet} - {closest.LastPacket} with the actor {closest.Guid} drafts it"
+          $"Only the scene tools draft and check that: when its script does not have it yet, take sniff_scene_draft of the packets {closest.Packet} - {closest.LastPacket} with the actor {closest.Guid}"
         : null;
     private const int MaxShownSurrenders = 3;
     /// <summary>In which moments each spell was cast.</summary>
