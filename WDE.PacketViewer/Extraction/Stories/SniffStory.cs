@@ -49,5 +49,5 @@ public interface IStoryDatabase
     /// <summary>Of a kind of suggestions</summary>
     string Kind(string kind);
     /// <summary>A script of the database says the line already.</summary>
-    bool IsScripted(string line);
+    bool IsScripted(LineOfCreature line);
 }

@@ -22,7 +22,7 @@ public class StoryBuilderTests
         public string Object(uint entry, bool isGameObject) => $"npc{entry}";
         public string Spell(uint spell) => $"spell{spell}";
         public string Kind(string kind) => kind;
-        public bool IsScripted(string line) => line.StartsWith(Known);
+        public bool IsScripted(LineOfCreature line) => line.Text.StartsWith(Known);
     }
 
     /// <summary>How a line begins which a script of the database says.</summary>

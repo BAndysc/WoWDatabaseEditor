@@ -27,8 +27,7 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
-    private readonly ISniffScriptUsageProvider? scriptUsage;
-    private readonly ILinesOfOthersProvider? linesOfOthers;
+    private readonly ScriptedLines scriptedLines;
     private readonly SceneStartReader starts;
     private readonly SilentAnswerReader silentAnswers;
     private readonly SurrenderReader surrenders;
@@ -43,8 +42,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         silentAnswers = new SilentAnswerReader(database, spells, questSpells.FirstOrDefault());
         surrenders = new SurrenderReader(database, new CombatObserver(database, spells), scripts.FirstOrDefault());
         departures = new DepartureReader(database, spells);
-        this.scriptUsage = scriptUsage.FirstOrDefault();
-        this.linesOfOthers = linesOfOthers.FirstOrDefault();
+        scriptedLines = new ScriptedLines(database, scriptUsage.FirstOrDefault(), linesOfOthers.FirstOrDefault());
     }
 
     public const string KindName = "scene";
@@ -60,7 +58,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             scenes.AddRange(SceneFinder.Find(sniff.Events, sniff.Objects.Values, i, RelatedSceneFinder.Of(sniff)));
         }
 
-        var usages = scriptUsage == null ? null : await scriptUsage.FindTexts(scenes.SelectMany(s => s.Lines).Select(l => l.Text!).Distinct().ToList());
+        var known = await scriptedLines.Find(scenes.SelectMany(s => s.Lines).Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).ToHashSet());
         var orders = new Dictionary<(int Sniff, uint Entry), RandomOrder?>();
         var suggested = new HashSet<RandomOrder>(ReferenceEqualityComparer.Instance);
         foreach (var plays in ByScene(scenes))
@@ -72,7 +70,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                 continue;
 
             var lines = scene.Lines.Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).Distinct().ToList();
-            var missing = await WithoutScript(context, lines, usages);
+            var missing = lines.Where(l => !known.Contains(l)).Select(l => $"\"{SceneText.Shorten(l.Text)}\"").ToList();
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
@@ -120,8 +118,6 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     private readonly record struct RandomSpeaker(uint Entry, RandomOrder Order);
 
-    private readonly record struct LineOfCreature(uint Entry, string Text);
-
     /// <summary>The same lines of the same creatures are plays of one scene: a play can lack a line which was not heard.</summary>
     /// <returns>the plays of each scene, the one with the most lines first</returns>
     private static List<List<SeenScene>> ByScene(IEnumerable<SeenScene> scenes)
@@ -138,16 +134,6 @@ public class SceneExtractor : ISniffCandidateExtractor
         return groups;
     }
 
-    /// <returns>the lines which no script says, for the reader</returns>
-    private async Task<List<string>> WithoutScript(SniffExtractionContext context, IReadOnlyList<LineOfCreature> lines, TextUsages? usages)
-    {
-        var missing = new List<string>();
-        foreach (var line in lines)
-            if (!await IsScripted(context, line, usages))
-                missing.Add($"\"{SceneText.Shorten(line.Text)}\"");
-        return missing;
-    }
-
     /// <summary>What to decide about the start of the scene, null = nothing.</summary>
     private async Task<string?> QuestionOf(SniffExtractionContext context, IReadOnlyList<SeenScene> plays, SceneChains.Arrival? arrival)
     {
@@ -155,18 +141,6 @@ public class SceneExtractor : ISniffCandidateExtractor
         if (arrival is { } came)
             return starts.Describe(came, scene);
         return SceneTriggerMisses.Find(context.Sniffs[scene.Sniff].Events, [.. plays.Where(p => p.Sniff == scene.Sniff)]) is { } misses ? await misses.Describe(database) : null;
-    }
-
-    /// <summary>Without usages (nothing knows which scripts say a text) the texts of the creature tell it.</summary>
-    private async Task<bool> IsScripted(SniffExtractionContext context, LineOfCreature line, TextUsages? usages)
-    {
-        if (usages != null)
-            return usages.Of(line.Text) is { Scripts.Count: > 0 };
-        var groups = (await database.GetCreatureTextsByEntryAsync(line.Entry)).Where(t => SceneText.IsSameLine(t.Text, line.Text)).Select(t => (long)t.GroupId).ToHashSet();
-        if (groups.Count == 0)
-            return false;
-        return context.ScriptsOf(database.GetCachedCreatureTemplate(line.Entry)!) != null ||
-               linesOfOthers != null && (await linesOfOthers.Of(line.Entry)).Any(other => groups.Contains(other.Group));
     }
 
     /// <summary>How often it was seen, and where.</summary>

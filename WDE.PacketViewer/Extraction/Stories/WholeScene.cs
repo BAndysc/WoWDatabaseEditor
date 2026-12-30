@@ -55,7 +55,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
                 isPlayed |= e.Type == SniffEventType.Chat || StoryFacts.IsLongMove(e);
                 if (e is { Type: SniffEventType.Chat, Text: { } line })
                 {
-                    isNew |= !database.IsScripted(line);
+                    isNew |= !database.IsScripted(new LineOfCreature(e.Entry ?? 0, line));
                     firstLine ??= line;
                     lines.Add($"{TimeSpan.FromMilliseconds(e.TimeMs - scene.Trigger.TimeMs):m\\:ss}  {database.Object(objects[guid].Entry, false)}: {line}");
                 }
