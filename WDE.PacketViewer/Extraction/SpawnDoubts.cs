@@ -133,6 +133,28 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         return all.Count >= LeastInWave && soon * 2 >= all.Count - 1 ? [.. all.Select(a => a.Unit)] : [];
     }
 
+    /// <summary>In yards: the next ones come to about the same place.</summary>
+    private const float AroundCorpse = 30;
+
+    /// <summary>The ones which appeared together around a corpse. A single respawn comes alone.</summary>
+    /// <returns>empty = no wave</returns>
+    private IReadOnlyList<SniffedObject> NextWaveAt(SniffedObject corpse)
+    {
+        if (!corpse.First.WasDeadAtFirst || corpse.Position is not { } position)
+            return [];
+        var sniff = corpse.Sightings[0].Sniff;
+        var arrivals = context.Creatures.Where(c => c.Entry == corpse.Entry && c.Map == corpse.Map && c.First.Spawned && c.Sightings[0].Sniff == sniff && c.Position is { } at && Vector3.Distance(at, position) <= AroundCorpse)
+            .Select(c => new Arrival(c, TimeOf(c))).ToList();
+        var seenAt = TimeOf(corpse);
+        var next = arrivals.Where(a => a.TimeMs >= seenAt && a.TimeMs - seenAt <= LongestWavePauseMs).ToList();
+        return next.Count >= LeastInWave && next.Max(a => a.TimeMs) - next.Min(a => a.TimeMs) <= TogetherMs ? [.. next.Select(a => a.Unit)] : [];
+
+        long TimeOf(SniffedObject unit) => context.Sniffs[sniff].EventsByGuid[unit.GuidString].FirstOrDefault()?.TimeMs ?? 0;
+    }
+
+    /// <summary>One script brings all of a wave.</summary>
+    private const int TogetherMs = 2000;
+
     /// <summary>It was seen going far from one place to another, and not on a path.</summary>
     private static bool IsOnTheWay(SeenPlace place)
     {
@@ -160,7 +182,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var item = place.Units[0];
         if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
             verdict.AtMost(ExtractionConfidence.Low, reason);
-        if (visitors.Of(item.Entry) is { } visits)
+        if (NextWaveAt(item) is { Count: > 0 } wave)
+            verdict.HasNoHome($"A corpse, and {wave.Count} others of the entry appeared around it soon after (packets {wave.First(ShownItems.InNote, one => $"{one.First.FirstPacket}")}): a wave, which a script or a quest sends");
+        else if (visitors.Of(item.Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");
         else if (!hasHome && item.Moves > 0 && SpawnOfSameOne(place) is { } origin)
             verdict.IsKnown($"The entry has a single spawn ({origin.Guid}), {origin.Yards:0} yd away, never two were seen at once, and this one was under way: it is the same one, after a respawn or brought here by a script or a fight");
