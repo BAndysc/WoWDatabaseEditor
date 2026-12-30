@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Utils;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Pools;
@@ -36,6 +37,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
     private readonly Replacements replacements = new(context.Sniffs.Select(s => s.Events));
+    private readonly CritterSpots critters = new(context.Creatures, context.CreatureSpawns, entry => database.GetCachedCreatureTemplate(entry)?.Type == SpellTargetCheck.CritterType);
     private readonly ShortStops stops = new(context.Sniffs, context.Creatures);
     private readonly SpellObjects spellObjects = new(context.Sniffs, context.Spells);
     private readonly NewCamps camps = new(context.Creatures.Concat(context.GameObjects).Where(o => !o.IsSummon && !o.IsPassenger && o.Position.HasValue && !context.SpawnsOf(o).Any())
@@ -204,6 +206,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
                 $"The entry has a single spawn, {home.Yards:0} yd away, and never two were seen at once: probably it is the same one, which a script or an event brought here");
         else if (item.Moves == 0 && !context.SpawnsOf(item).Any())
             verdict.Lower("The entry has no spawn at all: check that no script or event of the server summons it");
+        if (!sharesSpot && critters.Find(place) is { } lodger)
+            verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {lodger.Guid} of {database.GetCachedCreatureTemplate(lodger.Entry)?.Name ?? "another critter"} ({lodger.Entry}) wanders over this place, and was not seen while this one was there: " +
+                "maybe the server chooses one of them each time, then they need a pool");
         if (!sharesSpot && verdict.Confidence > ExtractionConfidence.Low && stops.Find(place) is { } seconds)
             verdict.AtMost(ExtractionConfidence.Medium, $"It stood, but it was seen for {seconds} s only and most others of the entry walk around: maybe its home is some yards away, and it wanders like them");
     }

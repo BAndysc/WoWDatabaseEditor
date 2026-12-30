@@ -41,7 +41,7 @@ public class SpellTargetCheck
 {
     public const int MaxShown = 5;
     /// <summary>`type` of the template.</summary>
-    private const byte CritterType = 8;
+    public const byte CritterType = 8;
 
     private readonly ICachedDatabaseProvider database;
     private readonly IDbcSpellService spells;
