@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -84,15 +83,9 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
             }
             collector.PostProcessFirstStep().GetAwaiter().GetResult();
             var start = all.Count > 0 ? all[0].Time : default;
-            var playerPath = new List<(long, Vector3)>();
             foreach (var packet in all)
             {
                 collector.Process(ref packet.Packet);
-                if (packet.Packet.KindCase == PacketHolder.KindOneofCase.ClientMove)
-                {
-                    var at = packet.Packet.ClientMove.Position;
-                    playerPath.Add(((long)(packet.Time - start).TotalMilliseconds, new Vector3(at.X, at.Y, at.Z)));
-                }
                 if (token.IsCancellationRequested)
                     throw new TaskCanceledException();
             }
@@ -100,10 +93,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
             var guids = new Dictionary<string, UniversalGuid>(collector.Objects.Count);
             foreach (var (guid, info) in collector.Objects)
                 guids[info.Guid] = guid;
-            string? player = null;
-            if (collector.PlayerGuid is { } playerGuid)
-                player = playerGuid.ToHexString();
-            var index = new Index(all.Count, start, new RelatedSceneFinder(collector.Events, collector.Objects.Values, player, playerPath), guids);
+            var index = new Index(all.Count, start, RelatedSceneFinder.Of(collector), guids);
             lock (indexes)
                 indexes.AddOrUpdate(all, index);
             return index;

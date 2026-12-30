@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Processing.Processors.ActionReaction;
 
@@ -62,6 +63,11 @@ public sealed partial class RelatedSceneFinder
                 }
         return companions[key] = together * 2 >= all.Count;
     }
+
+    /// <summary>What was summoned goes, and a creature comes for it. (who comes back to life has nothing to do with what goes then)</summary>
+    private bool IsChange(string goes, string comes) =>
+        objects.TryGetValue(goes, out var old) && objects.TryGetValue(comes, out var next) && next is { Spawned: true, SummonedByPlayer: false, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } &&
+        (helpers.ContainsKey(goes) || old.SummonedByPlayer) && old.Entry != next.Entry && (old.SummonedByPlayer || old.ObjectType == UniversalHighGuid.GameObject);
 
     private bool ActsWith(Life helper, string other)
     {

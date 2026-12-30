@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
 using WowPacketParser.Proto;
@@ -92,6 +93,28 @@ public class RelatedSceneFinderTests
 
         for (int packet = accept; packet <= last; ++packet)
             Assert.That(Describe(Find(packet)), Is.EqualTo($"{accept}-{last}: general,giver"), $"from packet {packet}");
+    }
+
+    /// <summary>The bundle which the player puts down calls the defenders when it goes.</summary>
+    [Test]
+    public void WhoComesWhenTheObjectOfThePlayerGoesIsOfTheScene()
+    {
+        var track = new PlayerTrack();
+        track.Add(0, new ScenePosition(0, 0, 0));
+        foreach (var guid in new[] { "bundle", "defender", "wolf" })
+            Object(guid).Spawned = true;
+        Object("bundle").ObjectType = UniversalHighGuid.GameObject;
+        int cast = Add(50_000, SniffEventType.SpellCast, Player, spell: 5);
+        Add(50_100, SniffEventType.Spawn, "bundle", at: [2, 0, 0]);
+        Add(54_000, SniffEventType.Spawn, "wolf", at: [5, 0, 0]);
+        int gone = Add(60_200, SniffEventType.Despawn, "bundle");
+        int came = Add(60_200, SniffEventType.Spawn, "defender", at: [10, 0, 0]);
+        Add(65_000, SniffEventType.Chat, "defender", "Hold the line!");
+        foreach (var packet in new[] { cast, gone, came })
+        {
+            var scene = new RelatedSceneFinder(events, objects, Player, track).Find(packet, events[packet - 1].TimeMs, null, out _)!;
+            Assert.That(scene.Actors, Is.EquivalentTo(new[] { "bundle", "defender" }), $"from packet {packet}");
+        }
     }
 
     // the old finder returned the first packet of the sniff as the "scene"

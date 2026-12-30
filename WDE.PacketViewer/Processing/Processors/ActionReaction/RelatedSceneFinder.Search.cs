@@ -107,10 +107,22 @@ public sealed partial class RelatedSceneFinder
                 if (e.Guid == null || Actors.Contains(e.Guid) || !finder.CanAct(e.Guid))
                     continue;
                 if (e.Type is SniffEventType.Spawn or SniffEventType.Despawn && finder.helpers.TryGetValue(e.Guid, out var life) && IsHelper(life, e.TimeMs) ||
-                    e.Type != SniffEventType.Move && IsScripted(e.Type) && HasHelper(e, i))
+                    e.Type != SniffEventType.Move && IsScripted(e.Type) && HasHelper(e, i) || e.Type == SniffEventType.Despawn && IsAtChange(e, SniffEventType.Spawn))
                     changed |= Add(e.Guid);
             }
             return changed;
+        }
+
+        /// <summary>One comes at the very moment and place where a summoned one goes: its script did both.</summary>
+        /// <param name="change">who comes or goes, no actor yet</param>
+        /// <param name="ofActor">the opposite, what an actor does</param>
+        private bool IsAtChange(SniffEvent change, SniffEventType ofActor)
+        {
+            for (int i = events.FirstAt(change.TimeMs - ChangeMs); i < events.Count && events[i].TimeMs <= change.TimeMs + ChangeMs; ++i)
+                if (events[i] is { Guid: { } actor } e && e.Type == ofActor && Actors.Contains(actor) &&
+                    (ofActor == SniffEventType.Spawn ? finder.IsChange(change.Guid!, actor) : finder.IsChange(actor, change.Guid!)) && IsClose(actor, change.Guid!, change.TimeMs))
+                    return true;
+            return false;
         }
 
         private bool IsHelper(Life life, long time)
@@ -334,7 +346,7 @@ public sealed partial class RelatedSceneFinder
                 else if (Involves(e))
                     changed |= finder.IsAct(own, k) && !finder.InFight(own, k) && Add(e.Guid);
                 else if (e.Type == SniffEventType.Spawn)
-                    changed |= Summoned(e, own, k) && Add(e.Guid);
+                    changed |= (Summoned(e, own, k) || IsAtChange(e, SniffEventType.Despawn)) && Add(e.Guid);
                 // (what the player summoned follows it and speaks next to any scene)
                 else if (IsHeardOrSeen(e.Type))
                     changed |= finder.objects[e.Guid] is not { SummonedByPlayer: true } && !finder.InFight(own, k) && !finder.IsHabit(e, true) &&

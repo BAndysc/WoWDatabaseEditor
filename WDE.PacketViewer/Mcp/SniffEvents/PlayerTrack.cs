@@ -14,6 +14,9 @@ public sealed class PlayerTrack
     /// <param name="at">the place</param>
     public void Add(long timeMs, ScenePosition at) => steps.Add(new Step(timeMs, at));
 
+    /// <summary>Where it moved the first time, null = it never did.</summary>
+    public ScenePosition? FirstPlace => steps.Count == 0 ? null : steps[0].At;
+
     /// <returns>null = the player did not move yet</returns>
     public ScenePosition? PlaceAt(long timeMs)
     {

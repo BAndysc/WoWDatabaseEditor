@@ -50,6 +50,8 @@ public sealed partial class RelatedSceneFinder
     /// <summary>So many of one entry do the same at once: they got an order.</summary>
     private const int UnisonCount = 3;
     private const int UnisonMs = 300;
+    /// <summary>A script does it in one go, the server tells it in packets right after each other.</summary>
+    private const int ChangeMs = 100;
     /// <summary>An order is obeyed that soon.</summary>
     private const int OrderDelay = 3000;
     /// <summary>A line this close to a fight or a death is the one of the fight.</summary>
@@ -75,27 +77,27 @@ public sealed partial class RelatedSceneFinder
     /// <summary>When the player took or finished a quest and who gave it answered with a line: what was before is another scene.</summary>
     private readonly Dictionary<string, List<long>> beginnings = new();
     private readonly string? player;
-    private readonly IReadOnlyList<(long time, Vector3 at)> playerPath;
+    private readonly PlayerTrack? playerTrack;
 
     private static readonly ConditionalWeakTable<SniffEventCollector, RelatedSceneFinder> OfSniffs = new();
 
-    /// <summary>The one of a sniff which is collected completely, made once. (it doesn't know where the player was)</summary>
+    /// <summary>The one of a sniff which is collected completely, made once.</summary>
     public static RelatedSceneFinder Of(SniffEventCollector sniff) => OfSniffs.GetValue(sniff, static s =>
     {
         string? player = null;
         if (s.PlayerGuid is { } guid)
             player = guid.ToHexString();
-        return new RelatedSceneFinder(s.Events, s.Objects.Values, player);
+        return new RelatedSceneFinder(s.Events, s.Objects.Values, player, s.PlayerTrack);
     });
 
-    /// <summary>The events in the order of the packets and of time; where the player was in the order of time, null = unknown.</summary>
+    /// <summary>The events in the order of the packets and of time; where the player was, null = unknown.</summary>
     public RelatedSceneFinder(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, string? player,
-        IReadOnlyList<(long time, Vector3 at)>? playerPath = null)
+        PlayerTrack? playerTrack = null)
     {
         this.events = events;
         timeOfEvent = index => events[index].TimeMs;
         this.player = player;
-        this.playerPath = playerPath ?? Array.Empty<(long, Vector3)>();
+        this.playerTrack = playerTrack;
         foreach (var info in objects)
             this.objects[info.Guid] = info;
         for (int i = 0; i < events.Count; ++i)
@@ -389,7 +391,7 @@ public sealed partial class RelatedSceneFinder
         return info.FirstPosition is { } first ? new Vector3(first[0], first[1], first[2]) : null;
     }
 
-    private Vector3? PlayerAt(long time) => playerPath.Count == 0 ? null : playerPath[Math.Max(0, playerPath.LastUntil(time, static p => p.time))].at;
+    private Vector3? PlayerAt(long time) => (playerTrack?.PlaceAt(time) ?? playerTrack?.FirstPlace) is { } at ? new Vector3(at.X, at.Y, at.Z) : null;
 
     /// <summary>The first one of the events of one object at that time or later.</summary>
     private int FirstOf(List<int> own, long time) => own.FirstFrom(time, timeOfEvent);
