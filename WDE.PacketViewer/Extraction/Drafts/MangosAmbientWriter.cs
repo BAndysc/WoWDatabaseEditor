@@ -35,8 +35,10 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                 does.AddRange(await ActionsOf(one));
             if (does.Count is > 0 and < EventAiEvent.MaxActions && together.Select(a => a.Sound).FirstOrDefault(s => s != null) is { } sound)
                 does.Add(new EventAiAction(EventAiActionType.Sound, [sound]));
+            if (does.Count is > 0 and < EventAiEvent.MaxActions && together.Select(a => a.Stands).FirstOrDefault(s => s != null) is { } pose)
+                does.Add(new EventAiAction(EventAiActionType.SetStandState, [pose.To]));
             if (does.Count is > 0 and < EventAiEvent.MaxActions && together.Max(a => a.DespawnsAfterMs) is { } gone)
-                does.Add(new EventAiAction(EventAiActionType.Despawn, [gone]));
+                does.Add(new EventAiAction(EventAiActionType.Despawn, [gone + (action is { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After.Middle: var relayMs } } ? relayMs : 0)]));
             if (does.Count > 0)
                 events.Add(action.Answers is { Hit: var hit }
                     ? new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does }

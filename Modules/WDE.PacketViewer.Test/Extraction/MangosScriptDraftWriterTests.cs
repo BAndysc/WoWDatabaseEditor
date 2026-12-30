@@ -63,10 +63,10 @@ public class MangosScriptDraftWriterTests
     [Test]
     public async Task WhoVanishesAfterItsAnswerDespawns()
     {
-        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300 };
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300, Stands = new PoseChange(8, 0) };
         var drafts = await Writer(new OpenRelays()).Ambient(7, [action], new List<string>());
         var actions = Json(drafts.Single()).SelectToken("script.events")!.Single()["actions"]!;
-        Assert.That(string.Join("; ", actions.Select(a => $"{a["id"]} {a["params"]![0]!["value"]}")), Is.EqualTo("11 10; 41 300"));
+        Assert.That(string.Join("; ", actions.Select(a => $"{a["id"]} {a["params"]![0]!["value"]}")), Is.EqualTo("11 10; 47 8; 41 300"));
     }
 
     [Test]

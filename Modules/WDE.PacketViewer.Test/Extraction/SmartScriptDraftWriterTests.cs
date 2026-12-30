@@ -151,9 +151,9 @@ public class SmartScriptDraftWriterTests
     [Test]
     public async Task WhoVanishesAfterItsAnswerDespawns()
     {
-        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300 };
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300, Stands = new PoseChange(0, 7) };
         var drafts = await Writer.Ambient(7, [action], new List<string>());
-        Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo("11 10; 41 300"));
+        Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo("11 10; 91 7 0; 41 300"));
     }
 
     private static IEnumerable<TestCaseData> LongWays()

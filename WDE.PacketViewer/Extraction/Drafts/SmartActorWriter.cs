@@ -177,11 +177,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 Add(SmartActionType.SetOrientation, SmartTarget.At(0, 0, 0, facing), default);
                 break;
             case SceneStepKind.StandState:
-                // some cores add and remove the bits of the state
-                if (step.Previous != 0)
-                    Add(SmartActionType.RemoveUnitBytes1, [step.Previous, 0]);
-                if (step.Id != 0)
-                    Add(SmartActionType.SetUnitBytes1, [step.Id, 0]);
+                foreach (var change in SmartDrafts.StandState(step.Id, step.Previous))
+                    Add(change.Id, change.Params);
                 break;
             case SceneStepKind.EmoteState:
                 Add(SmartActionType.SetEmoteState, [step.Id]);

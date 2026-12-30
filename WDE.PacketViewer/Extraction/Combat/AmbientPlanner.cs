@@ -169,7 +169,24 @@ internal sealed class AmbientPlanner
         plan.Notes.Add($"It speaks {(answer.IsAtOnce ? "at once" : lines.After)} {(answer.IsAtOnce ? "when" : "after")} {spells.Named(lines.To)} hits it ({lines.Count} of {lines.Hits} hits, first in packet {lines.Packets[0]}): the draft has an event of that hit" +
                        (lines.StartsFight ? ". It attacks then as well, and in the fights which begin without that spell it says nothing: the event of the hit has to start the fight, too" : "") +
                        (lines.IsMostlyAnswered ? "" : ". The other hits had no line: give the event a chance, or look if only the first hit of a creature makes it speak"));
-        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Lines, Line = lines.Line, RepeatMin = 0, RepeatMax = 0, Answers = answer });
+        if (lines.Then is { } seen)
+            plan.Notes.Add($"After the line it {string.Join(", ", Describe(seen))}, each time ({seen.Times} creatures). " +
+                           (seen.WalksAfterMs == null ? "The draft does it, too" : "The draft does it, too, but not the walk: see sniff_scene_draft for where it goes"));
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = AmbientKind.Lines, Line = lines.Line, RepeatMin = 0, RepeatMax = 0, Answers = answer, Stands = lines.Then?.Stands,
+            DespawnsAfterMs = lines.Then?.Gone is { Middle: var ms } ? (int)TimeRounding.Pause(ms) : null
+        });
+    }
+
+    private static IEnumerable<string> Describe(Aftermath seen)
+    {
+        if (seen.Stands is { } pose)
+            yield return $"changes its stand state from {pose.From} to {pose.To}";
+        if (seen.WalksAfterMs is { } walks)
+            yield return $"walks off {(walks < SceneBuilder.SameMomentMs ? "at once" : $"after {((long)walks).Seconds()}")}";
+        if (seen.Gone is { } gone)
+            yield return $"despawns after {gone}";
     }
 
     private void AddChannel(EndlessChannel channel)

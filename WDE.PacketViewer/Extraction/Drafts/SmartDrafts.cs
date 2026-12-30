@@ -51,6 +51,17 @@ internal static class SmartDrafts
     /// <summary>The actions after it run one after another, with pauses between them.</summary>
     public static SmartAction BeginList() => Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]);
 
+    /// <summary>Some cores add and remove the bits of the state.</summary>
+    /// <param name="to">0 = it stands</param>
+    /// <param name="from">the state before, 0 = it stood</param>
+    public static IEnumerable<SmartAction> StandState(uint to, uint from)
+    {
+        if (from != 0)
+            yield return Action(SmartActionType.RemoveUnitBytes1, null, [from, 0]);
+        if (to != 0)
+            yield return Action(SmartActionType.SetUnitBytes1, null, [to, 0]);
+    }
+
     public static SmartAction Pause(long milliseconds) => Meta(SmartActionType.After, [milliseconds, milliseconds]);
 
     public static SniffScriptDraft Draft(uint entry, IEnumerable<SmartEvent> events, SmartScriptType type = SmartScriptType.Creature) =>

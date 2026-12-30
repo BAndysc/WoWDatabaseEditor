@@ -23,6 +23,9 @@ public sealed record HitLines(uint To, IReadOnlyList<uint> AllBefore, int Count,
     /// <summary>The hit starts a fight, too: they are no lines of all other fights.</summary>
     public bool StartsFight { get; init; }
 
+    /// <summary>What comes after the line each time, null = nothing.</summary>
+    public Aftermath? Then { get; init; }
+
     /// <summary>The time from the hit to the line, zero = at once.</summary>
     public TimeRange After { get; init; }
 
@@ -94,9 +97,12 @@ internal sealed class HitLineFinder
     {
         var (lines, deeds) = (new SeenLines(), new List<SeenHits.Deeds>());
         var packets = new List<int>();
+        var answers = new List<Aftermath.Answer>();
         foreach (var (sniff, guid) in units[entry])
         {
-            var said = LinesOf(sniffs[sniff].EventsByGuid[guid].ToList());
+            var events = sniffs[sniff].EventsByGuid[guid].ToList();
+            var said = LinesOf(events);
+            answers.AddRange(said.Select(line => new Aftermath.Answer(events, line)));
             foreach (var line in said)
             {
                 lines.Add(line);
@@ -107,11 +113,11 @@ internal sealed class HitLineFinder
         if (lines.Times < MinLines)
             return null;
         if (hits.SpellsBeforeAll(deeds) is not { Count: > 0 } before)
-            return lines.Times >= LaterLines ? FindLater(entry, lines, deeds, packets) : null;
+            return lines.Times >= LaterLines && FindLater(entry, lines, deeds, packets) is { } later ? later with { Then = Aftermath.Find(answers) } : null;
         // the one which hits them without a line, too, does something else
         var (spell, count) = before.Select(s => (Spell: s, Hits: deeds.Sum(d => hits.CountOf(d, s)))).MinBy(s => (s.Hits, s.Spell));
         return Amounts.IsAtLeast(lines.Times, count, LeastAnswered)
-            ? new HitLines(spell, before, lines.Times, count, StepOf(entry, lines), packets) : null;
+            ? new HitLines(spell, before, lines.Times, count, StepOf(entry, lines), packets) { Then = Aftermath.Find(answers) } : null;
     }
 
     private HitLines? FindLater(uint entry, SeenLines lines, List<SeenHits.Deeds> deeds, List<int> packets)

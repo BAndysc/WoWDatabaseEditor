@@ -88,7 +88,7 @@ public static class CombatPlanner
             notes.Add($"{name}: never on the victim, so who fights alone with it never sees it. Take any random enemy when that is not meant");
         if (likeThis != null)
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
-        else if (cast == CombatCast.LowHealth && !seen.IsHeal && seen.Health.Count < CombatTimes.EnoughSamples)
+        else if (cast == CombatCast.LowHealth && seen is { IsHeal: false, IsSuicide: false } && seen.Health.Count < CombatTimes.EnoughSamples)
             notes.Add($"{name}: a guess, it was seen only {seen.Health.Count.Times()} with a known health, at {seen.Health.Max():0}%: a timer which came late looks the same");
         if (seen.IsSuicide)
             notes.Add(DraftQuestion.Of($"{name}: the creature kills itself with it. See with sniff_events what it says and casts before: all of that is rather one sequence"));
