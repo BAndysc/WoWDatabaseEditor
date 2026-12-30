@@ -80,6 +80,26 @@ public class PathStopTests
         Assert.That(stop.Steps.Select(s => (s.Kind, s.Id, s.Time)), Is.EqualTo(new[] { (SceneStepKind.StandState, kneels, 3000L), (SceneStepKind.Emote, Talk, 4500L), (SceneStepKind.StandState, 0u, end) }));
     }
 
+    [Test]
+    public void AnAuraOfOneStopEndsAtAnother()
+    {
+        const uint carriesLogs = 99;
+        for (int i = 0; i < 2; ++i)
+        {
+            long comes = unit.Tracks[0].Stops.Count * BetweenMs;
+            AddSpell(SniffEventType.SpellCast, comes + 3000);
+            AddSpell(SniffEventType.AuraApplied, comes + 3000);
+            Leave(comes);
+            comes += BetweenMs;
+            AddSpell(SniffEventType.AuraRemoved, comes + 5000);
+            Leave(comes, 50);
+        }
+        Assert.That(Read(), Is.EqualTo("2: Cast99@3000; 2: RemoveAura99@5000"));
+
+        void AddSpell(SniffEventType type, long time) => sniff.Events.Add(new SniffEvent
+            { Type = type, TimeMs = time, Packet = sniff.Events.Count, Guid = Guid, Entry = Entry, ObjectType = UniversalHighGuid.Creature, Spell = carriesLogs });
+    }
+
     [TestCase(378u, new[] { 333u, 378u }, Description = "it marches")]
     [TestCase(0u, new[] { 333u, 0u })]
     [TestCase(333u, new[] { 333u }, Description = "it always looks like that")]

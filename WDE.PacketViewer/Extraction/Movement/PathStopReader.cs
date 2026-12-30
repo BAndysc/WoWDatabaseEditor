@@ -152,13 +152,16 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         var places = new List<List<Visit>>();
         foreach (var unit in units)
             foreach (var track in unit.Tracks)
+            {
+                List<SniffEvent> all = [.. sniffs[track.Sniff].EventsByGuid[unit.GuidString]];
                 foreach (var stop in track.Stops)
-                    if (VisitOf(unit, track.Sniff, stop) is { } visit)
+                    if (VisitOf(unit, track.Sniff, stop, all) is { } visit)
                     {
                         if (places.Find(p => Vector3.Distance(p[0].Position, visit.Position) <= SameStopYards) is not { } place)
                             places.Add(place = []);
                         place.Add(visit);
                     }
+            }
         return places;
     }
 
@@ -202,13 +205,17 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
         units.Exists(u => u.DatabaseCreature is { } spawn && spawn.MovementType.HasPath())
         || units[0].RandomRatio <= PatrolExtractor.RandomMovementRatio && PatrolPathFinder.Find(units) != null;
 
+    /// <param name="unit">who stands there</param>
+    /// <param name="sniffIndex">where it was seen</param>
+    /// <param name="stop">of its way</param>
+    /// <param name="all">its events in the sniff: a step can end what began at another stop</param>
     /// <returns>null = somebody talked to it then, so it did not do only what it always does</returns>
-    private Visit? VisitOf(SniffedObject unit, int sniffIndex, TrackStop stop)
+    private Visit? VisitOf(SniffedObject unit, int sniffIndex, TrackStop stop, List<SniffEvent> all)
     {
         var sniff = sniffs[sniffIndex];
         long from = sniff.TimeOf(stop.From), to = sniff.TimeOf(stop.To);
         var during = new List<SniffEvent>();
-        foreach (var e in sniff.EventsByGuid[unit.GuidString])
+        foreach (var e in all)
         {
             if (e.TimeMs < from - EarlyMs || e.Packet >= stop.ToPacket)
                 continue;
@@ -224,7 +231,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
             return new Visit(stop.Position, sniffIndex, [], to - from);
         if (!objects.TryGetValue(sniffIndex, out var known))
             known = objects[sniffIndex] = sniff.ObjectsByGuid();
-        var steps = SceneStepReader.Read(during, new HashSet<string> { unit.GuidString }, known, during[0].Packet, during[^1].Packet, spells, null, from);
+        var steps = SceneStepReader.Read(all, new HashSet<string> { unit.GuidString }, known, during[0].Packet, during[^1].Packet, spells, null, from);
         var facing = steps.Find(IsFacing)?.Orientation;
         steps.RemoveAll(s => s.Kind is SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Despawn || IsFacing(s));
         return new Visit(stop.Position, sniffIndex, steps, to - from, facing);
