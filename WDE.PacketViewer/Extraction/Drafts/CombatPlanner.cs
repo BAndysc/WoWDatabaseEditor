@@ -202,7 +202,7 @@ public static class CombatPlanner
 
     /// <summary>The range is not what it waits for: it comes long after the enemy is there.</summary>
     private static bool ComesAfterEnemy(CombatObservation seen, Reach range) => range.Min < MeleeRange && seen.First.Count > 0 &&
-        (seen.First.Min() > ReachesEnemyMs ||
+        (seen.First.Min() > ReachesEnemyMs || range.Min == 0 && seen.First.Count >= CombatTimes.ManySamples && seen.First.Min() > TimerComparison.LateMs ||
          seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Max() > 2 * ReachesEnemyMs && (range.Max > NearRange || seen.First.Min() >= NotAtOnceMs));
 
     /// <summary>From farther away the cast would only fail.</summary>

@@ -374,6 +374,16 @@ public class CombatPlannerTests
         Assert.That(Plan(seen, other with { Cast = other.Cast with { IsMainSpell = true, RangeMax = 30 } }).IsMainSpell, Is.EqualTo(isMain));
     }
 
+    [TestCase(new[] { 3500, 4000, 6000, 8000, 10000 }, CombatCast.Timed)]
+    [TestCase(new[] { 0, 4000, 6000, 8000, 10000 }, CombatCast.Range, Description = "one fight began with it")]
+    [TestCase(new[] { 3500, 4000 }, CombatCast.Range, Description = "too few to tell")]
+    public void WhatNeverOpensAFightDoesNotWaitForTheRange(int[] first, CombatCast cast)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = first.Length };
+        seen.First.AddRange(first);
+        Assert.That(Plan(seen, Other(5, CombatCast.Range), Other(6, CombatCast.Range)).Cast, Is.EqualTo(cast));
+    }
+
     [TestCase(24000, CombatCast.Timed)]
     [TestCase(5000, CombatCast.Range)]
     public void ARangeWithoutAMinimumIsNoReasonToComeLate(int latest, CombatCast expected)
