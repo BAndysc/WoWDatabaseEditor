@@ -26,7 +26,7 @@ namespace WDE.Conditions.Mcp
         [Description("Human readable label of 'target' (informational, output only, ignored on input).")]
         public string? TargetLabel { get; set; }
 
-        [Description("Named parameter values (ConditionValue1..3) in the order defined by the condition type; missing trailing parameters default to 0.")]
+        [Description("Named parameter values (ConditionValue1..3) in the order defined by the condition type; missing trailing parameters default to 0. Objects, not plain numbers, e.g. [{\"value\": 25171}, {\"value\": 10}].")]
         public List<McpConditionParameterJson>? Parameters { get; set; }
 
         [Description("ConditionStringValue1 (only stored by cores that support it, e.g. TrinityCore master).")]
