@@ -238,6 +238,12 @@ public partial class SmartScriptSceneReader
                 case SmartActionType.StoreTarget when ReceiverOf(action) is { } toStore:
                     stored[(self, action.Params[0])] = toStore;
                     return true;
+                case SmartActionType.SetPhase:
+                    await BeginPhase([action.Params[0]], self, time, isOptional, depth);
+                    return true;
+                case SmartActionType.RandomPhase or SmartActionType.RandomPhaseOfRange:
+                    await BeginPhase([.. action.RandomPhases()], self, time, isOptional, depth);
+                    return true;
                 case SmartActionType.SetData:
                     await SendData(action, place, self, time, isOptional, depth);
                     return true;
@@ -272,6 +278,21 @@ public partial class SmartScriptSceneReader
                     return true;
             }
             return false;
+        }
+
+        /// <summary>The events which a new phase of the creature with the script let run, by the creature.</summary>
+        public Dictionary<SmartActor, HashSet<int>> EventsOfPhases { get; } = new();
+
+        /// <summary>A random one of the phases begins: the timers of its events stood still until then.</summary>
+        private async Task BeginPhase(IReadOnlyCollection<long> phases, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            var mask = phases.Where(p => p > 0).Aggregate(0L, (all, phase) => all | 1L << (int)(phase - 1));
+            var known = EventsOfPhases.TryGetValue(self, out var before) ? before : EventsOfPhases[self] = [];
+            var (events, _) = await library.EventsOf(self);
+            // (phases can follow each other for ever)
+            for (int i = 0; i < events.Count; ++i)
+                if (events[i] is { Id: SmartEventType.Update or SmartEventType.UpdateOutOfCombat, Phases: { } ofEvent } timer && (ofEvent & mask) != 0 && known.Add(i))
+                    await Start(self, timer.Id, e => ReferenceEquals(e, timer), time.Later(new TimeRange((int)timer.Params[0], (int)timer.Params[1])), isOptional || (mask & ~ofEvent) != 0, depth);
         }
 
         private async Task SendData(SmartAction action, ScriptRow place, SmartActor self, TimeRange time, bool isOptional, int depth)

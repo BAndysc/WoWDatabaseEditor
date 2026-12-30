@@ -98,6 +98,8 @@ public partial class SmartScriptSceneReader : ISniffSceneReader
                 scenes.Add(scene);
                 if (expansion.EventsOfPaths.TryGetValue(main, out var started))
                     startedEvents.UnionWith(started);
+                if (expansion.EventsOfPhases.TryGetValue(main, out var ofPhases))
+                    startedEvents.UnionWith(ofPhases.Where(other => other != i));
                 sceneOf[i] = scene;
             }
         }

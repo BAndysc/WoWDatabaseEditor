@@ -188,6 +188,20 @@ public class SmartScriptSceneReaderTests
     }
 
     [Test]
+    public async Task ARandomPhaseLetsItsTimersRun()
+    {
+        const int first = 2, second = 3;
+        SmartEvent InPhase(int phase, int emote) => On(SmartEventType.Update, [1000, 2000, 0, 0], Do(SmartActionType.Emote, emote)) with { Phases = 1 << (phase - 1) };
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>()).Read(new SceneScripts(null, null, ScriptDrafts.Of([
+            Draft(Entry, SmartScriptType.Creature, On(SmartEventType.SpellHit, [9], Do(SmartActionType.Emote, 1), Do(SmartActionType.RandomPhaseOfRange, first, second)), InPhase(first, 5), InPhase(second, 6), InPhase(second + 1, 7))])),
+            new SceneContent(Entry, [Entry], []));
+
+        // (nothing begins the last phase, so it stays a scene of its own)
+        Assert.That(scenes[0].Steps.Select(s => (s.Ids[0], s.Time, s.IsOptional)), Is.EqualTo(new[] { (1u, new TimeRange(0, 0), false), (5u, new TimeRange(1000, 2000), true), (6u, new TimeRange(1000, 2000), true) }));
+        Assert.That(scenes, Has.Count.EqualTo(2));
+    }
+
+    [Test]
     public async Task AWalkAheadHasNoPlaceButATime()
     {
         var dialect = new AzerothSmartScriptDialect();

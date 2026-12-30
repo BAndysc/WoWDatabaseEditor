@@ -262,8 +262,20 @@ public static class SmartActionExtensions
     {
         if (action.Id == SmartActionType.CallRandomTimedActionList)
             return action.Params.Where(list => list != 0).Distinct();
+        return RangeOf(action, MaxLists);
+    }
+
+    /// <summary>More phases don't exist.</summary>
+    private const int MaxPhases = 12;
+
+    /// <summary>The phases one of which begins with the action.</summary>
+    public static IEnumerable<long> RandomPhases(this SmartAction action) =>
+        action.Id == SmartActionType.RandomPhase ? action.Params.Where(phase => phase != 0).Distinct() : RangeOf(action, MaxPhases);
+
+    private static IEnumerable<long> RangeOf(SmartAction action, int longest)
+    {
         var (first, last) = (action.Params[0], action.Params[1]);
-        return first <= 0 || last < first ? [] : Enumerable.Range(0, (int)Math.Min(last - first + 1, MaxLists)).Select(i => first + i);
+        return first <= 0 || last < first ? [] : Enumerable.Range(0, (int)Math.Min(last - first + 1, longest)).Select(i => first + i);
     }
 }
 
