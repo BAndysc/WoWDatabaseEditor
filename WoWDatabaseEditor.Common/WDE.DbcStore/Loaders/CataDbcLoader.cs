@@ -40,7 +40,9 @@ internal class CataDbcLoader : BaseDbcLoader
                 Flags = row.GetUShort(2),
                 FactionGroup = (FactionGroupMask)row.GetUShort(3),
                 FriendGroup = (FactionGroupMask)row.GetUShort(4),
-                EnemyGroup = (FactionGroupMask)row.GetUShort(5)
+                EnemyGroup = (FactionGroupMask)row.GetUShort(5),
+                Enemies = [row.GetUShort(6), row.GetUShort(7), row.GetUShort(8), row.GetUShort(9)],
+                Friends = [row.GetUShort(10), row.GetUShort(11), row.GetUShort(12), row.GetUShort(13)]
             };
             data.FactionTemplates.Add(template);
             data.FactionTemplateStore[row.GetUInt(0)] = row.GetUInt(1);

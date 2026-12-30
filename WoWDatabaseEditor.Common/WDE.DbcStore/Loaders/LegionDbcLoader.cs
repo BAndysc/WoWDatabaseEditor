@@ -172,7 +172,9 @@ internal class LegionDbcLoader : BaseDbcLoader
                 Flags = row.GetUShort(2),
                 FactionGroup = (FactionGroupMask)row.GetUShort(5),
                 FriendGroup = (FactionGroupMask)row.GetUShort(6),
-                EnemyGroup = (FactionGroupMask)row.GetUShort(7)
+                EnemyGroup = (FactionGroupMask)row.GetUShort(7),
+                Enemies = [row.GetUShort(3, 0), row.GetUShort(3, 1), row.GetUShort(3, 2), row.GetUShort(3, 3)],
+                Friends = [row.GetUShort(4, 0), row.GetUShort(4, 1), row.GetUShort(4, 2), row.GetUShort(4, 3)]
             };
             data.FactionTemplates.Add(template);
             data.FactionTemplateStore.Add(row.GetInt(0), row.GetUShort(1));

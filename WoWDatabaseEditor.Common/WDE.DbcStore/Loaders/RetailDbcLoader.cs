@@ -93,7 +93,9 @@ internal class RetailDbcLoader : BaseDbcLoader
                 Flags = (ushort)row.FieldAs<int>("Flags"),
                 FactionGroup = (FactionGroupMask)row.FieldAs<byte>("FactionGroup"),
                 FriendGroup = (FactionGroupMask)row.FieldAs<byte>("FriendGroup"),
-                EnemyGroup = (FactionGroupMask)row.FieldAs<byte>("EnemyGroup")
+                EnemyGroup = (FactionGroupMask)row.FieldAs<byte>("EnemyGroup"),
+                Enemies = row.FieldAs<ushort[]>("Enemies"),
+                Friends = row.FieldAs<ushort[]>("Friend")
             };
             data.FactionTemplates.Add(template);
             data.FactionTemplateStore.Add(template.TemplateId, template.Faction);

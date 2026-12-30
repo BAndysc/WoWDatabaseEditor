@@ -22,8 +22,8 @@ public struct FactionTemplate
     public FactionGroupMask FactionGroup { get; init; }
     public FactionGroupMask FriendGroup { get; init; }
     public FactionGroupMask EnemyGroup { get; init; }
-    public ushort[] Friends { get; init; }
-    public ushort[] Enemies { get; init; }
+    public ushort[] Friends { get => field ?? []; init; }
+    public ushort[] Enemies { get => field ?? []; init; }
 
     public static readonly FactionTemplate Horde = new FactionTemplate()
     {
