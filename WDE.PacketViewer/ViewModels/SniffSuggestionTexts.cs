@@ -28,16 +28,18 @@ internal sealed class SniffSuggestionTexts(ScriptSuggestions scripts)
         var text = new StringBuilder();
         foreach (var item in items.Take(MaxPreviews))
         {
-            if (text.Length > 0)
-                text.Append("\n\n");
+            string description;
             try
             {
-                text.Append(await Describe(item.Candidate));
+                description = await Describe(item.Candidate);
             }
             catch (McpToolException e)
             {
-                text.Append("-- the script tool does not take the draft: ").Append(e.Message.Replace("\n", "\n-- "));
+                description = "-- the script tool does not take the draft: " + e.Message.Replace("\n", "\n-- ");
             }
+            if (text.Length > 0 && description.Length > 0)
+                text.Append("\n\n");
+            text.Append(description);
             if (!isWanted())
                 return null;
         }

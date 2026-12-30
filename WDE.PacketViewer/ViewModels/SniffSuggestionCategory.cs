@@ -5,6 +5,7 @@ using PropertyChanged.SourceGenerator;
 using WDE.Common.Types;
 using WDE.MVVM;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Stories;
 
 namespace WDE.PacketViewer.ViewModels;
 
@@ -47,6 +48,9 @@ public partial class SniffSuggestionCategory : ObservableBase
     /// <summary>The kinds which have a name for people.</summary>
     internal static IEnumerable<string> KnownKinds => Known.Select(k => k.Kind);
 
+    /// <summary>The name for people</summary>
+    internal static string NameOf(string kind) => Array.Find(Known, k => k.Kind == kind).Name ?? kind;
+
     [Notify] private int count;
 
     public SniffSuggestionCategory(string? kind, string? description)
@@ -56,6 +60,21 @@ public partial class SniffSuggestionCategory : ObservableBase
         (Name, var icon) = kind == null ? ("Everything", "document_star") : Order < Known.Length ? (Known[Order].Name, Known[Order].Icon) : (kind, "document");
         Icon = new ImageUri($"Icons/{icon}.png");
         Description = description;
+    }
+
+    /// <summary>Stories about the same kind of thing</summary>
+    public SniffSuggestionCategory(StoryKind stories)
+    {
+        Kind = $"story:{stories}";
+        Order = (int)stories;
+        (Name, var icon, Description) = stories switch
+        {
+            StoryKind.Quest => ("Quests", "document_quest", "What happens when the player takes a quest, does it and turns it in, with all suggestions which it needs"),
+            StoryKind.Scene => ("Other scenes", "document_movie", "Scenes which do not belong to a quest of the sniff"),
+            StoryKind.Creature => ("Creatures", "document_creatures", "What is left of each creature"),
+            _ => ("World", "document_gameobjects", "What is left: objects, phases, areas")
+        };
+        Icon = new ImageUri($"Icons/{icon}.png");
     }
 
     /// <summary>null = all kinds</summary>

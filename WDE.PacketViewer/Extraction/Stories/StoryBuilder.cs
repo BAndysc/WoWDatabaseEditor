@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Processing.Processors.ActionReaction;
+
+namespace WDE.PacketViewer.Extraction.Stories;
+
+/// <summary>Sorts suggestions into stories: all of a quest, all of a scene, what is left of a creature. Each suggestion is in one of them.</summary>
+public sealed class StoryBuilder(IStoryNames names)
+{
+    private sealed record Sniff(int Index, IReadOnlyList<SniffEvent> Events, IReadOnlyDictionary<string, SniffObjectInfo> Objects, QuestScenes Scenes);
+
+    private readonly List<SniffStory> stories = [];
+    private readonly HashSet<SniffCandidate> left = [];
+
+    /// <param name="sniffs">which were compared</param>
+    /// <param name="candidates">what was found in them</param>
+    /// <param name="names">of what the stories are about</param>
+    public static List<SniffStory> Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, IStoryNames names) =>
+        new StoryBuilder(names).Build([.. sniffs.Select((sniff, i) =>
+        {
+            var related = RelatedSceneFinder.Of(sniff);
+            return new Sniff(i, sniff.Events, sniff.Objects.Values.DistinctBy(o => o.Guid).ToDictionary(o => o.Guid),
+                new QuestScenes(sniff.Events, e => related.Find(e.Packet, e.TimeMs, e.Guid, out _)));
+        })], candidates);
+
+    /// <param name="events">of one sniff</param>
+    /// <param name="objects">of it</param>
+    /// <param name="findScene">what belongs to an action of the player</param>
+    /// <param name="candidates">to sort</param>
+    internal List<SniffStory> Build(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, Func<SniffEvent, RelatedScene?> findScene, IReadOnlyList<SniffCandidate> candidates) =>
+        Build([new Sniff(0, events, objects.ToDictionary(o => o.Guid), new QuestScenes(events, findScene))], candidates);
+
+    private List<SniffStory> Build(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
+    {
+        left.UnionWith(candidates);
+        AddQuests(sniffs, candidates);
+        AddScenes(sniffs, candidates);
+        AddRest(candidates);
+        return stories;
+    }
+
+    private void AddQuests(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
+    {
+        var scenes = sniffs.Select(sniff => sniff.Scenes.Find()).ToList();
+        var quests = sniffs.SelectMany(sniff => sniff.Scenes.Quests).Concat(candidates.Select(c => c.Quest).OfType<uint>()).Distinct().ToList();
+        // the chapters first, for all quests: who takes part in one of them isn't only the target of another quest
+        var chapters = quests.ToDictionary(quest => quest, _ => new List<StoryChapter>());
+        foreach (var quest in quests)
+        {
+            var own = Take(candidates, c => c.Quest == quest ? "it is of the quest" : null);
+            if (own.Count > 0)
+                chapters[quest].Add(new StoryChapter("The quest itself", [], own));
+            foreach (var sniff in sniffs)
+                foreach (var scene in scenes[sniff.Index].Where(s => s.Quest == quest))
+                {
+                    var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, names);
+                    var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges);
+                    if (facts.Count > 0 || parts.Count > 0)
+                        chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });
+                }
+        }
+        foreach (var quest in quests)
+        {
+            foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && e.Entry is > 0).Select(e => (s.Index, e))).DistinctBy(t => t.e.Entry))
+            {
+                var parts = Take(candidates, c => c.Entry == target.Entry && !IsOfOneSpawn(c) ? "the quest wants it" : null);
+                if (parts.Count > 0)
+                    chapters[quest].Add(new StoryChapter($"Objective: {names.Object(target.Entry!.Value, !target.IsOfCreature)}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
+            }
+            // nothing to do and nothing to know: only somebody who gives a quest
+            if (chapters[quest].Any(c => c.Parts.Count > 0))
+                stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", names.Quest(quest), chapters[quest]) { Quest = quest });
+        }
+    }
+
+    private string TitleOf(QuestScene scene)
+    {
+        var trigger = scene.Trigger;
+        var who = trigger.Entry is { } entry ? names.Object(entry, !trigger.IsOfCreature) : null;
+        var title = (scene.Step, trigger.Type) switch
+        {
+            (QuestStep.Accept, _) => who == null ? "Accepting it" : $"Accepting it from {who}",
+            (QuestStep.TurnIn, _) => who == null ? "Turning it in" : $"Turning it in to {who}",
+            (_, SniffEventType.PlayerSpellClick) => $"Click on {who ?? "a creature"}",
+            (_, SniffEventType.PlayerUseGameobject) => $"Using {who ?? "an object"}",
+            (_, SniffEventType.PlayerUseItem) => trigger.Spell is { } spell ? $"Using an item: {names.Spell(spell)}" : "Using an item",
+            (_, SniffEventType.GossipSelect) => $"Talking to {who ?? "a creature"}{(trigger.Text is { Length: > 0 } option ? $": \"{option}\"" : "")}",
+            _ => $"Entering the area trigger {trigger.Id}"
+        };
+        return scene.Times > 1 ? $"{title}, {scene.Times} times" : title;
+    }
+
+    private void AddScenes(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Scene is not { } scene || !left.Contains(candidate))
+                continue;
+            var parts = TakeOf(candidates, sniffs[scene.Sniff], scene.Actors.ToHashSet(), [(scene.FromPacket, scene.ToPacket)]);
+            stories.Add(new SniffStory(StoryKind.Scene, candidate.Id, candidate.Title, [new StoryChapter("The scene", [], parts) { At = new PacketOfSniff(scene.Sniff, scene.FromPacket) }]));
+        }
+    }
+
+    private void AddRest(IReadOnlyList<SniffCandidate> candidates)
+    {
+        foreach (var group in candidates.Where(left.Contains).GroupBy(c => c.Entry is > 0 ? (c.Entry, c.IsGameObject, Kind: null) : (Entry: (uint?)null, IsGameObject: false, Kind: (string?)c.Kind)))
+        {
+            var parts = group.Select(c => new StoryPart(c, "")).ToList();
+            var name = group.Key.Entry is { } entry ? names.Object(entry, group.Key.IsGameObject) : names.Kind(group.Key.Kind!);
+            var isCreature = group.Key is { Entry: not null, IsGameObject: false };
+            var id = group.Key.Entry is { } id1 ? $"{(isCreature ? "creature" : "object")}:{id1}" : $"kind:{group.Key.Kind}";
+            stories.Add(new SniffStory(isCreature ? StoryKind.Creature : StoryKind.World, id, name, [new StoryChapter(name, [], parts)]));
+        }
+    }
+
+    /// <summary>It says something of a place, not of all which have the entry.</summary>
+    private static bool IsOfOneSpawn(SniffCandidate candidate) => candidate.DatabaseGuid != null || candidate.Preview is SniffPreview.Spawn;
+
+    /// <summary>The suggestions about those who take part in a scene.</summary>
+    private List<StoryPart> TakeOf(IReadOnlyList<SniffCandidate> candidates, Sniff sniff, IReadOnlySet<string> actors, IReadOnlyList<(int From, int To)> ranges)
+    {
+        var entries = actors.Select(guid => sniff.Objects.GetValueOrDefault(guid)).OfType<SniffObjectInfo>().Select(o => (o.Entry, IsGameObject: !o.IsCreature)).ToHashSet();
+        return Take(candidates, c =>
+        {
+            if (c.Scene is { } scene)
+                return scene.Sniff == sniff.Index && ranges.Any(r => scene.FromPacket <= r.To && scene.ToPacket >= r.From) && scene.Actors.Any(actors.Contains) ? "it is played then" : null;
+            if (c.SniffGuids.Exists(actors.Contains))
+                return "it takes part";
+            return !IsOfOneSpawn(c) && c.Entry is { } entry && entries.Contains((entry, c.IsGameObject)) ? "it is of a creature or an object which takes part" : null;
+        });
+    }
+
+    /// <param name="candidates">all of them</param>
+    /// <param name="findReason">why the suggestion is wanted, null = it is not</param>
+    private List<StoryPart> Take(IReadOnlyList<SniffCandidate> candidates, Func<SniffCandidate, string?> findReason)
+    {
+        var parts = new List<StoryPart>();
+        foreach (var candidate in candidates)
+            if (left.Contains(candidate) && findReason(candidate) is { } why)
+            {
+                left.Remove(candidate);
+                parts.Add(new StoryPart(candidate, why));
+            }
+        return parts;
+    }
+}

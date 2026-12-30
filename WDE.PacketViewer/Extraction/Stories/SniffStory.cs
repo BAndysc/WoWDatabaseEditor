@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+
+namespace WDE.PacketViewer.Extraction.Stories;
+
+/// <summary>What a story is about, in the order in which they are shown</summary>
+public enum StoryKind
+{
+    Quest,
+    /// <summary>A scene which doesn't belong to a quest</summary>
+    Scene,
+    /// <summary>What is left of a creature</summary>
+    Creature,
+    /// <summary>What is left: objects, areas...</summary>
+    World
+}
+
+/// <summary>A suggestion in a story.</summary>
+/// <param name="Candidate">the suggestion</param>
+/// <param name="Why">it belongs there</param>
+public sealed record StoryPart(SniffCandidate Candidate, string Why);
+
+/// <summary>A step of a story, e.g. what comes after the player accepts the quest.</summary>
+/// <param name="Title">what the player does</param>
+/// <param name="Facts">what was seen in it, also what no suggestion has</param>
+/// <param name="Parts">the suggestions</param>
+public sealed record StoryChapter(string Title, IReadOnlyList<string> Facts, IReadOnlyList<StoryPart> Parts)
+{
+    /// <summary>Where it begins, null = it is no moment</summary>
+    public PacketOfSniff? At { get; init; }
+}
+
+/// <summary>Suggestions which only make sense together, in the order in which the player sees them happen.</summary>
+/// <param name="Kind">what it is about</param>
+/// <param name="Id">the same in every run</param>
+/// <param name="Name">for people</param>
+/// <param name="Chapters">never empty</param>
+public sealed record SniffStory(StoryKind Kind, string Id, string Name, IReadOnlyList<StoryChapter> Chapters)
+{
+    /// <summary>null = it is of none</summary>
+    public uint? Quest { get; init; }
+}
+
+/// <summary>The names of things for the titles of stories.</summary>
+public interface IStoryNames
+{
+    string Quest(uint quest);
+    string Object(uint entry, bool isGameObject);
+    string Spell(uint spell);
+    /// <summary>Of a kind of suggestions</summary>
+    string Kind(string kind);
+}

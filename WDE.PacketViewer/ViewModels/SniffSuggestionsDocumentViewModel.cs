@@ -29,6 +29,7 @@ using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Stories;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Solutions;
 using WDE.SqlQueryGenerator;
@@ -51,6 +52,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private readonly SniffEventIndexService index;
     private readonly SniffExtractionService extraction;
     private readonly ScriptSuggestions scripts;
+    private readonly SniffStories sniffStories;
     private readonly SniffSuggestionTexts texts;
     private readonly IDocumentManager documentManager;
     private readonly ITextDocumentService textDocumentService;
@@ -69,6 +71,9 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private bool isCompared;
     private readonly SniffSuggestionCategory everything = new(null, "All suggestions");
     private readonly HashSet<string> expanded = new();
+    private IReadOnlyList<SniffStory> stories = [];
+    private IReadOnlyList<SniffSuggestionCategory> kindCategories = [];
+    private readonly IReadOnlyDictionary<StoryKind, SniffSuggestionCategory> storyCategories = Enum.GetValues<StoryKind>().ToDictionary(kind => kind, kind => new SniffSuggestionCategory(kind));
 
     private IReadOnlyList<SniffSuggestionViewModel> visible = Array.Empty<SniffSuggestionViewModel>();
 
@@ -76,6 +81,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     [Notify] private SniffSuggestionRow? selected;
     [Notify] private IReadOnlyList<SniffSuggestionCategory> categories;
     [Notify] private SniffSuggestionCategory? selectedCategory;
+    /// <summary>false = the suggestions are sorted by their kind, true = all which a quest, a scene or a creature needs are together</summary>
+    [Notify] [AlsoNotify(nameof(IsByKind))] private bool isByStory;
     [Notify] private bool showHigh = true;
     [Notify] private bool showMedium = true;
     [Notify] private bool showLow;
@@ -90,6 +97,12 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     [Notify] private string? warning;
     [Notify] private IReadOnlyList<string> notes = Array.Empty<string>();
     [Notify] private IReadOnlyList<SniffSuggestionPacket> packets = Array.Empty<SniffSuggestionPacket>();
+
+    public bool IsByKind
+    {
+        get => !IsByStory;
+        set => IsByStory = !value;
+    }
 
     public INativeTextDocument Preview { get; }
 
@@ -107,7 +120,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public ICommand ShowInReplayCommand { get; }
     public bool CanShowInReplay { get; }
 
-    public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction, ScriptSuggestions scripts,
+    public SniffSuggestionsDocumentViewModel(PacketDocumentViewModel parent, SniffEventIndexService index, SniffExtractionService extraction, ScriptSuggestions scripts, SniffStories sniffStories,
         IDocumentManager documentManager, ITextDocumentService textDocumentService, IMessageBoxService messageBoxService, IScriptDraftOpener draftOpener,
         IStatusBar statusBar, INativeTextDocument preview, IEnumerable<ISniffPreviewService> preview3D)
     {
@@ -115,6 +128,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         this.index = index;
         this.extraction = extraction;
         this.scripts = scripts;
+        this.sniffStories = sniffStories;
         texts = new SniffSuggestionTexts(scripts);
         this.documentManager = documentManager;
         this.textDocumentService = textDocumentService;
@@ -140,6 +154,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         categories = new[] { everything };
         selectedCategory = everything;
 
+        On(() => IsByStory, _ => ShowCategories());
         On(() => SelectedCategory, _ => Filter());
         On(() => ShowHigh, _ => Filter());
         On(() => ShowMedium, _ => Filter());
@@ -154,7 +169,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
             RaisePropertyChanged(nameof(HasPreview3D));
             RaisePropertyChanged(nameof(ShowIn3DText));
             RaisePropertyChanged(nameof(ShowIn3DTip));
-            Packets = row == null ? Array.Empty<SniffSuggestionPacket>() : row.Items.SelectMany(i => (row.IsGroup ? i.Candidate.Packets.Take(1) : i.Candidate.Packets.Distinct())
+            Packets = row == null ? Array.Empty<SniffSuggestionPacket>()
+                : row is SniffStoryRow story && story.At != null ? story.Moments.DistinctBy(m => m.Packet).Take(MaxPackets).Select(m => new SniffSuggestionPacket(m.Packet, new DelegateCommand(() => GoToPacket(m)))).ToList()
+                : row.At is { } moment ? [new SniffSuggestionPacket(moment.Packet, new DelegateCommand(() => GoToPacket(moment)))]
+                : row.Items.SelectMany(i => (row.IsGroup ? i.Candidate.Packets.Take(1) : i.Candidate.Packets.Distinct())
                 .Select(packet => new SniffSuggestionPacket(packet, new DelegateCommand(() => GoToPacket(i, packet))))).DistinctBy(p => p.Packet).Take(MaxPackets).ToList();
             RaiseChosenChanged();
             ShowDetails(row).ListenErrors();
@@ -194,11 +212,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
                     if (!isBulkCheck && e.PropertyName == nameof(SniffSuggestionRow.IsChecked))
                         UpdateStatus();
                 };
-            var previous = SelectedCategory?.Kind;
-            Categories = kinds.Values.Prepend(everything).ToList();
-            SelectedCategory = Categories.FirstOrDefault(k => k.Kind == previous) ?? everything;
+            stories = await sniffStories.Build(sniffs, candidates, closed.Token);
+            kindCategories = [.. kinds.Values];
             isCompared = true;
-            Filter();
+            ShowCategories();
         }
         catch (OperationCanceledException)
         {
@@ -215,6 +232,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
     }
 
+    private void ShowCategories()
+    {
+        var previous = SelectedCategory?.Kind;
+        Categories = [everything, .. IsByStory ? stories.Select(s => s.Kind).Distinct().Order().Select(kind => storyCategories[kind]) : kindCategories];
+        SelectedCategory = Categories.FirstOrDefault(k => k.Kind == previous) ?? everything;
+        Filter();
+    }
+
     /// <summary>Why the list is empty, nothing as long as that is not known (the status tells what goes on).</summary>
     private void UpdateEmptyText() => EmptyText = Rows.Count > 0 || !isCompared || IsLoading
         ? null
@@ -226,41 +251,83 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         if (SelectedCategory == null)
             return;
         var search = SearchText.Trim();
-        var found = all.Where(a => search.Length == 0 || a.Candidate.Title.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
-        var inCategory = found.Where(a => SelectedCategory.Kind == null || a.Category == SelectedCategory).ToList();
+        var selectedKey = Selected?.Key;
+        var list = new List<SniffSuggestionRow>();
+        foreach (var row in IsByStory ? FindStories(search) : FindKinds(search))
+        {
+            list.Add(row);
+            if (row is not SniffSuggestionParent parent || !expanded.Contains(parent.Key))
+                continue;
+            parent.IsExpanded = true;
+            list.AddRange(parent.Children);
+        }
+        Rows = new ObservableCollection<SniffSuggestionRow>(list);
+        Selected = selectedKey == null ? null : Rows.FirstOrDefault(r => r.Key == selectedKey);
+        UpdateEmptyText();
+        UpdateStatus();
+    }
+
+    private static bool Matches(string text, string search) => search.Length == 0 || text.Contains(search, StringComparison.OrdinalIgnoreCase);
+
+    private void Count(IReadOnlyList<SniffSuggestionViewModel> inCategory)
+    {
         HighCount = inCategory.Count(a => a.Confidence == ExtractionConfidence.High);
         MediumCount = inCategory.Count(a => a.Confidence == ExtractionConfidence.Medium);
         LowCount = inCategory.Count(a => a.Confidence == ExtractionConfidence.Low);
+        visible = inCategory.Where(a => IsShown(a.Confidence)).ToList();
+    }
+
+    /// <summary>The suggestions of the selected kind, the ones of the same creature together.</summary>
+    private IEnumerable<SniffSuggestionRow> FindKinds(string search)
+    {
+        var found = all.Where(a => Matches(a.Candidate.Title, search)).ToList();
+        Count(found.Where(a => SelectedCategory!.Kind == null || a.Category == SelectedCategory).ToList());
         foreach (var category in Categories)
             category.Count = found.Count(a => (category.Kind == null || a.Category == category) && IsShown(a.Confidence));
-
-        visible = inCategory.Where(a => IsShown(a.Confidence)).ToList();
-        var selectedKey = Selected == null ? null : KeyOf(Selected);
-        var groups = visible.GroupBy(a => a.Candidate.Entry is { } entry ? $"{a.Candidate.Kind}:{entry}:{a.Subject}" : a.Candidate.Id)
+        return visible.GroupBy(a => a.Candidate.Entry is { } entry ? $"{a.Candidate.Kind}:{entry}:{a.Subject}" : a.Candidate.Id)
             .Select(g => g.OrderByDescending(i => i.Confidence).ToList())
-            .OrderBy(g => g[0].Category.Order).ThenByDescending(g => g[0].Confidence).ThenByDescending(g => g.Count).ThenBy(g => g[0].Subject, StringComparer.CurrentCultureIgnoreCase);
-        var list = new List<SniffSuggestionRow>();
-        foreach (var items in groups)
+            .OrderBy(g => g[0].Category.Order).ThenByDescending(g => g[0].Confidence).ThenByDescending(g => g.Count).ThenBy(g => g[0].Subject, StringComparer.CurrentCultureIgnoreCase)
+            .Select(MakeRow);
+    }
+
+    private static SniffSuggestionRow MakeRow(List<SniffSuggestionViewModel> items)
+    {
+        var group = items.Count == 1 ? null : new SniffSuggestionGroup(items[0].Category, items);
+        foreach (var item in items)
+            item.SetGroup(group);
+        return (SniffSuggestionRow?)group ?? items[0];
+    }
+
+    /// <summary>The stories of the selected kind.</summary>
+    private List<SniffSuggestionRow> FindStories(string search)
+    {
+        // (a suggestion which was applied is gone until the sniff is compared again)
+        var items = all.ToDictionary(a => a.Candidate);
+        var inCategory = new List<SniffSuggestionViewModel>();
+        var rows = new List<SniffSuggestionRow>();
+        foreach (var category in Categories)
+            category.Count = 0;
+        foreach (var story in stories)
         {
-            if (items.Count == 1)
+            // the name of a quest finds all of it
+            var isWhole = Matches(story.Name, search);
+            var found = story.Chapters.SelectMany(c => c.Parts).Select(p => items.GetValueOrDefault(p.Candidate)).OfType<SniffSuggestionViewModel>()
+                .Where(i => isWhole || Matches(i.Candidate.Title, search)).ToList();
+            var shown = found.Where(i => IsShown(i.Confidence)).ToDictionary(i => i.Candidate);
+            var category = storyCategories[story.Kind];
+            if (shown.Count > 0)
             {
-                items[0].SetGroup(null);
-                list.Add(items[0]);
-                continue;
+                everything.Count++;
+                category.Count++;
             }
-            var group = new SniffSuggestionGroup(items[0].Category, items);
-            foreach (var item in items)
-                item.SetGroup(group);
-            list.Add(group);
-            if (!expanded.Contains(KeyOf(group)))
+            if (SelectedCategory!.Kind != null && SelectedCategory != category)
                 continue;
-            group.IsExpanded = true;
-            list.AddRange(items);
+            inCategory.AddRange(found);
+            if (shown.Count > 0)
+                rows.Add(new SniffStoryRow(category, story, shown, isWhole));
         }
-        Rows = new ObservableCollection<SniffSuggestionRow>(list);
-        Selected = selectedKey == null ? null : Rows.FirstOrDefault(r => KeyOf(r) == selectedKey);
-        UpdateEmptyText();
-        UpdateStatus();
+        Count(inCategory);
+        return rows;
     }
 
     private bool IsShown(ExtractionConfidence confidence) => confidence switch
@@ -270,13 +337,11 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         _ => ShowLow
     };
 
-    private static string KeyOf(SniffSuggestionRow row) => row.IsGroup ? $"{row.Category.Kind}:{row.Name}" : row.Items[0].Candidate.Id;
-
     /// <param name="row">a group, or one of its suggestions</param>
     /// <param name="value">null = the other way than now</param>
     public void SetExpanded(SniffSuggestionRow? row, bool? value)
     {
-        var group = row as SniffSuggestionGroup ?? (row as SniffSuggestionViewModel)?.Group;
+        var group = row?.Group;
         if (group == null || (value ?? !group.IsExpanded) == group.IsExpanded)
             return;
         var at = Rows.IndexOf(group);
@@ -285,27 +350,27 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         group.IsExpanded = !group.IsExpanded;
         if (group.IsExpanded)
         {
-            expanded.Add(KeyOf(group));
-            for (int i = 0; i < group.Items.Count; ++i)
-                Rows.Insert(at + 1 + i, group.Items[i]);
+            expanded.Add(group.Key);
+            for (int i = 0; i < group.Children.Count; ++i)
+                Rows.Insert(at + 1 + i, group.Children[i]);
         }
         else
         {
-            expanded.Remove(KeyOf(group));
-            if (Selected is SniffSuggestionViewModel item && item.Group == group)
+            expanded.Remove(group.Key);
+            if (Selected != null && Selected.Group == group)
                 Selected = group;
-            for (int i = group.Items.Count; i > 0; --i)
+            for (int i = group.Children.Count; i > 0; --i)
                 Rows.RemoveAt(at + i);
         }
     }
 
     private void ExpandAll(bool value)
     {
-        foreach (var group in Rows.OfType<SniffSuggestionGroup>())
+        foreach (var group in Rows.OfType<SniffSuggestionParent>().Where(row => row.IsGroup))
             if (value)
-                expanded.Add(KeyOf(group));
+                expanded.Add(group.Key);
             else
-                expanded.Remove(KeyOf(group));
+                expanded.Remove(group.Key);
         Filter();
     }
 
@@ -369,11 +434,11 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public string PreviewCaption => Selected is { HasSql: false } && !(HasDraft && !Selected.IsGroup) ? "WHAT WAS SEEN" : "SQL";
     public bool HasPackets => Selected?.HasPackets ?? false;
     /// <summary>What the selected suggestion does, in words.</summary>
-    public IReadOnlyList<string> Summary => Selected is SniffSuggestionViewModel { Candidate.Summary: { Count: > 0 } summary } ? summary : [];
+    public IReadOnlyList<string> Summary => Selected?.Summary ?? [];
     public bool HasSummary => Summary.Count > 0;
     /// <summary>The summary tells the same with less words.</summary>
     public bool HasDetail => !HasSummary && Selected is { Detail.Length: > 0 };
-    public string SummaryCaption => Selected?.Category.Kind switch
+    public string SummaryCaption => Selected is SniffStoryRow or SniffChapterRow ? "WHAT HAPPENS" : Selected?.Category.Kind switch
     {
         ScriptSuggestions.Correction => HasDraft ? "WHAT CHANGES IN THE SCRIPT" : "WHAT DIFFERS FROM THE SNIFF",
         SceneExtractor.KindName => "WHAT THEY SAY",
@@ -393,7 +458,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public bool HasDraft => DraftToOpen != null;
     public string OpenDraftText => Selected is { IsGroup: true } group && group.Items.Count(i => draftOpener.CanOpen(i.Candidate)) is > 1 and var count ? $"Open the best of {count} in script editor" : "Open in script editor";
     public bool HasChosen => HasChecked || Selected is { HasSql: true };
-    public string ApplyText => HasChecked ? $"Apply {CheckedCount} checked" : Selected is { IsGroup: true, HasSql: true } ? $"Apply {Selected.CountText} selected" : "Apply selected";
+    public string ApplyText => HasChecked ? $"Apply {CheckedCount} checked" : Selected?.Items.Count(i => i.HasSql) is > 1 and var count ? $"Apply {count} selected" : "Apply selected";
 
     /// <summary>What a command is about: the checked ones, without them the selected ones.</summary>
     private List<SniffSuggestionViewModel> GetChosen()
@@ -409,7 +474,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private void ShowNotes(SniffSuggestionRow? row)
     {
-        Notes = row == null ? [] : [.. SniffSuggestionGroup.MergeNotes(row.Items.SelectMany(i => i.Notes)).Take(MaxNotes)];
+        // the notes of different creatures say nothing without their names
+        Notes = row is null or SniffStoryRow or SniffChapterRow ? [] : [.. row is SniffSuggestionViewModel { WhyInStory: { Length: > 0 } why } ? new[] { $"It is here because {why}" } : [], .. SniffSuggestionGroup.MergeNotes(row.Items.SelectMany(i => i.Notes)).Take(MaxNotes)];
         RaisePropertyChanged(nameof(HasNotes));
     }
 
@@ -518,6 +584,11 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     {
         if (!TryFindPacket(row, chosen, out var document, out var packet, out var actor))
             return;
+        Select(document, packet, actor);
+    }
+
+    private void Select(PacketDocumentViewModel document, int packet, UniversalGuid? actor)
+    {
         if (document.SelectPacket(packet))
         {
             if (actor is { } shown)
@@ -532,6 +603,13 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         documentManager.ActiveDocument = document;
     }
 
+    private void GoToPacket(PacketOfSniff place)
+    {
+        if (!TryGetDocument(place, out var document))
+            return;
+        Select(document, place.Packet, null);
+    }
+
     private async Task ShowInReplay(SniffSuggestionRow? row)
     {
         if (TryFindPacket(row, null, out var document, out var packet, out var actor))
@@ -543,15 +621,27 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         document = null;
         packet = 0;
         actor = null;
+        if (chosen == null && row?.At is { } moment)
+        {
+            packet = moment.Packet;
+            return TryGetDocument(moment, out document);
+        }
         if (row?.Items.FirstOrDefault(i => i.HasPackets)?.Candidate is not { } candidate)
             return false;
-        (var sniff, packet) = compared.Find(candidate, chosen);
-        if (sniff is { } found && (document = compared.DocumentOf(found)) != null && documentManager.OpenedDocuments.Contains(document))
-        {
-            actor = compared.ActorIn(found, candidate, packet);
+        var place = compared.Find(candidate, chosen);
+        packet = place.Packet;
+        if (!TryGetDocument(place, out document))
+            return false;
+        actor = compared.ActorIn(place.Sniff!.Value, candidate, packet);
+        return true;
+    }
+
+    private bool TryGetDocument(PacketOfSniff place, [NotNullWhen(true)] out PacketDocumentViewModel? document)
+    {
+        document = place.Sniff is { } found ? compared.DocumentOf(found) : null;
+        if (document != null && documentManager.OpenedDocuments.Contains(document))
             return true;
-        }
-        Status = sniff == null ? $"Packet {packet}, but it is not known of which sniff" : "The sniff is closed";
+        Status = place.Sniff == null ? $"Packet {place.Packet}, but it is not known of which sniff" : "The sniff is closed";
         return false;
     }
 

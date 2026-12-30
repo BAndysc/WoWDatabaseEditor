@@ -112,6 +112,11 @@
 
         <Grid ColumnDefinitions="210,5,3*,5,2*">
             <!-- kinds -->
+            <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="12" Margin="12,8,4,0">
+                <RadioButton GroupName="order" MinWidth="0" IsChecked="{CompiledBinding IsByKind}" ToolTip.Tip="All suggestions of a kind together, e.g. all patrol paths">By kind</RadioButton>
+                <RadioButton GroupName="order" MinWidth="0" IsChecked="{CompiledBinding IsByStory}" ToolTip.Tip="What belongs together: all which a quest, a scene or a creature needs">By story</RadioButton>
+            </StackPanel>
             <ListBox Classes="plain" ItemsSource="{CompiledBinding Categories}" SelectedItem="{CompiledBinding SelectedCategory}" Margin="4,6">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="viewModels:SniffSuggestionCategory">
@@ -125,6 +130,7 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            </DockPanel>
             <GridSplitter Grid.Column="1" Classes="vertical" />
 
             <!-- suggestions -->
@@ -175,10 +181,12 @@
                                         <ToggleButton Classes="expander" IsVisible="{CompiledBinding IsGroup}" IsChecked="{CompiledBinding IsExpanded, Mode=OneWay}"
                                                       Command="{Binding #Root.DataContext.ToggleExpandCommand}" CommandParameter="{CompiledBinding}" />
                                         <CheckBox Grid.Column="1" MinWidth="0" VerticalAlignment="Center" IsVisible="{CompiledBinding HasSql}" IsChecked="{CompiledBinding IsChecked}" />
-                                        <Border Grid.Column="2" Width="22" IsVisible="{CompiledBinding IsChild}" />
-                                        <WdeImage Grid.Column="2" Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,8,0" IsVisible="{CompiledBinding IsTopLevel}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                            <Border Width="22" IsVisible="{CompiledBinding IsChild}" />
+                                            <WdeImage Image="{CompiledBinding Icon}" Width="16" Height="16" Margin="0,0,8,0" IsVisible="{CompiledBinding HasIcon}" />
+                                        </StackPanel>
                                         <!-- one text: a long name takes the place of the details, and not of what comes after them -->
-                                        <TextBlock Grid.Column="3" Classes.top="{CompiledBinding IsTopLevel}" Margin="0,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Detail}">
+                                        <TextBlock Grid.Column="3" Classes.top="{CompiledBinding IsTitle}" Margin="0,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Detail}">
                                             <Run Classes="name" Text="{CompiledBinding Name, Mode=OneWay}" /><Run Text="   " /><Run Classes="detail" Text="{CompiledBinding Detail, Mode=OneWay}" />
                                         </TextBlock>
                                         <Border Grid.Column="4" Classes="pill" Margin="0,0,8,0" IsVisible="{CompiledBinding IsGroup}">

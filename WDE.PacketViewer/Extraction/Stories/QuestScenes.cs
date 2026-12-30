@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Processing.Processors.ActionReaction;
+
+namespace WDE.PacketViewer.Extraction.Stories;
+
+public enum QuestStep
+{
+    Accept,
+    /// <summary>The player does something while it has the quest</summary>
+    Action,
+    TurnIn
+}
+
+/// <summary>Something which the player did for a quest, and what came of it.</summary>
+/// <param name="Quest">the quest</param>
+/// <param name="Step">of it</param>
+/// <param name="Trigger">what the player did, the first time</param>
+/// <param name="FromMs">of the first scene</param>
+/// <param name="ToMs">of the first scene</param>
+/// <param name="Why">it is for this quest</param>
+public sealed record QuestScene(uint Quest, QuestStep Step, SniffEvent Trigger, long FromMs, long ToMs, string Why)
+{
+    /// <summary>Who takes part, of all the times</summary>
+    public HashSet<string> Actors { get; } = [];
+    /// <summary>The packets of all the times</summary>
+    public List<(int From, int To)> Ranges { get; } = [];
+    public int Times => Ranges.Count;
+}
+
+/// <summary>Finds what the player did for each quest of a sniff.</summary>
+/// <param name="events">in the order of time</param>
+/// <param name="findScene">what belongs to an action of the player, null = nothing came of it</param>
+public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEvent, RelatedScene?> findScene)
+{
+    /// <summary>The credit for an objective comes that long after the end of its scene.</summary>
+    private const int CreditAfterMs = 5000;
+    /// <summary>What a quest unlocks is unlocked that soon after it was accepted.</summary>
+    private const int UnlockAfterMs = 1500;
+
+    /// <summary>Summons for a step come that soon.</summary>
+    private const int SummonAfterMs = 3000;
+
+    private readonly record struct Taken(long From, long To);
+
+    private readonly Dictionary<uint, Taken> quests = FindQuests(events);
+
+    /// <summary>All quests which the player had, the first ones first.</summary>
+    public IEnumerable<uint> Quests => quests.OrderBy(q => q.Value.From == long.MinValue ? q.Value.To : q.Value.From).Select(q => q.Key);
+
+    private static Dictionary<uint, Taken> FindQuests(IReadOnlyList<SniffEvent> events)
+    {
+        var quests = new Dictionary<uint, Taken>();
+        foreach (var e in events)
+        {
+            if (e.Quest is not { } quest)
+                continue;
+            if (e.Type == SniffEventType.QuestAccept)
+                quests[quest] = new Taken(e.TimeMs, long.MaxValue);
+            // (without an accept the player had it before the sniff began)
+            else if (e.Type is SniffEventType.QuestReward or SniffEventType.QuestFailed)
+                quests[quest] = new Taken(quests.TryGetValue(quest, out var taken) ? taken.From : long.MinValue, e.TimeMs);
+            else if (e.Type is SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete)
+                quests.TryAdd(quest, new Taken(long.MinValue, long.MaxValue));
+        }
+        return quests;
+    }
+
+    private readonly record struct Step(uint Quest, QuestStep Kind, SniffEvent Trigger, RelatedScene? Scene, string Why);
+
+    /// <summary>In the order of time, the same thing done several times only once.</summary>
+    public List<QuestScene> Find()
+    {
+        var steps = FindSteps();
+        var result = new List<QuestScene>();
+        // quests are turned in and accepted right after each other: the scene is of the last one before it begins
+        var owners = steps.Where(s => s.Scene != null).GroupBy(s => FindBeginning(s.Scene!, steps)).Where(same => same.Key != null)
+            .ToDictionary(same => same.Key!.Value, same => (same.LastOrDefault(s => s.Trigger.Packet <= same.Key) is { Trigger: not null } last ? last : same.First()).Trigger);
+        foreach (var step in steps)
+        {
+            var isOfOther = step.Scene is { } scene && FindBeginning(scene, steps) is { } beginning && !IsSameAction(owners[beginning], step.Trigger);
+            Add(result, step.Quest, step.Kind, step.Trigger, isOfOther ? null : step.Scene, step.Why);
+        }
+        return result;
+    }
+
+    /// <summary>An item which is used on an object is told twice, and the player can do the same again before the scene is over.</summary>
+    private static bool IsSameAction(SniffEvent a, SniffEvent b) => a.TimeMs == b.TimeMs || a.Quest == null && IsSame(a, b);
+
+    /// <summary>The packet in which somebody comes, speaks or sets off. (a gesture is an answer to a click, and no scene)</summary>
+    /// <param name="scene">to look into</param>
+    /// <param name="steps">what the player did</param>
+    private int? FindBeginning(RelatedScene scene, List<Step> steps)
+    {
+        int? first = null;
+        for (int i = events.FirstOfPacket(scene.FromPacket); i < events.Count && events[i].Packet <= scene.ToPacket; ++i)
+        {
+            var e = events[i];
+            if (e.Guid == null || !scene.Actors.Contains(e.Guid))
+                continue;
+            // who is summoned right after a step tells more than somebody who spoke before
+            if (e.Type == SniffEventType.Spawn && steps.Exists(s => s.Trigger.Packet < e.Packet && s.Trigger.Packet >= scene.FromPacket && e.TimeMs - s.Trigger.TimeMs <= SummonAfterMs))
+                return e.Packet;
+            if (first == null && (e.Type is SniffEventType.Chat or SniffEventType.Spawn or SniffEventType.VehicleEnter || StoryFacts.IsLongMove(e)))
+                first = e.Packet;
+        }
+        return first;
+    }
+
+    private List<Step> FindSteps()
+    {
+        var steps = new List<Step>();
+        foreach (var e in events)
+        {
+            QuestStep? kind = e.Type switch
+            {
+                SniffEventType.QuestAccept => QuestStep.Accept,
+                SniffEventType.QuestReward => QuestStep.TurnIn,
+                SniffEventType.PlayerSpellClick or SniffEventType.PlayerUseGameobject or SniffEventType.PlayerUseItem or SniffEventType.GossipSelect or SniffEventType.PlayerEnterAreatrigger => QuestStep.Action,
+                _ => null
+            };
+            if (kind is not { } known)
+                continue;
+            if (known != QuestStep.Action)
+            {
+                if (e.Quest is { } own)
+                    steps.Add(new Step(own, known, e, findScene(e), ""));
+            }
+            // nobody reacts to most of what the player clicks
+            else if (quests.Values.Any(q => IsOn(q, e.TimeMs)) && findScene(e) is { Actors.Count: > 0 } scene && FindQuest(e, scene) is var (quest, why))
+                steps.Add(new Step(quest, known, e, scene, why));
+        }
+        return steps;
+    }
+
+    private static bool IsOn(Taken quest, long time) => quest.From <= time && time <= quest.To;
+
+    private (uint Quest, string Why)? FindQuest(SniffEvent action, RelatedScene scene)
+    {
+        var (_, to) = TimeOf(scene, action);
+        uint? credited = null;
+        for (int i = events.FirstAt(action.TimeMs); i < events.Count && events[i].TimeMs <= to + CreditAfterMs; ++i)
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
+            {
+                // two quests at once: it can be for either
+                if (credited is { } other && other != quest)
+                    return null;
+                credited = quest;
+            }
+        if (credited is { } sure)
+            return (sure, "the quest got credit for it");
+        if (action.Entry is { } entry && ClickQuest.Find([events], entry) is { } unlocks && quests.ContainsKey(unlocks))
+            return (unlocks, "it can be clicked only since the quest was accepted");
+        if (quests.Where(q => IsOn(q.Value, action.TimeMs)).Select(q => q.Key).Take(2).ToList() is [var only])
+            return (only, "the only quest which the player had then");
+        return null;
+    }
+
+    private (long From, long To) TimeOf(RelatedScene scene, SniffEvent trigger)
+    {
+        int first = events.FirstOfPacket(scene.FromPacket), last = events.FirstOfPacket(scene.ToPacket);
+        return (first < events.Count ? Math.Min(events[first].TimeMs, trigger.TimeMs) : trigger.TimeMs, last < events.Count ? Math.Max(events[last].TimeMs, trigger.TimeMs) : trigger.TimeMs);
+    }
+
+    private void Add(List<QuestScene> result, uint quest, QuestStep step, SniffEvent trigger, RelatedScene? scene, string why)
+    {
+        var range = scene == null ? (From: trigger.Packet, To: trigger.Packet) : (From: scene.FromPacket, To: scene.ToPacket);
+        // an item which is used on an object is one action, told twice; and the objects of an objective are used one after another
+        var same = step != QuestStep.Action ? null : result.Find(r => r.Quest == quest && r.Step == step && (r.Ranges.Contains(range) || IsSame(r.Trigger, trigger)));
+        if (same == null)
+        {
+            var (from, to) = scene == null ? (trigger.TimeMs, trigger.TimeMs) : TimeOf(scene, trigger);
+            result.Add(same = new QuestScene(quest, step, trigger, from, to, why));
+        }
+        if (!same.Ranges.Contains(range))
+            same.Ranges.Add(range);
+        if (scene != null)
+            same.Actors.UnionWith(scene.Actors);
+        if (trigger.Guid != null)
+            same.Actors.Add(trigger.Guid);
+    }
+
+    private static bool IsSame(SniffEvent a, SniffEvent b) => a.Type == b.Type && a.Entry == b.Entry && a.Spell == b.Spell && a.Id == b.Id && a.OptionId == b.OptionId;
+}

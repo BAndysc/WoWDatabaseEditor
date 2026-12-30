@@ -1,0 +1,53 @@
+using System.Collections.Generic;
+using System.Linq;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Extraction.Stories;
+
+/// <summary>Tells in a few lines what goes on in a scene.</summary>
+internal static class StoryFacts
+{
+    private const int MaxNames = 4;
+    /// <summary>A shorter move is only a step.</summary>
+    private const uint LongMoveMs = 5000;
+
+    public static bool IsLongMove(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: >= LongMoveMs };
+
+    /// <summary>Of the first time when the player did it.</summary>
+    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryNames names)
+    {
+        var (from, to) = scene.Ranges[0];
+        var (come, lines, boards) = (new List<uint>(), new List<SniffEvent>(), new List<string>());
+        var moves = new Dictionary<uint, uint>();
+        for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
+        {
+            var e = events[i];
+            // the player gets on something: it is no actor
+            if (e is { Type: SniffEventType.VehicleEnter, Target: { } vehicle } && scene.Actors.Contains(vehicle) && (e.Guid == null || !scene.Actors.Contains(e.Guid)) && objects.TryGetValue(vehicle, out var ridden))
+                boards.Add(names.Object(ridden.Entry, false));
+            if (e.Guid is not { } guid || e.Entry is not { } entry || !scene.Actors.Contains(guid))
+                continue;
+            if (e.Type == SniffEventType.Spawn && e.IsOfCreature)
+                come.Add(entry);
+            else if (e.Type == SniffEventType.Chat)
+                lines.Add(e);
+            else if (IsLongMove(e) && e.DurationMs is { } ms)
+                moves[entry] = moves.GetValueOrDefault(entry) + ms;
+        }
+
+        var facts = new List<string>();
+        if (come.Count > 0)
+            facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => names.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
+        facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
+        facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{names.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
+        if (lines.Count > 0)
+            facts.Add($"{lines.Count} {(lines.Count == 1 ? "line" : "lines")}, the first one: \"{lines[0].Text}\"");
+        return facts;
+    }
+
+    private static string Join(IEnumerable<string> all)
+    {
+        var list = all.ToList();
+        return string.Join(", ", list.Take(MaxNames)) + (list.Count > MaxNames ? $" and {list.Count - MaxNames} more" : "");
+    }
+}

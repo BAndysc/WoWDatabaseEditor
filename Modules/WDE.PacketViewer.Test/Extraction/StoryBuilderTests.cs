@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Stories;
+using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Processing.Processors.ActionReaction;
+using WowPacketParser.Proto;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public class StoryBuilderTests
+{
+    private const uint Quest = 7, OtherQuest = 8, Giver = 100, Wagon = 200, Driver = 300, Wolf = 400;
+
+    private sealed class Names : IStoryNames
+    {
+        public string Quest(uint quest) => $"quest{quest}";
+        public string Object(uint entry, bool isGameObject) => $"npc{entry}";
+        public string Spell(uint spell) => $"spell{spell}";
+        public string Kind(string kind) => kind;
+    }
+
+    private readonly List<SniffEvent> events = [];
+    private readonly Dictionary<int, RelatedScene> scenes = [];
+    private readonly List<SniffObjectInfo> objects = [];
+
+    private static string Guid(uint entry) => $"0x{entry}";
+
+    private int Add(long time, SniffEventType type, uint entry = 0, uint? quest = null, string? text = null)
+    {
+        events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = time, Type = type, Quest = quest, Entry = entry == 0 ? null : entry, Guid = entry == 0 ? null : Guid(entry), ObjectType = UniversalHighGuid.Creature, Text = text });
+        if (entry != 0 && !objects.Exists(o => o.Entry == entry))
+            objects.Add(new SniffObjectInfo { Guid = Guid(entry), Entry = entry, ObjectType = UniversalHighGuid.Creature });
+        return events.Count;
+    }
+
+    private void Scene(int trigger, int to, params uint[] actors) =>
+        scenes[trigger] = new RelatedScene { FromPacket = trigger, ToPacket = to, Actors = [.. actors.Select(Guid)], Packets = [] };
+
+    private static SniffCandidate Suggest(string kind, uint? entry, uint? quest = null, bool ofSpawn = false) => new()
+    {
+        Id = $"{kind}:{entry}:{quest}", Kind = kind, Title = kind, Confidence = ExtractionConfidence.High, Entry = entry, Quest = quest, DatabaseGuid = ofSpawn ? 1u : null
+    };
+
+    private List<SniffStory> Build(params SniffCandidate[] candidates) =>
+        new StoryBuilder(new Names()).Build(events, objects, e => scenes.GetValueOrDefault(e.Packet), candidates);
+
+    private static string Describe(SniffStory story) =>
+        $"{story.Kind} {story.Name}: " + string.Join("; ", story.Chapters.Select(c => $"{c.Title} [{string.Join(", ", c.Parts.Select(p => $"{p.Candidate.Kind} {p.Candidate.Entry}"))}]"));
+
+    [Test]
+    public void AQuestHasWhatComesOfItsStepsInTheirOrder()
+    {
+        Scene(Add(1000, SniffEventType.QuestAccept, Giver, Quest), 1, Giver);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Scene(click, Add(6000, SniffEventType.Chat, Driver, text: "Hold on"), Wagon, Driver);
+        Scene(Add(90000, SniffEventType.QuestReward, Giver, Quest), 4, Giver);
+
+        var story = Build(Suggest("questtext", null, Quest), Suggest("combat", Wolf), Suggest("vehicle", Wagon), Suggest("coverage", Driver), Suggest("gossip", Giver));
+
+        Assert.That(story.Select(Describe), Is.EqualTo(new[]
+        {
+            $"Quest quest7: The quest itself [questtext ]; Accepting it from npc{Giver} [gossip {Giver}]; Click on npc{Wagon} [vehicle {Wagon}, coverage {Driver}]",
+            $"Creature npc{Wolf}: npc{Wolf} [combat {Wolf}]"
+        }));
+        Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
+    }
+
+    [Test]
+    public void WithTwoQuestsTheOneWhichGetsCreditHasTheAction()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(0, SniffEventType.QuestAccept, Giver, OtherQuest);
+        Scene(Add(5000, SniffEventType.PlayerSpellClick, Wagon), 3, Wagon);
+        Add(6000, SniffEventType.QuestKillCredit, quest: OtherQuest);
+
+        Assert.That(Describe(Build(Suggest("vehicle", Wagon)).Single()), Is.EqualTo($"Quest quest8: Click on npc{Wagon} [vehicle {Wagon}]"));
+    }
+
+    [Test]
+    public void WithTwoQuestsAndNoCreditItIsOfNone()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(0, SniffEventType.QuestAccept, Giver, OtherQuest);
+        Scene(Add(5000, SniffEventType.PlayerSpellClick, Wagon), 3, Wagon);
+
+        Assert.That(Build(Suggest("vehicle", Wagon)).Single().Kind, Is.EqualTo(StoryKind.Creature));
+    }
+
+    [Test]
+    public void OtherSpawnsOfWhoIsWantedAreNotOfTheQuest()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(5000, SniffEventType.QuestKillCredit, Wolf, Quest);
+
+        Assert.That(Build(Suggest("combat", Wolf), Suggest("wander", Wolf, ofSpawn: true)).Select(Describe), Is.EqualTo(new[]
+        {
+            $"Quest quest7: Objective: npc{Wolf} [combat {Wolf}]", $"Creature npc{Wolf}: npc{Wolf} [wander {Wolf}]"
+        }));
+    }
+
+    [Test]
+    public void TheSameActionSeveralTimesIsOneChapter()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        for (int i = 1; i <= 3; ++i)
+            Scene(Add(i * 30000, SniffEventType.PlayerSpellClick, Wagon), i + 1, Wagon);
+
+        Assert.That(Build(Suggest("vehicle", Wagon)).Single().Chapters.Single().Title, Is.EqualTo($"Click on npc{Wagon}, 3 times"));
+    }
+
+    [Test]
+    public void ASceneIsOfTheLastThingBeforeItBegins()
+    {
+        var turnIn = Add(0, SniffEventType.QuestReward, Giver, Quest);
+        var accept = Add(1000, SniffEventType.QuestAccept, Giver, OtherQuest);
+        var line = Add(2000, SniffEventType.Chat, Driver, text: "Let's go");
+        var click = Add(3000, SniffEventType.QuestAccept, Wagon, Quest + 2);
+        foreach (var packet in new[] { turnIn, accept, click })
+            scenes[packet] = new RelatedScene { FromPacket = Math.Min(packet, line), ToPacket = click, Actors = [Guid(Driver)], Packets = [] };
+
+        Assert.That(Build(Suggest("coverage", Driver)).Select(Describe), Is.EqualTo(new[] { $"Quest quest8: Accepting it from npc{Giver} [coverage {Driver}]" }));
+    }
+
+    [Test]
+    public void WhoIsSummonedTellsMoreThanALineBefore()
+    {
+        var turnIn = Add(0, SniffEventType.QuestReward, Giver, Quest);
+        Add(1000, SniffEventType.Chat, Giver, text: "Are you there?");
+        var accept = Add(8000, SniffEventType.QuestAccept, Giver, OtherQuest);
+        var spawn = Add(8300, SniffEventType.Spawn, Driver);
+        foreach (var packet in new[] { turnIn, accept })
+            scenes[packet] = new RelatedScene { FromPacket = turnIn, ToPacket = spawn, Actors = [Guid(Driver), Guid(Giver)], Packets = [] };
+
+        Assert.That(Build(Suggest("coverage", Driver)).Select(Describe), Is.EqualTo(new[] { $"Quest quest8: Accepting it from npc{Giver} [coverage {Driver}]" }));
+    }
+}

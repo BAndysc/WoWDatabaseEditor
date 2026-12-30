@@ -65,7 +65,7 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
                 notes.Add("A script casts it when the quest is accepted. The field of the quest does the same without a script: use only one of them");
             result.Add(new SniffCandidate
             {
-                Id = $"{CandidateKind}:{first.Quest}", Kind = Kind, Notes = notes, Entry = first.Accept.IsOfCreature ? first.Accept.Entry : null,
+                Id = $"{CandidateKind}:{first.Quest}", Kind = Kind, Quest = first.Quest, Notes = notes, Entry = first.Accept.IsOfCreature ? first.Accept.Entry : null,
                 Packets = ofQuest.Select(f => f.Cast.Packet).Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = !exists ? ExtractionConfidence.Low : known != 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = $"\"{quest.Name}\" ({first.Quest}): {name} is cast on the player when it is accepted",

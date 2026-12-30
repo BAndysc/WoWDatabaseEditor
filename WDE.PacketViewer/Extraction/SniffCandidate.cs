@@ -22,6 +22,8 @@ public sealed class SniffCandidate
     public string? Subject { get; init; }
     public required ExtractionConfidence Confidence { get; set; }
     public uint? Entry { get; init; }
+    /// <summary>The quest which it is of, null = none</summary>
+    public uint? Quest { get; init; }
     /// <summary>It is about a spawn of an object, not of a creature.</summary>
     public bool IsGameObject { get; init; }
     public uint? DatabaseGuid { get; init; }
