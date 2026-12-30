@@ -33,6 +33,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly Visitors visitors = new(context.Creatures);
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
+    private readonly Replacements replacements = new(context.Sniffs.Select(s => s.Events));
     private readonly ShortStops stops = new(context.Sniffs, context.Creatures);
     private readonly SpellObjects spellObjects = new(context.Sniffs, context.Spells);
     private readonly NewCamps camps = new(context.Creatures.Concat(context.GameObjects).Where(o => !o.IsSummon && !o.IsPassenger && o.Position.HasValue && !context.SpawnsOf(o).Any())
@@ -47,6 +48,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var verdict = new SuggestionVerdict();
         var hasPool = pool != null;
         JudgePlace(place, area, pool, path != null, verdict);
+        if (!hasPool && replacements.Of(place.Units[0].Entry, place.Units[0].IsGameObject) is { } replaced)
+            verdict.AtMost(ExtractionConfidence.Medium, $"{replaced.Times.Times()} another one of the entry appeared elsewhere, {replaced.AfterMs.Seconds()} after one was gone ({replaced.Spawned} appeared in all): only some of the places have one at a time. " +
+                "All of them need one pool, with as many as there were at once");
         if (path != null && WalkedSpawns.Find(context, place.Units[0], path) is [var walked, ..])
             verdict.IsKnown($"The spawn {walked.Guid} of the entry stands on the path of the creature and was not seen: probably it is that one, see the suggestion of its path");
         if (!hasPool)
