@@ -45,6 +45,9 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
     /// <summary>Summons for a step come that soon.</summary>
     private const int SummonAfterMs = 3000;
 
+    /// <summary>What begins so long before a step is no answer to it.</summary>
+    private const int WaitsForItMs = 5000;
+
     private readonly record struct Taken(long From, long To);
 
     private readonly Dictionary<uint, Taken> quests = FindQuests(events);
@@ -76,6 +79,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
     public List<QuestScene> Find()
     {
         var steps = FindSteps();
+        JoinScenes(steps);
         var result = new List<QuestScene>();
         // quests are turned in and accepted right after each other: the scene is of the last one before it begins
         var owners = steps.Where(s => s.Scene != null).GroupBy(s => FindBeginning(s.Scene!, steps)).Where(same => same.Key != null)
@@ -86,6 +90,31 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             Add(result, step.Quest, step.Kind, step.Trigger, isOfOther ? null : step.Scene, step.Why);
         }
         return result;
+    }
+
+    /// <summary>The player waits until everybody has spoken and turns the quest in then: who came long before that belongs to what the player did before.</summary>
+    private void JoinScenes(List<Step> steps)
+    {
+        for (int i = 0; i < steps.Count; ++i)
+        {
+            if (steps[i] is not { Kind: not QuestStep.Action, Scene: { } scene } step || FindBeginning(scene, steps) is not { } beginning
+                || step.Trigger.TimeMs - events[events.FirstOfPacket(beginning)].TimeMs <= WaitsForItMs)
+                continue;
+            var earlier = steps.FindLastIndex(i, other => other.Quest == step.Quest && other.Kind == QuestStep.Action && other.Scene is { } known
+                && other.Trigger.Packet < beginning && known.ToPacket >= beginning);
+            if (earlier < 0)
+                continue;
+            var first = steps[earlier].Scene!;
+            steps[earlier] = steps[earlier] with
+            {
+                Scene = new RelatedScene
+                {
+                    FromPacket = first.FromPacket, ToPacket = Math.Max(first.ToPacket, Math.Min(scene.ToPacket, step.Trigger.Packet)), TriggerPacket = first.TriggerPacket,
+                    Actors = [.. first.Actors.Union(scene.Actors)], Packets = [.. first.Packets.Union(scene.Packets).Order()]
+                }
+            };
+            steps[i] = step with { Scene = null };
+        }
     }
 
     /// <summary>An item which is used on an object is told twice, and the player can do the same again before the scene is over.</summary>

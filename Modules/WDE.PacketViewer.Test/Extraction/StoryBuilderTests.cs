@@ -74,6 +74,25 @@ public class StoryBuilderTests
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
     }
 
+    /// <summary>Who came long before the quest was turned in belongs to what the player did before.</summary>
+    [Test]
+    public void ASceneBeforeTheTurnInIsOfTheActionWhichBeganIt()
+    {
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
+        var comes = Add(20000, SniffEventType.Spawn, Giver);
+        Add(30000, SniffEventType.Chat, Giver, text: "You called me?");
+        var ends = Add(50000, SniffEventType.Chat, Driver, text: "Farewell");
+        Scene(click, ends, Wagon, Driver);
+        var turnIn = Add(60000, SniffEventType.QuestReward, Giver, Quest);
+        scenes[turnIn] = new RelatedScene { FromPacket = comes, ToPacket = turnIn, Actors = [Guid(Giver)], Packets = [] };
+
+        var story = Build(Suggest("gossip", Giver)).Single();
+
+        Assert.That(story.Chapters.Single(c => c.Parts.Any(p => p.Candidate.Kind == "gossip")).Title, Is.EqualTo($"Click on npc{Wagon}"));
+        Assert.That(story.Chapters[0].Facts, Does.Contain("3 lines, the first one: \"Hold on\""));
+    }
+
     [Test]
     public void WithTwoQuestsTheOneWhichGetsCreditHasTheAction()
     {
