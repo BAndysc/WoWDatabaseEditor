@@ -80,6 +80,16 @@ public class PathStopTests
         Assert.That(stop.Steps.Select(s => (s.Kind, s.Id, s.Time)), Is.EqualTo(new[] { (SceneStepKind.StandState, kneels, 3000L), (SceneStepKind.Emote, Talk, 4500L), (SceneStepKind.StandState, 0u, end) }));
     }
 
+    [TestCase(378u, new[] { 333u, 378u }, Description = "it marches")]
+    [TestCase(0u, new[] { 333u, 0u })]
+    [TestCase(333u, new[] { 333u }, Description = "it always looks like that")]
+    public void ItGoesOnLikeItCame(uint before, uint[] states)
+    {
+        SceneStep aims = new() { Kind = SceneStepKind.EmoteState, Entry = Entry, Time = 500, Id = 333, Previous = before };
+        var stop = new PathStop(default, 2, [aims], []) { StayMs = VisitMs }.ForScript(VisitMs);
+        Assert.That(stop.Steps.Select(s => s.Id), Is.EqualTo(states));
+    }
+
     [TestCase(4800, "1: Emote1@4800; 1: Emote1@5000; 1: Emote1@4900")]
     [TestCase(9500, "", Description = "a timer")]
     public void WhatItDoesAtEachStopNeedsNoSecondVisit(int atFirst, string expected)

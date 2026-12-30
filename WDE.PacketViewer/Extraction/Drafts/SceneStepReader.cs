@@ -300,7 +300,7 @@ internal sealed class SceneStepReader
             Text = e.Text, Voice = kind == SceneStepKind.Talk ? e.Sound ?? 0 : 0, ChatType = e.ChatType, Language = e.Language,
             Position = e.Position, Equipment = e.Equipment, IsUsualEquipment = e.Equipment != null && e.Equipment == info?.Look?.Equipment,
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
-            Previous = kind is SceneStepKind.StandState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
+            Previous = kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
             Route = route, StraightWay = isMove && route == null ? SceneRoute.WayOf(e) : null,
             MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),

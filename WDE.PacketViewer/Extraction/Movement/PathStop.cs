@@ -21,7 +21,7 @@ public sealed record PathStop(Vector3 Position, int Visits, IReadOnlyList<SceneS
     /// <summary>When the last thing happens, since it came.</summary>
     public long LastStepMs => Steps.Count == 0 ? 0 : Steps.Max(s => s.Time);
 
-    /// <summary>With round times, and with the end of what it does as long as it stays: it doesn't walk on kneeling or working.</summary>
+    /// <summary>With round times, and with the end of what it does as long as it stays: it walks on like it came, and not kneeling or working.</summary>
     /// <param name="waitMs">the stay at the point in the database</param>
     internal PathStop ForScript(uint waitMs)
     {
@@ -29,8 +29,9 @@ public sealed record PathStop(Vector3 Position, int Visits, IReadOnlyList<SceneS
         var last = steps.Count == 0 ? 0 : steps.Max(s => s.Time);
         // when the point has no time for all of it, it needs the one of the sniff
         var end = waitMs > last ? waitMs : System.Math.Max(TimeRounding.Nearest(StayMs), last);
-        var ends = steps.Where(s => s.Kind is SceneStepKind.StandState or SceneStepKind.EmoteState).GroupBy(s => s.Kind).Select(same => same.MaxBy(s => s.Time)!)
-            .Where(s => s.Id != 0).Select(s => new SceneStep { Kind = s.Kind, Entry = s.Entry, Actor = s.Actor, Time = end, Id = 0, Previous = s.Id });
+        var ends = steps.Where(s => s.Kind is SceneStepKind.StandState or SceneStepKind.EmoteState).GroupBy(s => s.Kind)
+            .Select(same => (Last: same.MaxBy(s => s.Time)!, Before: same.MinBy(s => s.Time)!.Previous)).Where(s => s.Last.Id != s.Before)
+            .Select(s => new SceneStep { Kind = s.Last.Kind, Entry = s.Last.Entry, Actor = s.Last.Actor, Time = end, Id = s.Before, Previous = s.Last.Id });
         return this with { Steps = [.. steps, .. ends] };
     }
 
