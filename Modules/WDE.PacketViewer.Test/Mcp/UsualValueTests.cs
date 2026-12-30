@@ -22,6 +22,16 @@ public class UsualValueTests
     }
 
     [Test]
+    public void WhatAPlayerMakesItDoIsNotItsOwn()
+    {
+        var usual = new UsualValue();
+        usual.See(Kneel, Start);
+        usual.Settle();
+        usual.Change(Stand, Start.AddSeconds(1));
+        Assert.That(usual.Usual, Is.EqualTo(Kneel));
+    }
+
+    [Test]
     public void OnceIsOnlyAMoment()
     {
         value.See(Stand, Start);

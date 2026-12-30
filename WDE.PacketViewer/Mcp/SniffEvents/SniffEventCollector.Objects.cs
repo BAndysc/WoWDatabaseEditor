@@ -342,7 +342,7 @@ public unsafe partial class SniffEventCollector
         {
             AddChange(basePacket, SniffEventType.EmoteState, guid, emote, oldEmote);
             if (CalmStateOf(in updated) is { } calm)
-                calm.Emotes.Change((uint)emote, basePacket.Time.ToDateTime());
+                Change(calm.Emotes, (uint)emote);
         }
 
         if (updated.Values.TryGetInt(UpdateFields.UnitBytes1, out var bytes1) &&
@@ -352,7 +352,15 @@ public unsafe partial class SniffEventCollector
         {
             AddChange(basePacket, SniffEventType.StandState, guid, StandStateOf(bytes1), oldStandState);
             if (CalmStateOf(in updated) is { } calm)
-                calm.StandStates.Change(StandStateOf(bytes1), basePacket.Time.ToDateTime());
+                Change(calm.StandStates, StandStateOf(bytes1));
+        }
+
+        void Change(UsualValue usual, uint value)
+        {
+            if (Guid(guid) is { } hit && IsAnswerToPlayer(hit, TimeOf(basePacket.Time.ToDateTime())))
+                usual.Settle();
+            else
+                usual.Change(value, basePacket.Time.ToDateTime());
         }
     }
 

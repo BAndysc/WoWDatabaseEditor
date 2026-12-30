@@ -56,6 +56,9 @@ public sealed class UsualValue
         current = value;
     }
 
+    /// <summary>From now on it does what a player made it do: what it had until then is its own, no matter what comes.</summary>
+    public void Settle() => isCounted = false;
+
     private void Count(uint value, int change)
     {
         for (int i = 0; i < values.Count; ++i)
