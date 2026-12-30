@@ -262,6 +262,23 @@ public class SniffReplayBuilderTests
     }
 
     [Test]
+    public void ALineSentToSeveralChannelsIsSaidOnce()
+    {
+        var other = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, other, 100, 100, 10)
+            .Add(1000, p => p.Chat = new Written.PacketChat { Sender = other, Text = "%s has earned the achievement $a!" })
+            .Add(1050, p => p.Chat = new Written.PacketChat { Sender = other, Text = "%s has earned the achievement $a!" })
+            .Add(1060, p => p.Chat = new Written.PacketChat { Sender = other, Text = "Hello" })
+            .Add(3000, p => p.Chat = new Written.PacketChat { Sender = other, Text = "Hello" })
+            .Build();
+
+        var chats = replay.AllObjects.Single().Value.Chats;
+        var said = Enumerable.Range(0, chats.Count).Select(i => chats.GetEntry(i).Value).Where(c => !c.IsEmpty).Select(c => c.Text);
+        Assert.That(said, Is.EqualTo(new[] { "%s has earned an achievement!", "Hello", "Hello" }));
+    }
+
+    [Test]
     public void WhatIsSaidIsKeptWithTheNameOfWhoSaysIt()
     {
         var other = SniffPackets.Player(2);
