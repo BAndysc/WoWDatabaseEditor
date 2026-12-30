@@ -294,6 +294,11 @@ public partial class SmartScriptSceneReader
             // the source is the one who gets it, or what appears
             if (action.Id is SmartActionType.CallKilledMonster or SmartActionType.CallEventHappens or SmartActionType.CallGroupEventHappens or SmartActionType.RespawnObject)
                 actor = self;
+            if (action.Id == SmartActionType.InvokerCast || actor.Entry == 0 && action.Id is SmartActionType.Cast or SmartActionType.CrossCast)
+            {
+                await CastByInvoker(action, self, time, isOptional, depth);
+                return;
+            }
             if (actor.Entry == 0)
                 return;
             if (action.Id == SmartActionType.Talk && (await library.TextsOf(actor.Entry, action.Params[0])).Count == 0)
@@ -323,6 +328,16 @@ public partial class SmartScriptSceneReader
             if (action.Id == SmartActionType.SetNpcFlags)
                 scene.Steps.Add(step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [~(uint)action.Params[0]], IsOptional = true });
             await StartFollowing(action, step, self, actor, time, isOptional, depth);
+        }
+
+        /// <summary>Mostly the player: what they cast is no step of a creature, but the script goes on with whom it hits and what it summons.</summary>
+        private async Task CastByInvoker(SmartAction action, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            var spell = (uint)action.Params[0];
+            foreach (var creature in library.SummonedBy(spell))
+                await Summon(new SmartActor(0), creature, null, time, isOptional, depth);
+            var hit = action.Target.ActorOf(self);
+            await Start(hit, SmartEventType.SpellHit, e => e.Params[0] == spell, time.Later(library.CastTimeOf(spell)), isOptional, depth);
         }
 
         /// <summary>It goes straight to the place, so it can be late when something is in the way.</summary>

@@ -40,7 +40,7 @@ public partial class SmartScriptSceneReader
                     return step with { Kind = SceneStepKind.Sound, Ids = [id] };
                 case SmartActionType.PlayAnimKit when (SmartAnimKitType)action.Params[1] is SmartAnimKitType.OneShot or SmartAnimKitType.Ai:
                     return step with { Kind = (SmartAnimKitType)action.Params[1] == SmartAnimKitType.OneShot ? SceneStepKind.AnimKit : SceneStepKind.AnimKitState, Ids = [id] };
-                case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.CrossCast or SmartActionType.InvokerCast:
+                case SmartActionType.Cast or SmartActionType.SelfCast or SmartActionType.CrossCast:
                     return step with
                     {
                         Kind = SceneStepKind.Cast, Ids = [id], TargetEntry = on,

@@ -96,8 +96,11 @@ public class SmartScriptSceneReaderTests
         Assert.That(scenes.Single().Notes.Any(n => n.Contains("not repeatable")), Is.EqualTo(isTold));
     }
 
-    [Test]
-    public async Task ACastWhichSummonsStartsTheScriptOfTheSummon()
+    [TestCase(SmartActionType.Cast, SmartTargetType.Self, true)]
+    [TestCase(SmartActionType.InvokerCast, SmartTargetType.Self, false, Description = "the player casts it")]
+    [TestCase(SmartActionType.InvokerCast, SmartTargetType.Invoker, false)]
+    [TestCase(SmartActionType.Cast, SmartTargetType.Invoker, false)]
+    public async Task ACastWhichSummonsStartsTheScriptOfTheSummon(SmartActionType cast, SmartTargetType caster, bool isOwnStep)
     {
         const uint spell = 50, summon = Entry + 1;
         var spells = Substitute.For<IDbcSpellService>();
@@ -106,12 +109,13 @@ public class SmartScriptSceneReaderTests
         spells.GetSpellEffectType(spell, 0).Returns(SpellEffectType.Summon);
         spells.GetSpellEffectMiscValueA(spell, 0).Returns(summon);
         SniffScriptDraft Draft(uint entry, SmartEvent e) => new() { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(entry, SmartScriptType.Creature, new SmartScript([e])) };
-        var drafts = ScriptDrafts.Of([Draft(Entry, On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.Cast, spell))), Draft(summon, On(SmartEventType.Respawn, [], Do(SmartActionType.Emote, 5)))]);
+        var drafts = ScriptDrafts.Of([Draft(Entry, On(SmartEventType.AcceptedQuest, [1], Do(cast, spell) with { Source = new SmartTarget(caster) })), Draft(summon, On(SmartEventType.Respawn, [], Do(SmartActionType.Emote, 5)))]);
 
         var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
             .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry, summon], []) { Spells = spells });
 
-        Assert.That(scenes.Single().Steps.Select(s => (s.Entry, s.Kind)), Is.EqualTo(new[] { (Entry, SceneStepKind.Cast), (summon, SceneStepKind.Emote) }));
+        Assert.That(scenes.Single().Steps.Select(s => (s.Entry, s.Kind)),
+            Is.EqualTo(new[] { (Entry, SceneStepKind.Cast), (summon, SceneStepKind.Emote) }.Skip(isOwnStep ? 0 : 1)));
     }
 
     [Test]
