@@ -64,6 +64,13 @@ public class SniffSuggestionRowTests
     }
 
     [Test]
+    public void SpawnsWhichShareSpotsWithTheSameOneAreNamed()
+    {
+        var items = new[] { Row("Kobold (6) can appear at the spawn 5 of Wolf (7) (1 2 3, map 0)", 6), Row("Kobold (6) can appear at the spawn 8 of Wolf (7) (17 2 3, map 0)", 6) };
+        Assert.That(new SniffSuggestionGroup(Category, items).Detail, Is.EqualTo("can appear at the spawn … of Wolf (7)"));
+    }
+
+    [Test]
     public void InAGroupTheCommonPartIsNotRepeated()
     {
         var items = new[] { Row("Kobold (6) is not in the database (1 2 3, map 0)", 6), Row("Kobold (6) is not in the database (17 2 3, map 0)", 6) };

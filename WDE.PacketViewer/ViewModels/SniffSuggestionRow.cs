@@ -192,10 +192,15 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
         }
     }
 
+    private static string WithoutPlace(string finding) => OwnNumbers().Replace(Place().Replace(finding, ""), "…");
+
     internal static string Summary(IReadOnlyList<string> findings)
     {
         if (findings.Count == 1)
             return findings[0];
+        // "can appear at the spawn 5 of Wolf (7) (1 2 3, map 0)": only the spawns differ
+        if (findings.All(f => Place().IsMatch(f)) && findings.Select(WithoutPlace).Distinct().ToList() is [var same])
+            return same;
         // "is not in the database (1 2 3)" and "... (4 5 6)": what they have in common says enough
         var common = findings[0].Length;
         foreach (var finding in findings)
@@ -215,8 +220,8 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
         // "aura 5, 8 spawns" says "aura 5" already
         var different = findings.Where(f => !findings.Any(other => other.StartsWith(f + ", ", StringComparison.Ordinal))).ToList();
         // "is not in the database (1 2 3, map 0)" three times and something else once: count what is only at another place
-        different = [.. different.GroupBy(f => Place().IsMatch(f) ? OwnNumbers().Replace(Place().Replace(f, ""), "…") : f).OrderByDescending(same => same.Count())
-            .Select(same => same.Count() > 1 ? $"{same.Key} ×{same.Count()}" : same.First())];
+        different = [.. different.GroupBy(f => Place().IsMatch(f) ? WithoutPlace(f) : f).OrderByDescending(alike => alike.Count())
+            .Select(alike => alike.Count() > 1 ? $"{alike.Key} ×{alike.Count()}" : alike.First())];
         return string.Join(" / ", different.Take(MaxFindings)) + (different.Count > MaxFindings ? " / ..." : "");
     }
 }

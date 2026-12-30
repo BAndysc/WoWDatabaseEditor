@@ -32,7 +32,7 @@ public sealed record EquipmentPlan(IReadOnlyList<HeldItems> Missing, HeldSet? Fo
     {
         var changed = Spawns.Select(s => s.Guid).ToHashSet();
         return spawns.Where(s => ForEntry != null || changed.Contains(s.Guid)).All(s => s.Held.Items is { IsEmpty: true })
-            ? "a set of the entry, in the database they hold nothing" : "another set than in the database";
+            ? "a set of the entry, in the database nothing" : "another set than in the database";
     }
 
     /// <param name="seen">without the sets the core can not have</param>

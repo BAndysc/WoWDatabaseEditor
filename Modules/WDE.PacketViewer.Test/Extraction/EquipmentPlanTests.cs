@@ -54,7 +54,7 @@ public class EquipmentPlanTests
         Assert.That(plan.Replaces, Is.False);
     }
 
-    [TestCase(true, "hold nothing")]
+    [TestCase(true, "nothing")]
     [TestCase(false, "another set")]
     public void ItTellsWhetherTheSpawnsHaveNoSet(bool isWithout, string expected)
     {

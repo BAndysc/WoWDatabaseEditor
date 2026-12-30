@@ -106,7 +106,7 @@ public class EquipmentExtractor : ISniffCandidateExtractor
             Packets = held.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
             Confidence = ofScript || wasTaken || isOfNewerClient ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
             Title = !changes ? $"{name} ({entry}) holds the same as in the database"
-                : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold {plan.DifferenceTo(ofSpawns)}"
+                : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all spawns hold" : plan.Spawns.Count == 1 ? "1 spawn holds" : $"{plan.Spawns.Count} spawns hold")} {plan.DifferenceTo(ofSpawns)}"
                 : $"{name} ({entry}) holds {plan.Missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",
             Details = new
             {
@@ -146,7 +146,7 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         else if (plan.ForEntry is { } forEntry)
             notes.Add(forEntry.IsRandom ? "All spawns get a random one of the sets" : "All creatures of the entry get the set");
         if (plan.Spawns.Count > 0)
-            notes.Add($"{plan.Spawns.Count} spawn(s) get {(plan.Spawns.All(s => s.Held.IsRandom) ? "a random one of the sets, they held different ones" : "what they held")}");
+            notes.Add($"{(plan.Spawns.Count == 1 ? "1 spawn gets" : $"{plan.Spawns.Count} spawns get")} {(plan.Spawns.All(s => s.Held.IsRandom) ? "a random one of the sets, they held different ones" : "what they held")}");
         else if (rules.HasManySets && plan is { ForEntry: null, Correction: null })
             notes.Add("The set is only added: no spawn of the database was seen with it");
         return notes;
