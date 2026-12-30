@@ -40,6 +40,9 @@ internal readonly record struct OwnedSpot(PlacedSpawn Place, uint Entry, float? 
 /// <param name="IsOnWay">the seen one moves around the spawn, and was not seen exactly there</param>
 internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IReadOnlyList<SeenPlace> Places, int Alike, ExtractionConfidence Confidence, bool IsReplaced = false, bool IsOnWay = false)
 {
+    /// <summary>The creature of the spawn walks the same path as the others.</summary>
+    public bool IsSameWay { get; init; }
+
     /// <summary>More spawns of the database on the very spot, of entries which take turns with these on others.</summary>
     public IReadOnlyList<OwnedSpot> AlsoThere { get; init; } = [];
 
@@ -52,7 +55,8 @@ internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IR
     public bool IsNoChoice => Confidence == ExtractionConfidence.Low && !IsReplaced && !IsOnWay;
 
     public string Note => IsReplaced ? $"The same ones share {Alike} {(Alike == 1 ? "spot" : "spots")}, but what the database has there was never seen on any of its spawns: rather it is wrong, or of another phase or time, and the seen one belongs there alone"
-        : IsOnWay ? $"The same ones share {Alike} spots. This one was not seen exactly on the spawn, but it moves around it, and what the database has there was never seen: probably it is one more of these spots" : Confidence switch
+        : IsOnWay ? $"The same ones share {Alike} spots. This one was not seen exactly on the spawn, but it moves around it, and what the database has there was never seen: probably it is one more of these spots"
+        : IsSameWay && !IsNoChoice ? "They walk the same path, and never two of them were there at once: each time the server chooses one" : Confidence switch
     {
         ExtractionConfidence.High => $"The same ones share {Alike} spots, and never two of them were there at once: each time the server chooses one",
         ExtractionConfidence.Medium => "Never two of them were there at once: each time the server chooses one",
@@ -77,6 +81,8 @@ internal sealed class SharedSpots
     private const int ManySights = 5;
     /// <summary>In yards, for two entries which share other spots surely.</summary>
     private const float NearWay = 3, HighestAbove = 15;
+    /// <summary>In percent of the points.</summary>
+    private const int SameWay = 90;
     /// <summary>In percent of their common spots: an egg lies in a nest, also when somebody took it from some of them.</summary>
     private const int Together = 20;
 
@@ -198,6 +204,8 @@ internal sealed class SharedSpots
         private readonly ILookup<SpotCell, OwnedSpot> spawnsOfCell;
         private readonly Dictionary<Pair, int> together;
         private readonly List<Match> exact;
+        /// <summary>Another one walks the whole path of the creature of the spawn, when that one is not there.</summary>
+        private readonly List<Match> onWay;
         /// <summary>How many spots two entries share exactly.</summary>
         private readonly Dictionary<Pair, int> alike;
 
@@ -214,6 +222,7 @@ internal sealed class SharedSpots
             exact = [.. places.Select(p => (Spawn: SpawnAt(p), Place: p)).Where(f => f.Spawn != null).Select(f => new Match(f.Spawn!.Value, f.Place))];
             alike = exact.CountBy(m => m.Pair).ToDictionary();
             exact.RemoveAll(m => AreTogether(m.Pair, alike[m.Pair]));
+            onWay = FindOnSameWay();
         }
 
         /// <summary>Both are on one spot at the same time.</summary>
@@ -244,7 +253,8 @@ internal sealed class SharedSpots
         public IEnumerable<FoundSpot> FindSpots()
         {
             var loose = FindLoose();
-            var found = exact.Concat(loose).ToList();
+            var found = exact.Concat(loose).Concat(onWay).ToList();
+            var walkedGuids = onWay.Select(m => m.Spawn.Guid).ToHashSet();
             var looseGuids = loose.Select(m => m.Spawn.Guid).ToHashSet();
             var sights = found.GroupBy(m => m.Pair).ToDictionary(g => g.Key, g => g.Sum(m => m.Place.Units.Count));
             // 0 = one of several. (when each of two has spawns on which the other one was seen, both are right)
@@ -254,12 +264,12 @@ internal sealed class SharedSpots
             {
                 var spawn = ofSpawn.First().Spawn;
                 var others = ofSpawn.Select(m => m.Place).DistinctBy(p => p.Units[0].Entry).ToList();
-                var times = others.Min(p => alike[Pair.Of(spawn.Entry, p.Units[0].Entry)]);
+                var times = others.Min(p => alike.GetValueOrDefault(Pair.Of(spawn.Entry, p.Units[0].Entry)));
                 var isUnique = spawnCounts.GetValueOrDefault(spawn.Entry) == 1 && others.TrueForAll(p => spawnCounts.GetValueOrDefault(p.Units[0].Entry) <= 1);
                 var isReplaced = others is [var only] && !seenEntries.Contains(spawn.Entry) && sights[Pair.Of(spawn.Entry, only.Units[0].Entry)] >= ManySights;
                 var isLoose = looseGuids.Contains(spawn.Guid);
                 var confidence = isReplaced ? ExtractionConfidence.Low : isLoose ? ExtractionConfidence.Medium : times >= SurelyAlike ? ExtractionConfidence.High : isUnique ? ExtractionConfidence.Low : ExtractionConfidence.Medium;
-                yield return new FoundSpot(new SharedSpot(spawn, KnownOf(spawn), others, times, confidence, isReplaced, isLoose), [.. ofSpawn.Select(m => m.Place)]);
+                yield return new FoundSpot(new SharedSpot(spawn, KnownOf(spawn), others, times, confidence, isReplaced, isLoose) { IsSameWay = walkedGuids.Contains(spawn.Guid) }, [.. ofSpawn.Select(m => m.Place)]);
             }
         }
 
@@ -270,8 +280,8 @@ internal sealed class SharedSpots
             var pairs = alike.Where(p => p.Value >= SurelyAlike && !AreTogether(p.Key, p.Value)).Select(p => p.Key).ToHashSet();
             if (pairs.Count == 0)
                 return result;
-            var used = exact.Select(m => m.Spawn.Guid).ToHashSet();
-            var onSpot = exact.Select(m => m.Place).ToHashSet();
+            var used = exact.Concat(onWay).Select(m => m.Spawn.Guid).ToHashSet();
+            var onSpot = exact.Concat(onWay).Select(m => m.Place).ToHashSet();
             foreach (var place in places.Where(p => p.Units[0].Moves > 0 && !onSpot.Contains(p)))
             {
                 var item = place.Units[0];
@@ -286,6 +296,37 @@ internal sealed class SharedSpots
                 result.Add(new Match(spawn, place));
             }
             return result;
+        }
+
+        /// <summary>Where it walks depends on the time, so nobody has to see both at one point: all of their paths are the same.</summary>
+        private List<Match> FindOnSameWay()
+        {
+            var result = new List<Match>();
+            var onSpot = exact.Select(m => m.Place).ToHashSet();
+            var walkers = units.Where(u => u is { DatabaseGuid: not null, Moves: > 0, IsSummon: false, IsPassenger: false }).GroupBy(u => u.DatabaseGuid!.Value).Select(u => u.ToList()).ToList();
+            if (walkers.Count == 0)
+                return result;
+            var spawnOf = spawns.Where(s => unitsOfSpawn.Contains(s.Guid)).DistinctBy(s => s.Guid).ToDictionary(s => s.Guid);
+            foreach (var place in places.Where(p => p.Units[0] is { IsGameObject: false, Moves: > 0 } && !onSpot.Contains(p)))
+            {
+                var item = place.Units[0];
+                PatrolPath? path = null;
+                foreach (var walker in walkers)
+                {
+                    if (walker[0].Map != item.Map || walker[0].Entry == item.Entry || !walker.Exists(w => w.Tracks.Exists(t => PatrolPathFinder.DistanceTo(t.Points, place.Position) <= NearWay))
+                        || WereTogether(walker, place.Units) || AreTogether(Pair.Of(walker[0].Entry, item.Entry), 1) || !spawnOf.TryGetValue(walker[0].DatabaseGuid!.Value, out var spawn) || KnownOf(spawn).Contains(item.Entry))
+                        continue;
+                    if ((path ??= PatrolPathFinder.Find(place.Units)) is not { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } own)
+                        break;
+                    if (PatrolPathFinder.Find(walker) is not { Shape: not PatrolShape.Partial } other || !IsOn(own, other) || !IsOn(other, own))
+                        continue;
+                    result.Add(new Match(spawn, place));
+                    break;
+                }
+            }
+            return result;
+
+            static bool IsOn(PatrolPath one, PatrolPath other) => Amounts.IsAtLeast(one.Points.Count(p => other.DistanceTo(p.Position) <= NearWay), one.Points.Count, SameWay);
         }
 
         private IReadOnlyList<uint> KnownOf(OwnedSpot spawn) => known.Contains(spawn.Guid) ? [.. known[spawn.Guid].Distinct()] : spawn.Entry != 0 ? [spawn.Entry] : [];

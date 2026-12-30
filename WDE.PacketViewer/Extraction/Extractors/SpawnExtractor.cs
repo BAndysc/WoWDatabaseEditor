@@ -8,6 +8,7 @@ using WDE.Common.DBC;
 using WDE.Common.Parameters;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Looks;
@@ -32,6 +33,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly ICachedDatabaseProvider database;
     private readonly CreatureLookReader lookReader;
     private readonly SpawnPaths paths;
+    private readonly ScriptedPaths scripts;
     private readonly SpawnFormationsLoader formations;
     private readonly IQueryGenerator<CreatureMovementUpdate> movement;
     private readonly IPhaseStore phaseStore;
@@ -43,8 +45,10 @@ public class SpawnExtractor : ISniffCandidateExtractor
 
     public SpawnExtractor(ICachedDatabaseProvider database, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters, CreatureLookReader lookReader,
         IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations, IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore,
-        InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter, SharedSpotSuggestions sharedSpots, NewSpawnWriter writer)
+        InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter, SharedSpotSuggestions sharedSpots, NewSpawnWriter writer,
+        IEnumerable<ISmartScriptDialect> dialects, IEnumerable<ICastsOfOtherScriptsProvider> otherScripts)
     {
+        scripts = new ScriptedPaths(database, dialects.FirstOrDefault(), otherScripts.FirstOrDefault());
         this.sharedSpots = sharedSpots;
         this.writer = writer;
         this.pathWriter = pathWriter;
@@ -70,7 +74,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         SpawnPools? creaturePools = null, gameObjectPools = null;
         var places = SeenPlaces.Find(context, token);
         var spots = await SharedSpots.Find(context, database, places);
-        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations));
+        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations), scripts);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
         var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);

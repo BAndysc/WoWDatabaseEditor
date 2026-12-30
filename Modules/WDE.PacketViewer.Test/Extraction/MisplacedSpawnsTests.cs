@@ -50,6 +50,18 @@ public class MisplacedSpawnsTests
     [TestCase(25, false, Description = "rather another one, which was dead")]
     public void OneOfManyHasToBeCloser(float x, bool isFound) => Assert.That(Find(At(0), [Spawn(1, x), Spawn(2, 500)]), Is.EqualTo(isFound ? (1u, false) : ((uint, bool)?)null));
 
+    /// <summary>(both are there from the packet 0 on, the first one until 10)</summary>
+    [TestCase(9, true)]
+    [TestCase(10, false, Description = "the packet which takes one away brings the other")]
+    public void WhoComesInThePacketInWhichTheOtherLeavesIsNotThereWithIt(int first, bool together)
+    {
+        var (one, other) = (At(0).Units[0], At(0, first).Units[0]);
+        one.First.LastPacket = 10;
+        other.First.LastPacket = 30;
+        Assert.That(SniffExtractionContext.Overlap(one, other), Is.EqualTo(together));
+        Assert.That(SniffExtractionContext.Overlap(other, one), Is.EqualTo(together));
+    }
+
     [Test]
     public void ACorpseIsNotThereAnyMore()
     {

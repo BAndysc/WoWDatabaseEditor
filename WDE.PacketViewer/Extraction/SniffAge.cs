@@ -9,6 +9,9 @@ public readonly record struct SniffAge(uint Client, uint Core)
 
     public bool IsNewer => Core != 0 && Client > Core;
 
+    /// <summary>What the database was told of its own client is newer than the sniff.</summary>
+    public bool IsOlder => Client != 0 && Client < Core;
+
     /// <summary>Cataclysm made the old continents again: what is there is not what was there.</summary>
     public bool IsOtherWorld(int map) =>
         Client != 0 && Core != 0 && map is EasternKingdoms or Kalimdor && Client >= Cataclysm != Core >= Cataclysm;

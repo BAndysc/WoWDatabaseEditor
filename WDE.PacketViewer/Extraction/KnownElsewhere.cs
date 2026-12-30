@@ -11,12 +11,14 @@ namespace WDE.PacketViewer.Extraction;
 
 /// <summary>Tells the creatures without a spawn next to them which the database has nevertheless: it walks the path of a spawn, or another creature of a
 /// spawn with several stands there.</summary>
-internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, SharedSpots spots, SpawnPaths paths, SpawnFormations formations)
+internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, SharedSpots spots, SpawnPaths paths, SpawnFormations formations, ScriptedPaths? scripts = null)
 {
     /// <summary>So close to the path it is on it.</summary>
     private const float OnPath = 3;
     /// <summary>One place is only enough when it is the very point.</summary>
     private const float AtPoint = 0.5f;
+    /// <summary>Who hovers is told so much above its point at most.</summary>
+    private const float Hovering = 2;
     /// <summary>In percent of the places where it was seen.</summary>
     private const int MostPlaces = 90;
     private const int EnoughPlaces = 4;
@@ -64,10 +66,12 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
         if (place.Units.Exists(u => u.Moves > 0))
             return null;
         foreach (var (spawn, points) in await PathsOf(item.Entry))
-            if (spawn.Map == item.Map && !WasThere(spawn.Guid, place) && points.Exists(p => Vector3.Distance(p.Position, place.Position) <= AtPoint))
+            if (spawn.Map == item.Map && !WasThere(spawn.Guid, place) && points.Exists(p => IsAt(p.Position, place.Position)))
                 return spawn.Guid;
         return null;
     }
+
+    private static bool IsAt(Vector3 point, Vector3 place) => MathF.Abs(point.Z - place.Z) <= Hovering && Vector3.Distance(point with { Z = 0 }, place with { Z = 0 }) <= AtPoint;
 
     private async Task<List<WalkedPath>> PathsOf(uint entry)
     {
@@ -84,6 +88,12 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
         foreach (var spawn in spawnsOfEntry.GetValueOrDefault(entry) ?? [])
             if (spawn.MovementType.HasPath() && await paths.Of(spawn, formations) is { Points: { Count: > 1 } points })
                 result.Add(new WalkedPath(spawn, [.. points.Select(p => new TrackPoint(p.Position)), new TrackPoint(points[0].Position)]));
+        // (whoever was seen is not the one which waits somewhere on such a path)
+        var unseen = (spawnsOfEntry.GetValueOrDefault(entry) ?? []).Where(s => !unitsOfSpawn.Contains(s.Guid)).ToList();
+        if (scripts != null && unseen.Count > 0)
+            foreach (var (guid, points) in await scripts.StartedBy(entry, [.. unseen.Select(s => s.Guid)]))
+                if ((guid == null ? unseen[0] : unseen.Find(s => s.Guid == guid)) is { } spawn)
+                    result.Add(new WalkedPath(spawn, [.. points.Select(p => new TrackPoint(p))]));
         return result;
     }
 

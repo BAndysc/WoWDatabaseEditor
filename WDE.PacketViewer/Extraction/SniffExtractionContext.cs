@@ -412,8 +412,12 @@ public sealed class SniffExtractionContext
             return false;
         foreach (var (sniffA, infoA) in a.Sightings)
         foreach (var (sniffB, infoB) in b.Sightings)
-            if (sniffA == sniffB && infoA.FirstPacket <= infoB.LastAlivePacket && infoB.FirstPacket <= infoA.LastAlivePacket)
+            if (sniffA == sniffB && !IsGoneBy(infoA, infoB) && !IsGoneBy(infoB, infoA))
                 return true;
         return false;
+
+        // (one packet takes the first away and brings the second, e.g. when the phase of the player changes)
+        static bool IsGoneBy(SniffObjectInfo first, SniffObjectInfo second) =>
+            first.LastAlivePacket < second.FirstPacket || first.LastAlivePacket == second.FirstPacket && first.FirstPacket < second.FirstPacket;
     }
 }

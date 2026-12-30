@@ -49,8 +49,8 @@ public class ModelSizeExtractor : ISniffCandidateExtractor
             var current = new ModelSize(known.BoundingRadius, known.CombatReach);
             var isUnknown = current.CombatReach == 0 || current.BoundingRadius == 0 && size.BoundingRadius != null;
             var isNewer = creatures.All(c => context.AgeOf(c).IsNewer);
-            // (models of newer clients often got another size: that tells nothing about this core)
-            if (size.IsLike(current) || isNewer && !isUnknown && !context.IncludeExisting)
+            // (models of other clients often have another size, e.g. with the scale of the model in it: that tells nothing about this core)
+            if (size.IsLike(current) || (isNewer || creatures.All(c => context.AgeOf(c).IsOlder)) && !isUnknown && !context.IncludeExisting)
                 continue;
             result.Add(Suggest(creatures.Key, [.. creatures], size, current, isUnknown, isNewer));
         }

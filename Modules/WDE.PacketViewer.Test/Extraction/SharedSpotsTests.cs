@@ -114,6 +114,30 @@ public class SharedSpotsTests
             Assert.That(found.Of(flyer)!.Confidence, Is.EqualTo(ExtractionConfidence.Medium));
     }
 
+    /// <summary>A round of 60 yd, which begins at another point for each of them.</summary>
+    [TestCase(0, 10, true)]
+    [TestCase(0, 0, false, Description = "both walk there at the same time")]
+    [TestCase(40, 10, false, Description = "only a part of the way is the same")]
+    public void WhoWalksTheWayOfAnotherOneTakesTurnsWithIt(float aside, int first, bool isShared)
+    {
+        AddSpawn(100, Man, 0);
+        AddSpawn(101, Man, 500);
+        AddSpawn(102, Woman, 600);
+        var (man, woman) = (Seen(Man, 0), Seen(Woman, aside + 60, first, first + 10));
+        man.Units[0].DatabaseCreature = spawns[0];
+        foreach (var (walker, x) in new[] { (man, 0f), (woman, aside) })
+        {
+            var round = new MovementTrack { IsCyclic = true };
+            for (var i = 0; i < 16; ++i)
+                round.Points.Add(new TrackPoint(new Vector3(x + 30 - 30 * MathF.Cos(i * MathF.Tau / 16), 30 * MathF.Sin(i * MathF.Tau / 16), 0)));
+            walker.Units[0].Moves = 1;
+            walker.Units[0].Tracks.Add(round);
+        }
+        var spot = Find(man.Units, woman).Of(woman);
+        Assert.That(spot?.Spawn.Guid, isShared ? Is.EqualTo(100) : Is.Null);
+        Assert.That(spot?.IsSameWay, isShared ? Is.True : Is.Null);
+    }
+
     [TestCase(3, new[] { Child })]
     [TestCase(2, new uint[0], Description = "they can have met there by chance")]
     public void WhoSharesOtherSpotsWithAllOfThemIsOfTheGroup(int spots, uint[] partners)

@@ -1,12 +1,14 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Movement;
 
 /// <summary>Tells which creatures walk on a path because of their script, and not because of their spawn.</summary>
-internal sealed class ScriptedPaths(IDatabaseProvider database)
+internal sealed class ScriptedPaths(IDatabaseProvider database, ISmartScriptDialect? dialect = null, ICastsOfOtherScriptsProvider? otherScripts = null)
 {
     /// <returns>why the spawn must not get a path, null = nothing tells that a script starts one</returns>
     public async Task<string?> WhyWithout(ICreature spawn)
@@ -28,6 +30,41 @@ internal sealed class ScriptedPaths(IDatabaseProvider database)
         if (await database.GetMangosCreatureMovement(spawn.Guid) is { Count: > 1 })
             return $"{MangosMovementTables.OfSpawn} {spawn.Guid}";
         return await database.GetMangosCreatureMovementTemplate(spawn.Entry, null) is { Count: > 1 } ? $"{MangosMovementTables.OfEntry} {spawn.Entry}" : null;
+    }
+
+    /// <summary>A path which the script of a spawn starts.</summary>
+    /// <param name="Spawn">null = the script of the entry</param>
+    /// <param name="Points">at least one</param>
+    public readonly record struct StartedPath(uint? Spawn, IReadOnlyList<Vector3> Points);
+
+    /// <summary>The paths which the scripts of the creature itself start.</summary>
+    /// <param name="entry">of the creature</param>
+    /// <param name="spawns">the guids of its spawns</param>
+    public async Task<List<StartedPath>> StartedBy(uint entry, IReadOnlyCollection<uint> spawns)
+    {
+        var result = new List<StartedPath>();
+        if (dialect == null || spawns.Count == 0)
+            return result;
+        await Add(null, (int)entry);
+        if (otherScripts != null)
+            foreach (var spawn in (await otherScripts.Of(entry, spawns, [])).Spawns)
+                await Add(spawn, -(int)spawn);
+        return result;
+
+        async Task Add(uint? spawn, int script)
+        {
+            foreach (var line in await database.GetScriptForAsync(entry, script, SmartScriptType.Creature))
+            {
+                var points = (SmartActionType)line.ActionType switch
+                {
+                    SmartActionType.WaypointStart => await dialect.PathOf(database, (uint)line.ActionParam2),
+                    SmartActionType.MovementPathStart => await dialect.MovementPathOf(database, (uint)line.ActionParam1),
+                    _ => []
+                };
+                if (points.Count > 0)
+                    result.Add(new StartedPath(spawn, [.. points.Select(p => new Vector3(p.Position.X, p.Position.Y, p.Position.Z))]));
+            }
+        }
     }
 
     private async Task<bool> StartsPath(ICreature spawn)

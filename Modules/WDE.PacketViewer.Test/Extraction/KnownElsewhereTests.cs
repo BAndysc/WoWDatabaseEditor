@@ -8,6 +8,8 @@ using NUnit.Framework;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
@@ -20,7 +22,7 @@ namespace WDE.PacketViewer.Test.Extraction;
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class KnownElsewhereTests
 {
-    private const uint Entry = 5, OtherEntry = 6, SpawnGuid = 100, PathId = 1000;
+    private const uint Entry = 5, OtherEntry = 6, SpawnGuid = 100, PathId = 1000, ScriptedPath = 2000;
 
     private readonly IDatabaseProvider database = Substitute.For<IDatabaseProvider>();
     private readonly List<SniffedObject> seen = [];
@@ -35,7 +37,7 @@ public class KnownElsewhereTests
         Sightings = { new Sighting(0, new SniffObjectInfo { Entry = entry, FirstPacket = first, LastPacket = last, FirstPosition = [x, 0, 0], FirstOrientation = 1, FoughtAtFirst = fought }) }
     };
 
-    private async Task<string?> Find(uint spawnEntry, float spawnX, SniffedObject unit)
+    private async Task<string?> Find(uint spawnEntry, float spawnX, SniffedObject unit, float height = 0)
     {
         var spawn = Substitute.For<ICreature>();
         spawn.Guid.Returns(SpawnGuid);
@@ -59,10 +61,11 @@ public class KnownElsewhereTests
         database.GetWaypointData(PathId).Returns(points);
         if (path.Length > 0)
             spawns[spawnEntry] = [spawn];
-        var place = new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]);
+        var place = new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, height), [unit]);
         var spots = new SharedSpots();
         spots.Add([.. seen, unit], [OwnedSpot.Of(spawn)], Array.Empty<SpawnChoice<ICreature>>().ToLookup(c => c.Spawn.Guid, c => c.Entry), item => SiblingSpawns.Of(spawns.GetValueOrDefault(item.Entry) ?? [], 0), [place]);
-        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, [walks]), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
+        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, [walks]), new SpawnFormations(new Dictionary<uint, FormationPlace>()),
+            new ScriptedPaths(database, new WrathSmartScriptDialect()));
         return await elsewhere.Find(place);
     }
 
@@ -77,6 +80,33 @@ public class KnownElsewhereTests
     {
         path = [0, 30, 60];
         Assert.That(await Find(Entry, 0, Unit(Entry, x, 0, 100)) != null, Is.EqualTo(isKnown));
+    }
+
+    [TestCase(1, true, Description = "it hovers")]
+    [TestCase(10, false, Description = "another floor")]
+    public async Task WhoWaitsAtAPointCanHoverAboveIt(float height, bool isKnown)
+    {
+        path = [0, 30, 60];
+        Assert.That(await Find(Entry, 0, Unit(Entry, 60, 0, 100), height) != null, Is.EqualTo(isKnown));
+    }
+
+    /// <summary>The spawn has no path of its own, and stands somewhere else.</summary>
+    [TestCase(60, true)]
+    [TestCase(45, false)]
+    public async Task ThePathOfAScriptIsKnownAsWell(float x, bool isKnown)
+    {
+        var line = Substitute.For<ISmartScriptLine>();
+        line.ActionType.Returns((int)SmartActionType.WaypointStart);
+        line.ActionParam2.Returns((int)ScriptedPath);
+        database.GetScriptForAsync(Entry, (int)Entry, SmartScriptType.Creature).Returns([line]);
+        var point = Substitute.For<IWaypointData>();
+        point.X.Returns(60);
+        database.GetWaypointData(ScriptedPath).Returns([point]);
+        var spawn = Substitute.For<ICreature>();
+        spawn.Guid.Returns(SpawnGuid);
+        spawn.Entry.Returns(Entry);
+        spawns[Entry] = [spawn];
+        Assert.That(await Find(OtherEntry, 0, Unit(Entry, x, 0, 100)) != null, Is.EqualTo(isKnown));
     }
 
     [TestCase(50, false, Description = "both were there at once")]
