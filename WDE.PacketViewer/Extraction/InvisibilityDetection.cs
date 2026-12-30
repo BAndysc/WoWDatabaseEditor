@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 
@@ -20,6 +21,8 @@ public class InvisibilityDetection(IDbcSpellService spells, IMySqlExecutor execu
     private const int AtOnceMs = 1000;
     /// <summary>One alone can have come into sight by chance.</summary>
     private const int ManyAtOnce = 3;
+    /// <summary>Nothing so close to the player comes into sight because the player goes there.</summary>
+    private const float NearPlayerYards = 45;
 
     /// <summary>The types which the spell hides, or detects.</summary>
     private IEnumerable<uint> TypesOf(uint spell, SpellAuraType aura)
@@ -64,7 +67,8 @@ public class InvisibilityDetection(IDbcSpellService spells, IMySqlExecutor execu
 
     /// <param name="Spell">with which the player saw them</param>
     /// <param name="Type">of the invisibility</param>
-    public readonly record struct Revealed(uint Spell, uint Type);
+    /// <param name="IsAlone">it was the only one of its entry</param>
+    public readonly record struct Revealed(uint Spell, uint Type, bool IsAlone);
 
     /// <summary>The objects which came into sight together, in the moment in which the player began to detect invisible ones.</summary>
     /// <param name="sniffs">the events</param>
@@ -78,6 +82,7 @@ public class InvisibilityDetection(IDbcSpellService spells, IMySqlExecutor execu
                 continue;
             var player = guid.ToHexString();
             var events = sniff.Events;
+            bool IsNearPlayer(SniffEvent e) => sniff.PlayerTrack.PlaceAt(e.TimeMs) is { } at && ScenePosition.Of(e.Position) is { } place && at.DistanceTo(place) <= NearPlayerYards;
             foreach (var aura in events)
             {
                 // (when the player just came to the map everything comes into sight)
@@ -88,13 +93,16 @@ public class InvisibilityDetection(IDbcSpellService spells, IMySqlExecutor execu
                 for (int i = events.FirstOfPacket(aura.Packet); i < events.Count && events[i].TimeMs <= aura.TimeMs + AtOnceMs; ++i)
                     if (events[i] is { Type: SniffEventType.InRange, Entry: > 0 })
                         appeared.Add(events[i]);
-                foreach (var ofEntry in appeared.GroupBy(e => e.Entry).Where(g => g.Count() >= ManyAtOnce))
-                    foreach (var e in ofEntry)
-                        revealed.TryAdd(e.Guid!, new Revealed(spell, type));
+                foreach (var ofEntry in appeared.GroupBy(e => e.Entry).Select(g => g.ToList()))
+                    if (ofEntry.Count >= ManyAtOnce || ofEntry.Exists(IsNearPlayer))
+                        foreach (var e in ofEntry)
+                            revealed.TryAdd(e.Guid!, new Revealed(spell, type, ofEntry.Count == 1));
             }
         }
         return revealed;
     }
 
-    public string Describe(Revealed how) => $"It came into sight together with others in the moment in which the player got {spells.Named(how.Spell)}: it is invisible (type {how.Type}) for everybody else, and the spawn alone does not make it so";
+    public string Describe(Revealed how, bool isGameObject) =>
+        $"It came into sight {(how.IsAlone ? "right next to the player" : "together with others")} in the moment in which the player got {spells.Named(how.Spell)}: it is invisible (type {how.Type}) for everybody else, " +
+        (isGameObject ? "and with the spawn alone everybody always sees it. Give its addon row this type of invisibility, where the core has it" : "and the spawn alone does not make it so");
 }
