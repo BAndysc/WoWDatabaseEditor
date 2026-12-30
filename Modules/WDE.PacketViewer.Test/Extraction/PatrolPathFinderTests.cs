@@ -148,6 +148,28 @@ public class PatrolPathFinderTests
         AssertCorners(path, Square);
     }
 
+    [TestCase(15, 2, true)]
+    [TestCase(15, 3, true, Description = "in three parts")]
+    [TestCase(5, 2, false, Description = "too short to know that it is the same way")]
+    public void ALoopSeenInPartsIsClosed(float overlap, int parts, bool isClosed)
+    {
+        // around a square of 100 yd, each part goes on a bit into the next one
+        const float side = 100, lap = 4 * side;
+        Vector3 At(float way) => ((int)(way / side) % 4, way % side) switch
+        {
+            (0, var x) => new(x, 0, 0), (1, var x) => new(side, x, 0), (2, var x) => new(side - x, side, 0), (_, var x) => new(0, side - x, 0)
+        };
+        var tracks = Enumerable.Range(0, parts).Select(part =>
+        {
+            var from = 50 + part * lap / parts;
+            return Track(Enumerable.Range(0, (int)(lap / parts + overlap) + 1).Select(i => new TrackPoint(At(from + i))));
+        }).ToArray();
+        var path = PatrolPathFinder.Find(tracks)!;
+        Assert.That(path.Shape, Is.EqualTo(isClosed ? PatrolShape.Loop : PatrolShape.Partial), path.Reason);
+        if (isClosed)
+            Assert.That(path.Length, Is.EqualTo(lap).Within(6), string.Join("; ", path.Points));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void TheWayToThePathIsNoPartOfIt(bool isReversed)

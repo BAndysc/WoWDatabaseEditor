@@ -190,9 +190,10 @@ public static partial class PatrolPathFinder
             int matched = 0;
             for (int t = n - lag - 1; t >= 0 && Near(samples[t], samples[t + lag]); --t)
                 ++matched;
-            if (matched * step < Math.Max(MinOverlap, MinRepeatedPart * lag * step))
-                continue;
             var from = n - lag - matched;
+            // (a loop seen in parts closes when the last part goes along the beginning of the first one: that is enough of a long lap)
+            if (matched * step < (from == 0 ? MinOverlap : Math.Max(MinOverlap, MinRepeatedPart * lag * step)))
+                continue;
             // a unit standing in a small circle has every period
             if (Extent(samples.AsSpan(from, lag)) < MinExtent)
                 continue;
