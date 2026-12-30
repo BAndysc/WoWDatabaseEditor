@@ -55,13 +55,31 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
         return result;
     }
 
+    /// <summary>Who takes a quest back by the word of the server, without those the player saw doing it.</summary>
+    public static Dictionary<Relation, List<int>> FindNamed(IEnumerable<NamedQuestEnder> enders, IReadOnlyDictionary<Relation, List<int>> seen)
+    {
+        var result = new Dictionary<Relation, List<int>>();
+        foreach (var ender in enders)
+        {
+            var relation = new Relation(false, ender.IsGameObject, ender.Entry, ender.Quest);
+            if (seen.ContainsKey(relation))
+                continue;
+            if (!result.TryGetValue(relation, out var packets))
+                result[relation] = packets = new List<int>();
+            packets.Add(ender.Packet);
+        }
+        return result;
+    }
+
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
         if (relations == null)
             return;
         var spawnEvents = await context.SpawnEventsOf(database);
         var eventQuests = new EventQuests(await relations.GetEventQuests(), quest => database.GetCachedQuestTemplate(quest)?.QuestSortId);
-        foreach (var (relation, packets) in Find(context.Sniffs.Select(s => s.Events)))
+        var seen = Find(context.Sniffs.Select(s => s.Events));
+        var named = FindNamed(context.Sniffs.SelectMany(s => s.QuestEnders), seen);
+        foreach (var (relation, packets) in seen.Concat(named))
         {
             token.ThrowIfCancellationRequested();
             var name = NameOf(relation.IsGameObject, relation.Entry);
@@ -84,6 +102,13 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             else
                 notes.Add($"In the database it is {string.Join(", ", known.Select(k => $"{NameOf(k.Type == QuestRelationObjectType.GameObject, k.Entry) ?? k.Type.ToString()} ({k.Entry})"))}: " +
                     "both, or one of them instead of the other? It can be the same person in another phase");
+            var isOnlyNamed = named.ContainsKey(relation);
+            if (isOnlyNamed)
+                notes.Add("The server names it as the one who takes the quest back, the player doesn't hand it in there in the sniff");
+            // others took over quests in later expansions
+            var canBeLater = isOnlyNamed && !exists && known.Count > 0 && context.HasNewerClient;
+            if (canBeLater)
+                notes.Add("The sniff is of a newer client than the core: the quest can have got another ender since then");
             var gameEvent = relation.Starts && !exists ? eventQuests.Find(relation.Quest, quest.QuestSortId, EventsOf(relation)) : null;
             if (gameEvent is { } holiday)
                 notes.Add($"It is offered only during {spawnEvents.Name(holiday)}");
@@ -93,7 +118,7 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             result.Add(new SniffCandidate
             {
                 Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Quest = relation.Quest, Entry = relation.Entry, Packets = packets.Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
-                Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = canBeLater ? ExtractionConfidence.Low : known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{name} ({relation.Entry}) {verb} \"{quest.Name}\" ({relation.Quest})",
                 Details = new { quest = relation.Quest, relation.Starts, inDatabase = known.Select(k => new { type = k.Type.ToString(), entry = k.Entry }).ToList() },
                 CreateQuery = exists ? null : _ =>

@@ -31,6 +31,20 @@ public unsafe partial class SniffEventCollector
     /// <summary>Those which the server sent, the database can have older ones or none.</summary>
     public Dictionary<uint, IBroadcastText> BroadcastTexts { get; } = new();
 
+    public List<NamedQuestEnder> QuestEnders { get; } = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestEnders packet)
+    {
+        foreach (var quest in packet.Quests.AsSpan())
+        {
+            foreach (var creature in quest.Creatures.AsSpan())
+                QuestEnders.Add(new NamedQuestEnder(basePacket.Number, quest.Quest, creature, false));
+            foreach (var gameObject in quest.GameObjects.AsSpan())
+                QuestEnders.Add(new NamedQuestEnder(basePacket.Number, quest.Quest, gameObject, true));
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcText packet)
     {
         var texts = new List<NpcTextOption>();

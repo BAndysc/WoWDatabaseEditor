@@ -163,6 +163,8 @@ namespace WowPacketParser.Proto.Processing
                     return Process(in packet.BaseData, in packet.ClientTextEmote);
                 case PacketHolder.KindOneofCase.Exploration:
                     return Process(in packet.BaseData, in packet.Exploration);
+                case PacketHolder.KindOneofCase.QuestEnders:
+                    return Process(in packet.BaseData, in packet.QuestEnders);
                 case PacketHolder.KindOneofCase.LearnedSpells:
                     return Process(in packet.BaseData, in packet.LearnedSpells);
                 case PacketHolder.KindOneofCase.HealthUpdate:
@@ -256,6 +258,7 @@ namespace WowPacketParser.Proto.Processing
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketClientTextEmote packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketExploration packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketLearnedSpells packet) => default;
+        protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketQuestEnders packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketHealthUpdate packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketPowerUpdate packet) => default;
         protected virtual T? Process(ref readonly PacketBase basePacket, ref readonly PacketTeleport packet) => default;

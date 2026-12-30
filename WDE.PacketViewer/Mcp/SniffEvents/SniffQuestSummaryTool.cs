@@ -83,6 +83,8 @@ public sealed class SniffQuestSummaryOutput
     public required int ToPacket { get; init; }
     public long DurationMs { get; init; }
     public string? AcceptedFrom { get; init; }
+    [Description("Who takes the quest back by the word of the server, also when the player didn't hand it in")]
+    public List<string>? TakenBackBy { get; init; }
     public int? CompletedPacket { get; init; }
     public int? RewardedPacket { get; init; }
     public string? Note { get; init; }
@@ -148,6 +150,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             ToPacket = range.To,
             DurationMs = window.Count > 0 ? window[^1].TimeMs - window[0].TimeMs : 0,
             AcceptedFrom = range.Accept is { Entry: { } giver } accept ? $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim() : null,
+            TakenBackBy = TakenBackBy(collector, input.Quest),
             CompletedPacket = range.Completed,
             RewardedPacket = range.Rewarded,
             Note = input.Quest != null ? range.Note : null,
@@ -157,6 +160,14 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             MissingScenes = missingScenes.Count > 0 ? missingScenes : null,
             Objects = await objects.Summarize(collector, playerGuid)
         };
+    }
+
+    private List<string>? TakenBackBy(SniffEventCollector collector, uint? quest)
+    {
+        List<string> enders = [.. collector.QuestEnders.Where(e => e.Quest == quest)
+            .Select(e => (Type: e.IsGameObject ? UniversalHighGuid.GameObject : UniversalHighGuid.Creature, e.Entry)).Distinct()
+            .Select(e => $"{e.Type} {e.Entry} {NameOf(collector, e.Type, e.Entry)}".TrimEnd())];
+        return enders.Count > 0 ? enders : null;
     }
 
     /// <returns>what the player did, and apart from it the spells which it casts all the time</returns>

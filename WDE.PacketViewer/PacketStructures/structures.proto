@@ -116,6 +116,7 @@ message PacketHolder {
     PacketHealthUpdate healthUpdate = 76;
     PacketPowerUpdate powerUpdate = 77;
     PacketTeleport teleport = 78;
+    PacketQuestEnders questEnders = 79;
   }
 }
 
@@ -1289,6 +1290,17 @@ message PacketClientTextEmote {
 message PacketExploration {
   uint32 area = 1;
   uint32 experience = 2;
+}
+
+// the server names everybody who takes the finished quests back
+message PacketQuestEnders {
+  repeated QuestEnders quests = 1;
+}
+
+message QuestEnders {
+  uint32 quest = 1;
+  repeated uint32 creatures = 2;
+  repeated uint32 gameObjects = 3;
 }
 
 message PacketLearnedSpells {

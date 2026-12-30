@@ -23,4 +23,14 @@ public class QuestGiverExtractorTests
         Assert.That(found.Keys, Is.EquivalentTo(new[] { new QuestGiverExtractor.Relation(true, false, 5, 7), new QuestGiverExtractor.Relation(false, true, 6, 7), new QuestGiverExtractor.Relation(false, false, 8, 7) }));
         Assert.That(found[new QuestGiverExtractor.Relation(true, false, 5, 7)], Is.EqualTo(new[] { 1, 2, 7 }));
     }
+
+    [Test]
+    public void WhoTheServerNamesNeedsNoVisit()
+    {
+        var seen = new Dictionary<QuestGiverExtractor.Relation, List<int>> { [new QuestGiverExtractor.Relation(false, false, 5, 7)] = [3] };
+        NamedQuestEnder[] enders = [new(1, 7, 5, false), new(1, 7, 6, true), new(1, 8, 5, false), new(9, 8, 5, false)];
+        var named = QuestGiverExtractor.FindNamed(enders, seen);
+        Assert.That(named.Keys, Is.EquivalentTo(new[] { new QuestGiverExtractor.Relation(false, true, 6, 7), new QuestGiverExtractor.Relation(false, false, 5, 8) }));
+        Assert.That(named[new QuestGiverExtractor.Relation(false, false, 5, 8)], Is.EqualTo(new[] { 1, 9 }));
+    }
 }
