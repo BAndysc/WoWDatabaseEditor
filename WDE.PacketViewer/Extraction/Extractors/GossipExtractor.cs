@@ -198,6 +198,13 @@ public class GossipExtractor : ISniffCandidateExtractor
         foreach (var index in menu.Changing)
             notes.Add($"Option {index} had different texts in the sniff, the first one is taken");
 
+        var conditions = new List<string>();
+        foreach (var option in options)
+            foreach (var sniff in context.Sniffs)
+                foreach (var needed in OptionQuests.Find(sniff.GossipWindows, sniff.Events, menu.Id, option.Index))
+                    conditions.Add(DraftQuestion.Of(needed.Describe(option.Text, await database.NamedQuest(needed.Quest))));
+        notes.InsertRange(0, conditions.Distinct());
+
         if (renumbered is { } same)
             notes.Insert(0, $"In the database the creature has the same text in the menu {same.Id}: probably only the number is another one in the newer client");
 
@@ -208,7 +215,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         result.Add(new SniffCandidate
         {
             Id = $"gossip:menu:{menu.Id}", Kind = Kind, Entry = menu.Entries.Min, Notes = notes, Packets = menu.Packets.Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = renumbered != null ? ExtractionConfidence.Low : conflicts.Count > 0 || links.Count > 0 || menu.Changing.Count > 0 || knownTexts.Count > 0 && texts.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+            Confidence = renumbered != null ? ExtractionConfidence.Low : conflicts.Count > 0 || links.Count > 0 || menu.Changing.Count > 0 || conditions.Count > 0 || knownTexts.Count > 0 && texts.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
             Title = missing.Length == 0 ? $"Gossip menu {menu.Id} of {names} is in the database" : $"Gossip menu {menu.Id} of {names}: {missing} not in the database",
             Details = new
             {

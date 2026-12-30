@@ -217,7 +217,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             moments.SinceLine.Add((int)Math.Max(0, sinceLine)); // (it can speak while it casts)
         if (unit.Fight == null && !unit.IsAtReaction(e) && (e.TimeMs - unit.FoughtUntil <= AfterFightMs && IsOnSelf(e) || !IsRightBeforeFight(e)))
             moments.InPeace++;
-        else if (unit.Fight == null && !unit.IsAtReaction(e) && NextFight(e) - e.TimeMs <= SameUpdateMs)
+        // (at somebody else it is the first strike)
+        else if (unit.Fight == null && !unit.IsAtReaction(e) && (e.Target == null || IsOnSelf(e)) && NextFight(e) - e.TimeMs <= SameUpdateMs)
             moments.AtEnter++;
         if (unit.Fight == null && !unit.IsAtReaction(e) && IsOnSelf(e) && NextFight(e) - e.TimeMs is >= OpeningMs and <= OpensFightMs)
             moments.BeforeFight++;

@@ -231,6 +231,19 @@ public class CombatObserverTests
         Assert.That(Observe().SpellsBetweenFights.Contains(Rush), Is.EqualTo(isBetween));
     }
 
+    [Test]
+    public void TheFirstStrikeIsASpellOfTheFight()
+    {
+        foreach (var start in new[] { 10000, 40000, 70000 })
+        {
+            Add(SniffEventType.SpellCast, start - 10, Rush);
+            sniff.Events[^1].Target = "enemy";
+            Add(SniffEventType.CombatEnter, start);
+            Add(SniffEventType.CombatExit, start + 12000);
+        }
+        Assert.That(Observe().SpellsBetweenFights, Is.Empty);
+    }
+
     /// <summary>The next enemy comes in the same moment: nobody tells that the last fight was over.</summary>
     [Test]
     public void WhatBringsTheNextEnemyIsNoSpellOfTheFight()
