@@ -100,6 +100,13 @@ public class PhaseExtractor : ISniffCandidateExtractor
             notes.Add($"The player got it only while the quest was taken ({aura.Applied.Times()}), and it went in the moment in which the objectives were done");
         else if (aura.Start == 0)
             notes.Add("No quest was taken or rewarded when it was applied");
+        if (aura.MaybeNeeded.Count > 0)
+        {
+            var quests = new List<string>();
+            foreach (var needed in aura.MaybeNeeded.Order())
+                quests.Add(await database.NamedQuest(needed));
+            notes.Add($"Each time when it came ({aura.Applied.Times()}) the player had {string.Join(" and ", quests)} in progress: perhaps the area gives it only then");
+        }
         if (aura.End == 0 && whileInProgress == 0)
             notes.Add("The quest which ends it was not seen");
         var isOfScene = spells.HoldsFast(aura.Spell);

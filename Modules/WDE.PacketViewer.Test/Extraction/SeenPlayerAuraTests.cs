@@ -120,6 +120,7 @@ public class SeenPlayerAuraTests
         var aura = Read([Other, .. new[] { Of(5000, SniffEventType.QuestAccept, 77), Gets(comes), Loses(comes + 1000), Gets(comes + 5000), Loses(20050), Of(done, SniffEventType.QuestObjectivesComplete, 77) }.OrderBy(e => e.TimeMs)],
             At(100, Zone, Area));
         Assert.That(aura.WhileInProgress, Is.EqualTo(quest));
+        Assert.That(aura.MaybeNeeded, Is.EqualTo(comes > 5000 && quest == 0 ? new uint[] { 77 } : []));
     }
 
     [Test]

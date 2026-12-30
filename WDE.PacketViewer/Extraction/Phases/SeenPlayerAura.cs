@@ -45,6 +45,10 @@ public sealed class SeenPlayerAura(uint spell)
     private readonly HashSet<uint> done = [];
     /// <summary>The player has it while this quest is taken and its objectives are not done, 0 = nothing tells that.</summary>
     public uint WhileInProgress => End == 0 && inProgress != null ? done.FirstOrDefault(inProgress.Contains) : 0;
+    /// <summary>These were in progress each time when it came: rather one of them is needed for it.</summary>
+    public IReadOnlyCollection<uint> MaybeNeeded => Start == 0 && WhileInProgress == 0 && inProgress is { Count: <= MaxMaybeNeeded } ? inProgress : [];
+    /// <summary>With more of them nothing tells which.</summary>
+    private const int MaxMaybeNeeded = 3;
     private int appliedAtExit;
     /// <summary>The player got it mostly when leaving a vehicle: it takes the place of the aura of the ride.</summary>
     public bool ComesAfterRide => appliedAtExit > 0 && appliedAtExit * 2 >= Applied;
