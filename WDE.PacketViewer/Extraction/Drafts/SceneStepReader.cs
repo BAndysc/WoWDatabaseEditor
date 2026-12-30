@@ -50,6 +50,7 @@ internal sealed class SceneStepReader
     private readonly IReadOnlyDictionary<string, SniffObjectInfo> objects;
     private readonly IDbcSpellService spells;
     private readonly string? mainActor;
+    private readonly PlayerTrack? player;
     private readonly List<SceneStep> steps = [];
     /// <summary>Who came before anybody did something.</summary>
     private readonly List<SniffEvent> early = [];
@@ -57,12 +58,13 @@ internal sealed class SceneStepReader
     private long? start;
     private long lastTime;
 
-    private SceneStepReader(IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, string? mainActor)
+    private SceneStepReader(IEnumerable<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, string? mainActor, PlayerTrack? player)
     {
         this.actors = actors.ToDictionary(a => a, _ => new ActorState());
         this.objects = objects;
         this.spells = spells;
         this.mainActor = mainActor;
+        this.player = player;
     }
 
     /// <param name="events">of the sniff</param>
@@ -73,10 +75,11 @@ internal sealed class SceneStepReader
     /// <param name="spells">of the client</param>
     /// <param name="mainActor">summons the actors with an unknown summoner, null = summons are no steps</param>
     /// <param name="startMs">of the scene, in the time of the sniff, null = it starts with its first step</param>
+    /// <param name="player">where the player is, null = not known</param>
     public static List<SceneStep> Read(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor, long? startMs = null)
+        int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor, long? startMs = null, PlayerTrack? player = null)
     {
-        var reader = new SceneStepReader(actors, objects, spells, mainActor) { start = startMs };
+        var reader = new SceneStepReader(actors, objects, spells, mainActor, player) { start = startMs };
         var interrupted = InterruptedCasts(events, actors, fromPacket, toPacket, spells);
         var endedAuras = SceneAuras.EndedByScript(events, actors, fromPacket, toPacket, spells);
         foreach (var e in events)
@@ -300,8 +303,9 @@ internal sealed class SceneStepReader
         var targetGuid = e.Target ?? HitAtPlace(e, kind);
         var target = targetGuid != null ? objects.GetValueOrDefault(targetGuid) : null;
         var isMove = kind == SceneStepKind.Move;
-        var route = isMove ? SceneRoute.Of(e) : null;
-        var relative = isMove && route == null ? SceneRoute.RelativeMoveOf(e, info) : null;
+        var toPlayer = isMove && SceneRoute.EndsAtPlayer(e, player);
+        var route = isMove && !toPlayer ? SceneRoute.Of(e) : null;
+        var relative = isMove && !toPlayer && route == null ? SceneRoute.RelativeMoveOf(e, info) : null;
         return new SceneStep
         {
             Kind = kind, Entry = e.Entry!.Value, Actor = e.Guid, AppearedAt = actor.AppearedAt, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = IdOf(e, kind, info),
@@ -309,8 +313,8 @@ internal sealed class SceneStepReader
             Position = e.Position, Equipment = e.Equipment, IsUsualEquipment = e.Equipment != null && e.Equipment == info?.Look?.Equipment,
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
             Previous = kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
-            Route = route, StraightWay = isMove && route == null && relative?.Direction != RelativeDirection.Up ? SceneRoute.WayOf(e) : null,
-            Relative = relative, Distance = isMove ? SceneRoute.YardsOf(e) : null, Rise = isMove ? SceneRoute.RiseOf(e) : null,
+            Route = route, StraightWay = isMove && !toPlayer && route == null && relative?.Direction != RelativeDirection.Up ? SceneRoute.WayOf(e) : null,
+            ToPlayer = toPlayer, Relative = relative, Distance = isMove ? SceneRoute.YardsOf(e) : null, Rise = isMove ? SceneRoute.RiseOf(e) : null,
             MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,

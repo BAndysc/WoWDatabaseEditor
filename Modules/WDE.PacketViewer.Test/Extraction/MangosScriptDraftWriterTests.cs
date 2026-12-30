@@ -311,6 +311,17 @@ public class MangosScriptDraftWriterTests
         Assert.That(Events(draft), Is.EqualTo("0 1025 [1000 2000 3000 4000] 11(1 1 0), 1(5)"));
     }
 
+    [TestCase(true, "25 OriginalTarget; 37 OriginalTarget")]
+    [TestCase(false, "25 OriginalTarget; 3 OriginalTarget", Description = "nothing gives the script a player")]
+    public async Task WhoComesToThePlayerNeedsNoPlace(bool hasPlayer, string expected)
+    {
+        var trigger = hasPlayer ? new SceneTrigger { Kind = SceneTriggerKind.QuestAccept, Id = 4, Entry = 7, TimeMs = 0, Description = "" } : null;
+        var notes = new List<string>();
+        var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.Move, Entry = 7, Time = 0, Position = [50, 60, 7], ToPlayer = true }], null, trigger, notes);
+        Assert.That(string.Join("; ", drafts.SelectMany(d => Json(d)["rows"] ?? Enumerable.Empty<Newtonsoft.Json.Linq.JToken>()).Select(r => $"{r["command"]} {r["target"]}")), Is.EqualTo(expected));
+        Assert.That(notes.Exists(n => n.Contains("where the player stands")), Is.EqualTo(!hasPlayer));
+    }
+
     [Test]
     public async Task SceneTurnsAndChangesStates()
     {

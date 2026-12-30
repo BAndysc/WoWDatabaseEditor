@@ -339,6 +339,10 @@ public sealed partial class SceneVerifier
             yield return $"It is {distance:0.#} yd away in the sniff, at {ScenePosition.Of(match.Position)}";
         if (step.Relative is { } relative && (relative.Direction == RelativeDirection.Up ? match.Rise : match.Distance) is { } went && MathF.Abs(relative.Yards - went) > AheadTolerance)
             yield return $"The script goes {relative}, in the sniff it goes {went:0.#} yd";
+        if (step is { Kind: SceneStepKind.Move, Position: not null } && match.ToPlayer)
+            yield return "In the sniff it goes to the point where the player stands, the script sends it to the same place each time";
+        if (step.ToPlayer && !match.ToPlayer)
+            yield return $"In the sniff it goes to {ScenePosition.Of(match.Position)}, and the player is somewhere else";
         if (step.Kind == SceneStepKind.Move && step.Runs is { } runs && runs != match.Runs)
             yield return match.Runs ? "It runs in the sniff" : "It walks in the sniff";
         if (step.Kind == SceneStepKind.Move && match.Route is { } route)
@@ -375,7 +379,7 @@ public sealed partial class SceneVerifier
 
     private static string Shorten(string text) => text.Length > ShownText ? text[..ShownText] + "..." : text;
 
-    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + (step.Relative is { } relative ? $" {relative}" : "") + step.Runs switch { true => ", runs", false => ", walks", _ => "" } + Describe(step.Equipment);
+    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + (step.Relative is { } relative ? $" {relative}" : step.ToPlayer ? " to the player" : "") + step.Runs switch { true => ", runs", false => ", walks", _ => "" } + Describe(step.Equipment);
 
     private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump
         or SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Attack or SceneStepKind.Equip ? [] : [step.Id],

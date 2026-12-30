@@ -22,7 +22,7 @@ internal static class SceneTimeline
             text.Append($"{held.MainHand}, {held.OffHand}, {held.Ranged}{(step.IsUsualEquipment ? " (its usual equipment)" : "")}");
         text.AppendJoin(" | ", step.Texts);
         if (ScenePosition.Of(step.Position) is { } position)
-            text.Append($" to {position}");
+            text.Append($" to {(step.ToPlayer ? "the player at " : "")}{position}");
         if (step.Orientation is { } orientation)
             text.Append($", facing {orientation:0.##}");
         if (step.Runs)

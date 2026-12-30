@@ -375,6 +375,13 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         if (!runs.TryGetValue(Actor.Of(step), out var running) || running != step.Runs)
             Add(roles, DbScriptCommand.SetRun, [new(DbScriptParameters.Run, step.Runs ? 1 : 0)]);
         runs[Actor.Of(step)] = step.Runs;
+        if (step.ToPlayer && hasPlayer)
+        {
+            Add(roles with { Target = DbScriptObject.OriginalTarget }, DbScriptCommand.MoveDynamic, []);
+            return;
+        }
+        if (step.ToPlayer)
+            notes.Add($"{step.Entry} goes to where the player stands (packet {step.Packet}), but nothing gives the script a player: the draft has the place of this play");
         DbScriptParameter[] place = [new(DbScriptParameters.X, position[0]), new(DbScriptParameters.Y, position[1]), new(DbScriptParameters.Z, position[2])];
         Add(roles, DbScriptCommand.Move, step.Orientation is { } o ? [.. place, new(DbScriptParameters.O, o)] : place);
     }

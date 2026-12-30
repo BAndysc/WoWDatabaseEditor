@@ -101,12 +101,12 @@ public partial class DbScriptSceneReader
             if (actor.Entry == 0 && row.Command is not (DbScriptCommand.KillCredit or DbScriptCommand.QuestExplored or DbScriptCommand.RespawnObject))
             {
                 // (what the player does is no step)
-                if (lost == LostReason.None && await Read(row, actor) is { Kind: SceneStepKind.Cast } cast)
+                if (lost == LostReason.None && await Read(row, actor, target) is { Kind: SceneStepKind.Cast } cast)
                     foreach (var spell in cast.Ids)
                         await SummonBySpell(actor, spell, time, isOptional || cast.Ids.Count > 1, depth);
                 return;
             }
-            if (await Read(row, actor) is not { } step)
+            if (await Read(row, actor, target) is not { } step)
             {
                 scene.Notes.Add($"Not compared: {row.CommandName ?? row.Command?.ToString()}{(row.Variant != null ? $" ({row.Variant})" : "")}");
                 return;
@@ -180,7 +180,7 @@ public partial class DbScriptSceneReader
 
         private bool? IsByAnother(Actor actor) => actor.Entry == mainEntry ? actor.IsAnother : null;
 
-        private async Task<ScriptedStep?> Read(DbScriptRow row, Actor actor)
+        private async Task<ScriptedStep?> Read(DbScriptRow row, Actor actor, Actor target)
         {
             var step = new ScriptedStep { Place = default, Entry = actor.Entry, IsByAnother = IsByAnother(actor), Time = default, Kind = default };
             ScenePosition Position() => new((float)row[DbScriptParameters.X], (float)row[DbScriptParameters.Y], (float)row[DbScriptParameters.Z]);
@@ -204,6 +204,8 @@ public partial class DbScriptSceneReader
                         Kind = SceneStepKind.Move, Position = Position(), Runs = runs.GetValueOrDefault(actor),
                         Orientation = row[DbScriptParameters.O] is not 0 and var o ? (float)o : null
                     };
+                case DbScriptCommand.MoveDynamic when row[DbScriptParameters.MaxDistance] == 0 && target.CanBePlayer:
+                    return step with { Kind = SceneStepKind.Move, ToPlayer = true, Runs = runs.GetValueOrDefault(actor) };
                 case DbScriptCommand.SetMovement when row.Variant == DbScriptParameters.JumpVariant:
                     return step with
                     {

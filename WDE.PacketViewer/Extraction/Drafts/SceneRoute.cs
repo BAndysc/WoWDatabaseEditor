@@ -81,6 +81,16 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
         return MathF.Abs(MathF.IEEERemainder(MathF.Atan2(to[1] - from[1], to[0] - from[0]) - facing, MathF.Tau)) <= SameDirection ? new RelativeMove(MathF.Round(yards), RelativeDirection.Ahead) : null;
     }
 
+    /// <summary>In yards: who only comes near stops farther away.</summary>
+    private const float SamePoint = 0.1f, LeastWalk = 1;
+
+    /// <summary>A script sent it to the player: it goes to the very point where the client told that the player stands.</summary>
+    /// <param name="move">of the creature</param>
+    /// <param name="player">where the player is, null = not known</param>
+    public static bool EndsAtPlayer(SniffEvent move, PlayerTrack? player) =>
+        YardsOf(move) is >= LeastWalk && player?.PlaceAt(move.TimeMs) is { } stands && move.Position is { } to
+        && MathF.Abs(stands.X - to[0]) <= SamePoint && MathF.Abs(stands.Y - to[1]) <= SamePoint;
+
     private static bool IsWhole(float yards) => MathF.Abs(yards - MathF.Round(yards)) <= WholeYards;
 
     /// <summary>How much higher a move ends, in yards. null = the sniff doesn't tell it.</summary>

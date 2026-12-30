@@ -23,7 +23,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
     public async Task<WrittenScene> Write(DraftedScene scene, SceneRepeat? repeat, SceneTrigger? trigger, IReadOnlySet<uint> severalActors)
     {
         var (steps, notes) = (scene.Steps, scene.Notes);
-        notes.AddRange(SceneNotes.OfOtherPlaces(scene.Sniff.Events, [.. steps.Where(s => !(writer.CanWalkAhead && s.NeedsNoPlace))], scene.Content.Objects));
+        notes.AddRange(SceneNotes.OfOtherPlaces(scene.Sniff.Events, [.. steps.Where(s => !s.ToPlayer && !(writer.CanWalkAhead && s.NeedsNoPlace))], scene.Content.Objects));
         List<string> notesOfScene = [.. notes];
         var written = await WriteSteps(scene, steps, repeat, trigger);
         // the creatures keep the events which they have: what those do in the scene is not written once more

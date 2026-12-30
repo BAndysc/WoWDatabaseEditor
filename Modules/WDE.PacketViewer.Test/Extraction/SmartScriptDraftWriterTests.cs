@@ -219,6 +219,19 @@ public class SmartScriptDraftWriterTests
         Assert.That(actions[^1], Is.EqualTo(atEnd == SceneStepKind.CompleteQuest ? "15 12688 12 " : "5 12688 1 "));
     }
 
+    /// <summary>The place is only the one of this play, and the reader of the scripts knows the action again.</summary>
+    [Test]
+    public async Task WhoComesToThePlayerNeedsNoPlace()
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.QuestAccept, Id = 12688, Entry = 1, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Move, Entry = 1, Time = 0, Position = [50, 60, 7], ToPlayer = true }], null, trigger, []);
+        var go = Json(drafts[^1]).SelectTokens("script.events[*].actions[*]").Single(a => (int)a["id"]! == (int)SmartActionType.MoveToPosition);
+        Assert.That(((int)go.SelectToken("target.id")!, go.SelectToken("target.x")), Is.EqualTo(((int)SmartTargetType.Invoker, (object?)null)));
+
+        var scene = (await new SmartScriptSceneReader(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect()).Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(1, [1], [])))[0];
+        Assert.That(scene.Steps.Single(s => s.Kind == SceneStepKind.Move).ToPlayer, Is.True);
+    }
+
     [Test]
     public async Task SummonStartsWhenItIsThere()
     {

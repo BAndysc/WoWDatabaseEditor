@@ -67,6 +67,8 @@ public sealed record ScriptedStep
     public ScenePosition? Position { get; init; }
     /// <summary>Of a move without a place: to where it looks, or up.</summary>
     public RelativeMove? Relative { get; init; }
+    /// <summary>Of a move without a place: to where the player stands.</summary>
+    public bool ToPlayer { get; init; }
     /// <summary>A walk on a path without a stop, from where it was: the sniff can have it in several moves.</summary>
     public IReadOnlyList<ScenePosition>? Route { get; init; }
     /// <summary>When the walk on the path ends.</summary>

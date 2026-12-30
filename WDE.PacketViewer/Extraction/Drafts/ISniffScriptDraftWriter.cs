@@ -271,6 +271,8 @@ public sealed class SceneStep
     public bool StartsWithSummon { get; set; }
     /// <summary>Of a move: straight up, or as the first one of an actor to where it looked. null = it goes somewhere else.</summary>
     public RelativeMove? Relative { get; init; }
+    /// <summary>Of a move: it ends in the point where the player stands. The position is only the one of this play.</summary>
+    public bool ToPlayer { get; init; }
     /// <summary>A core with such a step can draft it without a place.</summary>
     public bool NeedsNoPlace => Relative != null && Orientation == null;
     /// <summary>Of a move: from where to where it goes in a straight line, in yards. null = not known.</summary>

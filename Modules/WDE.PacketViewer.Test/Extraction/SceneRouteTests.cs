@@ -202,6 +202,19 @@ public class SceneRouteTests
         Assert.That(SceneRoute.RelativeMoveOf(new SniffEvent { Type = SniffEventType.Move, From = [0, 0, 0], Position = [x, y, 0.5f] }, mover), Is.EqualTo(yards is { } ahead ? new RelativeMove(ahead, RelativeDirection.Ahead) : (RelativeMove?)null));
     }
 
+    [TestCase(10, true)]
+    [TestCase(10.5f, false, Description = "only close to the player")]
+    public void AMoveToThePointOfThePlayerIsAMoveToThePlayer(float x, bool isToPlayer)
+    {
+        var player = new PlayerTrack();
+        player.Add(0, new ScenePosition(10.02f, 20, 3));
+        player.Add(5000, new ScenePosition(90, 90, 3));
+        SniffEvent Move(long time) => new() { Type = SniffEventType.Move, TimeMs = time, From = [0, 0, 0], Position = [x, 20, 0] };
+        Assert.That(SceneRoute.EndsAtPlayer(Move(4000), player), Is.EqualTo(isToPlayer));
+        Assert.That(SceneRoute.EndsAtPlayer(Move(6000), player), Is.False, "the player is somewhere else by then");
+        Assert.That(SceneRoute.EndsAtPlayer(Move(4000), null), Is.False);
+    }
+
     [TestCase(50.02f, 50)]
     [TestCase(50.4f, null, Description = "a script has whole yards")]
     [TestCase(-50, null, Description = "down")]

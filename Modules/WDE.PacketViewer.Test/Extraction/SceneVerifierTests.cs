@@ -270,6 +270,16 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
     }
 
+    [TestCase(true, true, VerificationResult.Confirmed)]
+    [TestCase(false, true, VerificationResult.Differs, Description = "the script has the place of one play")]
+    [TestCase(true, false, VerificationResult.Differs)]
+    public void AMoveToThePlayerHasNoFixedPlace(bool isScripted, bool isSeen, VerificationResult expected)
+    {
+        script.Steps.Add(Step(script, 0, SceneStepKind.Move) with { ToPlayer = isScripted, Position = isScripted ? null : new ScenePosition(5, 0, 0) });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = 0, Position = [5, 0, 0], ToPlayer = isSeen });
+        Assert.That(Verify().Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     /// <summary>Two creatures of the entry are summoned, each runs the script. One of them does something else as well.</summary>
     [TestCase(SceneTriggerKind.Spawn, 1)]
     [TestCase(SceneTriggerKind.QuestAccept, 3, Description = "only the quest giver gets the event")]
