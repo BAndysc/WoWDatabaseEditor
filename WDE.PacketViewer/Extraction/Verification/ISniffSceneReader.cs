@@ -1,3 +1,4 @@
+using System;
 using WDE.Common.Services;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -32,6 +33,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public PlayerEvents Events { get; init; } = PlayerEvents.None;
     /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>
     public uint? SummonerEntry { get; init; }
+    /// <summary>When a script starts, from the start of the scene: its steps tell it.</summary>
+    public Func<ScriptedScene, long> StartOf { get; init; } = static _ => 0;
     /// <summary>The main creature was never seen in a fight.</summary>
     public bool NeverFights { get; init; }
 }

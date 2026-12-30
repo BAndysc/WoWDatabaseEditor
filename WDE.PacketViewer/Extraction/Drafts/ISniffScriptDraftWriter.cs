@@ -281,6 +281,8 @@ public sealed class SceneStep
     public string FacingAfterPath => (Route ?? StraightWay) != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
     /// <summary>The actor waits for this death, null = it only waits some time. The writer of the draft has to tell what it does with it.</summary>
     public SceneDeath? After { get; set; }
+    /// <summary>It comes with this death, or the actor waits for it, but only the dead one can tell it. Only for a writer with <see cref="ISniffScriptDraftWriter.TellsDeaths"/>.</summary>
+    public ToldDeath? Told { get; set; }
     /// <summary>The answer to this hit, null = it comes on its own. The writer of the draft has to tell what it does with it.</summary>
     public SceneHit? Hit { get; set; }
     /// <summary>The first step of an actor which a spell summons, and which does it each time when it is summoned.</summary>
@@ -341,6 +343,9 @@ public interface ISniffScriptDraftWriter
 {
     /// <summary>It writes moves without a place, see <see cref="SceneStep.NeedsNoPlace"/>.</summary>
     bool CanWalkAhead { get; }
+
+    /// <summary>The script of a dead actor lets others go on, see <see cref="SceneStep.Told"/>.</summary>
+    bool TellsDeaths { get; }
 
     Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes);
 

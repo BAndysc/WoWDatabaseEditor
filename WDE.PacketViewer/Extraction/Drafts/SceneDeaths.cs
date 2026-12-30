@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -9,6 +10,15 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="Actor">its guid</param>
 /// <param name="Time">from the start of the scene</param>
 public readonly record struct SceneDeath(uint Entry, string Actor, long Time);
+
+/// <summary>What a step does with the death of an actor which was there already: only the script of the dead one hears about it.</summary>
+/// <param name="Death">of an actor with steps of its own</param>
+/// <param name="IsOwn">the dead one does the step in that moment. Otherwise another actor does it when it hears about the death</param>
+/// <param name="Yards">to the other actor, null = not known</param>
+public readonly record struct ToldDeath(SceneDeath Death, bool IsOwn, float? Yards)
+{
+    public int SearchDistance => SceneStep.SearchFor(Yards);
+}
 
 /// <summary>Finds the steps for which the actor waits until the one it summoned is dead: a fight takes another time in each play.</summary>
 public static class SceneDeaths
@@ -44,6 +54,41 @@ public static class SceneDeaths
         ? $"{death.Entry} dies at {death.Time} ms: the draft goes on when it is dead, not after a fixed time"
         : DraftQuestion.Of($"{death.Entry} dies at {death.Time} ms: the draft goes on at a fixed time. Start what comes after it from the event of the death");
 
+    /// <summary>Tells the steps which come with or after the death of another actor about it, for cores whose creatures can send signals. Only a fight takes another time in each play.</summary>
+    /// <param name="steps">of the scene, in their order, after <see cref="Mark"/> and with the numbers of the actors</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="sceneStart">the time of the first step in the sniff</param>
+    public static void MarkTold(IReadOnlyList<SceneStep> steps, IReadOnlyList<SniffEvent> events, long sceneStart)
+    {
+        if (steps.Count == 0)
+            return;
+        var fights = new FightTimes(events);
+        // (a signal is for all of an entry)
+        var ofActors = steps.Where(s => s.Actor != null).GroupBy(s => s.Entry).Where(g => g.All(s => s.Actor == g.First().Actor)).ToDictionary(g => g.First().Actor!, g => g.ToList());
+        var deaths = new List<SceneDeath>();
+        for (int i = events.FirstAt(sceneStart + SceneBuilder.SameMomentMs + 1); i < events.Count && events[i].TimeMs <= sceneStart + steps[^1].Time; ++i)
+            if (events[i] is { Type: SniffEventType.Death, Guid: { } dead, Entry: { } entry, TimeMs: var time } && ofActors.TryGetValue(dead, out var own) && own[0].Time < events[i].TimeMs - sceneStart
+                && fights.Of(dead).Any(f => f.IsDeath && f.EndMs == time && f.StartMs < time) && deaths.TrueForAll(d => d.Actor != dead))
+                deaths.Add(new SceneDeath(entry, dead, events[i].TimeMs - sceneStart));
+        foreach (var death in deaths)
+        {
+            foreach (var step in ofActors[death.Actor].Where(s => s.Hit == null && s.Time >= death.Time && s.Time <= death.Time + SceneBuilder.SameMomentMs))
+                step.Told = new ToldDeath(death, true, null);
+            foreach (var (actor, own) in ofActors)
+                if (actor != death.Actor && !deaths.Exists(d => d.Actor == actor && d.Time <= death.Time) && own.Find(s => s.Time >= death.Time) is { After: null, Hit: null, Told: null } next
+                    && next.Time <= death.Time + GoesOnMs && !(next.AppearedAt >= death.Time) && !deaths.Exists(d => d.Time > death.Time && d.Time <= next.Time))
+                    next.Told = new ToldDeath(death, false, ActorWay.PlaceOf(events, actor, sceneStart + death.Time) is { } to && ActorWay.PlaceOf(events, death.Actor, sceneStart + death.Time) is { } from ? from.DistanceTo(to) : null);
+        }
+    }
+
+    /// <param name="told">the death</param>
+    /// <param name="entry">who does the step</param>
+    /// <param name="waits">false = the draft can't do it</param>
+    public static string Describe(ToldDeath told, uint entry, bool waits) => told.IsOwn
+        ? $"{entry} dies at {told.Death.Time} ms: what it does in that moment is in its event 'on death', not after a fixed time"
+        : waits ? $"{entry} goes on after {told.Death.Entry} died at {told.Death.Time} ms: the event 'on death' of {told.Death.Entry} sends it a signal, so it waits for the end of the fight"
+        : DraftQuestion.Of($"{entry} goes on after {told.Death.Entry} died at {told.Death.Time} ms: the draft does it at a fixed time. Start what comes after it from the event of the death");
+
     /// <summary>The actors which go on after the death of another one, but did not summon it: no event tells them about it, so the draft lets them do it after a fixed time.</summary>
     /// <param name="steps">of the scene, in their order, after <see cref="Mark"/></param>
     /// <param name="events">of the sniff</param>
@@ -60,7 +105,7 @@ public static class SceneDeaths
             var time = events[i].TimeMs - sceneStart;
             // (who comes only after the death is told by the one who brings it)
             var timed = steps.Where(s => s.Actor != null && s.Actor != dead && s.Time >= time).DistinctBy(s => s.Actor)
-                .Where(s => s.After == null && s.Time <= time + GoesOnMs && !steps.Any(summon => summon.SummonedActor == s.Actor && summon.Time >= time)).Select(s => s.Entry).Distinct().ToList();
+                .Where(s => s is { After: null, Told: null } && s.Time <= time + GoesOnMs && !steps.Any(summon => summon.SummonedActor == s.Actor && summon.Time >= time)).Select(s => s.Entry).Distinct().ToList();
             if (timed.Count > 0)
                 yield return DraftQuestion.Of($"{string.Join(", ", timed)} {(timed.Count > 1 ? "go" : "goes")} on after {entry} died at {time} ms (packet {events[i].Packet}), but the draft does it at a fixed time, dead or not. " +
                     $"When the death is the reason, let the event of the death start that part: 'summoned unit dies' of who summons {entry}, or its own 'on death', with a signal to {(timed.Count > 1 ? "them" : timed[0])}");

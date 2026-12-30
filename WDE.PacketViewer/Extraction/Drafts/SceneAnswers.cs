@@ -31,6 +31,16 @@ public static class SceneAnswers
         ? $"The spell {hit.Spell} of the player hits {entry} at {hit.Time} ms: the draft answers the hit, it doesn't wait for a fixed time"
         : DraftQuestion.Of($"The spell {hit.Spell} of the player hits {entry} at {hit.Time} ms: the draft goes on at a fixed time. Start what comes after it from the event of the hit");
 
+    /// <param name="steps">of one actor</param>
+    /// <returns>questions about spells which hit it several times, with another answer each time</returns>
+    public static IEnumerable<string> QuestionsOfRepeated(IEnumerable<SceneStep> steps)
+    {
+        foreach (var ofSpell in steps.Where(s => s.Hit is { IsRepeated: true, IsKnown: false }).GroupBy(s => (s.Entry, s.Hit!.Value.Spell)))
+            if (ofSpell.Select(s => s.Hit!.Value.Time).Distinct().ToList() is { Count: > 1 } times)
+                yield return DraftQuestion.Of($"The spell {ofSpell.Key.Spell} hits {ofSpell.Key.Entry} several times and the answer changes (at {string.Join(", ", times)} ms): the draft has one event with all answers, " +
+                    "which does all of them at each hit. Let phases, or conditions, choose the one of the moment");
+    }
+
     /// <summary>Tells the steps which come right after a hit about it.</summary>
     /// <param name="steps">of the scene, in their order</param>
     /// <param name="events">of the sniff</param>

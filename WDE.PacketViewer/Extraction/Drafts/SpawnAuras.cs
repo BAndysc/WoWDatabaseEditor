@@ -24,7 +24,7 @@ public static class SpawnAuras
     {
         var casts = steps.Where(s => IsAtSpawn(s) && spells.HasAuraWithoutEnd(s.Id) && !spells.IsBoarding(s.Id) &&
                                      !steps.Exists(other => other.Kind == SceneStepKind.RemoveAura && other.Actor == s.Actor && other.Id == s.Id)).ToList();
-        var ofSpawn = casts.GroupBy(s => s.Entry).SelectMany(ofEntry => ofEntry.IntersectBy(OfEachSpawn(events, ofEntry.Key, [.. ofEntry.Select(s => s.Id)]), s => s.Id)).ToHashSet();
+        var ofSpawn = casts.GroupBy(s => s.Entry).SelectMany(ofEntry => ofEntry.Join(OfEachSpawn(events, ofEntry.Key, [.. ofEntry.Select(s => s.Id)]), s => s.Id, spell => spell, (step, _) => step)).ToHashSet();
         // (a scene of nothing else would be empty)
         if (ofSpawn.Count == 0 || ofSpawn.Count == steps.Count)
             yield break;

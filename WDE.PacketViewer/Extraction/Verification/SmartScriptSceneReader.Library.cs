@@ -17,6 +17,8 @@ public partial class SmartScriptSceneReader
         /// <summary>A scene can be longer in the script than in the sniff.</summary>
         private const int MarginMs = 30_000;
 
+        public IEnumerable<(uint Entry, long TimeMs)> Deaths => seen?.Deaths ?? [];
+
         /// <summary>Of the sniff.</summary>
         public IReadOnlyList<SceneStep> Steps => steps;
 

@@ -19,6 +19,13 @@ internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScene
     /// <summary>The entries whose creatures all play one part.</summary>
     public IReadOnlySet<uint> Crowds { get; init; } = new HashSet<uint>();
 
+    /// <summary>For each death which somebody waits for, the first signal is the first number.</summary>
+    public List<SceneDeath> ToldDeaths { get; init; } = [];
+    /// <summary>The first number which starts no actor.</summary>
+    public long FirstSignalOfDeath { get; init; }
+
+    public long SignalOf(SceneDeath death) => FirstSignalOfDeath + ToldDeaths.IndexOf(death);
+
     /// <summary>They share a script, but each goes its own way.</summary>
     public bool HasSeveral(uint entry) => Others.Any(o => o.Entry == entry && o.Number > 1);
 }
@@ -83,7 +90,19 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 var canWait = scene.Dialect.TellsDeathsOfSummons && (way == null || isAtEndOfWay || way.IsAtEnd(death.Time));
                 notes.Add(SceneDeaths.Describe(death, canWait));
                 if (canWait)
-                    GoOnAfter(death);
+                    GoOnAfter(death, new SmartEvent { Id = SmartEventType.SummonedUnitDies, Params = [death.Entry] });
+            }
+            if (step.Told is { } told)
+            {
+                var waits = told.IsOwn || way == null || isAtEndOfWay || way.IsAtEnd(told.Death.Time);
+                notes.Add(SceneDeaths.Describe(told, step.Entry, waits));
+                if (told.IsOwn)
+                {
+                    await WriteAside(step, new SmartEvent { Id = SmartEventType.Death }, starter.Id == SmartTargetType.ClosestPlayer ? starter : new(SmartTargetType.Stored, [StoredPlayer]));
+                    continue;
+                }
+                if (waits)
+                    GoOnAfter(told.Death, new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.SignalOf(told.Death)] });
             }
             if (step.Hit is { } hit)
             {
@@ -92,7 +111,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 if (hit.IsRepeated || way != null && !isAtEndOfWay && !way.IsAtEnd(hit.Time))
                 {
                     if (!hit.IsKnown)
-                        await WriteAside(step, hit);
+                        await WriteAside(step, new SmartEvent { Id = SmartEventType.SpellHit, Params = [hit.Spell] }, PlayerOf(hit));
                     continue;
                 }
                 if (hit != answered)
@@ -110,6 +129,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         }
         StartOthers(long.MaxValue);
         FinishWay();
+        notes.AddRange(SceneAnswers.QuestionsOfRepeated(steps));
         foreach (var answer in LaterEvents)
             if (answer is { Id: SmartEventType.SpellHit, Actions: List<SmartAction> atOnce } && NeedsNoList(atOnce))
                 atOnce.RemoveAt(0);
@@ -145,10 +165,10 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     }
 
     /// <summary>The fight takes another time in each play.</summary>
-    private void GoOnAfter(SceneDeath death)
+    private void GoOnAfter(SceneDeath death, SmartEvent told)
     {
         StartPart();
-        LaterEvents.Add(new SmartEvent { Id = SmartEventType.SummonedUnitDies, Params = [death.Entry], Actions = actions });
+        LaterEvents.Add(told with { Actions = actions });
         (time, isAtEndOfWay) = (death.Time, true);
     }
 
@@ -160,15 +180,15 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         (time, isAtEndOfWay) = (hit.Time, true);
     }
 
-    /// <summary>The answer to a hit comes at once, and what the actor does otherwise goes on.</summary>
-    private async Task WriteAside(SceneStep step, SceneHit hit)
+    /// <summary>The answer to a hit or to its death comes at once, and what the actor does otherwise goes on.</summary>
+    private async Task WriteAside(SceneStep step, SmartEvent answers, SmartTarget ofEvent)
     {
         var (own, ofPlayer) = (actions, player);
-        if (LaterEvents.Find(e => e.Id == SmartEventType.SpellHit && e.Params[0] == hit.Spell) is { Actions: List<SmartAction> same })
+        if (LaterEvents.Find(e => e.Id == answers.Id && e.Params == answers.Params) is { Actions: List<SmartAction> same })
             actions = same;
         else
-            LaterEvents.Add(new SmartEvent { Id = SmartEventType.SpellHit, Params = [hit.Spell], Actions = actions = [] });
-        player = PlayerOf(hit);
+            LaterEvents.Add(answers with { Actions = actions = [] });
+        player = ofEvent;
         await Write(step);
         (actions, player) = (own, ofPlayer);
     }
@@ -358,7 +378,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 break;
             case SceneStepKind.Summon when step.Position != null:
                 actions.Add(Summon(step));
-                if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared)
+                if (scene.Others.FirstOrDefault(o => o.Entry == step.Id && o.Number == step.SummonedNumber) is { } appeared && !SmartSceneWriter.StartsOnItsOwn(appeared))
                     actions.Add(SetData(step.Id, scene.LastSignal + step.SummonedNumber, yards: appeared.SearchDistance));
                 break;
             case SceneStepKind.Equip when step.Equipment is { } held:

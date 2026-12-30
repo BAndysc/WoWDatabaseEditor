@@ -67,6 +67,54 @@ public class SceneDeathsTests
         Assert.That(SceneDeaths.DescribeTimed(steps, Events, new HashSet<string> { GirlActor, WolfActor, "guard" }, 0).Count(), Is.EqualTo(notes));
     }
 
+    private const uint Boss = 10;
+    private const string BossActor = "boss";
+
+    /// <summary>The boss gives the credit when it dies, and the girl speaks then.</summary>
+    private static List<SceneStep> FightWithBoss() =>
+    [
+        new() { Kind = SceneStepKind.Emote, Entry = Girl, Actor = GirlActor, Time = 0, Id = 5 },
+        new() { Kind = SceneStepKind.Talk, Entry = Boss, Actor = BossActor, Time = 4000, Text = "You are weak!" },
+        new() { Kind = SceneStepKind.Cast, Entry = Boss, Actor = BossActor, Time = Dies, Id = 73534, TargetsSelf = true },
+        new() { Kind = SceneStepKind.Talk, Entry = Girl, Actor = GirlActor, Time = Dies + 3000, Text = "It is over." }
+    ];
+
+    private static SniffEvent[] EventsOfBoss(bool fights) =>
+    [
+        new() { Type = SniffEventType.InRange, Guid = GirlActor, Entry = Girl, TimeMs = 0, Position = [0, 0, 0] },
+        new() { Type = SniffEventType.InRange, Guid = BossActor, Entry = Boss, TimeMs = 0, Position = [70, 0, 0] },
+        .. fights ? (SniffEvent[])[new() { Type = SniffEventType.CombatEnter, Guid = BossActor, Entry = Boss, TimeMs = 6000 }] : [],
+        new() { Type = SniffEventType.Death, Guid = BossActor, Entry = Boss, TimeMs = Dies }
+    ];
+
+    [TestCase(true)]
+    [TestCase(false, Description = "without a fight it dies always at the same moment")]
+    public void OnlyTheEndOfAFightIsAwaited(bool fights)
+    {
+        var steps = FightWithBoss();
+        SceneDeaths.MarkTold(steps, EventsOfBoss(fights), 0);
+        var death = new SceneDeath(Boss, BossActor, Dies);
+        Assert.That(steps.Select(s => s.Told), Is.EqualTo(fights ? new ToldDeath?[] { null, null, new(death, true, null), new(death, false, 70) } : new ToldDeath?[4]));
+    }
+
+    [TestCaseSource(nameof(Dialects))]
+    public async Task TheDeadOneTellsTheOthers(ISmartScriptDialect dialect)
+    {
+        var (steps, events) = (FightWithBoss(), EventsOfBoss(true));
+        SceneDeaths.MarkTold(steps, events, 0);
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var drafts = await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), dialect).Scene(Girl, steps, null, QuestIsAccepted, []);
+        IReadOnlyList<SmartEvent> Of(uint entry) => drafts.Select(d => d.Arguments).OfType<SmartScriptDraft>().Single(d => d.EntryOrGuid == entry).Script.Events;
+        var death = Of(Boss).Single(e => e.Id == SmartEventType.Death);
+        Assert.That(death.Actions!.Select(a => a.Id), Is.EqualTo(new[] { SmartActionType.Cast, SmartActionType.SetData }));
+        Assert.That(Of(Girl).Single(e => e.Id == SmartEventType.DataSet).Params, Is.EqualTo(death.Actions![1].Params));
+
+        var objects = new Dictionary<string, SniffObjectInfo> { [GirlActor] = new() { Guid = GirlActor, Entry = Girl }, [BossActor] = new() { Guid = BossActor, Entry = Boss } };
+        var content = new SceneContent(Girl, [Girl, Boss], []) { Places = new ActorPlaces(events, [GirlActor, BossActor], objects, 0) };
+        var scenes = await new SmartScriptSceneReader(database, new NoMcpToolCaller(), dialect).Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), content);
+        Assert.That(scenes.Max(s => SceneVerifier.Verify(s, [], steps, [Girl, Boss], Substitute.For<IDbcSpellService>()).Score), Is.EqualTo(100));
+    }
+
     [Test]
     public void OneOfSeveralIsNoReason()
     {

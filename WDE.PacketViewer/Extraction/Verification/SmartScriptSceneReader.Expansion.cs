@@ -293,6 +293,46 @@ public partial class SmartScriptSceneReader
         /// <summary>The events which a new phase of the creature with the script let run, by the creature.</summary>
         public Dictionary<SmartActor, HashSet<int>> EventsOfPhases { get; } = new();
 
+        /// <summary>The events of deaths and of hits by the player which came with the scene, by the creature.</summary>
+        public Dictionary<SmartActor, HashSet<int>> EventsOfPlay { get; } = new();
+
+        /// <summary>The spells whose hits a script makes.</summary>
+        private readonly HashSet<(SmartActor Of, uint Spell)> hits = [];
+
+        private Task<IReadOnlyList<int>> Hit(SmartActor actor, uint spell, TimeRange time, bool isOptional, int depth)
+        {
+            hits.Add((actor, spell));
+            return Start(actor, SmartEventType.SpellHit, e => e.Params[0] == spell, time, isOptional, depth);
+        }
+
+        /// <summary>What the player does in the sniff, and no script: the deaths of who acts in the scene, and the answers to hits.</summary>
+        /// <param name="main">the owner of the script</param>
+        /// <param name="startsAt">when the script starts, from the start of the scene</param>
+        public async Task AddPlay(SmartActor main, long startsAt)
+        {
+            await AddDeaths(main, startsAt);
+            var ofScripts = hits.ToHashSet();
+            foreach (var hit in library.Steps.Where(s => s.Hit != null).Select(s => (s.Entry, s.Actor, Hit: s.Hit!.Value)).DistinctBy(h => (h.Actor, h.Hit.Spell, h.Hit.Time)).ToList())
+                if (ActorOf(hit.Entry, main) is { } actor && !ofScripts.Contains((actor, hit.Hit.Spell)))
+                    Remember(actor, await Start(actor, SmartEventType.SpellHit, e => e.Params[0] == hit.Hit.Spell, At(hit.Hit.Time - startsAt), false, 0));
+        }
+
+        private static TimeRange At(long time) => new((int)time, (int)time);
+
+        private void Remember(SmartActor actor, IEnumerable<int> events) => (EventsOfPlay.TryGetValue(actor, out var known) ? known : EventsOfPlay[actor] = []).UnionWith(events);
+
+        /// <returns>null = it has no part in the scene of this script</returns>
+        private SmartActor? ActorOf(uint entry, SmartActor main) => !scene.Steps.Exists(s => s.Entry == entry) && !scene.Summons.Exists(s => s.Entry == entry) ? null
+            : entry == main.Entry ? main : new SmartActor(entry);
+
+        /// <summary>No script tells how long a fight takes.</summary>
+        private async Task AddDeaths(SmartActor main, long startsAt)
+        {
+            foreach (var (entry, time) in library.Deaths.OrderBy(d => d.TimeMs).ToList())
+                if (time > SceneBuilder.SameMomentMs && ActorOf(entry, main) is { } dead)
+                    Remember(dead, await Start(dead, SmartEventType.Death, _ => true, At(time - startsAt), false, 0));
+        }
+
         /// <summary>A random one of the phases begins: the timers of its events stood still until then.</summary>
         private async Task BeginPhase(IReadOnlyCollection<long> phases, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
@@ -377,7 +417,7 @@ public partial class SmartScriptSceneReader
             foreach (var creature in library.SummonedBy(spell))
                 await Summon(new SmartActor(0), creature, null, time, isOptional, depth);
             var hit = action.Target.ActorOf(self);
-            await Start(hit, SmartEventType.SpellHit, e => e.Params[0] == spell, time.Later(library.CastTimeOf(spell)), isOptional, depth);
+            await Hit(hit, spell, time.Later(library.CastTimeOf(spell)), isOptional, depth);
         }
 
         /// <summary>It goes straight to the place, so it can be late when something is in the way.</summary>
@@ -429,7 +469,7 @@ public partial class SmartScriptSceneReader
                 if (hit.Length == 0 && step.OnSelf == true)
                     hit = [actor];
                 foreach (var target in hit)
-                    await Start(target, SmartEventType.SpellHit, e => e.Params[0] == step.Ids[0], time.Later(library.CastTimeOf(step.Ids[0])), isOptional, depth);
+                    await Hit(target, step.Ids[0], time.Later(library.CastTimeOf(step.Ids[0])), isOptional, depth);
             }
         }
 

@@ -16,4 +16,12 @@ public static class SceneTurns
         return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Turn, TargetsPlayer: false }
             && moves[(s.Entry, s.Number, s.Actor)].LastOrDefault(m => m.Time < s.Time) is { } move && s.Time < move.Time + move.MovesMs - ArrivesMs, "it only turns there and goes on");
     }
+
+    /// <summary>A hit can turn who goes away with it.</summary>
+    /// <param name="steps">of the scene, without these turns afterwards</param>
+    public static IReadOnlyList<LeftOutSteps> RemoveBeforeDespawn(List<SceneStep> steps)
+    {
+        var gone = steps.Where(s => s is { Kind: SceneStepKind.Despawn, Actor: not null }).ToLookup(s => s.Actor);
+        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Turn, Actor: { } actor } && gone[actor].Any(d => d.Time - s.Time is >= 0 and <= SceneBuilder.SameMomentMs), "it goes away in the same moment");
+    }
 }

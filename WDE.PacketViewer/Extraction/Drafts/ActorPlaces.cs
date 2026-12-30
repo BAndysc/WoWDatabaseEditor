@@ -220,6 +220,9 @@ public sealed class ActorPlaces
         return last;
     }
 
+    /// <summary>The entries with only one actor, and when that one dies.</summary>
+    public IEnumerable<(uint Entry, long TimeMs)> Deaths => guidsOf.Where(g => !g.Skip(1).Any() && deaths.ContainsKey(g.First())).Select(g => (g.Key, deaths[g.First()] - start));
+
     /// <summary>Where the only one of the entry is when the scene begins, or when it appears.</summary>
     /// <returns>null = there are several, or it is not known</returns>
     public ScenePosition? StartOf(uint entry)

@@ -15,4 +15,13 @@ public class SceneTurnsTests
         Assert.That(SceneTurns.RemoveOnTheWay(steps).Single().Count, Is.EqualTo(1));
         Assert.That(steps.Select(s => s.Time), Is.EqualTo(new[] { 500, 1000, 6000, 11000 }));
     }
+
+    [Test]
+    public void WhoGoesAwayDoesNotTurn()
+    {
+        static SceneStep Of(SceneStepKind kind, string actor, long time) => new() { Kind = kind, Entry = 7, Actor = actor, Time = time };
+        List<SceneStep> steps = [Of(SceneStepKind.Turn, "a", 1000), Of(SceneStepKind.Turn, "b", 5000), Of(SceneStepKind.Turn, "a", 5000), Of(SceneStepKind.Despawn, "a", 5000)];
+        Assert.That(SceneTurns.RemoveBeforeDespawn(steps).Single().Count, Is.EqualTo(1));
+        Assert.That(steps.Select(s => (s.Actor, s.Time)), Is.EqualTo(new[] { ("a", 1000L), ("b", 5000L), ("a", 5000L) }));
+    }
 }

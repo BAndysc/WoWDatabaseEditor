@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -25,6 +26,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     /// <summary>The entries whose creatures all do the same.</summary>
     private readonly HashSet<uint> crowds = SceneCrowds.Find(allSteps, mainEntry);
     private IReadOnlyList<SceneStep> steps = allSteps;
+    /// <summary>The first steps after the deaths of others.</summary>
+    private List<SceneStep> waitingForDeath = [];
 
     /// <summary>The main actor has the event of the trigger.</summary>
     private bool IsStartedByTrigger => triggerEvent != null && (trigger!.Kind == SceneTriggerKind.UseItem || trigger.Entry == mainEntry && !trigger.IsGameObject);
@@ -51,6 +54,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         var others = steps.Where(s => s.Entry != mainEntry || s.Number != 1).DistinctBy(s => (s.Entry, s.Number)).OrderBy(s => s.Number).ToList();
 
         FindStartsAfterWay(others);
+        waitingForDeath = [.. steps.Where(s => s.Told is { IsOwn: false })];
 
         // the one who starts the main actor, when it is an actor of the scene, too
         var starter = IsStartedByAnother && trigger is { IsGameObject: false, Entry: { } triggered } ? others.Find(o => o.Entry == triggered) : null;
@@ -59,7 +63,10 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         TellStart(lastSignal);
         var summonsMain = trigger?.Summon is { } summon ? SummonBy(summon) : null;
 
-        var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), others, lastSignal, notes) { Crowds = crowds };
+        var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), others, lastSignal, notes)
+        {
+            Crowds = crowds, ToldDeaths = [.. waitingForDeath.Select(s => s.Told!.Value.Death).Distinct()], FirstSignalOfDeath = lastSignal + 1 + steps.Max(s => Math.Max(s.Number, s.SummonedNumber))
+        };
         var newTexts = new List<CreatureTextRow>();
         var scripts = new List<SniffScriptDraft>();
         var broadcastTexts = await SceneBroadcastTexts.Find(database, steps);
@@ -189,8 +196,24 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         }
         else if (actions.Count > 1) // (else it only answers)
             events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.LastSignal + actor.Key], Actions = actions });
-        events.AddRange(writer.LaterEvents);
+        // (the actors of one entry can answer the same)
+        events.AddRange(writer.LaterEvents.Where(later => !events.Exists(known => IsSame(known, later))));
+        TellDeath(events, scene, entry);
     }
+
+    /// <summary>Lets the others go on when this actor is dead.</summary>
+    private void TellDeath(List<SmartEvent> events, SmartSceneContext scene, uint entry)
+    {
+        var signals = waitingForDeath.Where(s => s.Told!.Value.Death.Entry == entry).Select(s => SetData(s.Entry, scene.SignalOf(s.Told!.Value.Death), s.SpawnGuid, s.Told!.Value.SearchDistance)).ToList();
+        if (signals.Count == 0)
+            return;
+        if (events.Find(e => e.Id == SmartEventType.Death) is { Actions: List<SmartAction> known })
+            known.AddRange(signals);
+        else
+            events.Add(new SmartEvent { Id = SmartEventType.Death, Actions = signals });
+    }
+
+    private static bool IsSame(SmartEvent one, SmartEvent other) => one.Id == other.Id && one.Params == other.Params && (one.Actions ?? []).SequenceEqual(other.Actions ?? []);
 
     /// <summary>For the time in which it rests.</summary>
     private const int RestEvent = 1;
@@ -221,7 +244,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     private static bool IsCreditOfFight(SceneStep step) => step is { Kind: SceneStepKind.KillCredit or SceneStepKind.CompleteQuest, Time: <= SceneBuilder.SameMomentMs };
 
     /// <summary>It starts when it is summoned, or with the answer to a hit: nobody has to start it. (With repeated hits it can do more on its own)</summary>
-    private static bool StartsOnItsOwn(SceneStep first) => first.StartsWithSummon || first.Hit is { IsRepeated: false };
+    internal static bool StartsOnItsOwn(SceneStep first) => first.StartsWithSummon || first.Hit is { IsRepeated: false } || first.Told is { IsOwn: false };
 
     /// <summary>The player who started the scene, not another one who stands closer.</summary>
     private SmartTarget PlayerFor(bool isMain) => trigger switch

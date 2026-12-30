@@ -95,11 +95,18 @@ public partial class SmartScriptSceneReader : ISniffSceneReader
                     || events[i].Id is SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello };
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 await expansion.FollowPaths();
+                if (events[i].Id != SmartEventType.Death)
+                {
+                    await expansion.AddPlay(main, content.StartOf(scene));
+                    await expansion.FollowPaths();
+                }
                 scenes.Add(scene);
                 if (expansion.EventsOfPaths.TryGetValue(main, out var started))
                     startedEvents.UnionWith(started);
                 if (expansion.EventsOfPhases.TryGetValue(main, out var ofPhases))
                     startedEvents.UnionWith(ofPhases.Where(other => other != i));
+                if (expansion.EventsOfPlay.TryGetValue(main, out var ofPlay))
+                    startedEvents.UnionWith(ofPlay.Where(other => other != i));
                 sceneOf[i] = scene;
             }
         }

@@ -47,6 +47,14 @@ public class SpawnAurasTests
     }
 
     [Test]
+    public void ItIsForAllActorsOfTheEntry()
+    {
+        List<SceneStep> steps = [.. Scene(), new() { Kind = SceneStepKind.Cast, Entry = Spirit, Actor = "b", Id = Look, TargetsSelf = true, AppearedAt = 4000, Time = 4010 }];
+        Assert.That(SpawnAuras.Remove(steps, [.. Spawn("a", 1000, Look), .. Spawn("b", 5000, Look)], spells).Count(), Is.EqualTo(1));
+        Assert.That(steps.Any(s => s.Id == Look), Is.False);
+    }
+
+    [Test]
     public void AnAuraOfOnlyThisOneIsOfTheScene()
     {
         var steps = Scene();

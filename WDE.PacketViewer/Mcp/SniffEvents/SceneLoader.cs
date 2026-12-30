@@ -104,10 +104,25 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
                             step.SpawnGuid = spawn;
             scene.Notes.Add($"Several actors have the entry {actors.Key}, each has its own part: " +
                       string.Join(", ", actors.Select(a => $"#{a.Number} = {(a.SpawnGuid is { } guid ? $"spawn {guid}" : a.Actor)}")));
-            if (actors.Any(a => a.SpawnGuid == null && (a.Entry != scene.MainEntry || a.Number != 1)))
-                scene.Notes.Add(DraftQuestion.Of($"some of the actors {actors.Key} are not spawns of the database (summons?). The draft takes the closest creature of the entry for each of them, so one gets the parts of all: give each its own target, or one script to all"));
             if (actors.Key == scene.MainEntry)
                 scene.Notes.Add($"Every creature {scene.MainEntry} would start the scene: give the script to the guid of the main actor, or add a condition");
         }
+    }
+
+    /// <param name="scene">with the steps of the draft</param>
+    /// <param name="sameEntry">the first steps of actors which share an entry</param>
+    /// <returns>questions about the ones which a script can't tell apart</returns>
+    public static IEnumerable<string> QuestionsOfSeveral(DraftedScene scene, IReadOnlyList<SceneStep> sameEntry)
+    {
+        foreach (var actors in sameEntry.GroupBy(s => s.Entry))
+            if (actors.Any(a => a.SpawnGuid == null && (a.Entry != scene.MainEntry || a.Number != 1)) && !AnswerTheSame(scene.Steps, actors.Key))
+                yield return DraftQuestion.Of($"some of the actors {actors.Key} are not spawns of the database (summons?). The draft takes the closest creature of the entry for each of them, so one gets the parts of all: give each its own target, or one script to all");
+    }
+
+    /// <summary>Each one which is hit does the same on its own.</summary>
+    private static bool AnswerTheSame(IEnumerable<SceneStep> steps, uint entry)
+    {
+        var parts = steps.Where(s => s.Entry == entry).GroupBy(s => s.Actor, (_, own) => own.Select(s => (s.Kind, s.Id, s.Text, s.Hit?.Spell)).ToList()).ToList();
+        return parts.TrueForAll(part => part.TrueForAll(s => s.Spell != null) && part.SequenceEqual(parts[0]));
     }
 }

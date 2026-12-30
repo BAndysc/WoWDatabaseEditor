@@ -16,6 +16,9 @@ internal readonly record struct WrittenScene(IReadOnlyList<SniffScriptDraft> Dra
 /// <summary>Writes the drafts of a scene for the core and compares them with the sniff.</summary>
 internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffScriptComposer? composer, ISniffSceneReader? sceneReader, ISniffScriptReader? creatureReader, IDbcSpellService spells)
 {
+    /// <summary>See <see cref="ISniffScriptDraftWriter.TellsDeaths"/>.</summary>
+    public bool TellsDeaths => writer.TellsDeaths;
+
     /// <param name="scene">its notes get what the draft lacks</param>
     /// <param name="repeat">null = it is played once</param>
     /// <param name="trigger">null = not known</param>

@@ -64,6 +64,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var scene = await loader.Load(input, token);
         var sameEntry = SceneBuilder.NumberActors(scene.Steps, scene.Content.Actors, scene.MainEntry);
         await loader.FindSpawns(scene, sameEntry, token);
+        if (writer.TellsDeaths)
+            SceneDeaths.MarkTold(scene.Steps, scene.Sniff.Events, scene.StartMs);
         var severalActors = sameEntry.Select(s => s.Entry).ToHashSet();
         // (the start leaves out steps which the timeline has)
         List<SceneStep> seen = [.. scene.Steps];
@@ -90,6 +92,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         ShortenBarrages(scene, seen);
         var repeat = SceneStartFinder.FindRepeat(scene, trigger);
         await AddNotesOfSteps(scene, trigger, toPacket);
+        scene.Notes.AddRange(SceneLoader.QuestionsOfSeveral(scene, sameEntry));
 
         var (drafts, verification) = await writer.Write(scene, repeat, trigger, severalActors);
         await AddServerScripts(scene, trigger);

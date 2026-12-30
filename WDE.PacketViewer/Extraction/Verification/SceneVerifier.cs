@@ -105,6 +105,14 @@ public sealed partial class SceneVerifier
         };
     }
 
+    /// <param name="script">to compare</param>
+    /// <param name="seen">the steps of the scene in the sniff</param>
+    /// <param name="triggeredAt">when the thing happened which starts the script, null = not known</param>
+    /// <param name="spells">for the names</param>
+    /// <returns>when the script starts, from the start of the scene</returns>
+    public static long StartOf(ScriptedScene script, IReadOnlyList<SceneStep> seen, long? triggeredAt, IDbcSpellService spells) =>
+        new SceneVerifier([.. script.Steps.OrderBy(s => s.Time.Min)], seen, [], spells, null, script.Summons) { trigger = script.Trigger }.FindStart(triggeredAt);
+
     private bool SaysLine()
     {
         for (int i = 0; i < scripted.Count; ++i)
