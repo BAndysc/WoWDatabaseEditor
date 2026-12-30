@@ -22,11 +22,12 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
     /// <param name="fights">of the sniff: what the actors do in them is no part of the scene</param>
     /// <param name="scene">of a quest</param>
     /// <param name="others">of the same quest: who only begins with one of them is no part of this scene</param>
+    /// <param name="deeds">what the player does for all quests: an answer to the one of this scene ends before the next one</param>
     /// <param name="title">what the player does</param>
     /// <param name="parts">the suggestions which are there for it</param>
     /// <param name="database">of the actors</param>
     /// <returns>null = nothing is played, or one suggestion has all of it already</returns>
-    public static WholeScene? Of(int sniff, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, FightTimes fights, QuestScene scene, IReadOnlyList<QuestScene> others, string title,
+    public static WholeScene? Of(int sniff, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, FightTimes fights, QuestScene scene, IReadOnlyList<QuestScene> others, IReadOnlyList<SniffEvent> deeds, string title,
         IReadOnlyList<SniffCandidate> parts, IStoryDatabase database)
     {
         var actors = scene.FirstActors.Where(guid => objects.GetValueOrDefault(guid) is { IsCreature: true }).ToList();
@@ -38,6 +39,9 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         foreach (var part in parts)
             if (part.Scene is { } known && known.FromPacket > from && known.FromPacket <= to && IsOfFight(known))
                 to = known.FromPacket - 1;
+        var next = scene.Step == QuestStep.Action ? null : NextDeed(events, actors, deeds, from, to);
+        if (next != null)
+            to = next.Packet - 1;
         var again = PlayedAgain(events, actors, from, to);
         if (again != null)
             to = again.Packet - 1;
@@ -71,7 +75,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         // the player did the next thing before it was over
         var ofOthers = actors.Where(guid => firstStep.TryGetValue(guid, out var began) && others.Any(o => o.Trigger.Packet > from && o.Trigger.Packet <= began && o.FirstActors.Contains(guid))).ToHashSet();
         var hasLeft = ofOthers.Count > 0 && ofOthers.Count < actors.Count;
-        if (hasLeft)
+        if (hasLeft || next != null)
             actors.RemoveAll(guid => ofOthers.Contains(guid) || !firstStep.ContainsKey(guid));
         if (!actors.Exists(playing.Contains))
             return null;
@@ -111,6 +115,32 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
 
         bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => fights.Has(guid, start));
+    }
+
+    /// <summary>The player does the next thing for a quest, and nobody who has spoken until then goes on with it.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">of the scene</param>
+    /// <param name="deeds">what the player does for the quests, each once</param>
+    /// <param name="from">the first packet of the scene</param>
+    /// <param name="to">the last one</param>
+    private static SniffEvent? NextDeed(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SniffEvent> deeds, int from, int to)
+    {
+        var speakers = new HashSet<string>();
+        SniffEvent? next = null;
+        for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
+        {
+            var e = events[i];
+            if (e.Packet > from && next == null && deeds.Any(d => QuestScenes.IsSame(d, e)))
+                next = e;
+            else if (e is { Type: SniffEventType.Chat, Guid: { } speaker } && actors.Contains(speaker))
+            {
+                if (next == null)
+                    speakers.Add(speaker);
+                else if (speakers.Contains(speaker))
+                    return null;
+            }
+        }
+        return next;
     }
 
     /// <summary>The answer to what the player did comes sooner.</summary>

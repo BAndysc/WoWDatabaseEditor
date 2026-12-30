@@ -69,7 +69,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
                     if (reveals.Count > 0)
                         facts.Add($"Come into sight right after it: {StoryFacts.Join(reveals.OrderBy(r => r.Key.IsGameObject).ThenByDescending(r => r.Value).Select(r => $"{database.Object(r.Key.Entry, r.Key.IsGameObject)} ×{r.Value}"))}");
                     var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges, new StartOfChapter(scene.Trigger, starts[sniff.Index]));
-                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, [.. scenes[sniff.Index].Where(s => s != scene && s.Quest == quest)], TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
+                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, [.. scenes[sniff.Index].Where(s => s != scene && s.Quest == quest)], [.. scenes[sniff.Index].Where(s => s.Step == QuestStep.Action).Select(s => s.Trigger)], TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (reveals.Count > 0)
                         revealed.Add(new RevealedBy(reveals, parts));

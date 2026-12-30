@@ -74,6 +74,21 @@ public class StoryBuilderTests
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
     }
 
+    [TestCase(Driver, true)]
+    [TestCase(Giver, false, Description = "the giver goes on with the talk")]
+    public void TheAnswerToAnAcceptEndsWithTheNextDeed(uint speaker, bool isCut)
+    {
+        var accept = Add(1000, SniffEventType.QuestAccept, Giver, Quest);
+        Add(1100, SniffEventType.Chat, Giver, text: "Take the wagon.");
+        var click = Add(60_000, SniffEventType.PlayerSpellClick, Wagon);
+        var last = Add(60_200, SniffEventType.Chat, speaker, text: "Hold on");
+        Scene(accept, last, Giver, Driver);
+        Scene(click, last, Wagon, Driver);
+
+        var whole = Build().SelectMany(s => s.Chapters).SelectMany(c => c.Parts).Single(p => p.Candidate.Id == $"story:{Quest}:Accept:{accept}").Candidate;
+        Assert.That(whole.Scene!.ToPacket, Is.EqualTo(isCut ? click - 1 : last));
+    }
+
     [TestCase("It is done.", true)]
     [TestCase("Go now.", false, Description = "another answer")]
     public void AWholeSceneEndsBeforeItIsPlayedAgain(string answer, bool isAgain)

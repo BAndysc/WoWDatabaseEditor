@@ -259,5 +259,6 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         return false;
     }
 
-    private static bool IsSame(SniffEvent a, SniffEvent b) => a.Type == b.Type && a.Entry == b.Entry && a.Spell == b.Spell && a.Id == b.Id && a.OptionId == b.OptionId;
+    /// <summary>The player does the same thing at both times.</summary>
+    internal static bool IsSame(SniffEvent a, SniffEvent b) => a.Type == b.Type && a.Entry == b.Entry && a.Spell == b.Spell && a.Id == b.Id && a.OptionId == b.OptionId;
 }
