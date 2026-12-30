@@ -121,7 +121,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
                 databaseConditions = existing.Count > 0 ? existing : null, unexplainedChanges = phase.Unexplained
             },
             // without a condition, or without the one of its start, everybody would have the phase all the time
-            CreateQuery = phase.Zone == 0 || conditions.Count == 0 || StartIsUnknown(phase) || phase.Vehicle != null ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
+            CreateQuery = phase.Zone == 0 || conditions.Count == 0 || StartIsUnknown(phase) || phase.Vehicle != null || phase.Missing > 0 ? null : _ => Task.FromResult<IQuery?>(phaseAreas!.Insert(update))
         };
     }
 
@@ -154,7 +154,11 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
             notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active: find out what starts it first");
         if (phase.OnlySeenWithQuest is { } quest)
             notes.Add($"It was first seen after quest {quest} was taken: maybe it needs the quest to be in progress");
-        if (phase.End == null)
+        if (phase is { IsBeginDeduced: true, Begin: { } begin })
+            notes.Add($"The player was there before quest {begin.Quest} was taken, and it was not active: so it needs the quest. Nothing happened to the quest when it became active");
+        if (phase.Missing > 0)
+            notes.Add($"It was not active {phase.Missing.Times()} though these conditions were met at the same place: {(phase.End == null ? "something ended it which was not seen" : "it needs something else, too")}, so nothing is written");
+        else if (phase.End == null)
             notes.Add("What ends it was not seen");
         if (phase.Unexplained > 0)
             notes.Add($"It changed {phase.Unexplained.Times()} without a quest: the player walked into or out of a smaller area, or a script or an aura switches it");
@@ -174,8 +178,8 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     /// <param name="phase">seen in the sniffs</param>
     /// <param name="complete">all of its conditions can be written</param>
     private static ExtractionConfidence ConfidenceOf(FoundPhase phase, bool complete) =>
-        phase.Contradictions > 0 || phase.Conditions.Count == 0 || phase.Vehicle != null ? ExtractionConfidence.Low
-        : complete && phase is { Begin: not null, End: not null } ? ExtractionConfidence.High : ExtractionConfidence.Medium;
+        phase.Contradictions > 0 || phase.Missing > 0 || phase.Conditions.Count == 0 || phase.Vehicle != null ? ExtractionConfidence.Low
+        : complete && phase is { Begin: not null, End: not null, IsBeginDeduced: false } ? ExtractionConfidence.High : ExtractionConfidence.Medium;
 
     /// <summary>One line for all phases of the zone which no quest switches.</summary>
     private SniffCandidate OfZone(IGrouping<int, FoundPhase> zone)
@@ -195,7 +199,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
 
     private string Zone(int zone) => parameters.Named("ZoneAreaParameter", (uint)zone);
 
-    private static int Rate(FoundPhase phase) => (phase.Begin != null ? 2 : 0) + (phase.End != null ? 2 : 0) - (phase.Contradictions > 0 ? 3 : 0);
+    private static int Rate(FoundPhase phase) => (phase.Begin != null ? 2 : 0) + (phase.End != null ? 2 : 0) - (phase.Contradictions > 0 || phase.Missing > 0 ? 3 : 0);
 
     private static string Describe(ICondition line) =>
         $"type {line.ConditionType}: {line.ConditionValue1}, {line.ConditionValue2}, {line.ConditionValue3}{(line.NegativeCondition != 0 ? ", negated" : "")}";

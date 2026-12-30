@@ -45,6 +45,10 @@ public sealed class FoundPhase
     public int Explained { get; set; }
     /// <summary>It was active though the found conditions were not met.</summary>
     public int Contradictions { get; set; }
+    /// <summary>It was not there though the found conditions were met, at a place where the player had the same other phases as with it.</summary>
+    public int Missing { get; set; }
+    /// <summary>Nothing happened to the quest when it came: that it needs the quest is only known because it was not there before the quest was taken.</summary>
+    public bool IsBeginDeduced { get; set; }
     /// <summary>The quest which ends it was taken before it was seen for the first time, null = it was there earlier.</summary>
     public uint? OnlySeenWithQuest { get; set; }
     /// <summary>The guid of a creature: the player got on it right before it had the phase for the first time, null = it did not: its script gives the phase, e.g. for a cutscene.</summary>
@@ -58,7 +62,7 @@ public sealed class FoundPhase
         Begin = End = null;
         OnlySeenWithQuest = null;
         Conditions = [];
-        (Unexplained, Explained, Contradictions) = (Unexplained + Explained, 0, 0);
+        (Unexplained, Explained, Contradictions, Missing) = (Unexplained + Explained, 0, 0, 0);
     }
 }
 
@@ -144,8 +148,39 @@ public static class PhaseFinder
             // (it was there before the quest could switch it, and mostly it changes on its own: the quest did something in that moment by chance)
             if (phase.Contradictions > 0 && phase.Unexplained > phase.Explained)
                 phase.ForgetQuests();
+            else
+                FindMissing(phase, shifts, steps, areas);
         }
         return found.Values.OrderBy(p => p.Phase).ToList();
+    }
+
+    /// <summary>Where it should have been, but was not: so it needs something else, too.</summary>
+    private static void FindMissing(FoundPhase phase, List<SniffEvent> shifts, List<TimedStep> steps, IReadOnlyList<AreaChange> areas)
+    {
+        if (phase.Conditions.Count == 0)
+            return;
+        // (the phases of the same area: without them the player was only somewhere else in the zone)
+        HashSet<uint>? together = null;
+        foreach (var shift in shifts)
+            if (shift.Phases!.Contains(phase.Phase))
+            {
+                if (together == null)
+                    together = [.. shift.Phases!];
+                else
+                    together.IntersectWith(shift.Phases!);
+            }
+        if (together == null || !together.Remove(phase.Phase) || together.Count == 0)
+            return;
+        var missing = shifts.Where(s => !s.Phases!.Contains(phase.Phase) && together.IsSubsetOf(s.Phases!) && areas.LastOrDefault(a => a.Packet <= s.Packet).Zone == phase.Zone
+            && phase.Conditions.All(c => IsMet(c, steps, s.TimeMs - AnswerMs) && IsMet(c, steps, s.TimeMs + AnswerMs))).ToList();
+        if (phase.OnlySeenWithQuest is { } quest && missing.Count > 0 && steps.Find(s => s.Step.Quest == quest && s.Step.Kind == PhaseStepKind.Accept) is { TimeMs: var taken } && missing.Exists(s => s.TimeMs < taken))
+        {
+            phase.Begin = new PhaseStep(quest, PhaseStepKind.Accept, 0);
+            phase.Conditions = ToConditions(phase.Begin, phase.End);
+            (phase.OnlySeenWithQuest, phase.IsBeginDeduced) = (null, true);
+            missing.RemoveAll(s => s.TimeMs < taken);
+        }
+        phase.Missing = missing.Count;
     }
 
     private static void Changed(FoundPhase phase, SniffEvent shift, PhaseStep? step, bool first, bool added)

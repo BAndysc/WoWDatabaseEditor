@@ -92,6 +92,23 @@ public class PhaseFinderTests
     }
 
     [Test]
+    public void WhoWasThereBeforeTheQuestWithoutItNeedsTheQuest()
+    {
+        var phase = Find(5, Phases(1000, 1), Quest(20000, SniffEventType.QuestAccept, 100), Phases(40000, 1, 5), Quest(60000, SniffEventType.QuestObjectivesComplete, 100), Phases(60100, 1));
+        Assert.That(phase.IsBeginDeduced, Is.True);
+        Assert.That(phase.Conditions, Is.EqualTo(new[] { new FoundPhaseCondition(100, PhaseQuestStates.Taken, 0, false) }));
+        Assert.That(phase.Missing, Is.Zero);
+    }
+
+    [TestCase(1u, 1, Description = "the player came back")]
+    [TestCase(2u, 0, Description = "another area")]
+    public void SomethingElseEndedIt(uint other, int missing)
+    {
+        var phase = Find(5, Phases(1000, 1), Quest(20000, SniffEventType.QuestAccept, 100), Phases(20100, 1, 5), Phases(60000, 3), Phases(90000, other));
+        Assert.That(phase.Missing, Is.EqualTo(missing));
+    }
+
+    [Test]
     public void AQuestInTheSameMomentByChanceIsNoCondition()
     {
         // it comes and goes with the area, long before the quest is taken
