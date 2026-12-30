@@ -29,7 +29,9 @@ public enum SceneTriggerKind
     /// <summary>It has little health. In a scene: it gives up in a fight instead of dying.</summary>
     LowHealth,
     /// <summary>Only of scripts: the player casts a spell which sends their event.</summary>
-    SpellEvent
+    SpellEvent,
+    /// <summary>Only of scripts: somebody gets on it.</summary>
+    Boarding
 }
 
 /// <summary>A script summons the main actor of a scene after something which the player did.</summary>

@@ -26,7 +26,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
 
     /// <summary>The packet tells the moment when the script begins.</summary>
     public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject
-        or SceneTriggerKind.TextEmote or SceneTriggerKind.Spawn or SceneTriggerKind.Death or SceneTriggerKind.SpellEvent;
+        or SceneTriggerKind.TextEmote or SceneTriggerKind.Spawn or SceneTriggerKind.Death or SceneTriggerKind.SpellEvent or SceneTriggerKind.Boarding;
 
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
@@ -51,6 +51,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
         (SmartScriptType.Creature, SmartEventType.ReceiveEmote) => new ScriptedTrigger(SceneTriggerKind.TextEmote, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn or SmartEventType.JustCreated or SmartEventType.AiInit) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
+        (SmartScriptType.Creature, SmartEventType.PassengerBoarded) => new ScriptedTrigger(SceneTriggerKind.Boarding),
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
         (SmartScriptType.Creature, SmartEventType.Health) => new ScriptedTrigger(SceneTriggerKind.LowHealth)
@@ -99,6 +100,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         SceneTriggerKind.SpellClick => $"{Entry} is clicked",
         SceneTriggerKind.TextEmote => $"the player does the text emote {Id} at it",
         SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
+        SceneTriggerKind.Boarding => "somebody gets on it",
         SceneTriggerKind.Aggro => "it begins to fight",
         SceneTriggerKind.Death => "it dies",
         SceneTriggerKind.LowHealth => $"it has at most {HealthPct}% health",
@@ -263,6 +265,7 @@ public sealed record TriggerCheck
         SceneTriggerKind.SpellEvent => SceneTrigger.IsSpellOfPlayer(e) && e.Spell == trigger.Id,
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
         SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
+        SceneTriggerKind.Boarding => e.Type == SniffEventType.VehicleEnter && e.Target == mainActor,
         SceneTriggerKind.GossipHello => e.Type == SniffEventType.GossipHello && e.Guid == mainActor,
         SceneTriggerKind.LowHealth => e.HealthPct <= trigger.HealthPct + HealthTolerance && e.Guid == mainActor && e.Type is not (SniffEventType.CombatExit or SniffEventType.Death),
         _ => false

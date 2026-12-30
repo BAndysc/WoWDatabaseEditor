@@ -113,6 +113,20 @@ public class ActorPlacesTests
         Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
     }
 
+    [Test]
+    public void ACreditWhichCameLongBeforeIsTold()
+    {
+        const uint credit = 30327, gives = 56545;
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Database };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.KillCredit, Entry = Main, Time = new TimeRange(120000, 120000), Ids = [credit] });
+
+        var check = SceneVerifier.Verify(script, [], [new SceneStep { Kind = SceneStepKind.Talk, Entry = Main, Time = 0, Text = "Hello" }], [Main], Substitute.For<IDbcSpellService>(),
+            new ActorPlaces([At("main", 0, SniffEventType.InRange, 0)], ["main"], objects, SceneStart) { Credits = [new SeenCredit(credit, 20, 5, gives)] }).Steps.Single();
+
+        Assert.That((check.Result, check.Packet, check.Why?.Contains("earlier in the sniff")), Is.EqualTo((VerificationResult.Differs, (int?)5, (bool?)true)));
+    }
+
     /// <summary>The range goes on after the last step of the scene: what the creature doesn't do there is wrong, unless nobody sees it any more.</summary>
     [TestCase(20000, null, VerificationResult.NotSeen)]
     [TestCase(5000, null, VerificationResult.CantTell)]

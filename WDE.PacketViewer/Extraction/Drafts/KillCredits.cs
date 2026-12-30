@@ -153,12 +153,24 @@ public static class KillCredits
         // an object which was used
         if (e.Guid != null && !e.IsOfCreature)
             return false;
-        return !events.Any(cause => cause.TimeMs - e.TimeMs is >= -CauseBeforeMs and <= CauseAfterMs && cause.Type switch
-        {
+        return SpellOf(e, credit, events, spells) == null &&
             // (not every packet tells who died)
-            SniffEventType.Death => e.Guid != null ? cause.Guid == e.Guid : cause.Entry == credit && cause.IsOfCreature,
-            SniffEventType.SpellCast or SniffEventType.SpellCastStart => cause.Spell is { } spell && spells.GivesCredit(spell, credit),
-            _ => false
-        });
+            !events.Any(cause => cause.Type == SniffEventType.Death && IsCause(cause, e) && (e.Guid != null ? cause.Guid == e.Guid : cause.Entry == credit && cause.IsOfCreature));
     }
+
+    private static bool IsCause(SniffEvent cause, SniffEvent credit) => cause.TimeMs - credit.TimeMs is >= -CauseBeforeMs and <= CauseAfterMs;
+
+    /// <returns>the spell which gives the credit, null = none</returns>
+    private static uint? SpellOf(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells) =>
+        events.FirstOrDefault(cause => cause.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart && IsCause(cause, e) && cause.Spell is { } spell && spells.GivesCredit(spell, credit))?.Spell;
+
+    /// <summary>All credits in the range, whoever gives them.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="sceneStart">the time of the first step in the sniff</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
+    /// <param name="toPacket">the last packet of the scene</param>
+    /// <param name="spells">of the client</param>
+    public static IReadOnlyList<SeenCredit> Find(IReadOnlyList<SniffEvent> events, long sceneStart, int fromPacket, int toPacket, IDbcSpellService spells) =>
+        [.. events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Packet >= fromPacket && e.Packet <= toPacket && e.Id != null)
+            .Select(e => new SeenCredit(e.Id!.Value, e.TimeMs - sceneStart, e.Packet, SpellOf(e, e.Id.Value, events, spells)))];
 }

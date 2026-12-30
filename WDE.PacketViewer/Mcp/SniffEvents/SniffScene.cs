@@ -164,7 +164,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var places = new ActorPlaces(sniff.Events, actors, objects, start)
         {
             EndMs = sniff.Events.TimeOfPacket(toPacket) - start,
-            Player = sniff.PlayerTrack,
+            Player = sniff.PlayerTrack, Credits = KillCredits.Find(sniff.Events, start, fromPacket, toPacket, spells),
             FoughtByStrangers = sniff.PlayerGuid is { } player ? StrangerFights.Find(sniff.Events, sniff.Melee, actors, objects, Utils.GuidExtensions.ToHexString(ref player)) : new HashSet<string>()
         };
         foreach (var step in steps.Where(s => s is { TargetEntry: not null, TargetsSelf: false }))

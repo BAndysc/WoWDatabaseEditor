@@ -75,6 +75,8 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"The sniff doesn't show how the object {step.Ids[0]} appears: it can have been there already, or too far away" };
         if (!actors.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
+        if (step.Kind == SceneStepKind.KillCredit && CreditInstead(step, offset) is { } credit)
+            return check with { SeenAt = credit.TimeMs, Packet = credit.Packet, Result = VerificationResult.Differs, Why = WhyLater(step, credit, offset) };
         if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 ||
             step.Time.Max + offset > seen[^1].Time + TimeTolerance && places?.IsWatchedAt(step.Entry, step.Time.Max + offset + TimeTolerance) != true)
             return check with { Result = VerificationResult.CantTell, Why = "It comes before the first or after the last packet of the range: give a wider range to compare it" };
@@ -102,6 +104,21 @@ public sealed partial class SceneVerifier
         if (step.Kind == SceneStepKind.Talk && step.LineType is not (CreatureTextType.Yell or CreatureTextType.BossEmote or CreatureTextType.BossWhisper) && places?.IsOutOfEarshot(step.Entry, MiddleOf(step.Time) + offset) == true)
             return check with { Result = VerificationResult.CantTell, Why = "The player who recorded the sniff was too far away to hear it" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
+    }
+
+    /// <returns>the same credit at another time, which something else gives. null = there is none</returns>
+    private SeenCredit? CreditInstead(ScriptedStep step, long offset)
+    {
+        var all = places?.Credits.Where(c => step.Ids.Contains(c.Creature) && !seen.Any(s => s.Kind == SceneStepKind.KillCredit && s.Packet == c.Packet)).ToList() ?? [];
+        return all.Count > 0 ? all.MinBy(c => Math.Abs(c.TimeMs - offset - MiddleOf(step.Time))) : null;
+    }
+
+    private string WhyLater(ScriptedStep step, SeenCredit credit, long offset)
+    {
+        var by = credit.Spell is { } spell ? $", from the spell {spells.Named(spell)}" : "";
+        var late = MiddleOf(step.Time) + offset - credit.TimeMs;
+        return Math.Abs(late) <= TimeTolerance ? $"The player gets it at this time in the sniff{by}, so not from the script"
+            : late > 0 ? $"The player gets it {late.Seconds()} earlier in the sniff{by}. In the script a player who leaves before that gets nothing" : $"The player gets it {(-late).Seconds()} later in the sniff{by}";
     }
 
     /// <returns>a change of the same state at the same time which nothing in the script does, null = none</returns>

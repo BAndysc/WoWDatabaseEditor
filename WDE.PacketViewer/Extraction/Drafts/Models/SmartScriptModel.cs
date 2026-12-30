@@ -40,6 +40,7 @@ public enum SmartEventType
     RewardQuest = 20,
     /// <summary>The number is a row of EmotesText.</summary>
     ReceiveEmote = 22,
+    PassengerBoarded = 27,
     DataSet = 38,
     WaypointReached = 40,
     AreaTrigger = 46,

@@ -29,6 +29,13 @@ public enum ActorMomentKind : byte
 /// <param name="Spell">of the aura, 0 = it is none</param>
 public readonly record struct ActorMoment(ActorMomentKind Kind, uint Entry, long TimeMs, int Packet, uint Spell = 0);
 
+/// <summary>A credit for a quest which the player got.</summary>
+/// <param name="Creature">which counts</param>
+/// <param name="TimeMs">from the start of the scene</param>
+/// <param name="Packet">which tells it</param>
+/// <param name="Spell">which gave it, null = something else did</param>
+public readonly record struct SeenCredit(uint Creature, long TimeMs, int Packet, uint? Spell);
+
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
 {
@@ -56,6 +63,9 @@ public sealed class ActorPlaces
 
     /// <summary>The guids of the actors which only other players fight, see <see cref="StrangerFights"/>.</summary>
     public IReadOnlySet<string> FoughtByStrangers { get; init; } = new HashSet<string>();
+
+    /// <summary>All credits in the range of the scene, also the ones which no script gives.</summary>
+    public IReadOnlyList<SeenCredit> Credits { get; init; } = [];
 
     /// <summary>In yards, for everything but a yell.</summary>
     private const float HeardYards = 40;
