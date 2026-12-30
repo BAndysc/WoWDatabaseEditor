@@ -55,7 +55,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             if (ofHit.Select(a => a.Stands).FirstOrDefault(s => s != null) is { } pose)
                 others.AddRange(SmartDrafts.StandState(pose.To, pose.From));
             if (ofHit.Max(a => a.DespawnsAfterMs) is { } gone)
-                others.Add(Action(SmartActionType.Despawn, Self, [gone]));
+                others.Add(Action(SmartActionType.Despawn, null, [gone]));
             events.Add(answer with { Actions = [.. answer.Actions!, .. others] });
         }
         return [.. lists, Draft(entry, events)];
@@ -104,7 +104,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             if (next.DelayMs - time is > 0 and var pause)
                 list.Add(After(new TimeRange(pause, pause)));
             time = next.DelayMs;
-            list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : next.EndsAura ? Action(SmartActionType.RemoveAura, Self, [next.Spell]) : CastOn(next.Spell, next.TargetEntry, next.SearchDistance));
+            list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : next.EndsAura ? Action(SmartActionType.RemoveAura, null, [next.Spell]) : CastOn(next.Spell, next.TargetEntry, next.SearchDistance));
         }
         return list;
     }

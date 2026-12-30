@@ -156,6 +156,20 @@ public class SmartScriptDraftWriterTests
         Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo("11 10; 91 7 0; 41 300"));
     }
 
+    /// <summary>Whom the action changes is its source: the script tool refuses a target.</summary>
+    [Test]
+    public async Task WhatACreatureDoesWithItselfHasNoTarget()
+    {
+        var action = new AmbientAction
+        {
+            Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 300,
+            Then = [AmbientFollower.OfAuraEnd(10, 5500)]
+        };
+        var actions = Json((await Writer.Ambient(7, [action], new List<string>())).Single()).SelectToken("script.events[0].actions")!;
+        foreach (var id in new[] { SmartActionType.Despawn, SmartActionType.RemoveAura })
+            Assert.That(actions.Single(a => (int)a["id"]! == (int)id)["target"], Is.Null, id.ToString());
+    }
+
     private static IEnumerable<TestCaseData> LongWays()
     {
         yield return new TestCaseData(new WrathSmartScriptDialect(), "38 1 1 9997 5 53 | 40 1 100 9997 5 | 40 3 100 9997 5 | 58 4 100 9997 5 9996 5").SetName("LongWayOnTrinity");

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.Tasks;
+using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
@@ -29,7 +30,14 @@ internal sealed class SniffSuggestionTexts(ScriptSuggestions scripts)
         {
             if (text.Length > 0)
                 text.Append("\n\n");
-            text.Append(await Describe(item.Candidate));
+            try
+            {
+                text.Append(await Describe(item.Candidate));
+            }
+            catch (McpToolException e)
+            {
+                text.Append("-- the script tool does not take the draft: ").Append(e.Message.Replace("\n", "\n-- "));
+            }
             if (!isWanted())
                 return null;
         }
