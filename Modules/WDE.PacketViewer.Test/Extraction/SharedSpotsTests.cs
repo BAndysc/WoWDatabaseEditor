@@ -68,6 +68,16 @@ public class SharedSpotsTests
         Assert.That(found.Of(places[0])!.Entries, Is.EqualTo(new[] { Man, Woman }));
     }
 
+    [TestCase(0, true)]
+    [TestCase(0.2f, false, Description = "it could be somebody beside it")]
+    public void OnTheVerySameSpotTheFacingDoesNotMatter(float yards, bool isShared)
+    {
+        AddSpawn(100, Man, 0);
+        var place = Seen(Woman, yards);
+        place.Units[0].First.FirstOrientation = 2;
+        Assert.That(Find(place).Of(place) != null, Is.EqualTo(isShared));
+    }
+
     [TestCase(false, true)]
     [TestCase(true, false, Description = "the one of the database was there another time")]
     public void WhatNobodyEverSawThereIsReplaced(bool sawKnown, bool isReplaced)

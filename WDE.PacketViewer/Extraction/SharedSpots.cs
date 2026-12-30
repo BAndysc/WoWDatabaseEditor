@@ -67,6 +67,8 @@ internal sealed class SharedSpots
     /// <summary>In yards, and the facing in radians: only rounded numbers differ.</summary>
     internal const float SameSpot = 0.3f;
     private const float SameFacing = 0.05f;
+    /// <summary>In yards: nobody else stands so exactly there, no matter where it looks.</summary>
+    private const float VerySameSpot = 0.02f;
     /// <summary>So close the player is in the same phases, in yards.</summary>
     private const float SamePhaseYards = 100;
     /// <summary>By chance it is not so many times the same.</summary>
@@ -301,7 +303,7 @@ internal sealed class SharedSpots
             var siblings = siblingsOf(item);
             var cameWith = SpawnPhases.FoundFor(item);
             foreach (var spawn in SpotCell.Of(item.Map, at).Around().SelectMany(c => spawnsOfCell[c]))
-                if (Vector3.Distance(at, spawn.Position) <= SameSpot && (spawn.Facing is not { } facing || MathF.Abs(MathF.IEEERemainder(facing - item.First.FirstOrientation ?? float.NaN, MathF.Tau)) <= SameFacing)
+                if (Vector3.Distance(at, spawn.Position) is <= SameSpot and var yards && (!item.IsGameObject && yards <= VerySameSpot || spawn.Facing is not { } facing || MathF.Abs(MathF.IEEERemainder(facing - item.First.FirstOrientation ?? float.NaN, MathF.Tau)) <= SameFacing)
                     && item.CanBeIn(spawn.PhaseId) && (!siblings.AreInOtherPhaseThan(spawn.PhaseMask, spawn.PhaseId) || IsPhaseSeenWith(spawn, place)) && SniffExtractionContext.PhasePenalty(cameWith, spawn.PhaseId) == 0
                     && !WereTogether(unitsOfSpawn[spawn.Guid], place.Units) && KnownOf(spawn) is { Count: > 0 } entries && !entries.Contains(item.Entry))
                     return spawn;
