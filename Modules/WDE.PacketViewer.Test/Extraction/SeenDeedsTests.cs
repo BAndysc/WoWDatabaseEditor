@@ -55,6 +55,22 @@ public class SeenDeedsTests
         Assert.That(deeds.DescribeAuras(spells, [aura]).Count(), Is.EqualTo(isNamed ? 1 : 0));
     }
 
+    [TestCase(false, new uint[] { 8 })]
+    [TestCase(true, new uint[0], Description = "nobody knows which one began")]
+    public void OnlyTheFirstCastNeedsAScript(bool isMutual, uint[] ofOthers)
+    {
+        const uint first = 7, second = 8;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.GetSpellEffectsCount(Arg.Any<uint>()).Returns(1);
+        spells.GetSpellEffectTriggerSpell(first, 0).Returns(second);
+        spells.GetSpellEffectTriggerSpell(second, 0).Returns(isMutual ? first : 0);
+        var deeds = new SeenDeeds();
+        deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = first });
+        deeds.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = second });
+        Assert.That(deeds.CastsOfCasts(spells), Is.EqualTo(ofOthers));
+    }
+
     [TestCase("a", "a", false, true)]
     [TestCase("a", "b", false, false, Description = "each of them cast it once")]
     [TestCase("a", "a", true, false, Description = "it had lost the aura")]
