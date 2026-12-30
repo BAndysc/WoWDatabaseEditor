@@ -199,8 +199,11 @@ public class CreatureDrafter
         var saidTwice = linesOfOthers == null ? null : LineOfOther.NoteOf(ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Where(d => d.EntryOrGuid == entry && d.ScriptType == SmartScriptType.Creature)
             .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), await linesOfOthers.Of(entry));
         var ofLines = ignoreExisting ? null : await EmotesOfLines(entry, existing, final);
-        IReadOnlyList<string> notes = [.. ofLines != null ? [ofLines] : Array.Empty<string>(), .. others.Text is { } beside && !ignoreExisting ? [others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(beside) : beside] : Array.Empty<string>(), .. saidTwice != null ? [saidTwice] : Array.Empty<string>(), .. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
-            .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
+        // (what other scripts cast already has to be decided, the rest is only good to know)
+        var beside = ignoreExisting || others.Text is not { } text ? null : others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(text) : text;
+        string?[] first = [ofLines, beside, saidTwice, swapped, serverScript];
+        List<string> notes = [.. first.OfType<string>(), .. planNotes, .. native.Notes, .. targetNotes,
+            .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
         var verification = checker.Verify(entry, final);
         IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
         return new CreatureDraft
