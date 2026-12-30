@@ -33,6 +33,17 @@ public readonly record struct ModelSize(float? BoundingRadius, float CombatReach
         return Amounts.IsAtLeast(sizes.Count(usual.IsLike), sizes.Count, MostPercent) ? usual : null;
     }
 
+    /// <summary>The creatures of one entry have about the same size, the ones of another entry with the model a different one: it is not of the model alone.</summary>
+    /// <param name="sizes">by the entry</param>
+    /// <returns>one of the entries with another size, null = all have the same</returns>
+    public uint? FindOther(IEnumerable<IGrouping<uint, ModelSize>> sizes)
+    {
+        foreach (var ofEntry in sizes)
+            if (Usual([.. ofEntry]) is { } other && !other.IsLike(this))
+                return ofEntry.Key;
+        return null;
+    }
+
     private static bool IsSame(float one, float other) => MathF.Abs(one - other) <= MathF.Max(SameYards, SameShare * MathF.Max(one, other));
 
     private static float Round(float yards) => MathF.Round(yards, Decimals);

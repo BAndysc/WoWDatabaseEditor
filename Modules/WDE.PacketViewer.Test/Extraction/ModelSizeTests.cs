@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
 
@@ -30,5 +31,14 @@ public class ModelSizeTests
         Assert.That(ModelSize.Usual([usual, usual, usual, other]), Is.EqualTo(usual));
         Assert.That(ModelSize.Usual([usual, other]), Is.Null);
         Assert.That(ModelSize.Usual([]), Is.Null);
+    }
+
+    [Test]
+    public void AnEntryWithAnotherSizeIsFound()
+    {
+        ModelSize usual = new(0.664f, 0.54f), twice = new(1.328f, 1.08f);
+        (uint Entry, ModelSize Size)[] seen = [(110376, usual), (110376, usual), (114692, usual), (114692, twice), (114692, usual), (114692, usual), (105756, twice)];
+        Assert.That(usual.FindOther(seen.GroupBy(s => s.Entry, s => s.Size)), Is.EqualTo(105756));
+        Assert.That(usual.FindOther(seen.Take(6).GroupBy(s => s.Entry, s => s.Size)), Is.Null, "a spell can change a single one");
     }
 }

@@ -58,8 +58,13 @@ public class ModelSizeExtractor : ISniffCandidateExtractor
 
     private SniffCandidate Suggest(uint model, IReadOnlyList<SniffedObject> creatures, ModelSize size, ModelSize current, bool isUnknown, bool isNewer)
     {
+        var other = size.FindOther(creatures.GroupBy(c => c.Entry, c => c.First.ModelSize!.Value));
         var entries = creatures.CountBy(c => c.Entry).OrderByDescending(c => c.Value).Select(c => c.Key).ToList();
-        var notes = new List<string> { $"The same for all creatures with this model, here {entries.First(ShownItems.InNote, NameOf)}. The scale of the creature is taken out" };
+        var notes = new List<string>
+        {
+            other is { } bigger ? $"Most creatures with this model have it, but not {NameOf(bigger)}: the server gives some entries a scale which it does not tell, so nobody knows which size is the one of the model. Nothing is written"
+                : $"The same for all creatures with this model, here {entries.First(ShownItems.InNote, NameOf)}. The scale of the creature is taken out"
+        };
         if (isNewer)
             notes.Add(isUnknown ? "The sniff is of a newer client, but the database knows no size at all" : "The sniff is of a newer client: the model can have got another size later");
         return new SniffCandidate
@@ -67,11 +72,11 @@ public class ModelSizeExtractor : ISniffCandidateExtractor
             Id = $"{CandidateKind}:{model}", Kind = Kind, Entry = entries[0], Notes = notes,
             SniffGuids = [.. creatures.Select(c => c.GuidString).Take(SniffCandidate.MaxGuids)],
             Packets = [.. creatures.Select(c => c.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets)],
-            Confidence = isNewer ? isUnknown ? ExtractionConfidence.Medium : ExtractionConfidence.Low
+            Confidence = other != null ? ExtractionConfidence.Low : isNewer ? isUnknown ? ExtractionConfidence.Medium : ExtractionConfidence.Low
                 : creatures.Count >= SureCreatures ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"Model {model} of {NameOf(entries[0])}: {Describe(size)}, in the database {Describe(current)}",
             Details = new SeenModel(model, size, current, creatures.Count),
-            CreateQuery = _ => Task.FromResult<IQuery?>(models!.SetSize(model, size.BoundingRadius, size.CombatReach, database.GetCachedCreatureTemplate(entries[0])?.Name))
+            CreateQuery = other != null ? null : _ => Task.FromResult<IQuery?>(models!.SetSize(model, size.BoundingRadius, size.CombatReach, database.GetCachedCreatureTemplate(entries[0])?.Name))
         };
     }
 
