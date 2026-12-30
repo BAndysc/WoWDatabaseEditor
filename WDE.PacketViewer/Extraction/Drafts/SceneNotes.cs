@@ -21,7 +21,7 @@ public static class SceneNotes
     private const int AnswerToQuestMs = 4000;
 
     public const string PreventsDeath = "The draft has an event of the spawn which prevents the death, so the creature is still there to give up. " +
-        "Test on a server that the fight ends with the new faction";
+        "It stops the fight first: test on a server that it stays where it is then";
     public static string NoAnimKit(SceneStep step) => $"{step.Entry} plays the animation kit {step.Id} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";
     public static string NotWritten(SceneStep step) => $"{step.Entry}: the step {step.Kind} {step.Id} at {step.Time} ms (packet {step.Packet}) lacks something the scripts of this core need, it is left out";
     public static string NoUnitFlags(SceneStep step) => $"{step.Entry} changes its unit flag 0x{step.Id:X} at {step.Time} ms (packet {step.Packet}): the scripts of this core can't do it, it is left out";

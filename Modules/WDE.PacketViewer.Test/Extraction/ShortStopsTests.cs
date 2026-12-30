@@ -24,7 +24,7 @@ public class ShortStopsTests
     {
         var sniff = new SniffEventCollector(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
             Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
-            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
         sniff.Events.Add(new SniffEvent { Type = SniffEventType.InRange, Guid = "it", TimeMs = 0 });
         if (seconds is { } until)
             sniff.Events.Add(new SniffEvent { Type = SniffEventType.OutOfRange, Guid = "it", TimeMs = until * 1000 });

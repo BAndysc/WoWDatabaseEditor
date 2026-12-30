@@ -35,7 +35,7 @@ public class PathStopTests
     {
         sniff = new SniffEventCollector(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
             Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
-            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
         unit = new SniffedObject { Guid = new UniversalGuid(), GuidString = Guid, Map = 0 };
         unit.Tracks.Add(new MovementTrack());
     }

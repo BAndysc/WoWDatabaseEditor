@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
@@ -37,6 +38,21 @@ public class CombatTalkTests
         }
         talk.EndOfSniff();
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
+    }
+
+    [TestCase(15f, null, "Aggro 35% 0 Die!")]
+    [TestCase(41f, null, "Aggro 100% 0 Die!")]
+    [TestCase(41f, CreatureTextType.Yell, "Aggro 35% 0 Die!", Description = "a yell is heard there")]
+    public void AFightFarAwayTellsNoChance(float yards, CreatureTextType? type, string lines)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            talk.Add(new SniffEvent { TimeMs = i * 100000, Guid = "c" + i, Entry = 7, Type = SniffEventType.CombatEnter, YardsToPlayer = i == 0 ? 3 : yards });
+            if (i == 0)
+                talk.Add(new SniffEvent { TimeMs = 100, Guid = "c0", Entry = 7, Type = SniffEventType.Chat, Text = "Die!", ChatType = (int?)type });
+        }
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
     }
 
     [TestCase("enemy", "")]

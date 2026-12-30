@@ -103,8 +103,28 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
             part.Unseen(health.Min > 0 ? 0 : line.Chance, fights.Fights.Count(f => f.Health.Any(h => h.Pct > 0 && h.Pct <= health.Max)), "fights in which it lived with so little health");
         else if (seen.Where(h => h < health.Min - HealthTolerance || h > health.Max + HealthTolerance).ToList() is { Count: > 0 } others)
             part.Differ($"Said at {string.Join(", ", others.Take(ShownHealth).Select(h => $"{h:0}"))}% health");
+        else if (line.Chance == Always && FightsWithLessHealthBefore(line, health.Max) is { Count: > 0 } silent && silent.Count * 2 > seen.Count)
+            part.Differ($"It had {string.Join(", ", silent.Take(ShownHealth).Select(h => $"{h:0.#}"))}% health and went on with the fight without it, it says it at {string.Join(", ", seen.Take(ShownHealth).Select(h => $"{h:0.#}"))}%",
+                faults: ScriptFaults.Moment);
         else
             part.Confirm();
+    }
+
+    /// <summary>The script looks at the health that soon.</summary>
+    private const int NoticesHealthMs = 1000;
+
+    /// <summary>The least health with which it still fought and did not say the line, for each fight in which the event had to come before.</summary>
+    private List<float> FightsWithLessHealthBefore(ScriptedLine line, int max)
+    {
+        var found = new List<float>();
+        foreach (var fight in fights.Fights)
+        {
+            var until = (fight.Lines.Find(l => IsOneOf(line.Texts, l.Text!))?.TimeMs ?? fight.EndMs) - NoticesHealthMs;
+            var least = fight.Health.Where(h => h.Pct > 0 && h.TimeMs <= until).Select(h => h.Pct).DefaultIfEmpty(Always).Min();
+            if (least < max - HealthTolerance)
+                found.Add(least);
+        }
+        return found;
     }
 
     /// <summary>The event of the script is none which tells when a line has to come: its spell, or the moment in the sniff can.</summary>

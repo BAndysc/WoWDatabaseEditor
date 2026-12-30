@@ -414,6 +414,20 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
+    [TestCase(13.5f, 4000, VerificationResult.Differs)]
+    [TestCase(13.5f, 9500, VerificationResult.Confirmed, Description = "the script had no time to notice it")]
+    [TestCase(19.5f, 4000, VerificationResult.Confirmed, Description = "the client rounds")]
+    public void ALineOfTheHealthComesAsSoonAsItIsSoLow(float before, int at, VerificationResult result)
+    {
+        var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = 30000 };
+        fight.Health.Add(new FightHealth(at, before));
+        fight.Lines.Add(new SniffEvent { Type = SniffEventType.Chat, TimeMs = 10000, Packet = 5, Text = "Enough!", HealthPct = 0.4f });
+        fights.Fights.Add(fight);
+        fights.Said["Enough!"] = 1;
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Enough!"]) { Health = new HealthRange(0, 20) });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
+    }
+
     [TestCase(30, VerificationResult.Confirmed)]
     [TestCase(10, VerificationResult.Differs)]
     public void ALineOfTheHealthIsSaidAtThisHealth(int healthMax, VerificationResult result)

@@ -72,11 +72,14 @@ public enum SmartActionType
     /// <summary>Not in all cores, see <see cref="ISmartScriptDialect.ChangeUnitFlags"/>.</summary>
     SetUnitFlags = 18,
     RemoveUnitFlags = 19,
+    /// <summary>With 0 it no longer attacks.</summary>
+    AutoAttack = 20,
     SetPhase = 22,
     ChangePhase = 23,
     Evade = 24,
     FleeForAssist = 25,
     CallGroupEventHappens = 26,
+    CombatStop = 27,
     RemoveAura = 28,
     RandomPhase = 30,
     RandomPhaseOfRange = 31,
@@ -150,7 +153,9 @@ public enum SmartTargetType
     ClosestGameObject = 20,
     ClosestPlayer = 21,
     ClosestFriend = 26,
-    OwnerOrSummoner = 23
+    OwnerOrSummoner = 23,
+    /// <summary>All with whom it fights.</summary>
+    ThreatList = 24
 }
 
 [Flags]

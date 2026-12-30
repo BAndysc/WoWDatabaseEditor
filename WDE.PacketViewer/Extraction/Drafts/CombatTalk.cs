@@ -31,14 +31,19 @@ public sealed class CombatTalk
     /// <param name="IsFighting">from the first moment</param>
     private readonly record struct Appearance(long Time, string? Line, bool IsFighting);
 
+    /// <summary>The usual range of a line on the servers.</summary>
+    private const float HeardYards = 40;
+
     private readonly record struct FinishedFight(Fight Fight, long EndMs);
 
     private readonly Dictionary<uint, SpokenLines> entries = new();
-    private sealed class Fight
+    internal sealed class Fight
     {
         public long Start;
         public long? Death;
-        public bool Spoke;
+        public bool Spoke, SpokeAtDeath;
+        /// <summary>The player was too far away to hear what it says then.</summary>
+        public bool IsFarAtStart, IsFarAtDeath;
         public bool IsWithItem;
         /// <summary>The one of the aggro.</summary>
         public SniffEvent? First;
@@ -124,7 +129,7 @@ public sealed class CombatTalk
                     data.SaidInFightFromSpawn.Add(appeared.Line);
                 break;
             case SniffEventType.CombatEnter:
-                AddFight(data, guid, e.TimeMs);
+                AddFight(data, guid, e.TimeMs, e.YardsToPlayer > HeardYards);
                 break;
             case SniffEventType.CombatExit:
                 reactionEnds[guid] = e.TimeMs;
@@ -142,7 +147,7 @@ public sealed class CombatTalk
                 break;
             case SniffEventType.Death:
                 deaths[guid] = e.TimeMs;
-                AddDeath(data, guid, e.TimeMs);
+                AddDeath(data, guid, e.TimeMs, e.YardsToPlayer > HeardYards);
                 break;
             case SniffEventType.Chat when e.Text == FleeText:
                 data.Fled++;
@@ -178,17 +183,19 @@ public sealed class CombatTalk
             spawned[guid] = timeMs;
     }
 
-    private void AddFight(SpokenLines data, string guid, long timeMs)
+    private void AddFight(SpokenLines data, string guid, long timeMs, bool isFar)
     {
         data.Fights++;
-        fights[guid] = new Fight { Start = timeMs, IsWithItem = IsHitByItem(guid, timeMs) };
+        fights[guid] = new Fight { Start = timeMs, IsWithItem = IsHitByItem(guid, timeMs), IsFarAtStart = isFar };
+        if (isFar)
+            data.FarFights.Add(fights[guid]);
         if (fights[guid].IsWithItem)
             data.FightsWithItem++;
         if (Take(guid, timeMs - BeforeAggroMs) is { } before)
             AddLine(data, fights[guid], before);
     }
 
-    private void AddDeath(SpokenLines data, string guid, long timeMs)
+    private void AddDeath(SpokenLines data, string guid, long timeMs, bool isFar)
     {
         data.Deaths++;
         if (finished.Remove(guid, out var last) && timeMs - last.EndMs <= TogetherMs)
@@ -198,9 +205,11 @@ public sealed class CombatTalk
         {
             data.Fights++;
             var isOver = reactionEnds.TryGetValue(guid, out var end) && timeMs - end > TogetherMs;
-            fight = fights[guid] = new Fight { Start = isOver ? timeMs : reactions.GetValueOrDefault(guid, timeMs) };
+            fight = fights[guid] = new Fight { Start = isOver ? timeMs : reactions.GetValueOrDefault(guid, timeMs), IsFarAtStart = isFar };
         }
-        fight.Death = timeMs;
+        (fight.Death, fight.IsFarAtDeath) = (timeMs, isFar);
+        if (isFar && !data.FarFights.Contains(fight))
+            data.FarFights.Add(fight);
         if (Take(guid, timeMs - BeforeDeathMs) is { } line)
             AddLine(data, fight, line);
     }
@@ -259,6 +268,7 @@ public sealed class CombatTalk
         if (!atStart && fight.Death == null)
             return;
         fight.Spoke = true;
+        fight.SpokeAtDeath |= fight.Death != null;
         // some say two lines at once when they see their enemy, but a later one tells that the first one was of the aggro
         var isWithFirst = fight.Unclear is { } together && e.TimeMs - together.TimeMs <= TogetherMs;
         if (!isWithFirst && fight.Unclear is { } first && data.Unclear.Remove(first))

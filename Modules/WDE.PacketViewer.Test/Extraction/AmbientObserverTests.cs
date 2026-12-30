@@ -18,7 +18,7 @@ public class AmbientObserverTests
 {
     private const uint Entry = 7, Butchering = 100;
     private readonly SniffEventCollector sniff = new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
-        Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+        Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
 
     [SetUp]
     public void Clear()

@@ -49,7 +49,7 @@ public class SceneDoubtsTests
 
     internal static SniffEventCollector NewSniff() => new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
         Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
-        Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+        Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
 
     private static SniffEvent Of(SniffEventType type, int kobold, long time) =>
         new() { Type = type, Guid = $"kobold{kobold}", Entry = 42024, ObjectType = UniversalHighGuid.Creature, Text = $"line {kobold}", TimeMs = time };

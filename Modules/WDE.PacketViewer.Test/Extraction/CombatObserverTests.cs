@@ -20,7 +20,7 @@ public class CombatObserverTests
 {
     private const uint Entry = 7, Cleave = 100, Rush = 200, Charge = 300;
     private readonly SniffEventCollector sniff = new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
-        Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+        Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(), Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
 
     private void Add(SniffEventType type, long time, uint? spell = null, uint? castTime = null, string guid = "a") => sniff.Events.Add(new SniffEvent
     {

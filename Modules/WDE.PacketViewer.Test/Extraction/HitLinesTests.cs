@@ -24,7 +24,7 @@ public class HitLinesTests
     {
         var sniff = new SniffEventCollector(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
             Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
-            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
         sniff.Events.AddRange(hits.Concat(events).OrderBy(e => e.TimeMs));
         return new HitLineFinder([sniff]).Find(Entry);
     }

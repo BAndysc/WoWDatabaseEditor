@@ -164,6 +164,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         SceneDeaths.Mark(drafted, sniff.Events, start);
         SceneAnswers.Mark(drafted, sniff.Events, start, actors, objects);
         SceneRides.Mark(drafted, sniff.Events, objects);
+        SceneRespawns.Mark(drafted, sniff.Events, objects);
         SceneArrivals.Mark(drafted, sniff.Events, actors, objects);
         return new SniffScene(actors, objects, drafted,
             [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events,

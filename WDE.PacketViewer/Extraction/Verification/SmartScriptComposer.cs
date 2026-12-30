@@ -113,6 +113,8 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
     protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate)
         .Where(d => d.EntryOrGuid == entryOrGuid && d.ScriptType == SmartScriptType.Creature).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? []).Select(DeedOf).OfType<SceneDeed>();
 
+    private static readonly SceneDeed EndOfFight = new(SceneStepKind.Attack, -1);
+
     /// <returns>null = another creature does it, or it can't be compared</returns>
     private static SceneDeed? DeedOf(SmartAction action) => action.Id switch
     {
@@ -122,6 +124,9 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         SmartActionType.Talk => new SceneDeed(SceneStepKind.Talk, action.Params[0]),
         SmartActionType.SetOrientation => new SceneDeed(SceneStepKind.Turn),
         SmartActionType.Despawn => new SceneDeed(SceneStepKind.Despawn),
+        // (another faction can be friendly as well)
+        SmartActionType.SetFaction => new SceneDeed(SceneStepKind.Faction),
+        SmartActionType.CombatStop or SmartActionType.AutoAttack when action.Params[0] == 0 => EndOfFight,
         _ => null
     };
 

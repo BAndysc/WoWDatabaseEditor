@@ -232,6 +232,8 @@ public sealed class SceneStep
     public bool IsOfFight { get; set; }
     /// <summary>Of the despawn of a vehicle: the player who summoned it got out, <see cref="SceneRides"/>.</summary>
     public bool IsLeftByRider { get; set; }
+    /// <summary>Of a despawn: the creature is there again so long after it, null = not soon.</summary>
+    public int? RespawnSeconds { get; set; }
     /// <summary>Of an object: the spawn of the database which waits for the script, null = there is none.</summary>
     public uint? ObjectSpawn { get; init; }
     /// <summary>The guid of the summoned creature or object in the sniff.</summary>

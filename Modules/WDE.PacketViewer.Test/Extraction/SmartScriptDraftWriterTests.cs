@@ -298,6 +298,16 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task AllEnemiesGetTheCreditOfWhoGivesUpBeforeTheFightEnds()
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = 1, HealthPct = 1, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Faction, Entry = 1, Time = 0, Id = 35 }, new SceneStep { Kind = SceneStepKind.KillCredit, Entry = 1, Time = 0, Id = 1 }],
+            null, trigger, new List<string>());
+        Assert.That(Json(drafts.Single()).SelectToken("script.events")!.Last!["actions"]!.Select(a => $"{a["id"]} of {a.SelectToken("source.id")}"),
+            Is.EqualTo(new[] { "9997 of ", "33 of 24", "27 of 1", "2 of 1" }));
+    }
+
+    [Test]
     public async Task VoiceIsAPartOfTheNewText()
     {
         var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a", Voice = 5, Others = [new SpokenLine("b"), new SpokenLine("c", 3, 6)] };

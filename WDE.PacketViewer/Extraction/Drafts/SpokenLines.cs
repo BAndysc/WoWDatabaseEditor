@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -50,6 +51,17 @@ internal sealed class SpokenLines
     public HashSet<string> SaidInFightFromSpawn { get; } = new();
     /// <summary>How many creatures appeared in a fight.</summary>
     public int SpawnsInFight;
+
+    /// <summary>In which the player was too far away to hear a line, at the start or at the death.</summary>
+    public List<CombatTalk.Fight> FarFights { get; } = [];
+
+    /// <summary>How many of the moments were silent only because the player was too far away.</summary>
+    private int CountUnheard(CombatCast when) => when switch
+    {
+        CombatCast.Aggro => FarFights.Count(f => f is { IsFarAtStart: true, Spoke: false }),
+        CombatCast.Death => FarFights.Count(f => f is { IsFarAtDeath: true, SpokeAtDeath: false }),
+        _ => 0
+    };
 
     // ---- of which moment ---------------------------------------------------------------------------
 
@@ -176,12 +188,17 @@ internal sealed class SpokenLines
     public List<CombatLine> ToCombatLines(uint entry, List<string> notes, IReadOnlySet<string>? ofSpells)
     {
         var result = new List<CombatLine>();
-        foreach (var (when, times, what) in new[] { (CombatCast.Aggro, Fights, "beginnings of fights"), (CombatCast.Death, Deaths, "deaths"), (CombatCast.Spawn, Spawns, "spawns") })
+        foreach (var (when, all, what) in new[] { (CombatCast.Aggro, Fights, "beginnings of fights"), (CombatCast.Death, Deaths, "deaths"), (CombatCast.Spawn, Spawns, "spawns") })
         {
             // what it says at any time is there by accident
             var said = Lines[when].Where(l => l.Value.Count > Elsewhere.GetValueOrDefault(l.Key) && !(when == CombatCast.Aggro && (ofSpells?.Contains(l.Key) == true || IsRatherOfSpawn(l.Key)))).OrderByDescending(l => l.Value.Count).ToList();
             if (said.Count == 0)
                 continue;
+            // (a yell is heard from everywhere)
+            var unheard = said.Exists(l => (CreatureTextType?)l.Value.First.ChatType is CreatureTextType.Yell or CreatureTextType.BossEmote or CreatureTextType.BossWhisper) ? 0 : CountUnheard(when);
+            var times = all - unheard;
+            if (unheard > 0)
+                notes.Add($"{unheard} other {what} were too far away from the player to hear a line, they don't count");
             // every time something else, and mostly nothing: events make single ones say something, not the spawn
             if (when == CombatCast.Spawn && said.Count > 1 && said.All(l => l.Value.Count == 1) && said.Count * 2 <= times)
             {

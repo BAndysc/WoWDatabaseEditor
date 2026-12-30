@@ -68,7 +68,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
             if (count > 0)
                 notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
             if (replaced > 0)
-                notes.Add($"The draft of {entry} lacks {replaced} events which it has now: they only do what the scene does as well, when the same happens");
+                notes.Add($"The draft of {entry} lacks {replaced} of the events which it has now: they only do what the scene does as well, when the same happens");
         }
         return drafts;
     }

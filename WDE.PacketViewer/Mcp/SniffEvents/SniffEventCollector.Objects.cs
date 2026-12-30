@@ -270,7 +270,7 @@ public unsafe partial class SniffEventCollector
         var guid = updated.Guid;
         if (updated.Values.TryGetInt(UpdateFields.UnitHealth, out var health) && health == 0 && (updateObjectFollower.GetInt(guid, UpdateFields.UnitHealth) ?? 1) != 0)
         {
-            Add(basePacket, SniffEventType.Death, guid);
+            AddWithDistance(basePacket, SniffEventType.Death, guid);
             GetObject(guid, basePacket).DeathPacket = basePacket.Number;
         }
         if (health > 0)
@@ -291,7 +291,7 @@ public unsafe partial class SniffEventCollector
             if (inCombat && hurtAtFirst.Remove(guid, out var seen) && basePacket.Time.ToDateTime() - seen <= BetweenFights)
                 GetObject(guid, basePacket).FoughtAtFirst = true;
             if (wasInCombat != inCombat)
-                Add(basePacket, inCombat ? SniffEventType.CombatEnter : SniffEventType.CombatExit, guid);
+                AddWithDistance(basePacket, inCombat ? SniffEventType.CombatEnter : SniffEventType.CombatExit, guid);
             var (scripted, before) = (flags & (long)ScriptedUnitFlags, old & (long)ScriptedUnitFlags);
             if (scripted != before && IsCreature(guid))
                 AddChange(basePacket, SniffEventType.UnitFlagsChanged, guid, scripted, before);

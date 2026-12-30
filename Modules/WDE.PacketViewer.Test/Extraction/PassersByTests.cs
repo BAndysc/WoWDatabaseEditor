@@ -24,7 +24,7 @@ public class PassersByTests
     {
         sniff = new SniffEventCollector(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
             Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
-            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IMapAreaStore>());
+            Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
         sniff.Events.Add(new SniffEvent { Type = SniffEventType.InRange, Packet = 1 });
     }
 

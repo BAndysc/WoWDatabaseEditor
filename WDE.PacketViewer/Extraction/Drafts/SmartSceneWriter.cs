@@ -138,8 +138,12 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         // the main actor starts the others, as soon as they are there
         var toStart = new Queue<SceneStep>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number)) && !StartsOnItsOwn(o)).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
         var startsAt = summons.TryGetValue((entry, actor.Key), out var summoned) ? summoned : actor.First().AppearedAt ?? -(trigger?.DelayMs ?? 0);
-        var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart);
-        var actions = await writer.Write([.. actor]);
+        var isBeaten = isMain && trigger?.Kind == SceneTriggerKind.LowHealth;
+        var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart) { IsBeaten = isBeaten };
+        // (it knows its enemies only until the fight ends)
+        var actions = await writer.Write([.. actor.OrderBy(s => isBeaten && !IsCreditOfFight(s))]);
+        if (isBeaten)
+            actions.Insert(1 + actions.Skip(1).TakeWhile(a => a.Source?.Id == SmartTargetType.ThreatList).Count(), Action(SmartActionType.CombatStop, null, default));
 
         if (isMain && IsStartedByTrigger)
         {
@@ -163,6 +167,9 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.LastSignal + actor.Key], Actions = actions });
         events.AddRange(writer.LaterEvents);
     }
+
+    /// <summary>Everybody who fights with it gets it at once.</summary>
+    private static bool IsCreditOfFight(SceneStep step) => step is { Kind: SceneStepKind.KillCredit or SceneStepKind.CompleteQuest, Time: <= SceneBuilder.SameMomentMs };
 
     /// <summary>It starts when it is summoned, or with the answer to a hit: nobody has to start it. (With repeated hits it can do more on its own)</summary>
     private static bool StartsOnItsOwn(SceneStep first) => first.StartsWithSummon || first.Hit is { IsRepeated: false };

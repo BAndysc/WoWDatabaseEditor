@@ -139,10 +139,10 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
                 RecordOf(entry).FactionsAfterSpawn.Add(new FactionAfterSpawn(e.Guid!, changed, (int)(e.TimeMs - spawned), e.Packet));
                 break;
             case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e) && faction != unit.FirstFaction:
-                unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!);
+                unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!, e.YardsToPlayer);
                 break;
             case { Type: SniffEventType.UnitFlagsChanged } when SceneTrigger.StopsAttacks(e) && IsInMiddleOfFight(unit, e) && unit.Fight!.Health is [.., { Pct: <= SceneTrigger.BeatenHealth }]:
-                unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!);
+                unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!, e.YardsToPlayer);
                 break;
             case { Type: SniffEventType.FactionChanged, Id: { } fighting } when unit.Fight is { StartMs: { } start } && e.TimeMs - start <= OpeningMs:
                 RecordOf(entry).FactionsOfFights.Add(fighting);

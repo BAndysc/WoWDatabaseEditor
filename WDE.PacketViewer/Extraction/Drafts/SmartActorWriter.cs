@@ -50,6 +50,11 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     /// <summary>What it does on its long ways and after deaths, after <see cref="Write(IReadOnlyList{SceneStep})"/>.</summary>
     public List<SmartEvent> LaterEvents { get; } = [];
 
+    /// <summary>The players beat it in a fight: all of them get the credit.</summary>
+    public bool IsBeaten { get; init; }
+
+    private SmartTarget Rewarded => IsBeaten && time <= SceneBuilder.SameMomentMs ? new(SmartTargetType.ThreatList) : player;
+
     /// <returns>the actions of the start</returns>
     public async Task<List<SmartAction>> Write(IReadOnlyList<SceneStep> steps)
     {
@@ -258,10 +263,10 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 break;
             case SceneStepKind.KillCredit:
                 // the editor writes the one who gets it as the source
-                actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = player });
+                actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = Rewarded });
                 break;
             case SceneStepKind.CompleteQuest:
-                actions.Add(new SmartAction(SmartActionType.CallEventHappens, [step.Id]) { Source = player });
+                actions.Add(new SmartAction(SmartActionType.CallEventHappens, [step.Id]) { Source = Rewarded });
                 break;
             case SceneStepKind.Summon when step.Position != null:
                 actions.Add(Summon(step));
@@ -284,7 +289,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 Add(SmartActionType.AttackStart, player, default);
                 break;
             case SceneStepKind.Despawn:
-                Add(SmartActionType.Despawn, [0]);
+                if (step.RespawnSeconds != null)
+                    notes.Add(SceneRespawns.Describe(step));
+                Add(SmartActionType.Despawn, [0, step.RespawnSeconds ?? 0]);
                 break;
             default:
                 notes.Add(SceneNotes.NotWritten(step));

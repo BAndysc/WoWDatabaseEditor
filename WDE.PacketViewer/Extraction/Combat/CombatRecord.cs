@@ -75,10 +75,10 @@ public sealed class CombatRecord
     public SpellPackets SpawnAuras { get; } = new();
     public List<Surrender> Surrenders { get; } = new();
     /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
-    public string? SurrenderNote => Surrenders is [var first, ..]
+    public string? SurrenderNote => Surrenders is [var first, ..] && Surrenders.MinBy(s => s.Yards ?? float.MaxValue) is var closest
         ? $"Gives up in {Surrenders.Count} of {Fights.Count} fights instead of dying: {(first.Faction is { } faction ? $"it takes the faction {faction}" : "players can't attack it any more")} (packets " +
             $"{string.Join(", ", Surrenders.Take(MaxShownSurrenders).Select(s => s.Packet))}). " +
-          $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {first.Packet} - {first.LastPacket} with the actor {first.Guid} drafts it"
+          $"That is not in this draft, nor checked here: sniff_scene_draft of the packets {closest.Packet} - {closest.LastPacket} with the actor {closest.Guid} drafts it"
         : null;
     private const int MaxShownSurrenders = 3;
     /// <summary>In which moments each spell was cast.</summary>
@@ -166,7 +166,8 @@ public sealed class CombatRecord
 /// <param name="LastPacket">of its despawn, or the one of the change when it stayed</param>
 /// <param name="Faction">the new one, null = the same as before</param>
 /// <param name="Guid">the creature</param>
-public readonly record struct Surrender(int Packet, int LastPacket, uint? Faction, string Guid);
+/// <param name="Yards">how far away the player was, null = not known. Nobody hears its line from far away</param>
+public readonly record struct Surrender(int Packet, int LastPacket, uint? Faction, string Guid, float? Yards = null);
 
 /// <param name="Spell">of the step</param>
 /// <param name="First">the spell of the answer</param>

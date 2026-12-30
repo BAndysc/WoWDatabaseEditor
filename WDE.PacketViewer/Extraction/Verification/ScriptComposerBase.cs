@@ -109,7 +109,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         var moments = drafted.Select(e => MomentOf(e!)).ToHashSet();
         var removed = new List<int>();
         for (int i = events.Count - 1; i >= 0; --i)
-            if (moments.Contains(MomentOf(events[i]!)) && await OnlyDeedsOf(events[i]!) is { Count: > 0 } done && done.All(deeds.Contains))
+            if (moments.Contains(MomentOf(events[i]!)) && await OnlyDeedsOf(events[i]!) is { Count: > 0 } done && done.All(deeds.Contains) && done.Any(d => d.Kind != SceneStepKind.Faction))
             {
                 events.RemoveAt(i);
                 removed.Add(i);

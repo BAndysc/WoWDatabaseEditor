@@ -33,6 +33,7 @@ IDespawnDetector, ISpellCastProcessor>
     private readonly IAuraSlotTracker auraSlotTracker;
     private readonly IUpdateObjectFollower updateObjectFollower;
     private readonly IPlayerGuidFollower playerGuidFollower;
+    private readonly IUnitPositionFollower positionFollower;
 
     private DateTime? startTime;
     private int currentMap = -1;
@@ -90,6 +91,7 @@ IDespawnDetector, ISpellCastProcessor>
         IAuraSlotTracker auraSlotTracker,
         IUpdateObjectFollower updateObjectFollower,
         IPlayerGuidFollower playerGuidFollower,
+        IUnitPositionFollower positionFollower,
         IMapAreaStore maps)
         : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor)
     {
@@ -102,6 +104,7 @@ IDespawnDetector, ISpellCastProcessor>
         this.auraSlotTracker = auraSlotTracker;
         this.updateObjectFollower = updateObjectFollower;
         this.playerGuidFollower = playerGuidFollower;
+        this.positionFollower = positionFollower;
     }
 
     private long gameBuild;
@@ -116,6 +119,7 @@ IDespawnDetector, ISpellCastProcessor>
         auraSlotTracker.Initialize(gameBuild);
         updateObjectFollower.Initialize(gameBuild);
         playerGuidFollower.Initialize(gameBuild);
+        positionFollower.Initialize(gameBuild);
     }
 
     public override bool Process(ref readonly PacketHolder packet)
@@ -127,6 +131,7 @@ IDespawnDetector, ISpellCastProcessor>
             TakeRequest(in packet.BaseData);
         // (its state is the one of the moment: after the first pass it would know only the end of the sniff)
         auraSlotTracker.Process(in packet);
+        positionFollower.Process(in packet);
         var ret = base.Process(in packet);
         updateObjectFollower.Process(in packet);
         return ret;
@@ -184,6 +189,16 @@ IDespawnDetector, ISpellCastProcessor>
         if (Objects.TryGetValue(packet.Attacker, out var attacker) && Objects.TryGetValue(packet.Victim, out var victim) && startTime is { } start)
             Melee.Add(attacker.Guid, victim.Guid, (long)(basePacket.Time.ToDateTime() - start).TotalMilliseconds);
         return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>Adds the event with the distance to the player.</summary>
+    private SniffEvent AddWithDistance(PacketBase basePacket, SniffEventType type, UniversalGuid guid)
+    {
+        var time = basePacket.Time.ToDateTime();
+        var e = Add(basePacket, type, guid);
+        if (playerAtTime != default && positionFollower.GetPosition(guid, time) is { } at)
+            e.YardsToPlayer = MathF.Round(System.Numerics.Vector3.Distance(playerAt, new System.Numerics.Vector3(at.X, at.Y, at.Z)), 1);
+        return e;
     }
 
     private static string? Guid(UniversalGuid g) => g.IsEmpty() ? null : g.ToHexString();

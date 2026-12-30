@@ -24,8 +24,10 @@ public class SniffCandidateDumper : SniffEventCollector, IPacketTextDumper
 
     public SniffCandidateDumper(SniffExtractionService service, IWaypointProcessor waypointProcessor, IChatEmoteSoundProcessor chatProcessor,
         IRandomMovementDetector randomMovementDetector, IDespawnDetector despawnDetector, ISpellCastProcessor spellCastProcessor,
-        IAuraSlotTracker auraSlotTracker, IUpdateObjectFollower updateObjectFollower, IPlayerGuidFollower playerGuidFollower, IMapAreaStore maps)
-        : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker, updateObjectFollower, playerGuidFollower, maps)
+        IAuraSlotTracker auraSlotTracker, IUpdateObjectFollower updateObjectFollower, IPlayerGuidFollower playerGuidFollower, IUnitPositionFollower positionFollower,
+        IMapAreaStore maps)
+        : base(waypointProcessor, chatProcessor, randomMovementDetector, despawnDetector, spellCastProcessor, auraSlotTracker, updateObjectFollower, playerGuidFollower,
+            positionFollower, maps)
     {
         this.service = service;
     }

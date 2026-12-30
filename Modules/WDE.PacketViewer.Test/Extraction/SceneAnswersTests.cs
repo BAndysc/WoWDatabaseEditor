@@ -104,6 +104,19 @@ public class SceneAnswersTests
         Assert.That(steps[0].IsLeftByRider, Is.EqualTo(isLeft));
     }
 
+    [TestCase(1200, 100, 1)]
+    [TestCase(2800, 101, 3)]
+    [TestCase(1200, 110, null, Description = "at another place")]
+    [TestCase(60_000, 100, null, Description = "after its usual time")]
+    public void WhoIsThereAgainSoonRespawnsSo(int after, float x, int? seconds)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo>(Objects) { ["goal"] = new() { Entry = Goal, ObjectType = UniversalHighGuid.Creature, FirstPosition = [100, 0, 0] } };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Despawn, Entry = Goal, Actor = "goal", Time = 1000, Packet = 1000 }];
+        SceneRespawns.Mark(steps, [new() { Type = SniffEventType.Despawn, Guid = "goal", Entry = Goal, TimeMs = 1000, Packet = 1000 },
+            new() { Type = SniffEventType.Spawn, Guid = "other", Entry = Goal, Position = [x, 0, 0], TimeMs = 1000 + after, Packet = 1000 + after }], objects);
+        Assert.That(steps[0].RespawnSeconds, Is.EqualTo(seconds));
+    }
+
     private static async Task<List<SmartScriptDraft>> Draft(IReadOnlyList<SceneStep> steps)
     {
         var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();

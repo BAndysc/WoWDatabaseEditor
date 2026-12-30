@@ -78,6 +78,8 @@ public sealed class SniffEvent
     public bool? ByPlayer { get; set; }
     /// <summary>true = the player controls the creature, but did not ask for the cast: a script makes it.</summary>
     public bool? WhileControlled { get; set; }
+    /// <summary>Of the beginning and the end of a fight and of changes of its fields: how far away the player was, null = not known.</summary>
+    public float? YardsToPlayer { get; set; }
     /// <summary>The health of the creature when it cast or spoke.</summary>
     public float? HealthPct { get; set; }
     /// <summary>The health of the creature which is the target of the cast, when it is another one.</summary>
