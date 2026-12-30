@@ -301,6 +301,12 @@ public sealed class AmbientObservation
     /// <summary>It came only once, always after a spawn.</summary>
     internal TimeRange? OnceAfterSpawn => Intervals.Count == 0 && AfterSpawn.Count == Count && !AnswersPlayers ? FirstAfterSpawn : null;
 
+    /// <summary>In percent of the time: a list with several steps varies a bit more than one timer.</summary>
+    private const int LateSpread = 10;
+    /// <summary>It came once in each life, always about as long after the spawn, but too late for a timer: a step of what starts with the spawn. null = no such time</summary>
+    public TimeRange? LateAfterSpawn => Intervals.Count == 0 && !AnswersPlayers && AfterSpawn.Count >= EnoughSpawns && TimeRange.Of(AfterSpawn) is { Max: > MaxAfterSpawn } after
+        && (long)after.Length * 100 <= (long)after.Min * LateSpread ? after : null;
+
     private const int MinStops = 3;
     /// <summary>A silence of so many of its longest pauses is no pause of the timer.</summary>
     private const int LongSilence = 3;

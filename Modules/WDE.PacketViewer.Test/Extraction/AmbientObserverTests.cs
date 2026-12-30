@@ -114,6 +114,20 @@ public class AmbientObserverTests
         Assert.That(record.OnceAfterSpawn(key, record.Actions[key], Substitute.For<IDbcSpellService>()) != null, Is.EqualTo(isTimer));
     }
 
+    [TestCase(56000, 1500, true)]
+    [TestCase(56000, 9000, false, Description = "too different")]
+    [TestCase(1500, 100, false, Description = "that is a timer of the spawn")]
+    public void ALateCastAfterEachSpawnIsAStepOfItsList(int after, int laterEach, bool isStep)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.Spawn, i * 100000, $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100000 + after + i * laterEach, $"c{i}", Butchering);
+            Add(SniffEventType.Despawn, i * 100000 + 90000, $"c{i}");
+        }
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].LateAfterSpawn != null, Is.EqualTo(isStep));
+    }
+
     [TestCase(20, 50)]
     [TestCase(58, 70, Description = "the closest one within 50 yd would be nobody")]
     public void TheDraftLooksAsFarAsTheTargetsWere(int yards, int searches)

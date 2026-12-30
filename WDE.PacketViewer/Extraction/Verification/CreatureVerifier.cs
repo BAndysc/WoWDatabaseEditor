@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
@@ -80,6 +81,13 @@ public static class CreatureVerifier
                                "It renews the aura when it was lost, e.g. after a fight: rather an event which repeats outside of fights than a part of a scene, or an aura of creature_template_addon when it only has it from its spawn on");
             others.RemoveAll(renewed.Contains);
         }
+        foreach (var late in others.ToList())
+            if (comparison.Ambient?.Actions.GetValueOrDefault(AmbientKey.Of(late.Spell))?.LateAfterSpawn is { } after)
+            {
+                comparison.AddNote($"Also cast, but not in the script: {spells.Named(late.Spell)} {late.Packets.Count} times (packet {late.Packets[0]}), always {after} after the spawn. " +
+                                   "It is a step of what starts with the spawn, so it belongs to that list and has no timer of its own: sniff_scene_draft from the spawn on shows all of it");
+                others.Remove(late);
+            }
         if (others.Count == 0)
             return;
         var shown = others.Take(ShownCasts).Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})");
