@@ -188,6 +188,23 @@ public class StoryBuilderTests
         Assert.That(Build(Suggest("vehicle", Wagon)).Single().Chapters.Single().Title, Is.EqualTo($"Click on npc{Wagon}, 4 times"));
     }
 
+    /// <summary>The player gave up the first time.</summary>
+    [Test]
+    public void TheTimeWithTheCreditStandsForTheOthers()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var first = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Scene(first, Add(6000, SniffEventType.Chat, Driver, text: "Hold on"), Wagon, Driver);
+        var second = Add(50000, SniffEventType.PlayerSpellClick, Wagon);
+        var line = Add(51000, SniffEventType.Chat, Wolf, text: "Howl");
+        Scene(second, line, Wagon, Wolf);
+        Add(51500, SniffEventType.QuestKillCredit, quest: Quest);
+
+        var chapter = Build(Suggest("vehicle", Wagon)).Single(s => s.Kind == StoryKind.Quest).Chapters.Last();
+        Assert.That(chapter.Parts.Single(p => p.Candidate.Kind == "scene").Candidate.Id, Does.EndWith($":{second}"));
+        Assert.That(chapter.Facts, Has.Some.Contains("Howl").And.None.Contains("Hold on"));
+    }
+
     [Test]
     public void ASceneIsOfTheLastThingBeforeItBegins()
     {

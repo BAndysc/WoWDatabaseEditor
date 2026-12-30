@@ -17,17 +17,17 @@ public enum QuestStep
 /// <summary>Something which the player did for a quest, and what came of it.</summary>
 /// <param name="Quest">the quest</param>
 /// <param name="Step">of it</param>
-/// <param name="Trigger">what the player did, the first time</param>
-/// <param name="FromMs">of the first scene</param>
-/// <param name="ToMs">of the first scene</param>
+/// <param name="Trigger">what the player did: the first time, or the first one which got credit for the quest</param>
+/// <param name="FromMs">of the scene of the trigger</param>
+/// <param name="ToMs">of the scene of the trigger</param>
 /// <param name="Why">it is for this quest</param>
 public sealed record QuestScene(uint Quest, QuestStep Step, SniffEvent Trigger, long FromMs, long ToMs, string Why)
 {
     /// <summary>Who takes part, of all the times</summary>
     public HashSet<string> Actors { get; } = [];
-    /// <summary>Who takes part the first time, the ones who speak before the others. Empty = nothing came of it</summary>
+    /// <summary>Who takes part in the scene of the trigger, the ones who speak before the others. Empty = nothing came of it</summary>
     public IReadOnlyList<string> FirstActors { get; init; } = [];
-    /// <summary>The packets of all the times</summary>
+    /// <summary>The packets of all the times, the ones of the trigger first</summary>
     public List<(int From, int To)> Ranges { get; } = [];
     /// <summary>How often the player did it, also when nobody answered</summary>
     public int Times { get; init; } = 1;
@@ -221,11 +221,20 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
     {
         var range = scene == null ? (From: trigger.Packet, To: trigger.Packet) : (From: scene.FromPacket, To: scene.ToPacket);
         // an item which is used on an object is one action, told twice; and the objects of an objective are used one after another
-        var same = step != QuestStep.Action ? null : result.Find(r => r.Quest == quest && r.Step == step && (r.Ranges.Contains(range) || IsSame(r.Trigger, trigger)));
+        var known = step != QuestStep.Action ? -1 : result.FindIndex(r => r.Quest == quest && r.Step == step && (r.Ranges.Contains(range) || IsSame(r.Trigger, trigger)));
+        var same = known < 0 ? null : result[known];
         if (same == null)
         {
             var (from, to) = scene == null ? (trigger.TimeMs, trigger.TimeMs) : TimeOf(scene, trigger);
             result.Add(same = new QuestScene(quest, step, trigger, from, to, why) { FirstActors = [.. scene?.Actors ?? []] });
+        }
+        // the player gave up before: that one has not all of the scene
+        else if (scene != null && !HasCredit(same.Trigger, quest) && HasCredit(trigger, quest))
+        {
+            var (from, to) = TimeOf(scene, trigger);
+            result[known] = same = same with { Trigger = trigger, FromMs = from, ToMs = to, FirstActors = [.. scene.Actors] };
+            range.From = Math.Max(range.From, trigger.Packet);
+            same.Ranges.Insert(0, range);
         }
         if (!same.Ranges.Contains(range))
             same.Ranges.Add(range);
@@ -233,6 +242,21 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             same.Actors.UnionWith(scene.Actors);
         if (trigger.Guid != null)
             same.Actors.Add(trigger.Guid);
+    }
+
+    /// <summary>The quest goes on before the player does the same once more.</summary>
+    private bool HasCredit(SniffEvent trigger, uint quest)
+    {
+        for (int i = events.FirstAt(trigger.TimeMs); i < events.Count && !(events[i].TimeMs > trigger.TimeMs && IsSame(events[i], trigger)); ++i)
+            if (events[i].Quest == quest)
+                switch (events[i].Type)
+                {
+                    case SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete:
+                        return true;
+                    case SniffEventType.QuestReward or SniffEventType.QuestFailed:
+                        return false;
+                }
+        return false;
     }
 
     private static bool IsSame(SniffEvent a, SniffEvent b) => a.Type == b.Type && a.Entry == b.Entry && a.Spell == b.Spell && a.Id == b.Id && a.OptionId == b.OptionId;
