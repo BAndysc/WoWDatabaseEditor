@@ -181,6 +181,8 @@ public class SniffObject
     public TimedValue<(uint Creature, uint DisplayId)> Mount { get; } = new();
     public TimedValue<(UniversalGuid Vehicle, int Seat, Vector4 offset)> Vehicle { get; } = new();
     public TimedValue<uint> VehicleId { get; } = new();
+    /// <summary>In the order of their time</summary>
+    public List<SniffJump> Jumps { get; } = new();
     /// <summary>What the object stands on (a ship, a zeppelin), empty = the ground. While it stands on something its
     /// position and orientation are told from that, not from the world.</summary>
     public TimedValue<UniversalGuid> Transport { get; } = new();

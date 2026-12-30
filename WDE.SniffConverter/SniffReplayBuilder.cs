@@ -866,7 +866,13 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.Vehicle.Add(time, default);
             if (packet.Points.Count > 0) // where it lands
-                obj.AddPosition(time, packet.Points[^1].ToVector3());
+            {
+                var (from, to) = (packet.Position.ToVector3(), packet.Points[^1].ToVector3());
+                var (vehicle, seat, _) = obj.Vehicle.GetValueAt(time - 1);
+                if (!vehicle.IsEmpty() && SniffObject.IsPlace(from) && SniffObject.IsPlace(to))
+                    obj.Jumps.Add(new SniffJump(time, from, to, 0, 0) { Vehicle = vehicle, Seat = seat });
+                obj.AddPosition(time, to);
+            }
         }
         else if (points.Count > 0 && packet.MoveTime > 0)
         {
@@ -885,8 +891,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
             if (packet.Jump != null && packet.Jump->Gravity != 0 && packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic))
             {
-                AddJump(time, obj, packet.Position.ToVector3(), packet.Points[^1].ToVector3(), moveTime, packet.Jump->Gravity,
-                    Math.Max(packet.Jump->StartTime, packet.Jump->Duration));
+                AddJump(obj, SniffJump.WithGravity(time, packet.Position.ToVector3(), packet.Points[^1].ToVector3(), moveTime,
+                    Math.Max(packet.Jump->StartTime, packet.Jump->Duration), packet.Jump->Gravity));
             }
             else if (totalDistance > 0 && packet.PackedPoints.Count == 0 && points.Count > 1 &&
                      packet.Flags.HasFlagFast(UniversalSplineFlag.CatmullRom))
@@ -1050,22 +1056,18 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     private const int JumpSteps = 12;
 
-    /// <summary>A jump goes straight to where it lands and over it in an arc: as high at a time as the pull which
-    /// the packet tells makes it, from the moment the arc begins.</summary>
-    private static void AddJump(long time, SniffObject obj, Vector3 from, Vector3 to, float moveTime, float pull, uint arcStart)
+    private static void AddJump(SniffObject obj, in SniffJump jump)
     {
-        float arcTime = arcStart < moveTime ? (moveTime - arcStart) / 1000 : moveTime / 1000;
-        float before = arcStart < moveTime ? arcStart : 0;
-        var direction = to - from;
+        if (!SniffObject.IsPlace(jump.From) || !SniffObject.IsPlace(jump.To))
+            return;
+        obj.Jumps.Add(jump);
+        var direction = jump.To - jump.From;
         if (direction.X != 0 || direction.Y != 0)
-            obj.Orientation.Add(time, MathF.Atan2(direction.Y, direction.X));
+            obj.Orientation.Add(jump.Start, MathF.Atan2(direction.Y, direction.X));
         for (int step = 1; step <= JumpSteps; ++step)
         {
             float part = step / (float)JumpSteps;
-            float inArc = Math.Max(0, part * moveTime - before) / 1000;
-            var place = Vector3.Lerp(from, to, part);
-            place.Z += (arcTime - inArc) * 0.5f * MathF.Abs(pull) * inArc;
-            obj.AddPosition((long)(time + part * moveTime), place);
+            obj.AddPosition((long)(jump.Start + part * jump.Seconds * 1000), jump.PlaceAt(part));
         }
     }
 

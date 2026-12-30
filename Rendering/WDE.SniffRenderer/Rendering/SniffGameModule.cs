@@ -119,7 +119,7 @@ public class SniffGameModule : IGameModule
         status = new ReplayStatusSystem(scene, gameContext, spellService);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext);
-        selectedPath = new ReplaySelectedPath(scene, waypointEditorService);
+        selectedPath = new ReplaySelectedPath(scene, vehicles, waypointEditorService, gameContext.UiManager);
         visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         weather = new ReplayWeather(scene, gameContext.Weather, gameContext.DbcManager.WeatherStore);

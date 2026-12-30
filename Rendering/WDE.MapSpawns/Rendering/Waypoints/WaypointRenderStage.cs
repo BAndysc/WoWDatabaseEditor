@@ -119,6 +119,7 @@ public sealed class WaypointRenderStage : IRenderStage
     private static readonly Vector4 SelectedPathHandleColor = new(0.95f, 0.95f, 0.95f, 1.0f);
     private static readonly Vector4 SelectedHandleColor = new(1.0f, 0.45f, 0.1f, 1.0f);
     private const float HandleSizePx = 7.0f;
+    private const float PreviewHandleSizePx = HandleSizePx * 0.6f;
     private const float SelectedHandleSizePx = 10.0f;
 
     // alpha multiplier (.x) applied to the portion OCCLUDED by scene geometry (the visible portion
@@ -250,12 +251,23 @@ public sealed class WaypointRenderStage : IRenderStage
         foreach (var preview in service.PreviewPaths)
         {
             var pts = preview.Points;
-            for (int i = 0; i < pts.Count - 1; ++i)
-                PushSegment(pts[i], pts[i + 1], preview.Color, !preview.IsOutline);
-            if (preview.IsOutline)
+            bool isJump = preview.Style == WaypointPreviewStyle.Jump;
+            int lastSegment = pts.Count - 2;
+            for (int i = 0; i <= lastSegment; ++i)
+            {
+                if (isJump && (lastSegment - i) % 2 != 0)
+                    continue; // the gap between two dashes
+                PushSegment(pts[i], pts[i + 1], preview.Color, preview.Style == WaypointPreviewStyle.Way || isJump && i == lastSegment);
+            }
+            if (preview.Style == WaypointPreviewStyle.Border)
                 continue;
             for (int i = 0; i < pts.Count; ++i)
-                AddHandle(pts[i], HandleSizePx * 0.6f, preview.Color);
+            {
+                if (!isJump)
+                    AddHandle(pts[i], PreviewHandleSizePx, preview.Color);
+                else if (i == 0 || i == pts.Count - 1)
+                    AddHandle(pts[i], HandleSizePx, preview.Color);
+            }
         }
     }
 

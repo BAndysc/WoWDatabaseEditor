@@ -171,6 +171,25 @@ public sealed unsafe class ReplayVehicleSystem
         return !seating.OnVehicle;
     }
 
+    /// <summary>How somebody who is thrown off a vehicle flies is told by its seat. null = it doesn't fly: it was put there</summary>
+    public SniffJump? Complete(in SniffJump jump)
+    {
+        if (jump.Vehicle.IsEmpty())
+            return jump;
+        var seat = GetSeat(FindSeat(jump.Vehicle, jump.Seat, jump.Start));
+        float distance = Vector3.Distance(jump.From, jump.To);
+        if (seat == null || distance >= VehicleSeatTransition.MaxDistance)
+            return null;
+        var exit = seat->Exit;
+        float seconds = VehicleSeatTransition.GetDuration(in exit, distance);
+        return jump with
+        {
+            Start = jump.Start + (long)(VehicleSeatTransition.GetDelay(in exit) * 1000),
+            Seconds = seconds,
+            Height = VehicleSeatTransition.GetArcHeight(in exit, seconds)
+        };
+    }
+
     private int FindSeat(UniversalGuid vehicle, int seat, long time)
     {
         var index = scene.IndexOf(vehicle);

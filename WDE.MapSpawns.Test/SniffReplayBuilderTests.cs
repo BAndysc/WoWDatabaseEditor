@@ -225,6 +225,40 @@ public class SniffReplayBuilderTests
         Assert.That(top.X, Is.EqualTo(110).Within(0.01f));
         Assert.That(top.Z, Is.EqualTo(20).Within(0.01f));
         Assert.That(obj.Position.GetValueAt(3000), Is.EqualTo(new Vector3(120, 100, 10)));
+        var jump = obj.Jumps.Single();
+        Assert.That((jump.Start, jump.End, jump.Distance), Is.EqualTo((1000L, 3000L, 20f)));
+        Assert.That(jump.Height, Is.EqualTo(10).Within(0.01f));
+    }
+
+    [Test]
+    public void AJumpCanGoStraightAtFirst()
+    {
+        var jump = SniffJump.WithGravity(0, Vector3.Zero, new Vector3(30, 0, 0), 3000, 1000, -20);
+        Assert.That(jump.PlaceAt(1 / 3f).Z, Is.EqualTo(0).Within(0.01f));
+        Assert.That(jump.PlaceAt(2 / 3f).Z, Is.EqualTo(10).Within(0.01f));
+        Assert.That(jump.PlaceAt(1), Is.EqualTo(jump.To));
+    }
+
+    [Test]
+    public void WhoIsThrownOffAVehicleFliesFromItToWhereItLands()
+    {
+        var kodo = SniffPackets.Vehicle(41744, 9);
+        var rider = SniffPackets.Creature(35334, 5);
+        var off = new Written.PacketMonsterMove
+        {
+            Mover = rider, Position = SniffPackets.Point(105, 100, 12), Flags = Written.UniversalSplineFlag.TransportExit
+        };
+        off.Points.Add(SniffPackets.Point(145, 100, 12));
+        var replay = new SniffPackets()
+            .Create(0, kodo, 105, 100, 10)
+            .Create(0, rider, 100, 100, 10)
+            .Add(1000, p => p.MonsterMove = GetsOn(rider, kodo, 3))
+            .Add(5000, p => p.MonsterMove = off)
+            .Build();
+
+        var jump = replay.AllObjects.Single(o => o.Key.Entry == 35334).Value.Jumps.Single();
+        Assert.That((jump.Start, jump.Vehicle.Entry, jump.Seat), Is.EqualTo((5000L, 41744u, 3)));
+        Assert.That((jump.From, jump.To), Is.EqualTo((new Vector3(105, 100, 12), new Vector3(145, 100, 12))));
     }
 
     [Test]

@@ -265,7 +265,7 @@ public sealed class PhaseOutlines
             }
             if (measuredPoints < points.Count)
                 return;
-            next.Add(new WaypointPreviewPath { Points = points, Color = color, IsOutline = true });
+            next.Add(new WaypointPreviewPath { Points = points, Color = color, Style = WaypointPreviewStyle.Border });
             AddLabels(points, color, label, lift, isArea);
             measuredLines++;
             measuredPoints = 0;
