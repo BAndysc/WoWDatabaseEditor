@@ -15,7 +15,6 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="texts">null = it says nothing</param>
 internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database, SmartCreatureTexts? texts)
 {
-    private const int MaxRandomEmotes = 6;
     /// <summary>So many lists have the action.</summary>
     private const int MaxRandomLists = 6;
     /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
@@ -128,7 +127,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry, action.SearchDistance),
         { Kind: AmbientKind.Lines } => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
         { Emotes: [var only] } => Action(SmartActionType.Emote, null, [only]),
-        _ => Action(SmartActionType.RandomEmote, null, [.. EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes)])
+        _ => Action(SmartActionType.RandomEmote, null, [.. EmoteShares.Spread(action.Emotes, action.EmoteTimes, SmartDrafts.MaxRandomEmotes)])
     };
 
     /// <summary>A random action exists only for lists.</summary>

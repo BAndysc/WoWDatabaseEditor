@@ -42,6 +42,23 @@ public class ScenePlaysTests
         Assert.That(Plays(Events(50)), Is.EqualTo(1));
     }
 
+    /// <summary>It comes, and talks with somebody without words.</summary>
+    private static IEnumerable<SniffEvent> Talk(int packet, long time, params int[] emotes) =>
+        emotes.Select((emote, i) => Emote(packet + 1 + i, time + 10_000 * (i + 1), emote))
+            .Prepend(new SniffEvent { Packet = packet, TimeMs = time, Type = SniffEventType.Move, Guid = "actor", Position = [10, 0, 0] });
+
+    [TestCase(new[] { 6, 274, 1 }, true, Description = "the same ones in another order")]
+    [TestCase(new[] { 1, 5, 6 }, false, Description = "always the same")]
+    public void WhoTalksWithoutWordsPlaysRandomGestures(int[] others, bool isRandom)
+    {
+        List<SniffEvent> events = [.. Talk(10, 1000, 1, 5, 6), .. Talk(20, 101_000, others), .. Talk(30, 201_000, others)];
+        var plays = SceneBuilder.FindPlays(SceneBuilder.SceneOf(events, "actor", 10, 13), events, "actor");
+        Assert.That(plays, Has.Count.EqualTo(3));
+        List<SceneStep> steps = [.. events.Take(4).Where(e => e.Emote != null).Select(e => new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Actor = "actor", Id = (uint)e.Emote!.Value, Time = e.TimeMs - 1000 })];
+        Assert.That(SceneRandomGestures.Merge(steps, 1000, plays, events).Count(), Is.EqualTo(isRandom ? 1 : 0));
+        Assert.That(steps[0].OtherEmotes, Is.EquivalentTo(isRandom ? new uint[] { 5, 6, 274 } : []));
+    }
+
     [Test]
     public void LinesOfOtherPlaysReplaceTheirGesture()
     {

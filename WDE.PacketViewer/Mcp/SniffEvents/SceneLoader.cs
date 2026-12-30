@@ -76,8 +76,9 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
                 }
             scene.Notes.Add($"Document {other} has the scene {playsThere} times");
         }
+        scene.Notes.AddRange(SceneRandomGestures.Merge(scene.Steps, scene.StartMs, scene.Plays, scene.Sniff.Events));
         foreach (var entry in entries)
-            if (scene.Steps.Count(s => s.Entry == entry && s is { Kind: SceneStepKind.Emote, Id: EmoteTalk or EmoteExclamation or EmoteQuestion }) > scene.Steps
+            if (scene.Steps.Count(s => s.Entry == entry && s is { Kind: SceneStepKind.Emote, Id: EmoteTalk or EmoteExclamation or EmoteQuestion, OtherEmotes.Count: 0 }) > scene.Steps
                 .Count(s => s.Entry == entry && s.Kind == SceneStepKind.Talk))
                 scene.Notes.Add($"{entry} makes more gestures of talking than it says lines: the player was too far away to hear it? Another sniff may have the lines (otherDocumentIndexes)");
 

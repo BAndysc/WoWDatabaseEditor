@@ -231,6 +231,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.Talk:
                 Talk(step);
                 break;
+            case SceneStepKind.Emote when step.OtherEmotes.Count > 0:
+                Add(SmartActionType.RandomEmote, [.. step.OtherEmotes.Prepend(step.Id).Take(SmartDrafts.MaxRandomEmotes)]);
+                break;
             case SceneStepKind.Emote:
                 Add(SmartActionType.Emote, [step.Id]);
                 break;

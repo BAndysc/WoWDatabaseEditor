@@ -9,6 +9,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <summary>The parts of which the drafts of SmartScripts are made.</summary>
 internal static class SmartDrafts
 {
+    /// <summary>Parameters of the action.</summary>
+    public const int MaxRandomEmotes = 6;
+
     /// <summary>The data id of the event which starts an actor.</summary>
     public const int StartData = 1;
 

@@ -135,7 +135,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 break;
             // the command knows which emotes are states, and 0 resets them
             case SceneStepKind.Emote or SceneStepKind.EmoteState:
-                Add(roles, DbScriptCommand.Emote, [new(DbScriptParameters.Emote, step.Id)]);
+                Add(roles, DbScriptCommand.Emote, [new(DbScriptParameters.Emote, step.Id), .. step.OtherEmotes.Take(DbScriptParameters.MaxRandom).Select((emote, i) => new DbScriptParameter(DbScriptParameters.RandomEmote(i + 1), emote))]);
                 break;
             case SceneStepKind.Sound:
                 Add(roles, DbScriptCommand.Sound, [new(DbScriptParameters.Sound, step.Id)]);

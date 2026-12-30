@@ -103,6 +103,9 @@ public static class SceneBuilder
     /// <summary>One play of a scene. Anchors: the times of the same step in the scene and in the play.</summary>
     public sealed record ScenePlay(string Actor, int Packet, long TimeMs, List<(long scene, long play)> Anchors)
     {
+        /// <summary>The actor played other gestures than in the scene, at the same moments.</summary>
+        public bool HasOtherGestures { get; init; }
+
         /// <summary>It is the scene itself: all its lines are known.</summary>
         public bool IsScene => Anchors[0].scene == Anchors[0].play;
 
@@ -156,6 +159,20 @@ public static class SceneBuilder
     /// the same pauses.</summary>
     public static List<ScenePlay> FindPlays(IReadOnlyList<SniffEvent> scene, IReadOnlyList<SniffEvent> events, string actor)
     {
+        var plays = FindPlays(scene, events, actor, IsSame);
+        // (it goes somewhere and talks there without words: a random gesture each time)
+        if (plays.Count <= 1 && scene is [{ Type: SniffEventType.Move }, ..] && scene.Count(IsGesture) >= FewestGestures)
+            return [.. FindPlays(scene, events, actor, (a, b) => IsGesture(a) && IsGesture(b) || IsSame(a, b)).Select(p => p with { HasOtherGestures = true })];
+        return plays;
+    }
+
+    /// <summary>With fewer the walk is all that is the same.</summary>
+    private const int FewestGestures = 3;
+
+    private static bool IsGesture(SniffEvent e) => e is { Type: SniffEventType.Emote, Emote: > 0 };
+
+    private static List<ScenePlay> FindPlays(IReadOnlyList<SniffEvent> scene, IReadOnlyList<SniffEvent> events, string actor, Func<SniffEvent, SniffEvent, bool> isSame)
+    {
         var plays = new List<ScenePlay>();
         if (scene.Count == 0)
             return plays;
@@ -164,7 +181,7 @@ public static class SceneBuilder
         var busyUntil = long.MinValue;
         for (int i = 0; i < all.Count; ++i)
         {
-            if (all[i].TimeMs < busyUntil || !IsSame(all[i], scene[0]))
+            if (all[i].TimeMs < busyUntil || !isSame(all[i], scene[0]))
                 continue;
             var anchors = new List<(long scene, long play)>();
             int next = i;
@@ -174,7 +191,7 @@ public static class SceneBuilder
                 var expected = playTime + step.TimeMs - sceneTime;
                 for (int j = next; j < all.Count && all[j].TimeMs <= expected + RepeatToleranceMs; ++j)
                 {
-                    if (all[j].TimeMs < expected - RepeatToleranceMs || !IsSame(all[j], step))
+                    if (all[j].TimeMs < expected - RepeatToleranceMs || !isSame(all[j], step))
                         continue;
                     next = j + 1;
                     sceneTime = step.TimeMs;

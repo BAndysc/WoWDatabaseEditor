@@ -239,6 +239,8 @@ public sealed class SceneStep
     public IEnumerable<string> Texts => Text == null ? [] : OtherTexts.Prepend(Text);
     /// <summary>All lines, the most frequent one first.</summary>
     public IEnumerable<SpokenLine> Lines => Text == null ? [] : Others.Prepend(new SpokenLine(Text, Id, Voice, ChatType, Language));
+    /// <summary>Of an emote: what it played instead in other plays, a random one is played.</summary>
+    public IReadOnlyList<uint> OtherEmotes { get; set; } = [];
     public float[]? Position { get; init; }
     /// <summary>The stand state or the faction before.</summary>
     public uint Previous { get; init; }
