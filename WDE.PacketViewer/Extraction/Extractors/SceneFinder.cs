@@ -21,18 +21,9 @@ public static class SceneFinder
     private const int LongestEnding = 30000;
     /// <summary>What an actor did that long before the scene it does anyway.</summary>
     private const int HabitTime = 120000;
-    /// <summary>A line this close to a fight or a death is the one of the fight.</summary>
-    private const int CombatLineTime = 3000;
     private const float MaxDistance = 60;
     /// <summary>After such a pause other creatures which don't speak to the ones before have a talk of their own.</summary>
     private const int NewTalkPause = 12000;
-
-    /// <summary>An end of long.MaxValue = it did not end.</summary>
-    private readonly record struct FightTime(long StartMs, long EndMs, bool IsDeath)
-    {
-        /// <summary>What is said then belongs to the fight, also right before and after it.</summary>
-        public bool Has(long time) => time >= StartMs - CombatLineTime && (EndMs == long.MaxValue || time <= EndMs + CombatLineTime);
-    }
 
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff</param>
@@ -72,25 +63,6 @@ public static class SceneFinder
             yield return ([.. lines.OrderBy(l => l.Packet)], escort);
     }
 
-    private static Dictionary<string, List<FightTime>> FightsOf(IReadOnlyList<SniffEvent> events)
-    {
-        var fights = new Dictionary<string, List<FightTime>>();
-        foreach (var e in events)
-        {
-            if (e.Guid == null || e.Type is not (SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Death))
-                continue;
-            if (!fights.TryGetValue(e.Guid, out var list))
-                list = fights[e.Guid] = new();
-            if (e.Type == SniffEventType.CombatEnter)
-                list.Add(new FightTime(e.TimeMs, long.MaxValue, false));
-            else if (list.Count > 0 && list[^1].EndMs == long.MaxValue)
-                list[^1] = list[^1] with { EndMs = e.TimeMs, IsDeath = e.Type == SniffEventType.Death };
-            else
-                list.Add(new FightTime(e.TimeMs, e.TimeMs, e.Type == SniffEventType.Death));
-        }
-        return fights;
-    }
-
     /// <summary>Lines said near each other without a long pause.</summary>
     private sealed class Talk(int? map)
     {
@@ -125,7 +97,7 @@ public static class SceneFinder
     private static List<List<SniffEvent>> TalksOf(IReadOnlyList<SniffEvent> events, IReadOnlyCollection<SniffObjectInfo> objects)
     {
         var creatures = objects.Where(o => o.IsCreature).Select(o => o.Guid).ToHashSet();
-        var fights = FightsOf(events);
+        var fights = new FightTimes(events);
         var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => Whereabouts.At(ToVector(g.First().FirstPosition!)));
         var open = new List<Talk>();
         var done = new List<List<SniffEvent>>();
@@ -160,8 +132,7 @@ public static class SceneFinder
         return done;
 
         // (what the player has selected can also begin the fight, or kill it)
-        bool IsOfFight(SniffEvent line) => fights.TryGetValue(line.Guid!, out var ofActor) &&
-                                           ofActor.Any(f => f.Has(line.TimeMs) && !(f.EndMs <= line.TimeMs && !f.IsDeath && IsInTalk(line))) &&
+        bool IsOfFight(SniffEvent line) => fights.Of(line.Guid!).Any(f => f.Has(line.TimeMs) && !(f.EndMs <= line.TimeMs && !f.IsDeath && IsInTalk(line))) &&
                                            !IsAnswer(line, events, OfGossip);
 
         // it spoke before the fight, or during it to others, and goes on now

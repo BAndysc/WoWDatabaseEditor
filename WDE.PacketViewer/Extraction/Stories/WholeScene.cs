@@ -19,12 +19,13 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
     /// <param name="sniff">which one it is</param>
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff</param>
+    /// <param name="fights">of the sniff: what the actors do in them is no part of the scene</param>
     /// <param name="scene">of a quest</param>
     /// <param name="title">what the player does</param>
     /// <param name="parts">the suggestions which are there for it</param>
     /// <param name="database">of the actors</param>
     /// <returns>null = nothing is played, or one suggestion has all of it already</returns>
-    public static WholeScene? Of(int sniff, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, string title,
+    public static WholeScene? Of(int sniff, IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, FightTimes fights, QuestScene scene, string title,
         IReadOnlyList<SniffCandidate> parts, IStoryDatabase database)
     {
         var actors = scene.FirstActors.Where(guid => objects.GetValueOrDefault(guid) is { IsCreature: true }).ToList();
@@ -36,9 +37,17 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         var (isPlayed, isNew) = (false, false);
         var lines = new List<string>();
         string? firstLine = null;
+        var lastOutsideOfFights = new Dictionary<string, int>();
+        var (fighters, gesturing) = (new HashSet<string>(), new HashSet<string>());
         for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
             if (events[i] is { Guid: { } guid } e && actors.Contains(guid))
             {
+                if (fights.Has(guid, e.TimeMs))
+                {
+                    fighters.Add(guid);
+                    continue;
+                }
+                lastOutsideOfFights[guid] = e.Packet;
                 isPlayed |= e.Type == SniffEventType.Chat || StoryFacts.IsLongMove(e);
                 if (e is { Type: SniffEventType.Chat, Text: { } line })
                 {
@@ -46,12 +55,19 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
                     firstLine ??= line;
                     lines.Add($"{TimeSpan.FromMilliseconds(e.TimeMs - scene.Trigger.TimeMs):m\\:ss}  {database.Object(objects[guid].Entry, false)}: {line}");
                 }
-                if (e.Type is SniffEventType.Chat or SniffEventType.Move or SniffEventType.SpellCast or SniffEventType.SpellCastStart or SniffEventType.Emote)
+                if (e.Type is SniffEventType.Chat or SniffEventType.Move or SniffEventType.SpellCast or SniffEventType.SpellCastStart)
                     acting.Add(guid);
+                else if (e.Type == SniffEventType.Emote)
+                    gesturing.Add(guid);
             }
         if (!isPlayed)
             return null;
-        actors = [.. actors.Where(acting.Contains), .. actors.Where(guid => !acting.Contains(guid) && guid != scene.Trigger.Guid)];
+        // (enemies talk with their hands until the player comes)
+        acting.UnionWith(gesturing.Except(fighters));
+        // (who does nothing but fight has a script for its fights)
+        actors = [.. actors.Where(acting.Contains), .. actors.Where(guid => !acting.Contains(guid) && !fighters.Contains(guid) && guid != scene.Trigger.Guid)];
+        if (fighters.Count > 0)
+            to = actors.Max(guid => lastOutsideOfFights.GetValueOrDefault(guid, from));
         var scenes = parts.Where(p => p.Scene is { } known && known.FromPacket <= to && known.ToPacket >= from).ToList();
         if (scenes is [{ Scene: { } only }] && acting.IsSubsetOf(only.Actors))
             return null;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
 
@@ -9,7 +10,10 @@ namespace WDE.PacketViewer.Extraction.Stories;
 /// <summary>Sorts suggestions into stories: all of a quest, all of a scene, what is left of a creature. Each suggestion is in one of them.</summary>
 public sealed class StoryBuilder(IStoryDatabase database)
 {
-    private sealed record Sniff(int Index, IReadOnlyList<SniffEvent> Events, IReadOnlyDictionary<string, SniffObjectInfo> Objects, QuestScenes Scenes);
+    private sealed record Sniff(int Index, IReadOnlyList<SniffEvent> Events, IReadOnlyDictionary<string, SniffObjectInfo> Objects, QuestScenes Scenes)
+    {
+        public FightTimes Fights { get; } = new(Events);
+    }
 
     private readonly List<SniffStory> stories = [];
     private readonly HashSet<SniffCandidate> left = [];
@@ -57,7 +61,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
                 {
                     var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, database);
                     var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges);
-                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, scene, TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
+                    if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (facts.Count > 0 || parts.Count > 0)
                         chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });

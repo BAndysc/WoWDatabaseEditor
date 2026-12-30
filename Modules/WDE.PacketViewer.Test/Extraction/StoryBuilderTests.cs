@@ -158,6 +158,24 @@ public class StoryBuilderTests
         Assert.That(parts[0].Candidate.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on", $"0:04  npc{Wolf}: Grr" }));
     }
 
+    [Test]
+    public void AFightIsNoPartOfTheScene()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        var line = Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
+        Add(8000, SniffEventType.Emote, Wolf);
+        Add(20000, SniffEventType.CombatEnter, Wolf);
+        Add(20000, SniffEventType.CombatEnter, Driver);
+        Add(20500, SniffEventType.Chat, Wolf, text: "Grr");
+        Scene(click, Add(40000, SniffEventType.Chat, Driver, text: "I need a potion"), Driver, Wolf, Wagon);
+
+        var scene = Build().Single().Chapters.Single().Parts.Single().Candidate;
+        Assert.That(scene.Scene!.Actors, Is.EqualTo(new[] { Guid(Driver) }));
+        Assert.That(scene.Scene.ToPacket, Is.EqualTo(line));
+        Assert.That(scene.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on" }));
+    }
+
     [TestCase("New line", 1)]
     [TestCase(Known + " line", 0, Description = "the database plays it")]
     public void ASceneWithNothingNewIsNotSuggested(string line, int stories)
