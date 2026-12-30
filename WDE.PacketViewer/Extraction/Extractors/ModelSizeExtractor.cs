@@ -47,10 +47,11 @@ public class ModelSizeExtractor : ISniffCandidateExtractor
             if (await database.GetCreatureModelInfo(creatures.Key) is not { } known || ModelSize.Usual([.. creatures.Select(c => c.First.ModelSize!.Value)]) is not { } size)
                 continue;
             var current = new ModelSize(known.BoundingRadius, known.CombatReach);
-            var isUnknown = current.CombatReach == 0 || current.BoundingRadius == 0 && size.BoundingRadius != null;
-            var isNewer = creatures.All(c => context.AgeOf(c).IsNewer);
+            var (isNewer, isOlder) = (creatures.All(c => context.AgeOf(c).IsNewer), creatures.All(c => context.AgeOf(c).IsOlder));
+            // (many models of newer clients are told without a reach: then the other number is a known one)
+            var isUnknown = isOlder ? current is { CombatReach: 0, BoundingRadius: 0 } : current.CombatReach == 0 || current.BoundingRadius == 0 && size.BoundingRadius != null;
             // (models of other clients often have another size, e.g. with the scale of the model in it: that tells nothing about this core)
-            if (size.IsLike(current) || (isNewer || creatures.All(c => context.AgeOf(c).IsOlder)) && !isUnknown && !context.IncludeExisting)
+            if (size.IsLike(current) || (isNewer || isOlder) && !isUnknown && !context.IncludeExisting)
                 continue;
             result.Add(Suggest(creatures.Key, [.. creatures], size, current, isUnknown, isNewer));
         }
