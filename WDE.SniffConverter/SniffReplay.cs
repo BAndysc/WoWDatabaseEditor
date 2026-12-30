@@ -57,6 +57,8 @@ public class SniffReplay
         return (int)(now < 0 ? now + MinutesInDay : now);
     }
     public TimedValue<PlayerUpdate> PlayerUpdates { get; } = new();
+    /// <summary>What was said by those who are not among the objects</summary>
+    public List<SniffUnseenChat> UnseenChats { get; } = new();
     /// <summary>Sounds, world states, scenes...</summary>
     public TimedValue<SniffWorldEvent> WorldEvents { get; } = new();
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();

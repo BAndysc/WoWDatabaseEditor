@@ -204,7 +204,7 @@ public sealed class ReplayChatWindow
             return;
         var line = journal[menuLine];
         RenderMenuItem("Go to this moment"u8, ReplayChatAction.GoToMoment, in line);
-        if (!line.Actor.IsEmpty())
+        if (!line.Actor.IsEmpty() && !line.IsUnseen)
             RenderMenuItem("Go to who did it"u8, ReplayChatAction.GoToActor, in line);
         if (hasPacketDocument && line.Packet != 0)
             RenderMenuItem("Show in the sniff"u8, ReplayChatAction.ShowPacket, in line);

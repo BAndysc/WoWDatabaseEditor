@@ -41,6 +41,9 @@ internal sealed class SniffReplayActors
         if (isHidden != null)
             actors.RemoveWhere(guid => isHidden(guid));
 
+        if (isHidden != null)
+            replay.UnseenChats.RemoveAll(chat => isHidden(chat.Speaker));
+
         // a wagon behind a wagon behind a kodo: until nobody new is found
         bool found = true;
         while (found)

@@ -32,6 +32,8 @@ public readonly record struct JournalLine(long Time, int Packet, JournalLineKind
 {
     // what the text is made of: a text, an update of the player, a cast, or an event of the world, by the kind
     internal int Source { get; init; }
+    /// <summary>The actor was never shown: only what they said is known</summary>
+    public bool IsUnseen { get; init; }
     // of what is said, 0 = no voice
     internal uint Voice { get; init; }
 }
@@ -69,6 +71,13 @@ public sealed class ReplayJournal
                     lines.Add(new JournalLine(time, message.PacketId, JournalLineKind.Speech, guid, 0, message.TextType.GetTextColor())
                         { Source = i, Voice = voices.GetValueOrDefault((guid, i)) });
             }
+        }
+        for (int i = 0; i < replay.UnseenChats.Count; ++i)
+        {
+            var chat = replay.UnseenChats[i];
+            if (!chat.Message.IsEmpty)
+                lines.Add(new JournalLine(chat.Time, chat.Message.PacketId, JournalLineKind.Speech, chat.Speaker, 0, chat.Message.TextType.GetTextColor())
+                    { Source = i, IsUnseen = true });
         }
         for (int i = 0; i < replay.PlayerUpdates.Count; ++i)
         {
@@ -137,7 +146,7 @@ public sealed class ReplayJournal
         switch (line.Kind)
         {
             case JournalLineKind.Speech:
-                var message = replay.AllObjects[line.Actor].Chats.GetEntry(line.Source).Value;
+                var message = line.IsUnseen ? replay.UnseenChats[line.Source].Message : replay.AllObjects[line.Actor].Chats.GetEntry(line.Source).Value;
                 var text = Fill(in message, line.Actor, line.Time);
                 // the text of an emote has the name in it
                 if (line.Voice != 0)

@@ -99,6 +99,24 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             actors.Add(guid);
     }
 
+    // some are told to speak right before the server shows them
+    private void AddSaidBefore(UniversalGuid guid, SniffObject speaker)
+    {
+        foreach (var chat in reply.UnseenChats)
+            if (chat.Speaker.Equals(guid))
+                AddChat(speaker, chat.Time, chat.Message);
+        reply.UnseenChats.RemoveAll(chat => chat.Speaker.Equals(guid));
+    }
+
+    private static void AddChat(SniffObject speaker, long time, in ChatMessage message)
+    {
+        // (two lines at once are both said)
+        if (speaker.Chats.Count > 1 && speaker.Chats.LastValue.IsEmpty && speaker.Chats.LastTimestamp >= time)
+            speaker.Chats.RemoveLast();
+        speaker.Chats.AddEvent(time, message);
+        speaker.Chats.Add(time + Math.Clamp(3000 + message.Text.Length * 55, 5000, 15000), default); // long enough to be read
+    }
+
     private SniffObject GetOrCreateObject(UniversalGuid guid)
     {
         if (isInReplay)
@@ -107,6 +125,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             sniffObject = new SniffObject();
             reply.AllObjects[guid] = sniffObject;
+            AddSaidBefore(guid, sniffObject);
         }
         return sniffObject;
     }
@@ -807,14 +826,13 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             else if (IsCreature(packet.Sender.Type))
                 reply.CreatureNames.TryAdd(packet.Sender.Entry, name);
         }
-        if (packet.IsAddonMessage() || !TryGetObject(packet.Sender, out var obj))
+        if (packet.IsAddonMessage())
             return false;
-        var text = packet.Text.ToString() ?? "";
-        // (two lines at once are both said)
-        if (obj.Chats.Count > 1 && obj.Chats.LastValue.IsEmpty && obj.Chats.LastTimestamp >= time)
-            obj.Chats.RemoveLast();
-        obj.Chats.AddEvent(time, new ChatMessage(basePacket.Number, text, (CreatureTextType)packet.Type));
-        obj.Chats.Add(time + Math.Clamp(3000 + text.Length * 55, 5000, 15000), default); // long enough to be read
+        var message = new ChatMessage(basePacket.Number, packet.Text.ToString() ?? "", (CreatureTextType)packet.Type);
+        if (TryGetObject(packet.Sender, out var obj))
+            AddChat(obj, time, message);
+        else if (!packet.Sender.IsEmpty())
+            reply.UnseenChats.Add(new SniffUnseenChat(time, packet.Sender, message));
         return base.Process(in basePacket, in packet);
     }
 

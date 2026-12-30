@@ -82,6 +82,25 @@ public class ReplayJournalTests
     }
 
     [Test]
+    public void WhoIsNotSeenIsHeard()
+    {
+        var wolf = SniffPackets.Creature(299, 5);
+        var far = SniffPackets.Creature(300, 6);
+        SniffPackets Sniff() => new SniffPackets()
+            .Add(0, _ => { })
+            .Add(1000, p => p.Chat = new Written.PacketChat { Sender = far, SenderName = "Far one", Text = "Ha!" })
+            .Add(2000, p => p.Chat = new Written.PacketChat { Sender = wolf, Text = "Here I come" })
+            .Create(2100, wolf, 100, 100, 10);
+        var replay = Sniff().Build();
+        var journal = Journal(replay);
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[] { "Far one (300): Ha!", "unknown (299): Here I come" }));
+        Assert.That(replay.AllObjects.Single().Value.Chats.GetValueAt(2100).Text, Is.EqualTo("Here I come"));
+        Assert.That(Sniff().Build(_ => true, guid => guid.Entry == 300).UnseenChats.Count, Is.EqualTo(1), "all of the sniff is replayed: nobody is left out");
+        Assert.That(Sniff().Build(number => number < 3, guid => guid.Entry == 300).UnseenChats, Is.Empty);
+    }
+
+    [Test]
     public void OneLineOfTwoAtOnceHasTheSound()
     {
         var voices = new ChatEmoteSoundProcessor(Substitute.For<IDatabaseProvider>(), Substitute.For<IParsingSettings>());
