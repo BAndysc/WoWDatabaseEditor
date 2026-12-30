@@ -219,6 +219,25 @@ public class StoryBuilderTests
         Assert.That(scene.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on" }));
     }
 
+    /// <summary>The player goes on into the cave while the guide still walks: who waits there is of the cave.</summary>
+    [Test]
+    public void WhoBeginsWithTheNextThingIsNoPartOfTheScene()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Add(6000, SniffEventType.Chat, Driver, text: "Follow me");
+        var enter = Add(20000, SniffEventType.PlayerEnterAreatrigger);
+        Add(20100, SniffEventType.Chat, Wolf, text: "Who is there?");
+        var arrives = Add(25000, SniffEventType.Chat, Driver, text: "Here we are");
+        var ends = Add(30000, SniffEventType.Chat, Wolf, text: "Get out");
+        Scene(click, ends, Driver, Wolf);
+        Scene(enter, ends, Wolf);
+
+        var whole = Build().Single().Chapters.SelectMany(c => c.Parts).Select(p => p.Candidate.Scene!).ToList();
+
+        Assert.That(whole.Select(s => (s.FromPacket, s.ToPacket, string.Join(",", s.Actors))), Is.EqualTo(new[] { (click, arrives, Guid(Driver)), (enter, ends, Guid(Wolf)) }));
+    }
+
     [TestCase("New line", 1)]
     [TestCase(Known + " line", 0, Description = "the database plays it")]
     public void ASceneWithNothingNewIsNotSuggested(string line, int stories)
