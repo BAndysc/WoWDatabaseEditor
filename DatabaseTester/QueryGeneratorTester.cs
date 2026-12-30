@@ -51,6 +51,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IQuestTextProvider> questTexts;
     private readonly IEnumerable<ICreatureEquipmentProvider> equipment;
     private readonly IEnumerable<ISpellClickProvider> spellClicks;
+    private readonly IEnumerable<IGossipOptionConditionProvider> gossipConditions;
     private readonly IEnumerable<IQuestSpellProvider> questSpells;
     private readonly IEnumerable<IModelSizeProvider> modelSizes;
     private readonly IEnumerable<ISharedSpawnProvider> sharedSpawns;
@@ -96,6 +97,7 @@ public class QueryGeneratorTester
         IEnumerable<IQuestTextProvider> questTexts,
         IEnumerable<ICreatureEquipmentProvider> equipment,
         IEnumerable<ISpellClickProvider> spellClicks,
+        IEnumerable<IGossipOptionConditionProvider> gossipConditions,
         IEnumerable<IQuestSpellProvider> questSpells,
         IEnumerable<IModelSizeProvider> modelSizes,
         IEnumerable<ISharedSpawnProvider> sharedSpawns,
@@ -122,6 +124,7 @@ public class QueryGeneratorTester
         this.eventGameObject = eventGameObject;
         this.equipment = equipment;
         this.spellClicks = spellClicks;
+        this.gossipConditions = gossipConditions;
         this.questSpells = questSpells;
         this.modelSizes = modelSizes;
         this.sharedSpawns = sharedSpawns;
@@ -458,6 +461,18 @@ public class QueryGeneratorTester
                 {
                     spellClick.GetSpells(1).GetAwaiter().GetResult();
                     return spellClick.Add(0xFFFFFF - 1, [new ClickedSpell(46598, NpcSpellClickFlags.CasterClicker, quests), new ClickedSpell(46599, NpcSpellClickFlags.CasterClicker, [3])], "it's");
+                };
+        const uint unusedMenu = ushort.MaxValue - 1;
+        foreach (var gossipCondition in gossipConditions)
+            foreach (var states in new[] { QuestStates.Taken, QuestStates.Rewarded, QuestStates.NotTaken })
+                yield return () =>
+                {
+                    gossipCondition.HasConditions(unusedMenu, 1).GetAwaiter().GetResult();
+                    // (a session keeps the conditions of an option together with its row)
+                    var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+                    transaction.Add(gossipMenuOption.Insert(new AbstractGossipMenuOption { MenuId = unusedMenu, OptionIndex = 1 }));
+                    transaction.Add(gossipCondition.Add(unusedMenu, 1, 0xFFFFFF - 1, states, "it's").GetAwaiter().GetResult()!.Value.Query);
+                    return transaction.Close();
                 };
         foreach (var questSpell in questSpells)
             yield return () =>

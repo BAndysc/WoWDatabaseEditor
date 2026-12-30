@@ -30,6 +30,7 @@ public class GossipExtractor : ISniffCandidateExtractor
     private readonly IQueryGenerator<GossipOptionLinkUpdate> linkGenerator;
     private readonly ICreatureGossipMenusProvider? creatureMenus;
     private readonly IQueryGenerator<CreatureTemplateUpdate> templateGenerator;
+    private readonly IGossipOptionConditionProvider? conditions;
 
     public GossipExtractor(ICachedDatabaseProvider database,
         IQueryGenerator<IGossipMenuLine> menuGenerator,
@@ -39,8 +40,10 @@ public class GossipExtractor : ISniffCandidateExtractor
         IQueryGenerator<CreatureGossipUpdate> creatureGenerator,
         IQueryGenerator<GossipOptionLinkUpdate> linkGenerator,
         IQueryGenerator<CreatureTemplateUpdate> templateGenerator,
-        IEnumerable<ICreatureGossipMenusProvider> creatureMenus)
+        IEnumerable<ICreatureGossipMenusProvider> creatureMenus,
+        IEnumerable<IGossipOptionConditionProvider> conditions)
     {
+        this.conditions = conditions.FirstOrDefault();
         this.templateGenerator = templateGenerator;
         this.database = database;
         this.menuGenerator = menuGenerator;
@@ -53,7 +56,8 @@ public class GossipExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "gossip";
-    public string Description => "Gossip menus, texts and options which are not in the database, creatures which open with another menu than in the database or miss the npc flag of it";
+    public string Description => "Gossip menus, texts and options which are not in the database, creatures which open with another menu than in the database or miss the npc flag of it, " +
+        "and options which only came while a quest was in some state, though the database shows them always";
 
     /// <summary>Since Mists of Pandaria stable masters heal them.</summary>
     private const string BattlePets = "battle pet";
@@ -142,7 +146,10 @@ public class GossipExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             // only opened by an option: seen in another sniff maybe
             if (menu.Packets.Count > 0 && (context.OnlyEntry is not { } only || menu.Entries.Contains(only)) && menu.Entries.Any(Exists))
+            {
                 await ExtractMenu(context, menu, npcTexts, result);
+                await ExtractConditions(context, menu, result);
+            }
         }
         var withMenu = await ExtractCreatures(context, menus, result, token);
         await ExtractFlags(context, withMenu, result);
@@ -152,6 +159,8 @@ public class GossipExtractor : ISniffCandidateExtractor
     private bool Exists(uint entry) => database.GetCachedCreatureTemplate(entry) != null || database.GetCachedGameObjectTemplate(entry) != null;
 
     private string NameOf(uint entry) => database.GetCachedCreatureTemplate(entry)?.Name ?? database.GetCachedGameObjectTemplate(entry)?.Name ?? entry.ToString();
+
+    private string NamesOf(Menu menu) => menu.Entries.DistinctBy(NameOf).ToList().First(ShownItems.InTitle, NameOf);
 
     private async Task ExtractMenu(SniffExtractionContext context, Menu menu, Dictionary<uint, IReadOnlyList<NpcTextOption>> npcTexts, List<SniffCandidate> result)
     {
@@ -208,7 +217,7 @@ public class GossipExtractor : ISniffCandidateExtractor
         if (renumbered is { } same)
             notes.Insert(0, $"In the database the creature has the same text in the menu {same.Id}: probably only the number is another one in the newer client");
 
-        var names = menu.Entries.First(ShownItems.InTitle, NameOf);
+        var names = NamesOf(menu);
         static string Many(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
         var missing = string.Join(" and ", new[] { texts.Count > 0 ? Many(texts.Count, "text") : null, options.Count > 0 ? Many(options.Count, "option") : null,
             links.Count > 0 ? Many(links.Count, "link") + " to another menu" : null }.Where(x => x != null));
@@ -225,6 +234,42 @@ public class GossipExtractor : ISniffCandidateExtractor
             },
             CreateQuery = missing.Length == 0 ? null : _ => CreateQuery(context, menu, texts, newNpcTexts, options, links, npcTexts, names)
         });
+    }
+
+    /// <summary>The options of the database which everybody sees, though the sniff has the same menu without them.</summary>
+    private async Task ExtractConditions(SniffExtractionContext context, Menu menu, List<SniffCandidate> result)
+    {
+        if (conditions == null)
+            return;
+        IReadOnlyList<IGossipMenuOption>? known = null;
+        foreach (var option in menu.Options.Values)
+        {
+            var needed = context.Sniffs.SelectMany(sniff => OptionQuests.Find(sniff.GossipWindows, sniff.Events, menu.Id, option.Index)).DistinctBy(n => n.Quest).ToList();
+            if (needed.Count == 0)
+                continue;
+            known ??= await database.GetGossipMenuOptionsAsync(menu.Id);
+            if (known.FirstOrDefault(k => SceneText.Same(k.Text, option.Text)) is not { } row || await conditions.HasConditions(menu.Id, row.OptionIndex))
+                continue;
+            var notes = new List<string>();
+            foreach (var one in needed)
+                notes.Add(one.Describe(option.Text, await database.NamedQuest(one.Quest)));
+            // (which of them is it?)
+            var only = needed.Count == 1 ? needed[0] : null;
+            if (only == null)
+                notes = [.. notes.Select(DraftQuestion.Of)];
+            var names = NamesOf(menu);
+            var added = only == null ? null : await conditions.Add(menu.Id, row.OptionIndex, only.Quest, only.States, $"{names} - Show gossip option if quest {only.Quest} is {only.States}");
+            if (added is { NewRow: { } newRow })
+                notes.Add($"The query adds the row {newRow} to the conditions. The session of the editor can't keep it: keep the SQL when you need it later");
+            result.Add(new SniffCandidate
+            {
+                Id = $"gossip:condition:{menu.Id}:{row.OptionIndex}", Kind = Kind, Entry = menu.Entries.Min, Quest = only?.Quest, Notes = notes, Packets = [.. needed.SelectMany(n => new[] { n.HiddenAt, n.ShownAt }).Distinct().Take(SniffCandidate.MaxPackets)],
+                Confidence = only == null ? ExtractionConfidence.Low : ExtractionConfidence.Medium,
+                Title = $"Gossip option \"{option.Text}\" of {names} ({menu.Entries.Min}): everybody sees it in the database, in the sniff it depends on {(only == null ? "a quest" : await database.NamedQuest(only.Quest))}",
+                Details = new { menu = menu.Id, option = row.OptionIndex, quests = needed },
+                CreateQuery = added is { Query: var query } ? _ => Task.FromResult<IQuery?>(query) : null
+            });
+        }
     }
 
     /// <summary>A menu of the database which is probably the one of the sniff: newer clients gave many menus another number.</summary>

@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -36,4 +37,18 @@ public class OptionQuestsTests
 
     [Test]
     public void AfterTheReward() => Assert.That(Find([Window(10, false), Window(40, true)], Of(20, SniffEventType.QuestReward))[0].Stages, Is.EqualTo(new[] { QuestStage.Rewarded }));
+
+    [TestCase(10, 25, 60, QuestStates.Taken, Description = "nobody looked when it was done")]
+    [TestCase(10, 25, 40, QuestStates.Incomplete)]
+    [TestCase(25, 40, 60, QuestStates.Complete)]
+    public void TheConditionHasTheStatesOfTheQuest(int before, int shown, int after, QuestStates expected) =>
+        Assert.That(Find([Window(before, false), Window(shown, true), Window(after, false)], Of(20, SniffEventType.QuestAccept), Of(30, SniffEventType.QuestObjectivesComplete), Of(50, SniffEventType.QuestReward))[0].States,
+            Is.EqualTo(expected));
+
+    [Test]
+    public void TheQuestInTheLogExplainsItBetterThanManyFinishedOnes()
+    {
+        var finished = Enumerable.Range(1, 3).SelectMany(i => new[] { Of(10 + i, SniffEventType.QuestAccept, (uint)i, Stranger), Of(20 + i, SniffEventType.QuestReward, (uint)i, Stranger) });
+        Assert.That(Find([Window(5, false), Window(40, true)], [.. finished, Of(30, SniffEventType.QuestAccept, Quest, Stranger)]).Select(f => f.Quest), Is.EqualTo(new[] { Quest }));
+    }
 }

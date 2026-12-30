@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction;
 
@@ -18,10 +19,31 @@ public enum QuestStage
 /// <summary>A gossip option which was only shown while a quest was in some stages.</summary>
 /// <param name="Quest">on which it depends</param>
 /// <param name="Stages">in which it was shown</param>
+/// <param name="HiddenIn">in which the same menu came without it</param>
 /// <param name="ShownAt">the packet of a menu with it</param>
 /// <param name="HiddenAt">the packet of the same menu without it</param>
-public sealed record OptionQuest(uint Quest, IReadOnlyList<QuestStage> Stages, int ShownAt, int HiddenAt)
+public sealed record OptionQuest(uint Quest, IReadOnlyList<QuestStage> Stages, IReadOnlyList<QuestStage> HiddenIn, int ShownAt, int HiddenAt)
 {
+    /// <summary>For a condition. The player is seldom seen in all of them: when the option is there while the quest is taken, it is there until the reward, unless the sniff shows something else.</summary>
+    public QuestStates States
+    {
+        get
+        {
+            var states = Stages.Aggregate((QuestStates)0, (all, stage) => all | StateOf(stage));
+            if ((states & QuestStates.Taken) != 0)
+                states |= QuestStates.Taken & ~HiddenIn.Aggregate((QuestStates)0, (all, stage) => all | StateOf(stage));
+            return states;
+        }
+    }
+
+    private static QuestStates StateOf(QuestStage stage) => stage switch
+    {
+        QuestStage.NotTaken => QuestStates.NotTaken,
+        QuestStage.InProgress => QuestStates.Incomplete,
+        QuestStage.Done => QuestStates.Complete,
+        _ => QuestStates.Rewarded
+    };
+
     /// <summary>For a note, with the place of the name of the quest.</summary>
     public string Describe(string option, string quest)
     {
@@ -70,12 +92,16 @@ internal sealed class OptionQuests
         foreach (var (quest, steps) in StepsOf(events, talkers))
         {
             var with = shown[true].Select(w => steps.At(w.Packet)).Distinct().Order().ToList();
-            if (!shown[false].Any(w => with.Contains(steps.At(w.Packet))))
-                found.Add((new OptionQuest(quest, with, shown[true].First().Packet, shown[false].First().Packet), steps.IsOfTalker));
+            var without = shown[false].Select(w => steps.At(w.Packet)).Distinct().Order().ToList();
+            if (!with.Exists(without.Contains))
+                found.Add((new OptionQuest(quest, with, without, shown[true].First().Packet, shown[false].First().Packet), steps.IsOfTalker));
         }
         // the quests of who is talked to explain it better than what the player did meanwhile
         if (found.Exists(f => f.IsOfTalker))
             found.RemoveAll(f => !f.IsOfTalker);
+        // everything which was finished meanwhile would explain it as well: mostly an option is a step of the quest in the log
+        if (found.Count > MostExplanations)
+            found.RemoveAll(f => (f.Quest.States & ~QuestStates.Taken) != 0);
         return found.Count <= MostExplanations ? [.. found.Select(f => f.Quest)] : [];
     }
 
