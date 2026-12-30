@@ -128,7 +128,7 @@ public sealed class ReplayMovementSystem
     {
         float target = 0;
         if (placement.Moving && placement.Direction != MoveDirection.Forward && unit.CanTwist &&
-            obj.VehicleId.GetValueAt(clock.Time) == 0 && !obj.IsDead.GetValueAt(clock.Time) &&
+            obj.VehicleId.GetValueAt(clock.Time) == 0 && !obj.LooksDeadAt(clock.Time) &&
             !obj.IsSwimming.GetValueAt(clock.Time) && !obj.IsFlying.GetValueAt(clock.Time) && obj.AnimTier.GetValueAt(clock.Time) == 0 &&
             !(unit.Mount != null && scene.Get<ReplayAnimation>(index).Airborne))
             target = placement.Direction.GetBodyTurn();
@@ -209,7 +209,7 @@ public sealed class ReplayMovementSystem
             // A creature which stands and has somebody as its target looks at them: the game turns it on its own, the
             // server says nothing about it. Players turn themselves and say so.
             if (!placement.Moving && !ride.Riding && !ride.Changing && !ReplayScene.IsPlayer(scene.GetGuid(index)) &&
-                !obj.IsDead.GetValueAt(clock.Time))
+                !obj.LooksDeadAt(clock.Time))
             {
                 var aimed = obj.Target.GetValueAt(clock.Time);
                 if (!ReplayScene.IsNobody(aimed) && scene.Replay.AllObjects.TryGetValue(aimed, out var target) &&

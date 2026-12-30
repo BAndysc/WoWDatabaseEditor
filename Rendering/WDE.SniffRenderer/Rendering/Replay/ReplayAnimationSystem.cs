@@ -101,7 +101,7 @@ public sealed unsafe class ReplayAnimationSystem
             ref readonly var placement = ref scene.Get<ReplayPlacement>(index);
             var seat = vehicles.GetSeat(ride.Seat);
 
-            bool dead = obj.IsDead.GetValueAt(clock.Time);
+            bool dead = obj.LooksDeadAt(clock.Time);
             // one which is dead from the beginning is lying already
             if (dead && !animation.WasDead && clock.Steady && animation.LastSwing >= 0)
                 unit.OneShotAnimation = M2AnimationType.Death;
@@ -114,8 +114,7 @@ public sealed unsafe class ReplayAnimationSystem
             bool moving = placement.Moving;
             float speed = placement.Speed;
             var direction = placement.Direction;
-            if (ride.Riding && loop >= 0 && !ride.Changing && unit.Model is { } own &&
-                own.GetAnimationIndexByAnimationId(animationSystem.Resolve(own, (M2AnimationType)loop).animId) == null &&
+            if (ride.Riding && !ride.Changing && (MirrorsVehicle(seat) || HasNoAnimation(unit, loop)) &&
                 FindCarrier(obj, clock.Time) is >= 0 and var carrier)
             {
                 ref readonly var carried = ref scene.Get<ReplayPlacement>(carrier);
@@ -241,6 +240,13 @@ public sealed unsafe class ReplayAnimationSystem
         }
         return found;
     }
+
+    private static bool MirrorsVehicle(VehicleSeat* seat) =>
+        seat != null && seat->FlagsB.HasFlagFast(VehicleSeatFlagsB.MirrorsVehicleAnimation);
+
+    private bool HasNoAnimation(CreatureInstance unit, int animation) =>
+        animation >= 0 && unit.Model is { } model &&
+        model.GetAnimationIndexByAnimationId(animationSystem.Resolve(model, (M2AnimationType)animation).animId) == null;
 
     /// <returns>-1 when it does what it would do on the ground</returns>
     private int GetRideAnimation(in ReplayRide ride, VehicleSeat* seat)

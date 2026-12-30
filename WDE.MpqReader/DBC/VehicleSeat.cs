@@ -20,6 +20,13 @@ public enum VehicleSeatFlags : uint
     HasVehicleEnterAnimation = 0x400000
 }
 
+[Flags]
+public enum VehicleSeatFlagsB : uint
+{
+    /// <summary>The passenger does what the vehicle does: it walks when the vehicle walks</summary>
+    MirrorsVehicleAnimation = 0x10000
+}
+
 /// <summary>How a passenger gets to the seat or off it: a jump. Seconds and yards.</summary>
 public readonly record struct VehicleSeatJump(float Delay, float Speed, float Gravity, float MinDuration, float MaxDuration,
     float MinArcHeight, float MaxArcHeight);
@@ -28,6 +35,7 @@ public ref struct VehicleSeat
 {
     public readonly int Id;
     public readonly VehicleSeatFlags Flags;
+    public readonly VehicleSeatFlagsB FlagsB;
     /// <summary>Index into the client's list of seat points, not an M2 attachment id (-1 = none)</summary>
     public readonly int AttachmentId;
     public readonly Vector3 AttachmentOffset;
@@ -74,12 +82,14 @@ public ref struct VehicleSeat
         PassengerPitch = dbcIterator.GetFloat(30);
         PassengerRoll = dbcIterator.GetFloat(31);
         PassengerAttachmentId = dbcIterator.GetInt(32);
+        FlagsB = (VehicleSeatFlagsB)dbcIterator.GetUInt(45);
     }
 
     public VehicleSeat(IWdcIterator dbcIterator, GameFilesVersion version)
     {
         Id = dbcIterator.Id;
         Flags = (VehicleSeatFlags)dbcIterator.GetUInt("Flags");
+        FlagsB = (VehicleSeatFlagsB)dbcIterator.GetUInt("FlagsB");
         AttachmentId = dbcIterator.GetSByte("AttachmentID");
         AttachmentOffset = new Vector3(dbcIterator.GetFloat("AttachmentOffset", 0),
             dbcIterator.GetFloat("AttachmentOffset", 1),

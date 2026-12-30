@@ -132,6 +132,12 @@ public class SniffObject
             Rotation.Add(time, null);
     }
     public TimedValue<bool> IsDead { get; } = new();
+    /// <summary>It has health, but lies there like a corpse</summary>
+    public TimedValue<bool> FeignsDeath { get; } = new();
+
+    /// <summary>Does it lie there as if it were dead, whether it is or not?</summary>
+    public bool LooksDeadAt(long time) => IsDead.GetValueAt(time) || FeignsDeath.GetValueAt(time);
+
     /// <summary>0 of both = the sniff never said it</summary>
     public TimedValue<long> Health { get; } = new();
     public TimedValue<long> MaxHealth { get; } = new();
@@ -220,6 +226,7 @@ public class SniffObject
     {
         Chats.Add(0, default); // Add an empty chat message at the start to avoid issues with empty messages
         IsDead.Add(0, false);
+        FeignsDeath.Add(0, false);
         IsInCombat.Add(0, false);
         IsCastingSpell.Add(0, false);
         ChannelSpell.Add(0, 0);
