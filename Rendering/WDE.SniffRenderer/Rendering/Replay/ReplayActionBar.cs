@@ -1,12 +1,10 @@
 using Hexa.NET.ImGui;
-using TheEngine.Interfaces;
 using TheEngine.Managers;
 using TheMaths;
 using WDE.Common.Services;
 using WDE.Common.Utils;
 using WDE.MapRenderer.Managers;
 using WDE.MapSpawns.Rendering;
-using WDE.MpqReader.Structures;
 using Vector2 = System.Numerics.Vector2;
 using Vector4 = System.Numerics.Vector4;
 
@@ -34,7 +32,6 @@ public sealed class ReplayActionBar : IDisposable
     private static readonly Vector4 PressedFrame = new(1, 0.9f, 0.35f, 1);
     private static readonly Vector4 Shade = new(0, 0, 0, 0.68f);
     private static readonly Vector4 HealthColor = new(0.2f, 0.7f, 0.2f, 1);
-    private static readonly Vector4 PowerColor = new(0.85f, 0.7f, 0.15f, 1);
     private static readonly Vector4 TextColor = new(1, 1, 1, 1);
     private static readonly Vector4 KeyColor = new(0.85f, 0.85f, 0.85f, 1);
 
@@ -43,15 +40,16 @@ public sealed class ReplayActionBar : IDisposable
     private readonly IGameContext gameContext;
     private readonly ISpellButtonService spellButtons;
     private readonly Dictionary<uint, SpellButton> spells = new();
-    private readonly Dictionary<uint, ITexture> icons = new();
+    private readonly ReplaySpellIcons icons;
     private ActionBarCooldowns cooldowns;
     private bool disposed;
 
     /// <summary>Off = it is not drawn</summary>
     public bool Enabled = true;
 
-    public ReplayActionBar(ReplayScene scene, ReplayNames names, IGameContext gameContext, ISpellButtonService spellButtons)
+    public ReplayActionBar(ReplayScene scene, ReplayNames names, IGameContext gameContext, ISpellButtonService spellButtons, ReplaySpellIcons icons)
     {
+        this.icons = icons;
         this.scene = scene;
         this.names = names;
         this.gameContext = gameContext;
@@ -80,23 +78,6 @@ public sealed class ReplayActionBar : IDisposable
             if (button is { } known)
                 spells[spell] = known;
         cooldowns = new ActionBarCooldowns(scene.Replay, spells);
-
-        foreach (var (spell, button) in found)
-        {
-            FileId? file = button switch
-            {
-                { IconFile: { } path } => new FileId(path),
-                { IconFileId: > 0 and var id } => new FileId(id),
-                _ => (FileId?)null
-            };
-            if (file == null)
-                continue;
-            var icon = await gameContext.TextureManager.GetTexture(file, optional: true);
-            if (disposed)
-                return;
-            if (icon != gameContext.TextureManager.EmptyTexture)
-                icons[spell] = icon;
-        }
     }
 
     /// <summary>Draws the bar which the player has at the time of the replay.</summary>
@@ -175,7 +156,7 @@ public sealed class ReplayActionBar : IDisposable
         var size = new Vector2(width, line * BarHeight);
         if (DrawAmount(draw, unit.Health.GetValueAt(time), unit.MaxHealth.GetValueAt(time), HealthColor, at, size))
             at.Y += size.Y + line * Gap / 2;
-        DrawAmount(draw, unit.Power.GetValueAt(time), unit.MaxPower.GetValueAt(time), PowerColor, at, size);
+        DrawAmount(draw, unit.Power.GetValueAt(time), unit.MaxPower.GetValueAt(time), ReplayPowerColors.Of(unit.PowerKind.GetValueAt(time)), at, size);
     }
 
     private static bool DrawAmount(ImDrawListPtr draw, long amount, long of, Vector4 color, Vector2 at, Vector2 size)
@@ -189,7 +170,7 @@ public sealed class ReplayActionBar : IDisposable
 
     private unsafe void DrawButton(ImDrawListPtr draw, SniffActionButton button, SpellWait wait, bool pressed, long time, Vector2 from, Vector2 to, float line)
     {
-        if (icons.TryGetValue(button.Spell, out var icon))
+        if (icons.Find(button.Spell) is { } icon)
             draw.AddImage(new ImTextureRef(null, icon.Handle.ToRawIntPtr()), from, to);
         else
         {
@@ -258,6 +239,5 @@ public sealed class ReplayActionBar : IDisposable
     public void Dispose()
     {
         disposed = true;
-        icons.Clear();
     }
 }

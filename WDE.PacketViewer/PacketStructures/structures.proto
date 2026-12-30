@@ -113,6 +113,8 @@ message PacketHolder {
     PacketClientTextEmote clientTextEmote = 73;
     PacketExploration exploration = 74;
     PacketLearnedSpells learnedSpells = 75;
+    PacketHealthUpdate healthUpdate = 76;
+    PacketPowerUpdate powerUpdate = 77;
   }
 }
 
@@ -1290,4 +1292,20 @@ message PacketLearnedSpells {
   repeated uint32 spells = 1;
   // the client writes no line about it
   bool isSilent = 2;
+}
+
+// the server tells it without an update of the object
+message PacketHealthUpdate {
+  UniversalGuid unit = 1;
+  int64 health = 2;
+}
+
+message PowerAmount {
+  int32 type = 1;
+  int32 amount = 2;
+}
+
+message PacketPowerUpdate {
+  UniversalGuid unit = 1;
+  repeated PowerAmount powers = 2;
 }

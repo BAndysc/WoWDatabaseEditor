@@ -864,4 +864,54 @@ public class SniffReplayBuilderTests
         var replay = new SniffPackets { GameBuild = build }.Create(0, SniffPackets.Creature(299, 1), 100, 100, 10).Build();
         Assert.That(replay.HasMapInfo, Is.EqualTo(isKnown));
     }
+
+    private static Written.PacketUpdateObject UnitUpdate(Written.UniversalGuid guid, params (string Field, long Value)[] values)
+    {
+        var legacy = new Written.UpdateValuesLegacy();
+        foreach (var (field, value) in values)
+            legacy.Ints[field] = value;
+        return Told(guid, new() { Legacy = legacy });
+    }
+
+    private static long UnitBytes(int unitClass, int power) => (long)unitClass << 8 | (long)power << 24;
+
+    [Test]
+    public void OldClientsHaveAFieldForEachKindOfPower()
+    {
+        var druid = SniffPackets.Player(7);
+        var unit = new SniffPackets { GameBuild = 12340 }
+            .Create(0, druid, 100, 100, 10)
+            .Add(100, p => p.UpdateObject = UnitUpdate(druid, ("UNIT_FIELD_BYTES_0", UnitBytes(11, 0)), ("UNIT_FIELD_POWER1", 3000), ("UNIT_FIELD_MAXPOWER1", 4000), ("UNIT_FIELD_MAXPOWER4", 100)))
+            .Add(200, p => p.UpdateObject = UnitUpdate(druid, ("UNIT_FIELD_BYTES_0", UnitBytes(11, 3))))
+            .Add(300, p => p.PowerUpdate = new() { Unit = druid, Powers = { new Written.PowerAmount { Type = 3, Amount = 60 } } })
+            .Add(400, p => p.PowerUpdate = new() { Unit = druid, Powers = { new Written.PowerAmount { Type = 0, Amount = 3500 } } })
+            .Build().AllObjects.Values.Single(o => o.MaxPower.GetValueAt(150) > 0);
+        Assert.That((unit.PowerKind.GetValueAt(150), unit.Power.GetValueAt(150), unit.MaxPower.GetValueAt(150)), Is.EqualTo((UnitPowerKind.Mana, 3000, 4000)));
+        Assert.That((unit.PowerKind.GetValueAt(450), unit.Power.GetValueAt(450), unit.MaxPower.GetValueAt(450)), Is.EqualTo((UnitPowerKind.Energy, 60, 100)));
+    }
+
+    [Test]
+    public void NewClientsHaveThePowerOfTheClassFirst()
+    {
+        var warrior = SniffPackets.Creature(299, 1);
+        var unit = new SniffPackets { GameBuild = 26972 }
+            .Create(0, warrior, 100, 100, 10)
+            .Add(100, p => p.UpdateObject = UnitUpdate(warrior, ("UNIT_FIELD_BYTES_0", UnitBytes(1, 0)), ("UNIT_FIELD_DISPLAY_POWER", 1), ("UNIT_FIELD_POWER", 200), ("UNIT_FIELD_MAXPOWER", 1000)))
+            .Add(200, p => p.PowerUpdate = new() { Unit = warrior, Powers = { new Written.PowerAmount { Type = 1, Amount = 350 }, new Written.PowerAmount { Type = 4, Amount = 2 } } })
+            .Build().AllObjects.Values.Single(o => o.MaxPower.GetValueAt(150) > 0);
+        Assert.That((unit.PowerKind.GetValueAt(150), unit.Power.GetValueAt(150)), Is.EqualTo((UnitPowerKind.Rage, 200)));
+        Assert.That(unit.Power.GetValueAt(250), Is.EqualTo(350));
+    }
+
+    [Test]
+    public void HealthWhichIsToldAloneCounts()
+    {
+        var wolf = SniffPackets.Creature(299, 1);
+        var unit = new SniffPackets()
+            .Create(0, wolf, 100, 100, 10)
+            .Add(100, p => p.HealthUpdate = new() { Unit = wolf, Health = 40 })
+            .Add(200, p => p.HealthUpdate = new() { Unit = wolf, Health = 0 })
+            .Build().AllObjects.Values.First(o => o.Health.GetValueAt(150) > 0);
+        Assert.That((unit.Health.GetValueAt(150), unit.IsDead.GetValueAt(150), unit.IsDead.GetValueAt(250)), Is.EqualTo((40, false, true)));
+    }
 }

@@ -152,7 +152,9 @@ public class SniffObject
     public TimedValue<long> Health { get; } = new();
     public TimedValue<long> MaxHealth { get; } = new();
     public TimedValue<GameDefines.NpcFlags> NpcFlags { get; } = new();
-    /// <summary>The first kind of power of the unit, for a vehicle its energy</summary>
+    internal UnitPowers Powers;
+    public TimedValue<UnitPowerKind> PowerKind { get; } = new();
+    /// <summary>The power which the unit shows, for a vehicle mostly its energy</summary>
     public TimedValue<long> Power { get; } = new();
     public TimedValue<long> MaxPower { get; } = new();
     /// <summary>Whom the unit has as its target, e.g. whom it fights with</summary>

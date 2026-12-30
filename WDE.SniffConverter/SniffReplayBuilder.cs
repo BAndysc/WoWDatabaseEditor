@@ -289,6 +289,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.LevelUp or
         PacketHolder.KindOneofCase.Exploration or
         PacketHolder.KindOneofCase.LearnedSpells or
+        PacketHolder.KindOneofCase.HealthUpdate or
+        PacketHolder.KindOneofCase.PowerUpdate or
         PacketHolder.KindOneofCase.ClientTextEmote or
         PacketHolder.KindOneofCase.PlaySound or
         PacketHolder.KindOneofCase.PlayObjectSound or
@@ -685,6 +687,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             obj.VirtualItems.Add(time, default);
         obj.IsDead.Add(time, !values.TryGetInt(UpdateFields.UnitHealth, out _) && values.TryGetInt(UpdateFields.UnitMaxHealth, out _));
         obj.Health.Add(time, 0);
+        obj.Powers = default;
+        obj.PowerKind.Add(time, UnitPowerKind.Mana);
         obj.Power.Add(time, 0);
         obj.MaxPower.Add(time, 0);
         obj.NpcFlags.Add(time, GameDefines.NpcFlags.None);
@@ -844,10 +848,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         if (values.TryGetInt(UpdateFields.UnitMaxHealth, out var maxHealth))
             obj.MaxHealth.Add(time, maxHealth);
-        if (values.TryGetInt(UpdateFields.UnitPower, out var power))
-            obj.Power.Add(time, power);
-        if (values.TryGetInt(UpdateFields.UnitMaxPower, out var maxPower))
-            obj.MaxPower.Add(time, maxPower);
+        if (obj.Powers.Update(values, gameBuild))
+        {
+            obj.PowerKind.Add(time, obj.Powers.Kind);
+            obj.Power.Add(time, obj.Powers.Power);
+            obj.MaxPower.Add(time, obj.Powers.MaxPower);
+        }
         if (values.TryGetGuid(UpdateFields.UnitCreatedBy, out var creator))
             obj.CreatedBy = creator;
         if (values.TryGetGuid(UpdateFields.UnitTarget, out var target))
@@ -1782,6 +1788,29 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (!packet.IsSilent)
             foreach (var spell in packet.Spells.AsSpan())
                 reply.PlayerUpdates.AddEvent(time, PlayerUpdate.SpellLearned(basePacket.Number, spell));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketHealthUpdate packet)
+    {
+        if (TryGetObject(packet.Unit, out var unit))
+        {
+            var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+            unit.IsDead.Add(time, packet.Health == 0);
+            unit.Health.Add(time, packet.Health);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPowerUpdate packet)
+    {
+        if (TryGetObject(packet.Unit, out var unit))
+        {
+            var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+            foreach (ref readonly var power in packet.Powers.AsSpan())
+                if (unit.Powers.Update(power.Type, power.Amount))
+                    unit.Power.Add(time, unit.Powers.Power);
+        }
         return base.Process(in basePacket, in packet);
     }
 

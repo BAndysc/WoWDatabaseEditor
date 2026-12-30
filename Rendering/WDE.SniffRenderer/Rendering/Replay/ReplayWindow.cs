@@ -36,6 +36,7 @@ public sealed class ReplayWindow
     public ReplayQuestMarkSystem? QuestMarks { get; set; }
     public ReplayQuestMessages? QuestMessages { get; set; }
     public ReplayActionBar? ActionBar { get; set; }
+    public ReplayUnitFrames? UnitFrames { get; set; }
     public ReplayPointers? Pointers { get; set; }
     private static ReadOnlySpan<byte> SpellTargetsNames => "Nobody\0Player and selected\0Everybody\0"u8;
     private readonly ReplayDatabaseSpawns databaseSpawns;
@@ -254,6 +255,8 @@ public sealed class ReplayWindow
                 if (ImGui.Combo("Targets of spells"u8, ref shownTargets, SpellTargetsNames))
                     Pointers.SpellTargets = (SpellTargetsShown)shownTargets;
             }
+            if (UnitFrames != null)
+                ImGui.Checkbox("The player and its target at the corner"u8, ref UnitFrames.Enabled);
             if (ActionBar != null)
                 ImGui.Checkbox("Action bar of what the player steers"u8, ref ActionBar.Enabled);
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);

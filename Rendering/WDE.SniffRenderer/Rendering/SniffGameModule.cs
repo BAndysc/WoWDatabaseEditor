@@ -57,7 +57,10 @@ public class SniffGameModule : IGameModule
     private ReplayStatusSystem status = null!;
     private ReplayQuestMessages questMessages = null!;
     private readonly ISpellButtonService spellButtons;
+    private readonly IDbcSpellService clientSpells;
     private ReplayActionBar actionBar = null!;
+    private ReplaySpellIcons spellIcons = null!;
+    private ReplayUnitFrames unitFrames = null!;
     private ReplayPointers pointers = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly ISpawnsContainer spawnsContainer;
@@ -87,6 +90,7 @@ public class SniffGameModule : IGameModule
         ISpawnsContainer spawnsContainer,
         ReplacedSpawns replacedSpawns,
         ISpellButtonService spellButtons,
+        IDbcSpellService clientSpells,
         ReplayWindowPlaces windowPlaces,
         ReplayCameraOwner cameraOwner)
     {
@@ -94,6 +98,7 @@ public class SniffGameModule : IGameModule
         this.windowPlaces = windowPlaces;
         windowNumber = windowPlaces.Take(this);
         this.spellButtons = spellButtons;
+        this.clientSpells = clientSpells;
         this.spawnsContainer = spawnsContainer;
         this.replacedSpawns = replacedSpawns;
         this.eventAggregator = eventAggregator;
@@ -137,7 +142,9 @@ public class SniffGameModule : IGameModule
         status = new ReplayStatusSystem(scene, gameContext, names);
         questMessages = new ReplayQuestMessages(scene, names, gameContext.Engine.GameView);
         pointers = new ReplayPointers(scene, names, gameContext, spellService);
-        actionBar = new ReplayActionBar(scene, names, gameContext, spellButtons);
+        spellIcons = new ReplaySpellIcons(gameContext, spellButtons);
+        actionBar = new ReplayActionBar(scene, names, gameContext, spellButtons, spellIcons);
+        unitFrames = new ReplayUnitFrames(scene, names, status, spellIcons, clientSpells, gameContext, windowNumber);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext, cameraOwner);
         selectedPath = new ReplaySelectedPath(scene, vehicles, waypointEditorService, gameContext.UiManager);
@@ -152,6 +159,7 @@ public class SniffGameModule : IGameModule
         window.QuestMarks = questMarks;
         window.QuestMessages = questMessages;
         window.ActionBar = actionBar;
+        window.UnitFrames = unitFrames;
         window.Pointers = pointers;
         mapDots = new ReplayMapDots(scene, names, camera, selection);
         worldMapLayers.Add(mapDots);
@@ -442,6 +450,11 @@ public class SniffGameModule : IGameModule
             spellToShow = clickedInWorld;
         if (actionBar.Draw() is var clickedOnBar && clickedOnBar != 0)
             spellToShow = clickedOnBar;
+        var clickedOnFrames = unitFrames.Draw();
+        if (clickedOnFrames.Spell != 0)
+            spellToShow = clickedOnFrames.Spell;
+        if (clickedOnFrames.Unit >= 0)
+            selection.Select(clickedOnFrames.Unit);
         if (spellToShow != 0)
             eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(spellToShow);
         if (window.TakeRequestedSelection() is >= 0 and var requested)
@@ -492,6 +505,7 @@ public class SniffGameModule : IGameModule
         weather.Dispose();
         databaseSpawns.Dispose();
         actionBar.Dispose();
+        spellIcons.Dispose();
         spells.Dispose();
         scene.Dispose();
         gameContext.WorldManager.SetTerrainSwaps(null);
