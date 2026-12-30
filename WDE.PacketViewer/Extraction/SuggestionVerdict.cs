@@ -16,8 +16,26 @@ internal sealed class SuggestionVerdict
     /// <summary>Writing it would be wrong, e.g. a new spawn at the place: it is only told.</summary>
     public bool IsOnlyTold { get; private set; }
 
+    /// <summary>Why it is no new spawn, null = it can be one, or the reason is a special one.</summary>
+    public NoNewSpawn? NoNewSpawn { get; private set; }
+
     /// <summary>It is probably a spawn of the database, or of another suggestion: a new one would double it.</summary>
     public void IsKnown(string reason) => OnlyTell(reason);
+
+    /// <summary>It is no new spawn, like many others are not.</summary>
+    public void IsKnown(NoNewSpawn why, string reason)
+    {
+        // (a special reason tells more)
+        NoNewSpawn ??= IsOnlyTold ? null : why;
+        OnlyTell(reason);
+    }
+
+    /// <summary>Its home is somewhere else, and nothing tells where.</summary>
+    public void HasNoHome(NoNewSpawn why, string reason)
+    {
+        NoNewSpawn ??= IsOnlyTold ? null : why;
+        HasNoHome(reason);
+    }
 
     /// <summary>Its home is somewhere else, and nothing tells where.</summary>
     public void HasNoHome(string reason) => OnlyTell($"{reason}. Nothing is written for it, a spawn would stand on a random point of its way");

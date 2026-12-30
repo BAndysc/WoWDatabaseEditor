@@ -88,10 +88,10 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             if (wave.Count > 0)
                 verdict.HasNoHome($"{wave.Count} of them appeared on this very point (packets {wave.First(ShownItems.InNote, one => $"{one.First.FirstPacket}")}) soon after each other and went away: a wave, which a script or an event sends");
             else if (area == null && !hasPath && IsOnTheWay(place))
-                verdict.HasNoHome("It went away and no path was found: where it belongs is not known, or a script moves it");
+                verdict.HasNoHome(new NoNewSpawn(NoSpawnReason.OnTheWay), "It went away and no path was found: where it belongs is not known, or a script moves it");
             // (who was seen going around its home does not belong to a spawn far away from there)
             if (wave.Count == 0 && nearest is { } free && (area is not { } around || free.Yards <= around.Distance + WanderDistanceOf(item.Entry, free.Guid) + BesideArea))
-                verdict.IsKnown($"Probably the spawn {free.Guid}, {free.Distance}, which was not seen elsewhere");
+                verdict.IsKnown(new NoNewSpawn(NoSpawnReason.UnseenSpawn, free.Guid), $"Probably the spawn {free.Guid}, {free.Distance}, which was not seen elsewhere");
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
                 verdict.AtMost(ExtractionConfidence.Low, "The player escorted a creature of the entry: probably another player escorts this one");
         }
@@ -102,7 +102,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         else if (!hasPool && AppearedFor(place) is { } taken)
             verdict.AtMost(ExtractionConfidence.Medium, $"It appeared {taken.AfterMs.Seconds()} after another one of the entry was taken {taken.Yards:0} yd away: probably only some of the places have one at a time, then they need a pool");
         else if (!item.IsGameObject && nearest is { } wanderer && WanderDistanceOf(item.Entry, wanderer.Guid) is > 0 and var distance && wanderer.Yards <= distance + BesideArea)
-            verdict.IsKnown($"Probably the spawn {wanderer.Guid}, {wanderer.Yards:0} yd away, which was not seen elsewhere: in the database it wanders up to {distance:0} yd{(wanderer.Yards <= distance ? ", and gets near this place" : "")}. If it stands here, move it");
+            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.UnseenSpawn, wanderer.Guid), $"Probably the spawn {wanderer.Guid}, {wanderer.Yards:0} yd away, which was not seen elsewhere: in the database it wanders up to {distance:0} yd{(wanderer.Yards <= distance ? ", and gets near this place" : "")}. If it stands here, move it");
         // (an empty place of a node is nothing special)
         else if (!isNode && pool is not { IsOfSpot: true } && nearest is { } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
@@ -168,9 +168,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         if (verdict.IsDoubtful)
             return;
         if (respawns.Find(place) is { } earlier)
-            verdict.IsKnown($"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
+            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.Respawn, earlier.Guid), $"Probably the spawn {earlier.Guid}, {earlier.Yards:0} yd away, after a respawn: the two were never there at once");
         else if (crowds.Find(place) is { } crowd)
-            verdict.IsKnown($"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
+            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.EnoughInDatabase), $"The database has {crowd.InDatabase} of the entry around the place already, and never more than {crowd.AtOnce} were there at once: rather one of them at another point");
     }
 
     /// <param name="place">what was seen</param>
@@ -180,8 +180,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private async Task JudgeCreature(SeenPlace place, bool sharesSpot, bool hasHome, SuggestionVerdict verdict)
     {
         var item = place.Units[0];
-        if (!hasHome && place.IsOnlyOfFights)
-            verdict.AtMost(ExtractionConfidence.Low, "It was in a fight already when it came into sight: its home can be somewhere else");
+        // (who fights on the very spot of another spawn has not left its home yet)
+        if (!sharesSpot && !hasHome && place.IsOnlyOfFights)
+            JudgeFighter(place, verdict);
         if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (NextWaveAt(item) is { Count: > 0 } wave)
@@ -200,16 +201,16 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     }
 
     /// <summary>Hardly ever the place of a fight is a home. (2 % of them have a spawn of another database there, of the others 25 %)</summary>
-    /// <param name="place">what was seen</param>
-    /// <param name="fighters">gets it</param>
-    /// <returns>false = it is something else, or the only thing which is known about the entry</returns>
-    public bool IsFighter(SeenPlace place, SeenFighters fighters)
+    private void JudgeFighter(SeenPlace place, SuggestionVerdict verdict)
     {
+        const string fought = "It was in a fight already when it came into sight";
         var item = place.Units[0];
-        if (item.IsGameObject || !place.IsOnlyOfFights || !context.SpawnsOf(item).Any(s => s.Map == item.Map))
-            return false;
-        fighters.Add(place, Free.Of(place)?.Guid);
-        return true;
+        if (Free.Of(place) is { } free)
+            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.OnlyInFight, free.Guid), $"{fought}: probably the spawn {free.Guid}, {free.Distance}, which was not seen elsewhere");
+        else if (context.SpawnsOf(item).Any(s => s.Map == item.Map))
+            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.OnlyInFight), $"{fought}, and nobody saw its home: nothing is written for it. The entry has other spawns on the map, it can be one of them");
+        else
+            verdict.AtMost(ExtractionConfidence.Low, $"{fought}: its home can be somewhere else");
     }
 
     /// <returns>null = there are several of the entry</returns>

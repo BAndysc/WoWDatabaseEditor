@@ -77,7 +77,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
         var sources = new SourcePoints(places);
-        var fighters = new SeenFighters();
+        var noNewSpawns = new NoNewSpawns(Kind);
         uint previewIndex = 0;
         foreach (var place in places)
         {
@@ -100,12 +100,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
                     result.Add(await sharedSpots.Suggest(spot, spots));
                 continue;
             }
-            if (WanderArea.Of(place.Units) == null && knowledge.Doubts.IsFighter(place, fighters))
-                continue;
-            // each has its own: the previews of several can be run together
-            result.Add(await Suggest(context, place, knowledge, pools, previewIndex++));
+            // each has its own index: the previews of several can be run together
+            var (suggestion, noNewSpawn) = await Suggest(context, place, knowledge, pools, previewIndex++);
+            if (noNewSpawn is { } why)
+                noNewSpawns.Add(suggestion, place, why);
+            else
+                result.Add(suggestion);
         }
-        result.AddRange(fighters.Suggest(Kind));
+        result.AddRange(noNewSpawns.Suggest());
     }
 
     /// <summary>What is known about all spawns.</summary>
@@ -119,7 +121,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="Spots">where the database has another creature</param>
     private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
 
-    private async Task<SniffCandidate> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
+    private async Task<(SniffCandidate Suggestion, NoNewSpawn? Why)> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
         var (doubts, _, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
         var item = place.Units[0];
@@ -138,7 +140,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (walkedBefore != null)
             verdict.IsKnown($"It walks the path of the one of the suggestion at {walkedBefore.Position.X:0} {walkedBefore.Position.Y:0}, and the two were never seen at once: probably it is the same one");
         if (pool == null && !item.IsGameObject && !verdict.IsDoubtful && misplaced.Find(place) is { } moved && events.UsualOf(false, [moved.Spawn.Guid]).Count == 0)
-            return SuggestMove(place, moved);
+            return (SuggestMove(place, moved), null);
         var notes = verdict.Notes;
         if (item.Sightings.Any(s => s.Info.Spawned))
             notes.Add("It was also seen appearing (a respawn, or a script spawns it)");
@@ -149,13 +151,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
             notes.AddRange(newPaths.NotesOf(path, item.Entry));
         }
 
-        var (siblings, phases) = FindPhases(context, place, knowledge, await FindSiblings(context, place, usualRespawns, notes), spot, notes);
+        // (what a spawn would get tells nothing when none is written)
+        var notesOfRow = verdict.IsOnlyTold ? [] : notes;
+        var (siblings, phases) = FindPhases(context, place, knowledge, await FindSiblings(context, place, usualRespawns, notesOfRow), spot, notesOfRow);
         if (phases.Count > 1)
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
 
-        // (what a spawn would get tells nothing when none is written)
-        var row = await FindRow(context, place, area, path != null, siblings, verdict.IsOnlyTold ? [] : notes);
+        var row = await FindRow(context, place, area, path != null, siblings, notesOfRow);
         if (pool is { } found)
             notes.Add(found.Note);
         if (!verdict.IsOnlyTold && shared is null or { IsReplaced: false } && sharedSpots.NoteOfPartners(spots, item.IsGameObject, spot?.Entries ?? [item.Entry]) is { } partners)
@@ -168,7 +171,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             notes.Add(looks.NoteOf(look));
         var added = new NewSpawn(item, position, phases, row, pool, ofEvents, look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"),
             path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon));
-        return new SniffCandidate
+        var suggestion = new SniffCandidate
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, IsGameObject = item.IsGameObject, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = verdict.Confidence,
@@ -177,6 +180,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             CreateQuery = verdict.IsOnlyTold ? null : execute => writer.Write(added, execute ? null : previewIndex),
             Preview = SniffPreview.Spawn.Of(item, position, phases)
         };
+        return (suggestion, verdict.NoNewSpawn);
     }
 
     /// <summary>Whether another entry is at the same place.</summary>
