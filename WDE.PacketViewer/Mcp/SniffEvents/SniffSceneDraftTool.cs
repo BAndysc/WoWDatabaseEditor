@@ -116,7 +116,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             Timeline = [.. seen.Select(s => s.Describe(severalActors.Contains(s.Entry), spells.Value))],
             Drafts = drafts,
             OpenQuestions = questions.Count > 0 ? questions : null,
-            Notes = [.. scene.Notes.Where(n => !DraftQuestion.Is(n)).Distinct()],
+            Notes = [.. scene.Notes.Where(n => !DraftQuestion.Is(n)).Distinct(), .. drafts.Count > 0 ? (string[])[DraftNotes.ScoreIsNoProof] : []],
             Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyDoubts(),
             DraftProblems = problems.Count > 0 ? problems : null
         };
@@ -156,6 +156,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, trigger, spells.Value));
         notes.AddRange(SceneNotes.OfPlaces(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
+        // (without its target such a spell summons nobody, and nothing of the scene happens)
+        var summoning = scene.Content.Actors.Select(a => scene.Content.Objects[a]).Where(a => a is { Spawned: true, CreatedBySpell: > 0 }).Select(a => a.CreatedBySpell!.Value).Except(scene.Content.Casts);
+        notes.AddRange((await spellTargets.Value.NotesOf([scene.Sniff], summoning)).Select(n => DraftQuestion.Of($"A spell summons an actor, without this the scene never happens: {n}")));
         notes.AddRange(SceneNotes.OfLateActors(events, steps, scene.Content.Objects, spells.Value).Select(DraftQuestion.Of));
         notes.AddRange(SceneNotes.OfPlayer(events, scene.Actors, scene.Input.FromPacket, toPacket, Math.Max(scene.StartMs, trigger?.TimeMs ?? 0),
             steps.Select(s => s.Hit?.Spell).OfType<uint>().ToHashSet()));
