@@ -15,7 +15,6 @@ namespace WDE.SniffRenderer.Rendering;
 /// <summary>The window of the replay: its time, where the player is and what is known about the selected object.</summary>
 public sealed class ReplayWindow
 {
-    private const string UnknownName = "unknown";
     private const float Width = 430;
     private static readonly float[] SpeedPresets = { -1f, 0.25f, 0.5f, 1f, 2f, 4f, 8f };
     // made once: the texts of the buttons are the same in every frame
@@ -41,12 +40,12 @@ public sealed class ReplayWindow
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
     private readonly ICachedDatabaseProvider databaseProvider;
-    private readonly ISpellService spellService;
+    private readonly ReplayNames names;
     private readonly Dictionary<uint, string> phaseNames;
     private bool closeRequested;
 
     public ReplayWindow(FakeSniffDocumentViewModel sniffDocument, ReplayScene scene, ReplayCamera camera, ReplayDayTime dayTime, ReplayStatusSystem status, ReplayDatabaseSpawns databaseSpawns, ReplayTimeline timeline, IGameContext gameContext,
-        ICachedDatabaseProvider databaseProvider, ISpellService spellService)
+        ICachedDatabaseProvider databaseProvider, ReplayNames names)
     {
         this.sniffDocument = sniffDocument;
         this.scene = scene;
@@ -56,7 +55,7 @@ public sealed class ReplayWindow
         this.databaseSpawns = databaseSpawns;
         this.gameContext = gameContext;
         this.databaseProvider = databaseProvider;
-        this.spellService = spellService;
+        this.names = names;
         replay = scene.Replay;
         this.timeline = timeline;
         phaseNames = databaseProvider.GetPhaseNames()?.ToDictionary(x => x.Id, x => x.Name) ?? [];
@@ -350,8 +349,8 @@ public sealed class ReplayWindow
             {
                 var guid = scene.GetGuid(index);
                 nearbyLabels[index] = label = guid.Type is UniversalHighGuid.Player
-                    ? $"{GetName(guid)}##nearby{index}"
-                    : $"{GetName(guid)} ({replay.GetEntry(guid)})##nearby{index}";
+                    ? $"{names.Of(guid)}##nearby{index}"
+                    : $"{names.Of(guid)} ({replay.GetEntry(guid)})##nearby{index}";
             }
             if (ImGui.Selectable(label, index == selected, ImGuiSelectableFlags.AllowDoubleClick))
             {
@@ -373,13 +372,13 @@ public sealed class ReplayWindow
         ImGui.Begin("##HoveredUnitInfo"u8, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoInputs);
         var guid = scene.GetGuid(index);
         if (guid == replay.PlayerGuid)
-            ImGuiEx.Text($"{GetName(guid)} (the sniffing character)");
+            ImGuiEx.Text($"{names.Of(guid)} (the sniffing character)");
         else if (guid.Type is UniversalHighGuid.Player)
-            ImGuiEx.Text($"Player: {GetName(guid)}");
+            ImGuiEx.Text($"Player: {names.Of(guid)}");
         else if (ReplayScene.IsGameObject(guid))
-            ImGuiEx.Text($"Gameobject: {GetName(guid)} ({replay.GetEntry(guid)})");
+            ImGuiEx.Text($"Gameobject: {names.Of(guid)} ({replay.GetEntry(guid)})");
         else
-            ImGuiEx.Text($"Unit: {GetName(guid)} ({replay.GetEntry(guid)})");
+            ImGuiEx.Text($"Unit: {names.Of(guid)} ({replay.GetEntry(guid)})");
         var auras = scene.GetObject(index).Auras.GetValueAt(scene.Clock.Time);
         if (auras.Count > 0)
         {
@@ -395,10 +394,7 @@ public sealed class ReplayWindow
     {
         for (int i = 0; i < auras.Count; ++i)
         {
-            if ((spellService.Exists(auras[i]) ? spellService.GetName(auras[i]) : gameContext.DbcManager.GetSpellName(auras[i])) is { } auraName)
-                ImGuiEx.Text($" - {auraName} ({auras[i]})");
-            else
-                ImGuiEx.Text($" - {auras[i]} (unknown spell)");
+            ImGuiEx.Text($" - {names.OfSpell(auras[i])} ({auras[i]})");
             SpellClick(auras[i]);
         }
     }
@@ -472,7 +468,7 @@ public sealed class ReplayWindow
         var guid = scene.GetGuid(index);
         var obj = scene.GetObject(index);
         uint vehicleId = obj.VehicleId.GetValueAt(time);
-        string label = seat < 0 ? $"{GetName(guid)} ({replay.GetEntry(guid)})" : $"seat {seat}: {GetName(guid)} ({replay.GetEntry(guid)})";
+        string label = seat < 0 ? $"{names.Of(guid)} ({replay.GetEntry(guid)})" : $"seat {seat}: {names.Of(guid)} ({replay.GetEntry(guid)})";
         if (vehicleId != 0)
             label += $"  [vehicle {vehicleId}]";
         vehicleTree.Add((index, depth, seat));
@@ -508,21 +504,6 @@ public sealed class ReplayWindow
 
     /// <summary>The name of a player of the sniff, or of the creature or the gameobject in the database, else the
     /// one which the sniff has</summary>
-    public string GetName(UniversalGuid guid)
-    {
-        if (guid.Type is UniversalHighGuid.Player)
-            return replay.PlayerNames.GetValueOrDefault(guid) ?? "Player";
-        if (ReplayScene.IsGameObject(guid))
-        {
-            uint entry = replay.GetEntry(guid);
-            return databaseProvider.GetCachedGameObjectTemplate(entry)?.Name ?? replay.GameObjectNames.GetValueOrDefault(entry) ?? UnknownName;
-        }
-        uint creature = replay.GetEntry(guid);
-        return databaseProvider.GetCachedCreatureTemplate(creature)?.Name ?? replay.CreatureNames.GetValueOrDefault(creature) ?? UnknownName;
-    }
-
-    private string GetSpellName(uint spell) => (spellService.Exists(spell) ? spellService.GetName(spell) : gameContext.DbcManager.GetSpellName(spell)) ?? UnknownName;
-
     private int selectedGuidOf = -1;
     private string selectedGuid = "";
 
@@ -539,9 +520,9 @@ public sealed class ReplayWindow
         bool isGameObject = ReplayScene.IsGameObject(guid);
 
         if (guid.Type is UniversalHighGuid.Player)
-            ImGui.TextUnformatted(GetName(guid));
+            ImGui.TextUnformatted(names.Of(guid));
         else
-            ImGuiEx.Text($"{GetName(guid)} ({replay.GetEntry(guid)})");
+            ImGuiEx.Text($"{names.Of(guid)} ({replay.GetEntry(guid)})");
         // the text of the guid is made once for an object, not every frame
         if (selectedGuidOf != index)
         {
@@ -594,15 +575,15 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Came into sight {obj.SeenFrom.GetEntry(sighting).Value:0} yd from the player");
         var target = obj.Target.GetValueAt(time);
         if (!target.IsEmpty())
-            ImGuiEx.Text($"Target: {GetName(target)}");
+            ImGuiEx.Text($"Target: {names.Of(target)}");
         if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
         {
-            ImGuiEx.Text($"Keeps up: {GetSpellName(channel)} ({channel})");
+            ImGuiEx.Text($"Keeps up: {names.OfSpell(channel)} ({channel})");
             SpellClick(channel);
         }
         else if (status.GetCastAt(index, time) is { } cast)
         {
-            ImGuiEx.Text($"Casts: {GetSpellName(cast.Spell)} ({cast.Spell})");
+            ImGuiEx.Text($"Casts: {names.OfSpell(cast.Spell)} ({cast.Spell})");
             SpellClick(cast.Spell);
         }
         else if (obj.IsCastingSpell.GetValueAt(time))
@@ -624,12 +605,12 @@ public sealed class ReplayWindow
 
         var mount = obj.Mount.GetValueAt(time);
         if (mount.Creature != 0)
-            ImGuiEx.Text($"Mount: {databaseProvider.GetCachedCreatureTemplate(mount.Creature)?.Name ?? UnknownName} ({mount.Creature})");
+            ImGuiEx.Text($"Mount: {names.OfCreature(mount.Creature)} ({mount.Creature})");
         else if (mount.DisplayId != 0)
             ImGuiEx.Text($"Mount: display {mount.DisplayId}");
         var vehicle = obj.Vehicle.GetValueAt(time);
         if (!vehicle.Vehicle.IsEmpty())
-            ImGuiEx.Text($"Rides: {GetName(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
+            ImGuiEx.Text($"Rides: {names.Of(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
         if (obj.VehicleId.GetValueAt(time) is var vehicleId && vehicleId != 0)
             ImGuiEx.Text($"Is a vehicle: {vehicleId}");
         DrawVehicleTree(index, time);

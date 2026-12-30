@@ -36,7 +36,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
     }
 
     private readonly ReplayScene scene;
-    private readonly ReplayWindow window;
+    private readonly ReplayNames names;
     private readonly ReplayCamera camera;
     private readonly ReplaySelection selection;
     private FirstSeen[]? firstSeen;
@@ -49,12 +49,12 @@ public sealed class ReplayMapDots : IWorldMapLayer
     private int hoveredObject = -1;
     private bool hoveredObjectIsSeen;
 
-    public ReplayMapDots(ReplayScene scene, ReplayWindow window, ReplayCamera camera, ReplaySelection selection)
+    public ReplayMapDots(ReplayScene scene, ReplayNames names, ReplayCamera camera, ReplaySelection selection)
     {
         this.camera = camera;
         this.selection = selection;
         this.scene = scene;
-        this.window = window;
+        this.names = names;
     }
 
     /// <summary>Selects the object and goes to it. One which is not there now: to the time when it was seen first.</summary>
@@ -152,7 +152,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
             return description;
         (describedObject, describedAsSeen) = (index, isSeen);
         var guid = scene.GetGuid(index);
-        description = guid.Type is UniversalHighGuid.Player ? window.GetName(guid) : $"{window.GetName(guid)} ({scene.Replay.GetEntry(guid)})";
+        description = guid.Type is UniversalHighGuid.Player ? names.Of(guid) : $"{names.Of(guid)} ({scene.Replay.GetEntry(guid)})";
         if (!isSeen && scene.GetObject(index).Exists.FirstTimestamp is { } first)
             description += $"\nFirst seen at {TimeSpan.FromMilliseconds(first):h\\:mm\\:ss}, click to go there";
         return description;

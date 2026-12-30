@@ -49,8 +49,7 @@ public sealed class ReplayStatusSystem
     private readonly ReplayScene scene;
     private readonly IEntityManager entityManager;
     private readonly IUIManager ui;
-    private readonly ISpellService spellService;
-    private readonly DbcManager dbc;
+    private readonly ReplayNames names;
     // the casts with a cast time of each object, in the order of their start
     private readonly Dictionary<int, List<SniffSpellCast>> casts = new();
     // all the casts of each object which went off, in the order of their going
@@ -66,11 +65,10 @@ public sealed class ReplayStatusSystem
     /// <summary>Off = no names of units which have nothing to draw (triggers): a script can have a crowd of them in one place</summary>
     public bool ShowNamesOfUnseen = true;
 
-    public ReplayStatusSystem(ReplayScene scene, IGameContext gameContext, ISpellService spellService)
+    public ReplayStatusSystem(ReplayScene scene, IGameContext gameContext, ReplayNames names)
     {
         this.scene = scene;
-        this.spellService = spellService;
-        dbc = gameContext.DbcManager;
+        this.names = names;
         entityManager = gameContext.EntityManager;
         ui = gameContext.UiManager;
         gameView = gameContext.Engine.GameView;
@@ -112,11 +110,7 @@ public sealed class ReplayStatusSystem
     private string GetSpellName(uint spell)
     {
         if (!spellNames.TryGetValue(spell, out var name))
-        {
-            // one which the client's tables don't have (of another build, or only on the server) is told by its number
-            name = spellService.Exists(spell) ? spellService.GetName(spell) : dbc.GetSpellName(spell);
-            spellNames[spell] = name = string.IsNullOrEmpty(name) ? "Spell " + spell : name;
-        }
+            spellNames[spell] = name = names.OfSpell(spell);
         return name;
     }
 

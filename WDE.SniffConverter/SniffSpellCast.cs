@@ -8,6 +8,8 @@ public sealed class SniffSpellCast
 {
     public const long Never = -1;
 
+    /// <summary>The packet which begins it, 0 = not known</summary>
+    public int Packet;
     public uint Spell;
     public UniversalGuid Caster;
     public UniversalGuid Target;

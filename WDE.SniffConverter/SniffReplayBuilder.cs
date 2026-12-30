@@ -773,7 +773,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (packet.Data == null || !TryGetObject(packet.Data->Caster, out var obj))
             return false;
         spellCasts.Start(time, packet.Data->Caster, packet.Data->Spell, packet.Data->CastTime, packet.Data->TargetUnit,
-            packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null);
+            packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null).Packet = basePacket.Number;
         if (!spellService.Exists(packet.Data->Spell))
         {
             // if a spell doesn't exist in DBC, then the server will not send a spell go packet
@@ -793,6 +793,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var hitTargets = packet.Data->HitTargets.Count == 0 ? Array.Empty<UniversalGuid>() : packet.Data->HitTargets.AsSpan().ToArray();
         var cast = spellCasts.Go(time, packet.Data->Caster, packet.Data->Spell, packet.Data->TargetUnit,
             packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null, hitTargets);
+        if (cast.Packet == 0) // it had no start
+            cast.Packet = basePacket.Number;
         actors.Add(hitTargets);
         actors.Add(packet.Data->TargetUnit);
         cast.MissileTravelTime = packet.Data->MissileTravelTime ?? 0;

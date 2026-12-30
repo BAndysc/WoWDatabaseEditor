@@ -66,9 +66,6 @@ public sealed class ReplaySpellSystem : IDisposable
     private readonly SpellAreaSystem areas;
     private readonly M2EffectsManager effects;
     private readonly Entity[] areaEntities;
-    private readonly ReplayChatWindow chat;
-    private readonly ICachedDatabaseProvider databaseProvider;
-    private readonly ISpellService spellService;
     private readonly AnimKitStore animKits;
     // casts are taken in time order while the replay plays forward
     private readonly List<CastInProgress> castsInProgress = new();
@@ -79,12 +76,9 @@ public sealed class ReplaySpellSystem : IDisposable
     private int nextVisual;
     private int updates;
 
-    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext, ReplayChatWindow chat, ICachedDatabaseProvider databaseProvider, ISpellService spellService)
+    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext)
     {
         this.scene = scene;
-        this.chat = chat;
-        this.databaseProvider = databaseProvider;
-        this.spellService = spellService;
         animKits = gameContext.DbcManager.AnimKitStore;
         visuals = gameContext.SpellVisualManager;
         areas = gameContext.SpellAreas;
@@ -151,7 +145,6 @@ public sealed class ReplaySpellSystem : IDisposable
             var cast = casts[nextCast++];
             if (!clock.Steady)
                 continue;
-            WriteCast(cast);
             if (cast.Went && cast.GoTime <= clock.Time)
                 SpellWent(cast); // instant
             else if (cast.IsCastingAt(clock.Time))
@@ -340,17 +333,6 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             visuals.DrawChain(chain.Chain, from, to, new SpellVisualPoint(chain.From).Or(visual.MissileFrom), new SpellVisualPoint(chain.To).Or(visual.MissileTo), alpha, time / 1000.0);
         }
-    }
-
-    /// <summary>A line in the chat window about a spell which a creature starts to cast</summary>
-    private void WriteCast(SniffSpellCast cast)
-    {
-        if (!chat.ShowCasts || cast.Caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle or UniversalHighGuid.Pet))
-            return;
-        var caster = databaseProvider.GetCachedCreatureTemplate(cast.Caster.Entry)?.Name ??
-                     scene.Replay.CreatureNames.GetValueOrDefault(cast.Caster.Entry) ?? "Creature";
-        var spell = spellService.Exists(cast.Spell) ? spellService.GetName(cast.Spell) : null;
-        chat.AddCast($"{caster} ({cast.Caster.Entry}) casts {spell ?? "spell"} ({cast.Spell})", cast.Spell);
     }
 
     /// <summary>What who casts does as long as the kit is on them, -1 = the kit doesn't say</summary>

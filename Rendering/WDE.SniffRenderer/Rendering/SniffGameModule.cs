@@ -31,7 +31,8 @@ public class SniffGameModule : IGameModule
     private readonly IWorldInteractionService interaction;
     private readonly SniffReplayMcpBroker mcpBroker;
     private readonly SniffPathsWindow pathsWindow;
-    private readonly ReplayChatWindow chat = new();
+    private ReplayChatWindow chat = null!;
+    private ReplayNames names = null!;
 
     private RenderLayer renderLayer;
     private int shownMap = int.MinValue;
@@ -114,9 +115,12 @@ public class SniffGameModule : IGameModule
         gear = new ReplayGearSystem(scene, databaseProvider);
         animations = new ReplayAnimationSystem(scene, vehicles, gameContext.AnimationSystem, emoteStore, dbcManager.AnimKitStore, gameContext.ChunkManager);
         questMarks = new ReplayQuestMarkSystem(scene, gameContext.StatusIconsManager);
-        speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
-        spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
-        status = new ReplayStatusSystem(scene, gameContext, spellService);
+        names = new ReplayNames(scene.Replay, databaseProvider, spellService, dbcManager);
+        var journal = new ReplayJournal(scene.Replay, names);
+        chat = new ReplayChatWindow(journal, sniffDocument.HasPacketDocument);
+        speech = new ReplaySpeechSystem(scene, journal);
+        spells = new ReplaySpellSystem(scene, gameContext);
+        status = new ReplayStatusSystem(scene, gameContext, names);
         databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext);
         selectedPath = new ReplaySelectedPath(scene, vehicles, waypointEditorService, gameContext.UiManager);
@@ -125,11 +129,11 @@ public class SniffGameModule : IGameModule
         weather = new ReplayWeather(scene, gameContext.Weather, gameContext.DbcManager.WeatherStore);
         selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
         timeline = new ReplayTimeline(scene.Replay);
-        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, spellService);
+        window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, names);
         window.SelectedPath = selectedPath;
         window.VisibilityRing = visibilityRing;
         window.QuestMarks = questMarks;
-        mapDots = new ReplayMapDots(scene, window, camera, selection);
+        mapDots = new ReplayMapDots(scene, names, camera, selection);
         worldMapLayers.Add(mapDots);
         mcpBroker.Opened(this, sniffDocument.SniffName);
     }
@@ -255,7 +259,7 @@ public class SniffGameModule : IGameModule
             {
                 Guid = guid.ToHexString(),
                 Entry = scene.Replay.GetEntry(guid),
-                Name = window.GetName(guid),
+                Name = names.Of(guid),
                 IsGameObject = ReplayScene.IsGameObject(guid),
                 Distance = distance,
                 Position = [place.X, place.Y, place.Z],
@@ -289,19 +293,30 @@ public class SniffGameModule : IGameModule
         if (sniffDocument.TakeAskedMoment() is not { } moment)
             return;
 
+        ShowMoment(moment.Time, moment.Actor ?? default, goThere: true);
+    }
+
+    // who is nearer than this to the camera is seen from where it is
+    private const float SeenFromCamera = 80;
+
+    /// <param name="time">of the replay</param>
+    /// <param name="actor">who to select, empty = the player</param>
+    /// <param name="goThere">false = the camera stays when it is near enough to see it</param>
+    private void ShowMoment(long time, UniversalGuid actor, bool goThere)
+    {
         ref var clock = ref scene.Clock;
-        clock.Seek(moment.Time);
+        clock.Seek(time);
         clock.SetPlaying(false); // or the moment is over before it is seen
 
-        var index = moment.Actor is { } actor && actor != scene.Replay.PlayerGuid ? scene.IndexOf(actor) : -1;
+        var index = actor != scene.Replay.PlayerGuid ? scene.IndexOf(actor) : -1;
         selection.Select(index);
-        if (index >= 0 && scene.GetObject(index) is var obj && obj.ExistsAt(clock.Time))
-        {
+        bool isThere = index >= 0 && scene.GetObject(index).ExistsAt(clock.Time);
+        var place = isThere ? scene.GetPlaceAt(scene.GetObject(index), clock.Time) : camera.PlayerPlace ?? camera.PlaceToGoTo;
+        if (place is not { } goal || !goThere && scene.IsOnMap && Vector3.Distance(goal.XYZ(), gameContext.CameraManager.Position) < SeenFromCamera)
+            return;
+        if (isThere)
             camera.FollowsPlayer = false; // it would take the camera back
-            camera.GoTo(scene.GetPlaceAt(obj, clock.Time));
-        }
-        else if ((camera.PlayerPlace ?? camera.PlaceToGoTo) is { } place)
-            camera.GoTo(place);
+        camera.GoTo(goal);
     }
 
     /// <summary>sniff_replay_control: the same actions as the replay window's buttons.</summary>
@@ -373,12 +388,12 @@ public class SniffGameModule : IGameModule
                 FarVisibilityRange = visibilityRing.FarRange > 0 ? visibilityRing.FarRange : null,
                 SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
                 SelectedEntry = selected.HasValue ? scene.Replay.GetEntry(selectedGuid) : null,
-                SelectedName = selected.HasValue ? window.GetName(selectedGuid) : null,
+                SelectedName = selected.HasValue ? names.Of(selectedGuid) : null,
                 SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null,
                 SelectedHealth = selectedMaxHealth > 0 ? selectedObject!.Health.GetValueAt(clock.Time) : null,
                 SelectedMaxHealth = selectedMaxHealth > 0 ? selectedMaxHealth : null,
                 SelectedTargetGuid = selectedTarget.IsEmpty() ? null : selectedTarget.ToHexString(),
-                SelectedTargetName = selectedTarget.IsEmpty() ? null : window.GetName(selectedTarget),
+                SelectedTargetName = selectedTarget.IsEmpty() ? null : names.Of(selectedTarget),
                 SelectedAnimation = shownSelected != null ? scene.Get<ReplayAnimation>(selection.Selected).Current.ToString() : null,
                 SelectedAnimationPlayed = shownSelected is { Model: { } shownModel }
                     ? ((WDE.MpqReader.Structures.M2AnimationType)gameContext.AnimationSystem.Resolve(shownModel, scene.Get<ReplayAnimation>(selection.Selected).Current).animId).ToString() : null,
@@ -404,10 +419,30 @@ public class SniffGameModule : IGameModule
             selection.Select(requested);
         if (selection.Hovered >= 0)
             window.DrawTooltip(selection.Hovered);
-        chat.RenderGUI();
-        if (chat.TakeRequestedSpell() is var clickedInChat && clickedInChat != 0)
-            eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(clickedInChat);
+        chat.RenderGUI(scene.Clock.Time);
+        if (chat.TakeRequest() is { } request)
+            Do(in request);
         pathsWindow.RenderGUI();
+    }
+
+    private void Do(in ReplayChatRequest request)
+    {
+        var line = request.Line;
+        switch (request.Action)
+        {
+            case ReplayChatAction.GoToMoment:
+                ShowMoment(line.Time, line.Actor, goThere: false);
+                break;
+            case ReplayChatAction.GoToActor:
+                ShowMoment(line.Time, line.Actor, goThere: true);
+                break;
+            case ReplayChatAction.ShowPacket:
+                sniffDocument.ShowPacket(line.Packet);
+                break;
+            case ReplayChatAction.ShowSpell:
+                eventAggregator.GetEvent<WDE.Common.Events.ShowSpellInfoEvent>().Publish(line.Spell);
+                break;
+        }
     }
 
     public IEnumerable<(string, ICommand, object?)>? GenerateContextMenu() => selection.GenerateContextMenu();

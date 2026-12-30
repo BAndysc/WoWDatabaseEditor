@@ -1,52 +1,94 @@
 using Hexa.NET.ImGui;
-using WDE.Common.Database;
+using TheEngine;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.SniffRenderer.Rendering;
 
-/// <summary>Everything that was said, what the player did and, when asked for, which spells creatures cast.</summary>
+public enum ReplayChatAction
+{
+    /// <summary>The replay goes to the time of the line, and selects who did it</summary>
+    GoToMoment,
+    ShowPacket,
+    GoToActor,
+    ShowSpell
+}
+
+/// <summary>What the user wants with a line of the chat window</summary>
+public readonly record struct ReplayChatRequest(ReplayChatAction Action, JournalLine Line);
+
+/// <summary>Everything that was said, what the player did and, when asked for, which spells creatures cast. Each line is a
+/// link to its moment. What is said later than the time of the replay is grey.</summary>
 public sealed class ReplayChatWindow
 {
     public const float Height = 200;
-    private static readonly System.Numerics.Vector4 CastColor = new(0.55f, 0.75f, 1f, 1);
+    private const int MaxFilterLength = 128;
+    private const float LaterOpacity = 0.4f;
+    private const float SearchWidth = 130;
+    private const string LineMenu = "##chatLineMenu";
 
-    // a long fight with the casts shown writes thousands of lines, and all which are kept are laid out in every frame
-    private const int MaxMessages = 1500;
+    private readonly ReplayJournal journal;
+    private readonly bool hasPacketDocument;
+    private readonly ChatLineLayout layout = new();
+    private readonly Func<int, bool> isShown;
+    private readonly Func<int, float> heightOf;
+    private ReplayChatRequest? request;
 
-    private readonly List<(System.Numerics.Vector4 Color, string Text, uint Spell)> messages = new();
-    private uint requestedSpell;
+    // the lines which were cleared, and the last one which the replay came to
+    private int cleared = -1;
+    private int reached = -1;
+    private int current = -1;
+    private bool scrollToCurrent;
+    private int menuLine = -1;
 
-    /// <summary>The spell whose line was clicked since the last call, 0 = none</summary>
-    public uint TakeRequestedSpell()
+    // what the layout was made for
+    private float layoutWidth;
+    private bool isOutdated = true;
+
+    private bool showCasts;
+    private bool showLater;
+    private string filter = "";
+
+    public ReplayChatWindow(ReplayJournal journal, bool hasPacketDocument)
     {
-        uint spell = requestedSpell;
-        requestedSpell = 0;
-        return spell;
-    }
-    private bool scrollToBottom;
-
-    /// <summary>Casts of creatures are written too. A fight has many: it is off until the user wants them.</summary>
-    public bool ShowCasts;
-
-    public void Clear() => messages.Clear();
-
-    public void AddMessage(CreatureTextType type, string text) => Add(type.GetTextColor(), text);
-
-    public void AddCast(string text, uint spell)
-    {
-        if (ShowCasts)
-            Add(CastColor, text, spell);
-    }
-
-    private void Add(System.Numerics.Vector4 color, string text, uint spell = 0)
-    {
-        if (messages.Count >= MaxMessages)
-            messages.RemoveRange(0, MaxMessages / 4);
-        messages.Add((color, text, spell));
-        scrollToBottom = true; // scrolled in the next frame
+        this.journal = journal;
+        this.hasPacketDocument = hasPacketDocument;
+        isShown = IsShown;
+        heightOf = HeightOf;
     }
 
-    public void RenderGUI()
+    /// <summary>What the user asked for since the last call</summary>
+    public ReplayChatRequest? TakeRequest()
     {
+        var taken = request;
+        request = null;
+        return taken;
+    }
+
+    private bool IsShown(int line) =>
+        (showCasts || journal[line].Kind != JournalLineKind.Cast) &&
+        (filter.Length == 0 || journal.GetText(line).Contains(filter, StringComparison.OrdinalIgnoreCase));
+
+    private float HeightOf(int line) => ImGui.CalcTextSize(journal.GetText(line), false, layoutWidth).Y + ImGui.GetStyle().ItemSpacing.Y;
+
+    private void MoveTo(long time)
+    {
+        int now = journal.LastUntil(time);
+        if (now == current)
+            return;
+        current = now;
+        scrollToCurrent = true;
+        reached = Math.Max(reached, now);
+        if (now < cleared) // what was cleared is said again
+        {
+            cleared = now;
+            isOutdated = true;
+        }
+    }
+
+    public void RenderGUI(long time)
+    {
+        MoveTo(time);
+
         ImGui.SetNextWindowSize(new System.Numerics.Vector2(420, Height), ImGuiCond.FirstUseEver);
         // lower left corner of the view, above the hint bar, under the Sniff Replay window (the right edge
         // belongs to the spawn inspector)
@@ -56,39 +98,130 @@ public sealed class ReplayChatWindow
 
         if (ImGui.Begin("Chat"u8))
         {
-            ImGui.Checkbox("Spells which creatures cast"u8, ref ShowCasts);
-            RenderClearButton();
+            RenderToolbar();
             ImGui.BeginChild("ScrollRegion"u8, new System.Numerics.Vector2(0, 0), ImGuiChildFlags.None, ImGuiWindowFlags.AlwaysVerticalScrollbar);
-            ImGui.PushTextWrapPos(0);
-            foreach (var (color, text, spell) in messages)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, color);
-                ImGui.TextUnformatted(text);
-                ImGui.PopStyleColor();
-                // a line about a spell is a link to its page
-                if (spell != 0 && ImGui.IsItemHovered())
-                {
-                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    var min = ImGui.GetItemRectMin();
-                    var max = ImGui.GetItemRectMax();
-                    ImGui.GetWindowDrawList().AddLine(new System.Numerics.Vector2(min.X, max.Y), max, ImGui.GetColorU32(color), 1);
-                    if (ImGui.IsItemClicked())
-                        requestedSpell = spell;
-                }
-            }
-            ImGui.PopTextWrapPos();
-
-            if (scrollToBottom)
-            {
-                ImGui.SetScrollHereY(1.0f); // 1.0 == bottom
-                scrollToBottom = false;
-            }
+            RenderLines();
+            RenderMenu();
             ImGui.EndChild();
         }
         ImGui.End();
     }
 
-    /// <summary>At the right edge of the line of the checkbox, next to it when the window is narrow.</summary>
+    private void RenderToolbar()
+    {
+        ImGui.SetNextItemWidth(SearchWidth);
+        isOutdated |= ImGui.InputTextWithHint("##chatFilter"u8, "Search"u8, ref filter, MaxFilterLength);
+        ImGui.SameLine();
+        isOutdated |= ImGui.Checkbox("Casts"u8, ref showCasts);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Spells which creatures cast too"u8);
+        ImGui.SameLine();
+        isOutdated |= ImGui.Checkbox("Later"u8, ref showLater);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The whole sniff, also what is still to come"u8);
+        RenderClearButton();
+    }
+
+    private void RenderLines()
+    {
+        float width = ImGui.GetContentRegionAvail().X;
+        if (isOutdated || width != layoutWidth)
+        {
+            layoutWidth = width;
+            layout.Reset(cleared + 1);
+            isOutdated = false;
+            scrollToCurrent = true;
+        }
+        layout.Extend(showLater ? journal.Count - 1 : reached, isShown, heightOf);
+
+        if (scrollToCurrent)
+        {
+            scrollToCurrent = false;
+            ScrollTo(layout.LastRowUntil(current));
+        }
+
+        ImGui.PushTextWrapPos(0);
+        float top = ImGui.GetScrollY(), bottom = top + ImGui.GetWindowHeight();
+        for (int row = layout.RowAt(top); row < layout.Count && layout.TopOf(row) < bottom; ++row)
+        {
+            ImGui.SetCursorPosY(layout.TopOf(row));
+            RenderLine(layout.LineAt(row));
+        }
+        ImGui.PopTextWrapPos();
+        // so that the bar knows how much there is to scroll
+        ImGui.SetCursorPosY(layout.Height);
+        ImGui.Dummy(default);
+    }
+
+    private void ScrollTo(int row)
+    {
+        if (row < 0)
+            return;
+        float view = ImGui.GetWindowHeight();
+        float scroll = ImGui.GetScrollY();
+        if (layout.TopOf(row) < scroll || layout.BottomOf(row) > scroll + view)
+            ImGui.SetScrollY(Math.Max(0, layout.BottomOf(row) - view));
+    }
+
+    private void RenderLine(int index)
+    {
+        var line = journal[index];
+        var color = line.Color;
+        if (index > current)
+            color.W *= LaterOpacity;
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextUnformatted(journal.GetText(index));
+        ImGui.PopStyleColor();
+        if (!ImGui.IsItemHovered())
+            return;
+
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        ImGui.GetWindowDrawList().AddLine(new System.Numerics.Vector2(min.X, max.Y), max, ImGui.GetColorU32(color), 1);
+        ImGui.BeginTooltip();
+        ImGuiEx.Text($"{TimeSpan.FromMilliseconds(line.Time):hh\\:mm\\:ss\\.fff}, packet #{line.Packet}");
+        ImGui.TextDisabled("Click: the replay goes there. Right click: more"u8);
+        ImGui.EndTooltip();
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            request = new ReplayChatRequest(ReplayChatAction.GoToMoment, line);
+        else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        {
+            menuLine = index;
+            ImGui.OpenPopup(LineMenu);
+        }
+    }
+
+    private void RenderMenu()
+    {
+        if (!ImGui.BeginPopup(LineMenu))
+            return;
+        var line = journal[menuLine];
+        RenderMenuItem("Go to this moment"u8, ReplayChatAction.GoToMoment, in line);
+        if (!line.Actor.IsEmpty())
+            RenderMenuItem("Go to who did it"u8, ReplayChatAction.GoToActor, in line);
+        if (hasPacketDocument && line.Packet != 0)
+            RenderMenuItem("Show in the sniff"u8, ReplayChatAction.ShowPacket, in line);
+        if (line.Spell != 0)
+            RenderMenuItem("Open the spell"u8, ReplayChatAction.ShowSpell, in line);
+        if (ImGui.MenuItem("Copy the text"u8))
+            ImGui.SetClipboardText(journal.GetText(menuLine));
+        ImGui.EndPopup();
+    }
+
+    private void RenderMenuItem(ReadOnlySpan<byte> label, ReplayChatAction action, in JournalLine line)
+    {
+        if (ImGui.MenuItem(label))
+            request = new ReplayChatRequest(action, line);
+    }
+
+    private void Clear()
+    {
+        cleared = reached = current;
+        isOutdated = true;
+    }
+
+    /// <summary>At the right edge of the toolbar, next to the rest of it when the window is narrow.</summary>
     private void RenderClearButton()
     {
         var label = "Clear"u8;
@@ -97,7 +230,7 @@ public sealed class ReplayChatWindow
         float free = ImGui.GetContentRegionAvail().X - width;
         if (free > 0)
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + free);
-        ImGui.BeginDisabled(messages.Count == 0);
+        ImGui.BeginDisabled(layout.Count == 0);
         if (ImGui.Button(label))
             Clear();
         ImGui.EndDisabled();
