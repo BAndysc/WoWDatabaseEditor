@@ -59,6 +59,8 @@ public sealed class PatrolPath
 {
     public required PatrolShape Shape { get; init; }
     public required ExtractionConfidence Confidence { get; init; }
+    /// <summary>It goes back and forth, but only one of the ends was seen.</summary>
+    public bool HasUnseenEnd { get; init; }
     /// <summary>One lap. After the last point the unit goes to the first one.</summary>
     public required List<TrackPoint> Points { get; init; }
     public required string Reason { get; init; }

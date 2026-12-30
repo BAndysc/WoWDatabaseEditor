@@ -170,6 +170,15 @@ public class PatrolPathFinderTests
             Assert.That(path.Length, Is.EqualTo(lap).Within(6), string.Join("; ", path.Points));
     }
 
+    [Test]
+    public void SeveralLapsAreNotOne()
+    {
+        // two laps, the second one a bit too far beside the first one, and a third one which begins on the first one again
+        static IEnumerable<TrackPoint> Lap(float beside) => Square.Select(p => new TrackPoint(p * (1 + beside / 20)));
+        var path = PatrolPathFinder.Find(new[] { Track([.. Lap(0), .. Lap(2), new TrackPoint(Square[0]), new TrackPoint(new Vector3(15, 0, 0))]) })!;
+        Assert.That(path.Shape == PatrolShape.Loop && path.Length > 250, Is.False, $"{path.Reason}, {path.Length}");
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void TheWayToThePathIsNoPartOfIt(bool isReversed)

@@ -63,10 +63,11 @@ public class PatrolExtractor : ISniffCandidateExtractor
         // spawns whose creature was only seen elsewhere on its path
         var given = new HashSet<uint>();
         var boarded = context.Sniffs.SelectMany(s => s.Events).Where(e => e is { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Target: not null }).Select(e => e.Target!).ToHashSet();
-        foreach (var group in walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString))
+        var groups = walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString).Select(g => g.ToList()).ToList();
+        var routes = new SharedRoutes(groups);
+        foreach (var units in groups)
         {
             token.ThrowIfCancellationRequested();
-            var units = group.ToList();
             if (PatrolPathFinder.Find(units) is not { } path)
                 continue;
 
@@ -77,13 +78,14 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (path.Shape == PatrolShape.Partial && (context.WalksForPlayer(units[0].Entry) || path.IsRun && units.TrueForAll(Visitors.Left) || units.TrueForAll(GotOffVehicle) || units.TrueForAll(u => boarded.Contains(u.GuidString))))
                 continue;
 
-            var walker = new Walker(units, path);
+            var shared = routes.Close(units, path);
+            var walker = new Walker(units, shared?.Path ?? path) { SharedWith = shared?.Others ?? 0 };
             if (walker.Unit.DatabaseCreature is { } spawn)
             {
                 if (!inFormation.Contains(spawn.Guid) && await OfSpawn(context, walker, spawn, stops, walkTogether) is { } candidate)
                     result.Add(candidate);
             }
-            else if (path is { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } && WalkedSpawns.Find(context, walker.Unit, path).Find(s => !given.Contains(s.Guid)) is { } onPath)
+            else if (walker.Path is { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } && WalkedSpawns.Find(context, walker.Unit, walker.Path).Find(s => !given.Contains(s.Guid)) is { } onPath)
             {
                 given.Add(onPath.Guid);
                 if (await OfSpawn(context, walker, onPath, stops, walkTogether) is { } candidate)
@@ -156,6 +158,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private async Task Judge(SniffExtractionContext context, Walker walker, ICreature spawn, bool hasPath, PathStopReader stops, SpawnFormations walkTogether, SuggestionVerdict verdict)
     {
         var path = walker.Path;
+        if (walker.SharedWith > 0)
+            verdict.AtMost(ExtractionConfidence.Medium, $"This one was only seen on a part of the path. {walker.SharedWith} {(walker.SharedWith == 1 ? "other" : "others")} of the entry went the same way and showed the rest");
         if (walker.Unit.DatabaseGuid != spawn.Guid)
             verdict.AtMost(ExtractionConfidence.Medium, $"The creature was seen far from all spawns, but the spawn {spawn.Guid} stands on its path and was not seen: it gets the path");
         else if (PathOwner.WhoStandsThere(context.Sniffs, context.Creatures, spawn.Guid, walker.Units) is { } standing)
@@ -293,6 +297,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         public List<SniffedObject> Units => units;
         public SniffedObject Unit => units[0];
         public PatrolPath Path => path;
+        /// <summary>So many others showed the parts of the path on which this one was not seen.</summary>
+        public int SharedWith { get; init; }
         public string Name { get; } = $"{units[0].Name ?? "creature"} ({units[0].Entry})";
         public List<string> Guids { get; } = units.Select(u => u.GuidString).ToList();
         public List<int> Packets { get; } = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList();

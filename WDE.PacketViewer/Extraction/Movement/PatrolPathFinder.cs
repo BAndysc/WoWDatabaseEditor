@@ -126,7 +126,7 @@ public static partial class PatrolPathFinder
         var speed = speeds.Count > 0 ? speeds[speeds.Count / 2] : 0;
 
         var observed = tracks.ConvertAll(t => new Observation(t));
-        PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason, MovementTrack? cyclic = null)
+        PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason, MovementTrack? cyclic = null, bool hasUnseenEnd = false)
         {
             // (each point of a closed spline bends the curve: none is left out)
             if (cyclic == null)
@@ -140,6 +140,7 @@ public static partial class PatrolPathFinder
             return new PatrolPath
             {
                 IsWandering = canWander && Extent(lap.Select(p => p.Position).ToArray()) <= WanderYards,
+                HasUnseenEnd = hasUnseenEnd,
                 Shape = shape, Confidence = confidence < limit ? confidence : limit, Points = lap, Length = length,
                 Laps = cyclic == null ? evidence.Laps : null, Share = cyclic == null ? (int)MathF.Round(evidence.Fit * 100) : null, IsCyclic = cyclic != null, Flies = cyclic is { Flies: true }, IsSmooth = cyclic != null || tracks.Sum(t => t.Curves) > tracks.Sum(t => t.Lines), Speed = cyclic is { MoveSeconds: > 0 } ? length / cyclic.MoveSeconds : speed,
                 Reason = cyclic != null ? reason : $"{reason}; {evidence.Fit * 100:0}% of the seen movement is on this path, {evidence.Laps:0.0} laps walked" + (canWander ? ". It turned to ever new places: it can wander around as well" : "")
@@ -169,7 +170,7 @@ public static partial class PatrolPathFinder
 
         void Consider(FoundLap found)
         {
-            var path = Result(found.Shape, found.Confidence, found.Points, found.Reason);
+            var path = Result(found.Shape, found.Confidence, found.Points, found.Reason, hasUnseenEnd: found.Half != null);
             // (one which can't get to its goal is set back again and again)
             if (path.Points.Count >= 2 && Extent([.. path.Points.Select(p => p.Position)]) >= MinExtent && !IsShuffling(path) && (best == null || path.Confidence > best.Confidence ||
                                           path.Confidence == best.Confidence && path.Length > best.Length))
@@ -193,6 +194,9 @@ public static partial class PatrolPathFinder
             var from = n - lag - matched;
             // (a loop seen in parts closes when the last part goes along the beginning of the first one: that is enough of a long lap)
             if (matched * step < (from == 0 ? MinOverlap : Math.Max(MinOverlap, MinRepeatedPart * lag * step)))
+                continue;
+            // (several laps which are not close enough to each other to see the period)
+            if (matched < (ManyLaps - 1) * lag && GoesOverItself(samples.AsSpan(from, lag), step))
                 continue;
             // a unit standing in a small circle has every period
             if (Extent(samples.AsSpan(from, lag)) < MinExtent)
@@ -233,6 +237,23 @@ public static partial class PatrolPathFinder
         return walk.Length >= MinPartYards
             ? new FoundLap(PatrolShape.Partial, ExtractionConfidence.Low, walk.Cut(0, walk.Length), "only a part was seen: the unit was not seen coming back")
             : null;
+    }
+
+    /// <summary>Most of the way was gone at another time as well, to the same side.</summary>
+    private static bool GoesOverItself(ReadOnlySpan<Vector3> samples, float step)
+    {
+        var apart = (int)(MinOverlap / step);
+        var ahead = Math.Max(1, apart / 2);
+        var again = 0;
+        for (int i = 0; i < samples.Length; ++i)
+            for (int j = 0; j < samples.Length; ++j)
+                if (Math.Abs(i - j) > apart && samples.Length - Math.Abs(i - j) > apart && Near(samples[i], samples[j])
+                    && Near(samples[(i + ahead) % samples.Length], samples[(j + ahead) % samples.Length]))
+                {
+                    ++again;
+                    break;
+                }
+        return again * 2 > samples.Length;
     }
 
     /// <summary>A unit comes to its path from beside it, e.g. after a fight, walks to the end of the path and turns: until there it is not
