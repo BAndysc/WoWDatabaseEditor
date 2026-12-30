@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.DBC;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
@@ -26,11 +27,13 @@ public class CombatExtractor : ISniffCandidateExtractor
     private readonly CombatObserver observer;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly SpellsWithoutScript withoutScript;
+    private readonly FightStarts fightStarts;
 
     public CombatExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptDraftWriter> writers,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, SpellsWithoutScript withoutScript)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, SpellsWithoutScript withoutScript, IFactionTemplateStore factions)
     {
         this.withoutScript = withoutScript;
+        fightStarts = new FightStarts(factions, database);
         this.database = database;
         this.spells = spells;
         this.writers = writers.ToList();
@@ -106,6 +109,8 @@ public class CombatExtractor : ISniffCandidateExtractor
         await AddQuestsOfDeaths(context, record, notes);
         if (await withoutScript.NoteOf(combat.Select(s => s.Spell)) is { } idle)
             notes.Add(idle);
+        if (casts.Count > 0 && fightStarts.NoteOf(template, record.TargetEntries.Values.SelectMany(creatures => creatures)) is { } starts)
+            notes.Add(starts);
         var lines = others.Without(entry, record.Lines, notes);
         if (hasScript)
             notes.Add($"The creature has a script already: {SniffCandidate.MergeHint}");
