@@ -18,6 +18,8 @@ public sealed class SniffRelatedInput
     public required int DocumentIndex { get; init; }
     [Description("A packet of the scene, e.g. of a line which a creature says (sniff_events), or of what the player does to start it")]
     public required int PacketId { get; init; }
+    [Description("true = the packet viewer then shows only these packets, as after 'Find related packets' there: a dumper, e.g. 'Sniff Replay', is then of the scene alone")]
+    public bool ApplyFilter { get; init; }
 }
 
 public sealed class SniffRelatedActor
@@ -71,6 +73,14 @@ public class SniffRelatedTool : McpTool<SniffRelatedInput, SniffRelatedOutput>
         if (at == sniff.Events.Count)
             throw new McpToolException($"Nothing happens in packet {input.PacketId} or later");
         var scene = RelatedSceneFinder.Of(sniff).Find(input.PacketId, sniff.Events[at].TimeMs, null, out var failure) ?? throw new McpToolException(RelatedSceneFinder.Describe(failure));
+
+        if (input.ApplyFilter)
+        {
+            var document = PacketMcpHelpers.GetPacketDocument(documentManager, input.DocumentIndex);
+            await PacketMcpHelpers.WaitUntilIdle(document, token);
+            await document.ShowRelatedPackets(input.PacketId, token);
+            await PacketMcpHelpers.WaitUntilIdle(document, token);
+        }
 
         var speakers = new HashSet<string>();
         for (int i = sniff.Events.FirstOfPacket(scene.FromPacket); i < sniff.Events.Count && sniff.Events[i].Packet <= scene.ToPacket; ++i)

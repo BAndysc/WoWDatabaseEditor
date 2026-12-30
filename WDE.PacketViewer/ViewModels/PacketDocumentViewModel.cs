@@ -429,12 +429,7 @@ namespace WDE.PacketViewer.ViewModels
                 }
 
                 // (the text which was typed to find the packet would hide the rest of the scene)
-                var previousText = FilterText.ToString();
-                FilterData = newFilterData;
-                FilterText.FromString("");
-                filterHistory.PushAction(new AnonymousHistoryAction("Find related packets", () => RestoreFilter(previous, previousText), () => RestoreFilter(newFilterData, "")));
-                await ApplyFilterCommand.ExecuteAsync();
-                
+                await ShowOnly(newFilterData, FindRelatedName);
             });
 
             ExcludeEntryCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
@@ -1284,6 +1279,27 @@ namespace WDE.PacketViewer.ViewModels
             }
         }
         
+        private const string FindRelatedName = "Find related packets";
+
+        /// <summary>Leaves only what the filter lets through, whatever was typed. Can be undone.</summary>
+        public Task ShowOnly(IFilterData filterData, string actionName)
+        {
+            var (previous, previousText) = (FilterData, FilterText.ToString());
+            FilterData = filterData;
+            FilterText.FromString("");
+            filterHistory.PushAction(new AnonymousHistoryAction(actionName, () => RestoreFilter(previous, previousText), () => RestoreFilter(filterData, "")));
+            return ApplyFilterCommand.ExecuteAsync();
+        }
+
+        /// <summary>"Find related packets" without any question: the filter which is there is replaced.</summary>
+        /// <exception cref="RelatedPacketsFinder.NoRelatedActionsException">Nothing belongs to the packet, the message tells why.</exception>
+        public async Task ShowRelatedPackets(int packetNumber, CancellationToken token)
+        {
+            var all = splitUpdate ? AllPacketsSplit! : AllPackets;
+            var filterData = await Task.Run(() => relatedPacketsFinder.Find(sniffGameBuild, filteredPackets, all, packetNumber, token), token);
+            await ShowOnly(filterData, FindRelatedName);
+        }
+
         private async Task<IFilterData?> GetRelatedFilters(int start, CancellationToken token)
         {
             using var _ = memoryAllocator.Increment();
