@@ -28,6 +28,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
 
     private readonly HashSet<(bool IsGameObject, uint Guid)> matched = context.Creatures.Concat(context.GameObjects).Where(o => o.DatabaseGuid.HasValue)
         .Select(o => (o.IsGameObject, o.DatabaseGuid!.Value)).ToHashSet();
+    /// <summary>The others can be bodies which always lie there.</summary>
+    private readonly HashSet<uint> livingEntries = context.Creatures.Where(c => !c.First.WasDeadAtFirst).Select(c => c.Entry).ToHashSet();
     private readonly RespawnedSpawns respawns = new(context.Creatures, context.CreatureSpawns);
     private readonly CrowdedPlaces crowds = new(context.Sniffs.Select(s => s.Events), context.Creatures, context.CreatureSpawns);
     private readonly Visitors visitors = new(context.Creatures);
@@ -186,7 +188,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var item = place.Units[0];
         // (who fights on the very spot of another spawn has not left its home yet)
         if (!sharesSpot && !hasHome && place.IsOnlyOfFights)
-            JudgeFighter(place, verdict);
+            JudgeFighter(place, NoSpawnReason.OnlyInFight, "It was in a fight already when it came into sight", verdict);
+        else if (!sharesSpot && !hasHome && place.IsOnlyOfCorpses && livingEntries.Contains(item.Entry))
+            JudgeFighter(place, NoSpawnReason.OnlyCorpse, "It was dead already when it came into sight", verdict);
         if (!sharesSpot && !verdict.IsDoubtful && (passers.Find(place) ?? await known.Find(place)) is { } reason)
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (NextWaveAt(item) is { Count: > 0 } wave)
@@ -205,14 +209,17 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     }
 
     /// <summary>Hardly ever the place of a fight is a home. (2 % of them have a spawn of another database there, of the others 25 %)</summary>
-    private void JudgeFighter(SeenPlace place, SuggestionVerdict verdict)
+    /// <param name="place">of the fight</param>
+    /// <param name="reason">the same in short</param>
+    /// <param name="fought">how it was seen</param>
+    /// <param name="verdict">gets what speaks against it</param>
+    private void JudgeFighter(SeenPlace place, NoSpawnReason reason, string fought, SuggestionVerdict verdict)
     {
-        const string fought = "It was in a fight already when it came into sight";
         var item = place.Units[0];
         if (Free.Of(place) is { } free)
-            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.OnlyInFight, free.Guid), $"{fought}: probably the spawn {free.Guid}, {free.Distance}, which was not seen elsewhere");
+            verdict.IsKnown(new NoNewSpawn(reason, free.Guid), $"{fought}: probably the spawn {free.Guid}, {free.Distance}, which was not seen elsewhere");
         else if (context.SpawnsOf(item).Any(s => s.Map == item.Map))
-            verdict.IsKnown(new NoNewSpawn(NoSpawnReason.OnlyInFight), $"{fought}, and nobody saw its home: nothing is written for it. The entry has other spawns on the map, it can be one of them");
+            verdict.IsKnown(new NoNewSpawn(reason), $"{fought}, and nobody saw its home: nothing is written for it. The entry has other spawns on the map, it can be one of them");
         else
             verdict.AtMost(ExtractionConfidence.Low, $"{fought}: its home can be somewhere else");
     }

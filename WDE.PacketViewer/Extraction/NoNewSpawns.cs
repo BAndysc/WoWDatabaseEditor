@@ -16,6 +16,8 @@ internal enum NoSpawnReason
     /// <summary>Its home was not seen.</summary>
     OnlyInFight,
     /// <summary>Its home was not seen.</summary>
+    OnlyCorpse,
+    /// <summary>Its home was not seen.</summary>
     OnTheWay
 }
 
@@ -74,6 +76,7 @@ internal sealed class NoNewSpawns(string kind)
             NoSpawnReason.Respawn => $"{all.Count} of them: probably the {names} after a respawn, they were never there at once",
             NoSpawnReason.EnoughInDatabase => $"{all.Count} of them: the database has as many around as were ever there at once, rather those at other points",
             NoSpawnReason.OnlyInFight => $"{all.Count} of them: only seen in a fight, nobody saw them at home{(spawns.Count > 0 ? $". Perhaps the {names}, not seen elsewhere" : "")}",
+            NoSpawnReason.OnlyCorpse => $"{all.Count} of them: only seen dead, nobody saw them at home{(spawns.Count > 0 ? $". Perhaps the {names}, not seen elsewhere" : "")}",
             _ => $"{all.Count} of them: they went away and no path was found, where they belong is not known, or a script moves them"
         };
     }
