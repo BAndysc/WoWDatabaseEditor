@@ -96,6 +96,16 @@ public class StoryBuilderTests
     }
 
     [Test]
+    public void TheCreditOfAScriptHasNoVictim()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(5000, SniffEventType.QuestKillCredit, quest: Quest);
+        events[^1].Id = Wolf;
+
+        Assert.That(Describe(Build(Suggest("scene", Wolf)).Single()), Is.EqualTo($"Quest quest7: Objective: npc{Wolf} [scene {Wolf}]"));
+    }
+
+    [Test]
     public void OtherSpawnsOfWhoIsWantedAreNotOfTheQuest()
     {
         Add(0, SniffEventType.QuestAccept, Giver, Quest);

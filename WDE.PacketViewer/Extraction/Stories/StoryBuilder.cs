@@ -69,17 +69,20 @@ public sealed class StoryBuilder(IStoryDatabase database)
         }
         foreach (var quest in quests)
         {
-            foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && e.Entry is > 0).Select(e => (s.Index, e))).DistinctBy(t => t.e.Entry))
+            foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) is > 0).Select(e => (s.Index, e))).DistinctBy(t => WantedBy(t.e)))
             {
-                var parts = Take(candidates, c => c.Entry == target.Entry && !IsOfOneSpawn(c) ? "the quest wants it" : null);
+                var parts = Take(candidates, c => c.Entry == WantedBy(target) && !IsOfOneSpawn(c) ? "the quest wants it" : null);
                 if (parts.Count > 0)
-                    chapters[quest].Add(new StoryChapter($"Objective: {database.Object(target.Entry!.Value, !target.IsOfCreature)}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
+                    chapters[quest].Add(new StoryChapter($"Objective: {database.Object(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false })}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
             }
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
                 stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), chapters[quest]) { Quest = quest });
         }
     }
+
+    /// <summary>What the quest counts. The packet has no victim when a script gives the credit.</summary>
+    private static uint? WantedBy(SniffEvent credit) => credit.Entry ?? credit.Id;
 
     private string TitleOf(QuestScene scene)
     {

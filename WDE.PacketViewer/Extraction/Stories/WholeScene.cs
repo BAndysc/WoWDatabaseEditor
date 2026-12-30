@@ -68,7 +68,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         actors = [.. actors.Where(acting.Contains), .. actors.Where(guid => !acting.Contains(guid) && !fighters.Contains(guid) && guid != scene.Trigger.Guid)];
         if (fighters.Count > 0)
             to = actors.Max(guid => lastOutsideOfFights.GetValueOrDefault(guid, from));
-        var scenes = parts.Where(p => p.Scene is { } known && known.FromPacket <= to && known.ToPacket >= from).ToList();
+        var scenes = parts.Where(p => p.Scene is { } known && known.FromPacket <= to && known.ToPacket >= from && !IsOfFight(known)).ToList();
         if (scenes is [{ Scene: { } only }] && acting.IsSubsetOf(only.Actors))
             return null;
 
@@ -89,5 +89,8 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
             Notes = [$"What starts it: {title}"]
         };
         return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
+
+        // (who gives up in a fight, is not in here)
+        bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => fights.Has(guid, start));
     }
 }
