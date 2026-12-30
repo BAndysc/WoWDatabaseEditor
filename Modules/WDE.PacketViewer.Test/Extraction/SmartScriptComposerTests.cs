@@ -138,6 +138,25 @@ public class SmartScriptComposerTests
         Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, min, max }));
     }
 
+    /// <summary>The user has 11 - 16 s at first, then every 20 - 30 s.</summary>
+    [TestCase(ScriptFaults.FirstTime, 4900, null, 4500, 16000, 20000, 30000)]
+    // (so early it is no accident)
+    [TestCase(ScriptFaults.FirstTime, 1000, null, 0, 2000, 20000, 30000)]
+    // (only pauses were seen, they tell nothing about the first time)
+    [TestCase(ScriptFaults.FirstTime | ScriptFaults.Repeat, null, 15800, 11000, 16000, 15500, 30000)]
+    public async Task WhatWasNotSeenStays(ScriptFaults faults, int? first, int? pause, int firstMin, int firstMax, int repeatMin, int repeatMax)
+    {
+        static EventAiEvent Timer(params long[] times) => new() { Id = EventAiEventType.TimerInCombat, Flags = EventAiEventFlags.Repeatable, Params = [.. times], Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])] };
+        var seen = new SeenTimes
+        {
+            Count = 2, First = first is { } f ? new SeenRange(f, f, f) : null, FirstCount = first == null ? 0 : 1, Repeat = pause is { } p ? new SeenRange(p, p, p) : null, RepeatCount = pause == null ? 0 : 1
+        };
+        tools.Call(default!, default!).ReturnsForAnyArgs(new JsonObject { ["script"] = DraftJson.ToJson(new EventAiScript([Timer(11000, 16000, 20000, 30000)])) }.ToJsonString());
+        var draft = new SniffScriptDraft { Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([Timer(0, 2000, 15500, 17500)])) };
+        var e = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], new MergePlan([new TakenEvent(0, 0, [], "why", faults) { Seen = seen }], []))).Single()).Single()!;
+        Assert.That(DraftJson.Read<EventAiEvent>(e.ToJsonString()).Params, Is.EqualTo(new long[] { firstMin, firstMax, repeatMin, repeatMax }));
+    }
+
     private static EventAiEvent RangeEvent(int repeatMin, int repeatMax) => new()
     {
         Id = EventAiEventType.Range, Flags = EventAiEventFlags.CombatAction | EventAiEventFlags.Repeatable, Params = [5, 30, repeatMin, repeatMax],

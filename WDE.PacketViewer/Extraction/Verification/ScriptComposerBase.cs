@@ -188,6 +188,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private const int FewTimes = 3;
     /// <summary>So many times longer or shorter is no limit of the same timer.</summary>
     private const int FarFrom = 2;
+    /// <summary>One time which is so many times shorter can still be of a timer with a wide range.</summary>
+    private const int StillLikely = 4;
     /// <summary>In the flags of an event: whether it repeats.</summary>
     private const int RepeatFlag = 0x1;
     /// <summary>The parameter of a cast action.</summary>
@@ -216,7 +218,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         else if ((faults & Times) != 0)
         {
             var (values, better) = (ParametersOf(old), ParametersOf(draft));
-            if ((faults & ScriptFaults.FirstTime) != 0)
+            if ((faults & ScriptFaults.FirstTime) != 0 && !IsOnlyOfPauses(values, better, seen))
                 values = WithRange(values, FirstMin, isOnlyOtherStart ? Around(seen!.First!.Value) : BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
             if ((faults & ScriptFaults.Repeat) != 0)
                 values = WithRange(values, RepeatMin, BetterOf(RangeAt(values, RepeatMin), RangeAt(better, RepeatMin), seen?.Repeat, seen?.RepeatCount ?? 0));
@@ -236,6 +238,10 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             result.Remove(name);
         return result;
     }
+
+    /// <summary>Only the pauses were seen: they tell nothing against a first time which is not longer than they are.</summary>
+    private static bool IsOnlyOfPauses(ScriptParameters old, ScriptParameters draft, SeenTimes? seen) =>
+        seen is { First: null, Repeat: not null } && RangeAt(old, FirstMin).Max <= RangeAt(draft, RepeatMin).Max;
 
     /// <summary>The draft has another event, e.g. the one of the aggro. But the sniff has only the first time of the timer against it: that one gets the seen times.</summary>
     private bool IsOnlyOtherStart(JsonObject old, JsonObject draft, ScriptFaults faults) => (int)old[Id]! != (int)draft[Id]! &&
@@ -286,6 +292,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         if (count is > 1 and < FewTimes && (times.Min > old.Max || times.Max < old.Min))
             return Around(times);
         var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
+        // (one early cast: the shortest time is wrong, and nothing was seen against the longest one)
+        if (count == 1 && times.Max < old.Min && old.Min <= StillLikely * times.Min)
+            return wider with { Max = old.Max };
         // (from the one to the other it would be any time)
         if (times.Min > FarFrom * old.Max || FarFrom * times.Max < old.Min)
             return draft.Length < wider.Length ? draft : wider;
