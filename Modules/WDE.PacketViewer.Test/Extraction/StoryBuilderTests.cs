@@ -201,6 +201,50 @@ public class StoryBuilderTests
         Assert.That(parts[0].Candidate.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on", $"0:04  npc{Wolf}: Grr" }));
     }
 
+    private static SniffCandidate SceneOf(uint entry, int from, int to, long? startedAt = null, uint? spell = null) => new()
+    {
+        Id = $"scene:{entry}", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Entry = entry,
+        Scene = new SniffSceneRange(0, from, to, [Guid(entry)]) { StartedAtMs = startedAt, StartedBySpell = spell }
+    };
+
+    [Test]
+    public void AScenePlayedLaterBelongsToTheSpellWhichStartsIt()
+    {
+        const uint awaken = 19938;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var use = Add(5000, SniffEventType.PlayerUseItem);
+        events[^1].Spell = awaken;
+        Scene(use, Add(6000, SniffEventType.Chat, Driver, text: "Back to work!"), Driver);
+        var later = Add(90_000, SniffEventType.Chat, Driver, text: "Back to work!");
+
+        var chapter = Build(SceneOf(Driver, later, later, spell: awaken)).Single().Chapters.Single();
+        Assert.That(chapter.At!.Value.Packet, Is.EqualTo(use));
+        Assert.That(chapter.Parts.Select(p => p.Candidate.Id), Is.EqualTo(new[] { $"scene:{Driver}" }), "there is no other scene of the first use");
+    }
+
+    [Test]
+    public void ASceneBelongsToWhatStartsItNotToWhatWasRightBefore()
+    {
+        var turnIn = Add(0, SniffEventType.QuestReward, Giver, Quest);
+        var kneels = Add(200, SniffEventType.StandState, Giver);
+        var accept = Add(3000, SniffEventType.QuestAccept, Giver, OtherQuest);
+        var line = Add(3300, SniffEventType.Chat, Giver, text: "Go swiftly");
+        Scene(turnIn, accept, Giver);
+        Scene(accept, line, Giver);
+        Assert.That(QuestOf(SceneOf(Giver, kneels, line, startedAt: 3000)), Is.EqualTo(OtherQuest));
+        Assert.That(QuestOf(SceneOf(Giver, kneels, line)), Is.EqualTo(Quest), "nobody knows better");
+
+        uint? QuestOf(SniffCandidate scene) => Build(scene).Single(s => s.Chapters.Any(c => c.Parts.Any(p => p.Candidate == scene))).Quest;
+    }
+
+    [Test]
+    public void ASuggestionOfAQuestIsNotTakenByAnotherOne()
+    {
+        var accept = Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Scene(accept, Add(200, SniffEventType.Emote, Giver), Giver);
+        Assert.That(Build(Suggest("oldquest", Giver, OtherQuest)).Select(s => s.Quest), Is.EqualTo(new uint?[] { OtherQuest }));
+    }
+
     [Test]
     public void AFightIsNoPartOfTheScene()
     {

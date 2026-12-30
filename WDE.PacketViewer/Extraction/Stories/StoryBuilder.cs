@@ -48,6 +48,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
     private void AddQuests(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
     {
         var scenes = sniffs.Select(sniff => sniff.Scenes.Find()).ToList();
+        var starts = scenes.Select(ofSniff => (IReadOnlySet<long>)ofSniff.Select(s => s.Trigger.TimeMs).ToHashSet()).ToList();
         var quests = sniffs.SelectMany(sniff => sniff.Scenes.Quests).Concat(candidates.Select(c => c.Quest).OfType<uint>()).Distinct().ToList();
         // the chapters first, for all quests: who takes part in one of them isn't only the target of another quest
         var chapters = quests.ToDictionary(quest => quest, _ => new List<StoryChapter>());
@@ -56,17 +57,18 @@ public sealed class StoryBuilder(IStoryDatabase database)
             var own = Take(candidates, c => c.Quest == quest ? "it is of the quest" : null);
             if (own.Count > 0)
                 chapters[quest].Add(new StoryChapter("The quest itself", [], own));
+        }
+        foreach (var quest in quests)
             foreach (var sniff in sniffs)
                 foreach (var scene in scenes[sniff.Index].Where(s => s.Quest == quest))
                 {
                     var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, database);
-                    var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges);
+                    var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges, new StartOfChapter(scene.Trigger, starts[sniff.Index]));
                     if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, [.. scenes[sniff.Index].Where(s => s != scene && s.Quest == quest)], TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (facts.Count > 0 || parts.Count > 0)
                         chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });
                 }
-        }
         foreach (var quest in quests)
         {
             foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) is > 0).Select(e => (s.Index, e))).DistinctBy(t => WantedBy(t.e)))
@@ -127,12 +129,24 @@ public sealed class StoryBuilder(IStoryDatabase database)
     /// <summary>It says something of a place, not of all which have the entry.</summary>
     private static bool IsOfOneSpawn(SniffCandidate candidate) => candidate.DatabaseGuid != null || candidate.Preview is SniffPreview.Spawn;
 
+    /// <param name="Trigger">what the player does first</param>
+    /// <param name="All">the times of the triggers of all chapters</param>
+    private readonly record struct StartOfChapter(SniffEvent Trigger, IReadOnlySet<long> All)
+    {
+        /// <summary>The scene is known to begin with another chapter, even if the packets are close.</summary>
+        public bool IsOfAnother(SniffSceneRange scene) => scene.StartedAtMs is { } start && start != Trigger.TimeMs && All.Contains(start);
+    }
+
     /// <summary>The suggestions about those who take part in a scene.</summary>
-    private List<StoryPart> TakeOf(IReadOnlyList<SniffCandidate> candidates, Sniff sniff, IReadOnlySet<string> actors, IReadOnlyList<(int From, int To)> ranges)
+    private List<StoryPart> TakeOf(IReadOnlyList<SniffCandidate> candidates, Sniff sniff, IReadOnlySet<string> actors, IReadOnlyList<(int From, int To)> ranges, StartOfChapter? start = null)
     {
         var entries = actors.Select(guid => sniff.Objects.GetValueOrDefault(guid)).OfType<SniffObjectInfo>().Select(o => (o.Entry, IsGameObject: !o.IsCreature)).ToHashSet();
         return Take(candidates, c =>
         {
+            if (c.Scene is { StartedBySpell: { } spell } && spell == start?.Trigger.Spell && c.Entry is { } hit && entries.Contains((hit, false)))
+                return "it starts with that spell";
+            if (c.Scene is { } known && start?.IsOfAnother(known) == true)
+                return null;
             if (c.Scene is { } scene)
                 return scene.Sniff == sniff.Index && ranges.Any(r => scene.FromPacket <= r.To && scene.ToPacket >= r.From) && scene.Actors.Any(actors.Contains) ? "it is played then" : null;
             if (c.SniffGuids.Exists(actors.Contains))

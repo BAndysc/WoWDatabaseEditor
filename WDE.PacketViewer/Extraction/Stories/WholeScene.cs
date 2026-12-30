@@ -74,6 +74,9 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
             return null;
         acting.IntersectWith(actors);
         lines.RemoveAll(e => !actors.Contains(e.Guid!));
+        // (a play of it which was seen for longer, up to the end)
+        if (scene.Trigger.Spell is { } spell && acting.All(guid => parts.Any(p => p.Scene?.StartedBySpell == spell && p.Entry == objects[guid].Entry)))
+            return null;
         var isNew = lines.Exists(e => !database.IsScripted(new LineOfCreature(e.Entry ?? 0, e.Text!)));
         // (who does nothing but fight has a script for its fights)
         actors = [.. actors.Where(acting.Contains), .. actors.Where(guid => !acting.Contains(guid) && !fighters.Contains(guid) && guid != scene.Trigger.Guid)];

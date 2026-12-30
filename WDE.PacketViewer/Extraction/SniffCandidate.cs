@@ -88,7 +88,13 @@ public interface ISniffPreviewService
 /// <param name="FromPacket">the first packet</param>
 /// <param name="ToPacket">the last packet</param>
 /// <param name="Actors">guids, the main actor is the first</param>
-public sealed record SniffSceneRange(int Sniff, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
+public sealed record SniffSceneRange(int Sniff, int FromPacket, int ToPacket, IReadOnlyList<string> Actors)
+{
+    /// <summary>When the player did what starts it, null = not known</summary>
+    public long? StartedAtMs { get; init; }
+    /// <summary>It is played each time when this spell of the player hits the creature, null = something else starts it</summary>
+    public uint? StartedBySpell { get; init; }
+}
 
 public sealed class SniffScriptDraft
 {

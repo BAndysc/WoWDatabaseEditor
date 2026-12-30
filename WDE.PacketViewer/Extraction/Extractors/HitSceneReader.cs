@@ -42,7 +42,7 @@ internal sealed class HitSceneReader(ICachedDatabaseProvider database, IDbcSpell
         var notes = new List<string>
         {
             $"{spell} hits it and starts all of it: what it says ({lines.Line.Lines.Count()} different line(s), {lines.Count} of {lines.Hits} hits), and then the way. The draft of the scene begins with that hit",
-            best.IsWhole ? $"{scene.Plays.Count(p => p.IsWhole)} of {scene.Plays.Count} plays were seen up to the end, the scene is the shortest one of them"
+            best.IsWhole ? $"{scene.Plays.Count(p => p.IsWhole)} of {scene.Plays.Count} plays were seen up to the end{(scene.Plays.Count(p => p.IsWhole) > 1 ? ", the scene is the shortest one of them" : ", that one is the scene")}"
                 : "No play was seen up to the end: it got out of sight, fought, or went on with something else. Look at what it does last"
         };
         if (existing != null)
@@ -53,7 +53,7 @@ internal sealed class HitSceneReader(ICachedDatabaseProvider database, IDbcSpell
         {
             Id = IdOf(template.Entry, lines.To), Kind = SceneExtractor.KindName, Entry = template.Entry, Notes = notes,
             SniffGuids = [.. scene.Plays.Select(p => p.Guid).Distinct().Take(SniffCandidate.MaxGuids)], Packets = [best.FromPacket, best.ToPacket],
-            Scene = new SniffSceneRange(best.Sniff, best.FromPacket, best.ToPacket, [best.Guid]),
+            Scene = new SniffSceneRange(best.Sniff, best.FromPacket, best.ToPacket, [best.Guid]) { StartedBySpell = lines.To },
             Confidence = lines.IsSure && best.IsWhole ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{template.Name} ({template.Entry}): {spell} sets it off, it says \"{SceneText.Shorten(lines.Line.Text!)}\" and goes {(scene.Things.Count > 0 ? "to its work" : "away")}",
             Details = new

@@ -191,7 +191,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         {
             Id = $"scene:{entries[0]}:{StableHash(string.Join('\n', scene.Lines.Select(l => l.Text).Distinct())):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = actors,
             Packets = [scene.FromPacket, scene.ToPacket],
-            Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors),
+            Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors) { StartedAtMs = scene.Trigger?.TimeMs },
             Confidence = hasServerScript || random.Count > 0 || SceneStartReader.IsByChance(plays) ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{names}: {(hasServerScript ? "has a script of the server, " : "")}{(scene.Escort is { } way ? $"escort of {way.Yards:0} yd, " : "")}{scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}{(random.Count > 0 ? " in random order" : "")}, \"{SceneText.Shorten(firstLine)}\"",

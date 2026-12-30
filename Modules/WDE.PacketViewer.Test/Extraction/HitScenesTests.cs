@@ -94,6 +94,19 @@ public class HitScenesTests
         Assert.That(scene.Plays.Select(p => (p.IsWhole, p.DurationMs)).Distinct(), Is.EqualTo(new[] { (false, 6000L) }));
     }
 
+    /// <summary>E.g. a pile which stands farther away than the usual ones: the creature goes there again and again, but that is no way home.</summary>
+    [Test]
+    public void WhoHasNotWorkedYetIsNotBack()
+    {
+        var sniff = Sniff(_ => true);
+        foreach (var time in new[] { 1, 5 * Minute + 150 })
+            sniff.Events.Insert(sniff.Events.FindIndex(e => e.TimeMs > time), new SniffEvent
+            {
+                Packet = time, TimeMs = time, Type = SniffEventType.Move, Guid = GuidOf(0), Entry = Worker, ObjectType = UniversalHighGuid.Creature, Position = [0, 30, 0], DurationMs = 10
+            });
+        Assert.That(Find(sniff)!.Plays.Select(p => p.DurationMs), Is.All.EqualTo(13_100));
+    }
+
     [Test]
     public void MovesToThingsAreNotRandom()
     {

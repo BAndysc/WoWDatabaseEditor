@@ -54,7 +54,7 @@ internal sealed class HitScenes(IReadOnlyList<SniffEventCollector> sniffs, HitLi
             var visits = sniffs[i].Visits.Of(entry);
             foreach (var line in sniffs[i].Events)
                 if (line is { Type: SniffEventType.Chat, Guid: { } guid, Text: { } text } && line.Entry == entry && texts.Contains(text) && HitBefore(sniffs[i].Events, line, answers) is { } hit
-                    && PlayOf(i, guid, hit, line, visits is { AreItsWay: true } ? visits.Returns : null) is { } play)
+                    && PlayOf(i, guid, hit, line, visits is { AreItsWay: true } ? visits : null) is { } play)
                     plays.Add(play);
         }
         return plays.Count == 0 ? null : new HitScene(answers, [.. plays.OrderByDescending(p => p.IsWhole).ThenBy(p => p.IsWhole ? p.DurationMs : -p.DurationMs)])
@@ -76,19 +76,19 @@ internal sealed class HitScenes(IReadOnlyList<SniffEventCollector> sniffs, HitLi
     /// <param name="guid">of the creature</param>
     /// <param name="hit">which sets it off</param>
     /// <param name="line">what it says then</param>
-    /// <param name="returns">the moves back to its place, null = it doesn't come back</param>
-    private HitPlay? PlayOf(int sniff, string guid, SniffEvent hit, SniffEvent line, IReadOnlySet<int>? returns)
+    /// <param name="visits">it works at things and comes back to its place then, null = it doesn't come back</param>
+    private HitPlay? PlayOf(int sniff, string guid, SniffEvent hit, SniffEvent line, EntryVisits? visits)
     {
         var last = line;
         long end = line.TimeMs;
-        var isWhole = false;
+        bool isWhole = false, hasWorked = false;
         foreach (var e in sniffs[sniff].EventsByGuid[guid])
         {
             if (e.Packet <= line.Packet && e.TimeMs < line.TimeMs)
                 continue;
             if (e.Type is SniffEventType.Death or SniffEventType.CombatEnter or SniffEventType.OutOfRange
                 || e.Type == SniffEventType.Chat && e.Packet > line.Packet && line.Text == e.Text
-                || e.TimeMs - hit.TimeMs > (returns != null ? LongestRoundMs : LongestMs) || returns == null && e.TimeMs - end > MaxPauseMs)
+                || e.TimeMs - hit.TimeMs > (visits != null ? LongestRoundMs : LongestMs) || visits == null && e.TimeMs - end > MaxPauseMs)
                 break;
             if (isWhole && (e.Type == SniffEventType.Move || e.TimeMs - end > AtHomeMs))
                 break;
@@ -101,7 +101,12 @@ internal sealed class HitScenes(IReadOnlyList<SniffEventCollector> sniffs, HitLi
                 end = e.TimeMs + (e.Type == SniffEventType.Move ? e.DurationMs ?? 0 : 0);
             if (e.Type == SniffEventType.Despawn)
                 break;
-            isWhole |= e.Type == SniffEventType.Move && returns?.Contains(e.Packet) == true;
+            if (e.Type == SniffEventType.Move && visits != null)
+            {
+                // (a place which it goes to twice can also be another thing)
+                isWhole = hasWorked && visits.Returns.Contains(e.Packet);
+                hasWorked |= visits.Of(e.Packet) != null;
+            }
         }
         return last.Packet == line.Packet ? null : new HitPlay(sniff, guid, hit.Packet, last.Packet, last.TimeMs - hit.TimeMs, isWhole);
     }
