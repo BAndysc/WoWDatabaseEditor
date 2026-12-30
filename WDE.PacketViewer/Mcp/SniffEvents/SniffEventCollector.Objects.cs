@@ -59,12 +59,20 @@ public unsafe partial class SniffEventCollector
         info.State.StandStates.See(StandStateOf(bytes1), now);
     }
 
+    private readonly ShardChangeFinder shardChanges = new();
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateObject packet)
     {
         if (packet.MapId != 0)
             currentMap = (int)packet.MapId;
+        var leftShard = shardChanges.LeftIn(in packet);
         foreach (ref readonly var destroyed in packet.Destroyed.AsSpan())
-            if (!IsUnnamedObject(destroyed.Guid))
+            if (IsUnnamedObject(destroyed.Guid))
+                continue;
+            // (they are still there, only the player is not)
+            else if (leftShard != null && Shard.Of(destroyed.Guid) == leftShard)
+                OutOfRange(basePacket, destroyed.Guid);
+            else
                 Destroyed(basePacket, destroyed.Guid);
         foreach (ref readonly var outOfRange in packet.OutOfRange.AsSpan())
             if (!IsUnnamedObject(outOfRange.Guid))

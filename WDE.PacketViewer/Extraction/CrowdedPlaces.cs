@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction;
 
@@ -17,7 +18,10 @@ public sealed class CrowdedPlaces
     private const int LeastSpawns = 4;
 
     /// <summary>One creature of the entry, while it was alive and in sight.</summary>
-    private readonly record struct Presence(int Sniff, int From, int Until, Vector3 At);
+    private readonly record struct Presence(int Sniff, Shard? Shard, int From, int Until, Vector3 At)
+    {
+        public bool IsBeside(Presence other) => Sniff == other.Sniff && Shard == other.Shard;
+    }
     private readonly record struct Crowd(uint Entry, int Map);
 
     private readonly ILookup<Crowd, Presence> units;
@@ -46,8 +50,8 @@ public sealed class CrowdedPlaces
             return null;
         var around = units[new Crowd(item.Entry, item.Map)].Where(u => Vector3.Distance(place.Position, u.At) <= AroundYards).ToList();
         // the most are there when one more comes
-        var atOnce = place.Units.SelectMany(PresencesOf).Max(own => around.Where(u => u.Sniff == own.Sniff && u.From <= own.Until && u.Until >= own.From)
-            .Select(u => Math.Max(u.From, own.From)).Distinct().Max(at => around.Count(u => u.Sniff == own.Sniff && u.From <= at && u.Until >= at)));
+        var atOnce = place.Units.SelectMany(PresencesOf).Max(own => around.Where(u => u.IsBeside(own) && u.From <= own.Until && u.Until >= own.From)
+            .Select(u => Math.Max(u.From, own.From)).Distinct().Max(at => around.Count(u => u.IsBeside(own) && u.From <= at && u.Until >= at)));
         return atOnce <= known ? new SeenCrowd(atOnce, known) : null;
     }
 
@@ -60,7 +64,7 @@ public sealed class CrowdedPlaces
             var until = info.DespawnPacket ?? info.LastPacket;
             if (deaths[sniff].TryGetValue(unit.GuidString, out var death))
                 until = Math.Max(info.FirstPacket, Math.Min(until, death));
-            yield return new Presence(sniff, info.FirstPacket, until, new Vector3(at[0], at[1], at[2]));
+            yield return new Presence(sniff, unit.Shard, info.FirstPacket, until, new Vector3(at[0], at[1], at[2]));
         }
     }
 }

@@ -32,6 +32,8 @@ public sealed class SniffedObject
 {
     public required UniversalGuid Guid { get; init; }
     public required string GuidString { get; init; }
+    /// <summary>The copy of the world where it was seen, null = the client is older than that.</summary>
+    public Shard? Shard => Utils.Shard.Of(Guid);
     public uint Entry => Guid.Entry;
     public bool IsGameObject => Guid.Type == UniversalHighGuid.GameObject;
     public required int Map { get; init; }
@@ -391,9 +393,11 @@ public sealed class SniffExtractionContext
         }
     }
 
-    /// <summary>Both were there at the same time, so they are two creatures and not one seen again.</summary>
+    /// <summary>Both were there at the same time, so they are two creatures and not one seen again. In two copies of the world the same one is there twice.</summary>
     public static bool Overlap(SniffedObject a, SniffedObject b)
     {
+        if (a.Shard != b.Shard)
+            return false;
         foreach (var (sniffA, infoA) in a.Sightings)
         foreach (var (sniffB, infoB) in b.Sightings)
             if (sniffA == sniffB && infoA.FirstPacket <= infoB.LastAlivePacket && infoB.FirstPacket <= infoA.LastAlivePacket)
