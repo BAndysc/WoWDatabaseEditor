@@ -70,6 +70,8 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         } : null;
     }
 
+    public bool CanWalkAhead => false;
+
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         var events = new List<EventAiEvent>();

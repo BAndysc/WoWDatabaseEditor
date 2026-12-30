@@ -21,6 +21,8 @@ public sealed partial class SceneVerifier
     /// <summary>A move to somewhere else is another move.</summary>
     private const float SameMoveYards = 10;
     private const float PositionTolerance = 2;
+    /// <summary>In yards: the model of the creature adds a bit to a walk straight ahead.</summary>
+    private const float AheadTolerance = 1;
     /// <summary>In yards: where a moving creature is, is not exact.</summary>
     private const float SearchTolerance = 5;
     /// <summary>So close to a path it is on it.</summary>
@@ -335,6 +337,8 @@ public sealed partial class SceneVerifier
     {
         if (DistanceOf(step, match) is > PositionTolerance and var distance)
             yield return $"It is {distance:0.#} yd away in the sniff, at {ScenePosition.Of(match.Position)}";
+        if (step.Ahead is { } ahead && match.Distance is { } went && MathF.Abs(ahead - went) > AheadTolerance)
+            yield return $"The script goes {ahead:0.#} yd ahead, in the sniff it goes {went:0.#} yd";
         if (step.Kind == SceneStepKind.Move && step.Runs is { } runs && runs != match.Runs)
             yield return match.Runs ? "It runs in the sniff" : "It walks in the sniff";
         if (step.Kind == SceneStepKind.Move && match.Route is { } route)
@@ -371,7 +375,7 @@ public sealed partial class SceneVerifier
 
     private static string Shorten(string text) => text.Length > ShownText ? text[..ShownText] + "..." : text;
 
-    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + step.Runs switch { true => ", runs", false => ", walks", _ => "" } + Describe(step.Equipment);
+    private string Describe(ScriptedStep step) => Describe(step.Entry, step.Kind, step.Ids, step.Texts, step.Position) + (step.Ahead is { } yards ? $" {yards:0.#} yd ahead" : "") + step.Runs switch { true => ", runs", false => ", walks", _ => "" } + Describe(step.Equipment);
 
     private string Describe(SceneStep step) => Describe(step.Entry, step.Kind, step.Kind is SceneStepKind.Talk or SceneStepKind.Move or SceneStepKind.Jump
         or SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Attack or SceneStepKind.Equip ? [] : [step.Id],

@@ -36,6 +36,8 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         inUse = new SmartScriptsInUse(database, tools);
     }
 
+    public bool CanWalkAhead => true;
+
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {
         var events = new List<SmartEvent>();

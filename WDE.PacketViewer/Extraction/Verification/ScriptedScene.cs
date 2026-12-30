@@ -65,6 +65,8 @@ public sealed record ScriptedStep
     /// <summary>How the line is said, null = the script does not tell it.</summary>
     public CreatureTextType? LineType { get; init; }
     public ScenePosition? Position { get; init; }
+    /// <summary>Of a move without a place: so many yards to where it looks.</summary>
+    public float? Ahead { get; init; }
     /// <summary>A walk on a path without a stop, from where it was: the sniff can have it in several moves.</summary>
     public IReadOnlyList<ScenePosition>? Route { get; init; }
     /// <summary>When the walk on the path ends.</summary>

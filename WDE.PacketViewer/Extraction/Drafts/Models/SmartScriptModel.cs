@@ -101,7 +101,11 @@ public enum SmartActionType
     StoreTarget = 64,
     SetOrientation = 66,
     CreateTimedEvent = 67,
+    /// <summary>Only AzerothCore, another action on the others: see <see cref="ISmartScriptDialect.WalkAhead"/>.</summary>
+    MoveForward = 46,
     MoveToPosition = 69,
+    /// <summary>Not on AzerothCore.</summary>
+    MoveOffset = 114,
     /// <summary>An object which waits for a script appears, some cores respawn creatures with it, too.</summary>
     RespawnObject = 70,
     /// <summary>A set of the creature, or when it is 0 the items.</summary>

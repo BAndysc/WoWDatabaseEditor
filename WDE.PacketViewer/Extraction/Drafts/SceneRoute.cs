@@ -55,6 +55,26 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
         return new SceneRoute(from, Simplify(from, way), way.Max(p => p.DistanceTo(from, way[^1])), SpeedOf(move), move.Smooth == true);
     }
 
+    /// <summary>From where the move begins to where it ends, on the ground. null = the sniff doesn't tell it.</summary>
+    public static float? YardsOf(SniffEvent move) => move is { From: { } from, Position: { } to } ? MathF.Sqrt((to[0] - from[0]) * (to[0] - from[0]) + (to[1] - from[1]) * (to[1] - from[1])) : null;
+
+    /// <summary>Longer walks of scripts go to a place.</summary>
+    private const float FarthestAhead = 20;
+    /// <summary>The walk has nearly the direction of the facing, in radians, and its length is nearly a number without decimals, in yards.</summary>
+    private const float SameDirection = 0.1f, WholeYards = 0.1f;
+
+    /// <summary>A script made it walk some yards to where it looked.</summary>
+    /// <param name="move">of the creature</param>
+    /// <param name="mover">the facing is only known until it moves for the first time</param>
+    /// <returns>null = it went to a place</returns>
+    public static int? YardsAhead(SniffEvent move, SniffObjectInfo mover)
+    {
+        if (move is not { From: { } from, Position: { } to } || YardsOf(move) is not (>= 1 and <= FarthestAhead and var yards) || MathF.Abs(yards - MathF.Round(yards)) > WholeYards ||
+            mover.FirstOrientation is not { } facing || ScenePosition.Of(mover.FirstPosition)?.DistanceTo(ScenePosition.Of(from)!.Value) is not <= SamePlaceYards)
+            return null;
+        return MathF.Abs(MathF.IEEERemainder(MathF.Atan2(to[1] - from[1], to[0] - from[0]) - facing, MathF.Tau)) <= SameDirection ? (int)MathF.Round(yards) : null;
+    }
+
     /// <summary>In yards per second, 0 = the sniff doesn't tell.</summary>
     public static float SpeedOf(SniffEvent move)
     {

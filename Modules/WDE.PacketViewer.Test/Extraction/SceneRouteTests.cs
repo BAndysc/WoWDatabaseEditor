@@ -191,4 +191,14 @@ public class SceneRouteTests
         Assert.That(step.Result, Is.EqualTo(VerificationResult.Differs));
         Assert.That(step.Why, Does.Contain("not go straight"));
     }
+
+    [TestCase(4, 0, 0, 4, Description = "to where it looks")]
+    [TestCase(4.5f, 0, 0, null, Description = "a script has whole yards")]
+    [TestCase(0, 4, 0, null, Description = "to the side")]
+    [TestCase(4, 0, 9, null, Description = "it was somewhere else before")]
+    public void AWalkOfSomeYardsAheadIsRightForEachSpawn(float x, float y, float movedBefore, int? yards)
+    {
+        var mover = new SniffObjectInfo { Guid = "a", FirstPosition = [movedBefore, 0, 0], FirstOrientation = 0.05f };
+        Assert.That(SceneRoute.YardsAhead(new SniffEvent { Type = SniffEventType.Move, From = [0, 0, 0], Position = [x, y, 0.5f] }, mover), Is.EqualTo(yards));
+    }
 }

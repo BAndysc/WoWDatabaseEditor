@@ -309,6 +309,7 @@ internal sealed class SceneStepReader
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind == SceneStepKind.Turn ? e.Orientation : null,
             Previous = kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
             Route = route, StraightWay = isMove && route == null ? SceneRoute.WayOf(e) : null,
+            Ahead = isMove && route == null && info != null ? SceneRoute.YardsAhead(e, info) : null, Distance = isMove ? SceneRoute.YardsOf(e) : null,
             MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,

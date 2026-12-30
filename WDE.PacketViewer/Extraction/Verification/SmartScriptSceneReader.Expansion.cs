@@ -313,6 +313,8 @@ public partial class SmartScriptSceneReader
             }
             if (step is { Kind: SceneStepKind.Move, Position: { } goal })
                 arrivals[actor] = await ArrivalOf(actor, goal, time);
+            else if (step.Ahead is { } ahead)
+                arrivals[actor] = await ArrivalAfter(actor, ahead, time);
             if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
                 places[actor] = position;
             if (step.Kind == SceneStepKind.Despawn)
@@ -346,13 +348,22 @@ public partial class SmartScriptSceneReader
             var start = places.TryGetValue(actor, out var place) ? place : await library.StartOf(actor.Entry, goal);
             if (start is not { } from)
                 return time;
-            var travel = PathTravel.TimeOf(from.DistanceTo(goal), PathTravel.SpeedOf(runs.GetValueOrDefault(actor), await library.TemplateOf(actor.Entry)));
+            return await ArrivalAfter(actor, from.DistanceTo(goal), time);
+        }
+
+        private async Task<TimeRange> ArrivalAfter(SmartActor actor, float yards, TimeRange time)
+        {
+            var travel = PathTravel.TimeOf(yards, PathTravel.SpeedOf(runs.GetValueOrDefault(actor), await library.TemplateOf(actor.Entry)));
             var arrival = time.Later(travel);
             scene.Travels.Add(new EstimatedTravel(arrival, travel.Length));
             return arrival;
         }
 
-        private static bool IsArrival(SmartEvent e, SmartAction move) => (e.Params[0] is 0 or PointMotionType) && (e.Params[1] == 0 || e.Params[1] == move.Params[0]);
+        /// <summary>The point of the walks straight ahead.</summary>
+        private const int PointAhead = 0xFFFFFE;
+
+        private static bool IsArrival(SmartEvent e, SmartAction move) => (e.Params[0] is 0 or PointMotionType) &&
+            (e.Params[1] == 0 || e.Params[1] == (move.Id == SmartActionType.MoveForward ? PointAhead : move.Params[0]));
 
         /// <summary>The events which the step causes: the end of a line, the summoned one appears, the spell hits, it arrives.</summary>
         private async Task StartFollowing(SmartAction action, ScriptedStep step, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)
@@ -360,7 +371,7 @@ public partial class SmartScriptSceneReader
             if (action.Id == SmartActionType.Talk && !isOptional)
                 await Start(self, SmartEventType.TextOver, e => e.Params[0] == action.Params[0] && (e.Params[1] == 0 || e.Params[1] == actor.Entry),
                     time.Later((int)action.Params[1]), isOptional, depth);
-            if (action.Id == SmartActionType.MoveToPosition)
+            if (action.Id == SmartActionType.MoveToPosition || step.Ahead != null)
                 await Start(actor, SmartEventType.MovementInform, e => IsArrival(e, action), arrivals.GetValueOrDefault(actor, time), isOptional, depth);
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
                 places[new SmartActor(step.Ids[0])] = spawnedAt;

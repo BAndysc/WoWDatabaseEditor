@@ -20,6 +20,18 @@ public unsafe partial class SniffEventCollector
     /// <summary>Who wanders walks, and never comes back to exactly the same place: a creature which ran, or came back in one of its few moves, was sent there.</summary>
     public static bool CanWander(IReadOnlyList<IWaypointProcessor.Path> paths) => paths.Count >= MovesToTellRandom || !paths.Any(IsRun) && !ComesBack(paths);
 
+    /// <summary>What a script does after the hit of a spell comes that soon.</summary>
+    private const int SentAfterHitMs = 3000;
+
+    /// <summary>A spell of a player has just hit it: a script sends it.</summary>
+    private bool IsAnswerToPlayer(string guid, long now)
+    {
+        for (int i = Events.Count - 1; i >= 0 && now - Events[i].TimeMs <= SentAfterHitMs; --i)
+            if (Events[i] is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player } cast && cast.IsOn(guid))
+                return true;
+        return false;
+    }
+
     private const float SamePlaceYards = 0.1f;
 
     private static bool ComesBack(IReadOnlyList<IWaypointProcessor.Path> paths)
@@ -126,7 +138,7 @@ public unsafe partial class SniffEventCollector
         var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
         if (path == null)
             return;
-        random &= !IsMostlyVertical(path);
+        random = random && !IsMostlyVertical(path) && !(state.Paths.Count < MovesToTellRandom && Guid(mover) is { } walker && IsAnswerToPlayer(walker, TimeOf(basePacket.Time.ToDateTime())));
 
         var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
         move.DurationMs = path.TotalMoveTime;

@@ -225,6 +225,12 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 if (runs != step.Runs)
                     Add(SmartActionType.SetRun, [step.Runs ? 1 : 0]);
                 runs = step.Runs;
+                if (step is { NeedsNoPlace: true, Ahead: { } yards })
+                {
+                    var walk = scene.Dialect.WalkAhead(yards);
+                    actions.Add(walk with { Source = walk.Source ?? Self });
+                    break;
+                }
                 Add(SmartActionType.MoveToPosition, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [point++]);
                 break;
             case SceneStepKind.Jump when step.Position is { } p:

@@ -50,6 +50,7 @@ public partial class SmartScriptSceneReader
                 .ToDictionary(e => e.Index, e => e.Reason);
 
         public JumpSpeed? SpeedOfJump(SmartAction jump) => reader.dialect.SpeedOfJump(jump.Params);
+        public float? YardsAhead(SmartAction action) => reader.dialect.YardsAhead(action);
         public bool? RunsOnPath(SmartAction start) => reader.dialect.RunsOnPath(start.Params);
 
         /// <summary>A spawn can have its own script instead of the one of its entry.</summary>

@@ -188,6 +188,26 @@ public class SmartScriptSceneReaderTests
     }
 
     [Test]
+    public async Task AWalkAheadHasNoPlaceButATime()
+    {
+        var dialect = new AzerothSmartScriptDialect();
+        var script = new SmartScript([
+            On(SmartEventType.AcceptedQuest, [1], dialect.WalkAhead(25)),
+            On(SmartEventType.MovementInform, [8, 0xFFFFFE], Do(SmartActionType.Emote, 5))
+        ]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+        var steps = (await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect).Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], [])))[0].Steps;
+        Assert.That(steps.Select(s => (s.Kind, s.Ahead, s.Time)), Is.EqualTo(new[] { (SceneStepKind.Move, (float?)25, new TimeRange(0, 0)), (SceneStepKind.Emote, null, new TimeRange(8500, 11500)) }));
+    }
+
+    [Test]
+    public void OtherCoresWalkAheadWithAnOffset()
+    {
+        var dialect = new WrathSmartScriptDialect();
+        Assert.That(dialect.YardsAhead(dialect.WalkAhead(4)), Is.EqualTo(4));
+    }
+
+    [Test]
     public async Task APathOfTheMovementHasItsOwnEventsAndSpeed()
     {
         var script = new SmartScript([
