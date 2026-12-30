@@ -61,6 +61,11 @@ internal static class SpellServiceExtensions
     public static bool IsOnlyForScripts(this IDbcSpellService spells, uint spell) => spells.HasEffect(spell, e => e is SpellEffectType.Dummy or SpellEffectType.ScriptEffect)
         && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.ScriptEffect));
 
+    /// <summary>Without a script nothing comes of it: no effect does anything, and no aura but a dummy.</summary>
+    public static bool DoesNothingAlone(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && !spells.TriggeredSpells(spell).Any() && !spells.GetSpellsOfScriptEffects(spell).Any()
+        && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy or SpellEffectType.ScriptEffect or SpellEffectType.ApplyAura))
+        && !spells.HasAura(spell, a => a is not (SpellAuraType.None or SpellAuraType.Dummy or SpellAuraType.PeriodicDummy));
+
     /// <summary>None of its effects can cast another spell, and none leaves it to a script of the server.</summary>
     public static bool CastsNothing(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && !spells.TriggeredSpells(spell).Any()
         && !spells.HasEffect(spell, e => e is SpellEffectType.Dummy or SpellEffectType.ScriptEffect or SpellEffectType.ApplyAura);

@@ -159,6 +159,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
         await FindSummons(objects[actors[0]].Entry, steps, objects, spells, database);
         SummonsByPlayer.Add(steps, start, actors, objects, sniff.Events, spells, notes);
+        notes.AddRange(DummyOrders.NotesOf(steps, start, sniff.Events, spells));
         if (steps.Count > 0)
             await new SceneObjects(sniff.Events, objects, spells, database).Add(steps, actors, start, toPacket);
         var places = new ActorPlaces(sniff.Events, actors, objects, start)
