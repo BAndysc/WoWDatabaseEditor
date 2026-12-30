@@ -79,6 +79,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (trigger != null && scene.Steps.Count > 0)
             GossipCasts.Add(scene.Steps, scene.StartMs, trigger, scene.Sniff.Events, spells.Value, scene.Notes);
         scene.Notes.AddRange(SpawnAuras.Remove(scene.Steps, scene.Sniff.Events, spells.Value));
+        scene.Notes.AddRange(SceneSpawnFlags.Add(scene.Steps, trigger is { Kind: SceneTriggerKind.Spawn } ? trigger.Entry : null, entry => database.GetCachedCreatureTemplate(entry)?.NpcFlags ?? 0));
         scene.QuestsOfOthers = await starts.FindQuestsOfOthers(scene);
         var toPacket = CutAtNextStart(scene, trigger, seen);
         toPacket = CutAtLooseLine(scene, toPacket);
