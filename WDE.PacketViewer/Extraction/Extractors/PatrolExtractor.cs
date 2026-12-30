@@ -134,6 +134,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         verdict.AtMost(path.Confidence);
         await Judge(context, walker, spawn, existing is { Count: > 1 }, stops, walkTogether, verdict);
         notes.AddRange(verdict.Notes);
+        if (unit.DatabaseCreature == null && context.WalkCompanions.Of(unit.GuidString) is { } companion)
+            notes.Add(companion.Describe(false));
         List<ICreature> onPath = path.Confidence == ExtractionConfidence.Low ? [] : WalkedSpawns.Doubles(context, unit, path, spawn.Guid);
         var unseen = onPath.ToLookup(s => WalkedSpawns.AreSideBySide(new Vector3(s.X, s.Y, s.Z), new Vector3(spawn.X, spawn.Y, spawn.Z)));
         if (unseen[true].ToList() is { Count: > 0 } beside)

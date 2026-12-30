@@ -147,6 +147,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
             pool = SpawnPoolPlan.ForSpotOf([spot.Spawn.Place, .. spot.AlsoThere.Select(s => s.Place).Where(s => pools.Of(s.Guid) == null)], sharedSpots.NamesOf(spot));
         var walkedBefore = newPaths.SameWalker(place);
         var path = newPaths.Of(place, area);
+        var walks = path != null;
+        var companion = item.IsGameObject ? null : context.WalkCompanions.Of(item.GuidString);
         var verdict = await doubts.Judge(place, area, pool, path?.Path);
         JudgeSpot(place, spot, knowledge, pools, shared, verdict);
         if (walkedBefore != null)
@@ -160,8 +162,13 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (path != null)
         {
             verdict.AtMost(path.Path.Confidence);
-            notes.AddRange(newPaths.NotesOf(path, item.Entry));
+            if (companion?.IsFollower == true)
+                path = null;
+            else
+                notes.AddRange(newPaths.NotesOf(path, item.Entry));
         }
+        if (companion is { } together)
+            notes.Add(together.Describe(walks));
 
         // (what a spawn would get tells nothing when none is written)
         var notesOfRow = verdict.IsOnlyTold ? [] : notes;
@@ -177,7 +184,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
 
-        var row = await FindRow(context, place, area, path != null, siblings, notesOfRow);
+        var row = await FindRow(context, place, area, walks, siblings, notesOfRow);
         if (pool is { } found)
             notes.Add(found.Note);
         if (!verdict.IsOnlyTold && shared is null or { IsReplaced: false } && sharedSpots.NoteOfPartners(spots, item.IsGameObject, spot?.Entries ?? [item.Entry]) is { } partners)

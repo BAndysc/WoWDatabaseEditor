@@ -152,6 +152,8 @@ public sealed class SniffExtractionContext
 
     /// <summary>The spawns which walk together in the sniffs.</summary>
     public IReadOnlyList<SeenFormation> SeenFormations => field ??= SeenFormation.Find(this);
+    /// <summary>The ones without a spawn which walk together with another creature.</summary>
+    public WalkCompanions WalkCompanions => field ??= WalkCompanions.Find(this);
 
     /// <summary>Creatures which went a long way because the player took their quest or selected their gossip: they do that with other players, too.</summary>
     public IReadOnlySet<uint> EscortedEntries => field ??= Sniffs.SelectMany(s => SceneEscort.Of(s.Events)).Select(e => e.Entry).ToHashSet();
