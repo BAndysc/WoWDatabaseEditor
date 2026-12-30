@@ -2,22 +2,23 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Managers;
 using WDE.SmartScriptEditor.Models;
 
-namespace WDE.TrinitySmartScriptEditor.Mcp;
+namespace WDE.SmartScriptEditor.Inspections.Database;
 
 /// <summary>The inspections don't look into the database: a script can start a path which does not exist, or wait for a
 /// point which it does not have, and nothing happens in the game.</summary>
-internal static class SmartScriptPathCheck
+internal static class PathsInspection
 {
     private const int ActionPathStart = 53;
     private const int EventPointReached = 40, EventPathEnded = 58;
     private const int StartPathParameter = 1;
     private const int EventPointParameter = 0, EventPathParameter = 1;
 
-    public static async Task<List<McpProblem>> Problems(SmartScript script, IDatabaseProvider database)
+    public static async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IDatabaseProvider database)
     {
-        var problems = new List<McpProblem>();
+        var problems = new List<IInspectionResult>();
         var lastPoints = new Dictionary<uint, uint?>();
 
         async Task<uint?> LastPointOf(uint path)
@@ -29,10 +30,10 @@ internal static class SmartScriptPathCheck
             return lastPoints[path] = points.Count > 0 ? points.Max() : null;
         }
 
-        void Add(int line, string message) => problems.Add(new McpProblem { Severity = "Warning", Line = line, Message = message });
+        void Add(int line, string message) => problems.Add(new InspectionResult { Severity = DiagnosticSeverity.Warning, Line = line, Message = message });
 
         var started = new HashSet<uint>();
-        foreach (var action in script.Events.SelectMany(e => e.Actions).Where(a => a.Id == ActionPathStart))
+        foreach (var action in script.Events.SelectMany(e => e.Actions).Where(a => a.Id == ActionPathStart).ToList())
             if (action.GetParameter(StartPathParameter).Value is > 0 and <= uint.MaxValue and var path)
             {
                 started.Add((uint)path);
@@ -40,7 +41,7 @@ internal static class SmartScriptPathCheck
                     Add(action.VirtualLineId, $"The path {path} has no points in the database: the creature will not move.");
             }
 
-        foreach (var e in script.Events.Where(e => e.Id is EventPointReached or EventPathEnded))
+        foreach (var e in script.Events.Where(e => e.Id is EventPointReached or EventPathEnded).ToList())
         {
             var (point, path) = (e.GetParameter(EventPointParameter).Value, e.GetParameter(EventPathParameter).Value);
             // without a path it is for all the paths of the script. Its timed lists can start others, which are not known here

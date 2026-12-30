@@ -59,11 +59,8 @@ internal sealed class OldQuestEvents
             if (quest == 0 || own.Contains(quest))
                 continue;
             var title = (await database.GetQuestTemplate(quest))?.Name;
-            var same = new List<uint>();
-            foreach (var other in title == null ? [] : own)
-                if (!waits.Contains(new Wait(type, other)) && !waits.Contains(new Wait(type, 0)) && (await database.GetQuestTemplate(other))?.Name == title)
-                    same.Add(other);
-            result.Add(new OldQuestEvent(type, quest, title, same is [var only] ? only : null));
+            var others = waits.Contains(new Wait(type, 0)) ? [] : own.Where(other => !waits.Contains(new Wait(type, other)));
+            result.Add(new OldQuestEvent(type, quest, title, title == null ? null : await database.OnlyOneWithTitle(title, others)));
         }
         return result;
     }

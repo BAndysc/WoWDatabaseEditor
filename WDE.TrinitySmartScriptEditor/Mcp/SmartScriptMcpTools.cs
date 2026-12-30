@@ -16,6 +16,7 @@ using WDE.SmartScriptEditor.Data;
 using WDE.SmartScriptEditor.Editor;
 using WDE.SmartScriptEditor.Editor.ViewModels;
 using WDE.SmartScriptEditor.Inspections;
+using WDE.SmartScriptEditor.Inspections.Database;
 using WDE.SmartScriptEditor.Models;
 using WDE.SmartScriptEditor.Services;
 
@@ -272,7 +273,7 @@ public sealed class SmartScriptValidateOutput
 [SingleInstance]
 public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartScriptValidateOutput>
 {
-    private readonly Lazy<IDatabaseProvider> databaseProvider;
+    private readonly Lazy<ISmartScriptDatabaseInspector> databaseInspector;
     private readonly ICurrentCoreVersion currentCoreVersion;
     // cmangos has no SmartScripts: the tools failed there with a container error
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
@@ -284,7 +285,7 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
     private readonly Lazy<ISmartScriptInspectorService> inspectorService;
     private readonly Lazy<IDocumentManager> documentManager;
 
-    public SmartScriptValidateTool(Lazy<IDatabaseProvider> databaseProvider,
+    public SmartScriptValidateTool(Lazy<ISmartScriptDatabaseInspector> databaseInspector,
         Lazy<ISmartScriptDatabaseProvider> database,
         Lazy<ISmartFactory> smartFactory,
         Lazy<ISmartDataManager> smartDataManager,
@@ -294,7 +295,7 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
         Lazy<IDocumentManager> documentManager,
         ICurrentCoreVersion currentCoreVersion)
     {
-        this.databaseProvider = databaseProvider;
+        this.databaseInspector = databaseInspector;
         this.currentCoreVersion = currentCoreVersion;
         this.database = database;
         this.smartFactory = smartFactory;
@@ -306,7 +307,7 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
     }
 
     public override string Name => "smart_script_validate";
-    public override string Description => "Runs the editor's SmartScript inspections (missing required parameters, out of range values, structural problems...) and returns problems with severity and line number. Validates, in order of precedence: a provided script JSON (same shape as smart_script_update's 'script'); otherwise, when the script's document is open in the editor, its live (possibly unsaved) state; otherwise the script stored in the database.";
+    public override string Description => "Runs the editor's SmartScript inspections (missing required parameters, out of range values, structural problems, paths without points, quests which the creature does not have...) and returns problems with severity and line number. Validates, in order of precedence: a provided script JSON (same shape as smart_script_update's 'script'); otherwise, when the script's document is open in the editor, its live (possibly unsaved) state; otherwise the script stored in the database.";
 
     protected override async Task<SmartScriptValidateOutput> Execute(SmartScriptValidateInput input, CancellationToken token)
     {
@@ -333,11 +334,8 @@ public class SmartScriptValidateTool : McpTool<SmartScriptValidateInput, SmartSc
         return new SmartScriptValidateOutput
         {
             FromOpenDocument = fromOpenDocument,
-            Problems = inspectorService.Value.GenerateInspections(script)
-                .Select(r => new McpProblem { Severity = r.Severity.ToString(), Message = r.Message, Line = r.Line })
-                .Concat(await SmartScriptTextCheck.MissingTextGroups(script))
-                .Concat(await SmartScriptPathCheck.Problems(script, databaseProvider.Value))
-                .ToList()
+            Problems = [.. inspectorService.Value.GenerateInspections(script).Select(McpProblem.Of), .. await SmartScriptTextCheck.MissingTextGroups(script),
+                .. (await databaseInspector.Value.Inspect(script)).Select(McpProblem.Of)]
         };
     }
 }
@@ -413,7 +411,7 @@ public sealed class SmartScriptUpdateOutput
 [SingleInstance]
 public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScriptUpdateOutput>
 {
-    private readonly Lazy<IDatabaseProvider> databaseProvider;
+    private readonly Lazy<ISmartScriptDatabaseInspector> databaseInspector;
     private readonly Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder;
     private readonly ICurrentCoreVersion currentCoreVersion;
     // cmangos has no SmartScripts: the tools failed there with a container error
@@ -427,7 +425,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
     private readonly Lazy<IMySqlExecutor> sqlExecutor;
     private readonly Lazy<IDocumentManager> documentManager;
 
-    public SmartScriptUpdateTool(Lazy<IDatabaseProvider> databaseProvider,
+    public SmartScriptUpdateTool(Lazy<ISmartScriptDatabaseInspector> databaseInspector,
         Lazy<ISmartFactory> smartFactory,
         Lazy<ISmartDataManager> smartDataManager,
         Lazy<IEditorFeatures> editorFeatures,
@@ -439,7 +437,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         ICurrentCoreVersion currentCoreVersion,
         Lazy<WDE.Common.Services.Mcp.IMcpWriteRecorder> writeRecorder)
     {
-        this.databaseProvider = databaseProvider;
+        this.databaseInspector = databaseInspector;
         this.writeRecorder = writeRecorder;
         this.currentCoreVersion = currentCoreVersion;
         this.smartFactory = smartFactory;
@@ -465,7 +463,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         {
             var applied = ApplyToOpenDocument(openDocument, input, type);
             applied.Problems.AddRange(await SmartScriptTextCheck.MissingTextGroups(openDocument.Script));
-            applied.Problems.AddRange(await SmartScriptPathCheck.Problems(openDocument.Script, databaseProvider.Value));
+            applied.Problems.AddRange((await databaseInspector.Value.Inspect(openDocument.Script)).Select(McpProblem.Of));
             return applied;
         }
 
@@ -474,7 +472,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
 
         var problems = Inspect(script);
         problems.AddRange(await SmartScriptTextCheck.MissingTextGroups(script));
-        problems.AddRange(await SmartScriptPathCheck.Problems(script, databaseProvider.Value));
+        problems.AddRange((await databaseInspector.Value.Inspect(script)).Select(McpProblem.Of));
         var query = await exporter.Value.GenerateSql(item, script);
 
         if (input.Execute)
@@ -529,9 +527,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
     }
 
     private List<McpProblem> Inspect(SmartScript script)
-        => inspectorService.Value.GenerateInspections(script)
-            .Select(r => new McpProblem { Severity = r.Severity.ToString(), Message = r.Message, Line = r.Line })
-            .ToList();
+        => [.. inspectorService.Value.GenerateInspections(script).Select(McpProblem.Of)];
 }
 
 // ---------- smart_script_open ----------

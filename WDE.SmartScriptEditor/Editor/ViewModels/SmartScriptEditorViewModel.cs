@@ -39,6 +39,7 @@ using WDE.SmartScriptEditor.Exporter;
 using WDE.SmartScriptEditor.Models;
 using WDE.SmartScriptEditor.History;
 using WDE.SmartScriptEditor.Inspections;
+using WDE.SmartScriptEditor.Inspections.Database;
 using WDE.SmartScriptEditor.Parameters;
 using WDE.SmartScriptEditor.Services;
 using WDE.SmartScriptEditor.Settings;
@@ -62,6 +63,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
         private readonly IWorldPositionPickerService positionPicker;
         private readonly ICurrentCoreVersion currentCoreVersion;
         private readonly ISmartScriptInspectorService inspectorService;
+        private readonly ISmartScriptDatabaseInspector databaseInspector;
         private readonly IParameterPickerService parameterPickerService;
         private readonly IMySqlExecutor mySqlExecutor;
         private readonly IConfigureService configureService;
@@ -160,6 +162,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             IConditionEditService conditionEditService,
             ICurrentCoreVersion currentCoreVersion,
             ISmartScriptInspectorService inspectorService,
+            ISmartScriptDatabaseInspector databaseInspector,
             IParameterPickerService parameterPickerService,
             IMySqlExecutor mySqlExecutor,
             IConfigureService configureService,
@@ -194,6 +197,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             this.conditionEditService = conditionEditService;
             this.currentCoreVersion = currentCoreVersion;
             this.inspectorService = inspectorService;
+            this.databaseInspector = databaseInspector;
             this.parameterPickerService = parameterPickerService;
             this.mySqlExecutor = mySqlExecutor;
             this.configureService = configureService;
@@ -1750,7 +1754,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
                     outlinerService.Process(outlinerData, script);
                     outlinerModel.Publish(outlinerData);
 
-                    problems.Value = inspectorService.GenerateInspections(script);
+                    UpdateProblems();
                     updateInspections = false;
                 }
 
@@ -1834,11 +1838,27 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             }
             sessionToRestoreRaw = null;
             TeachingTips.Start();
-            problems.Value = inspectorService.GenerateInspections(script);
+            UpdateProblems();
             script.OriginalLines.AddRange(lines);
             ApplySavedDatabaseEventId();
             // no await so that fetch breakpoints doesn't block the task execution
             Breakpoints?.FetchBreakpoints().ListenErrors();
+        }
+
+        private int problemsVersion;
+
+        private void UpdateProblems()
+        {
+            problems.Value = inspectorService.GenerateInspections(script);
+            AddDatabaseProblems(++problemsVersion).ListenErrors();
+        }
+
+        /// <summary>The database answers later: what it tells is added only if the script is still the same.</summary>
+        private async Task AddDatabaseProblems(int version)
+        {
+            var found = await databaseInspector.Inspect(script);
+            if (found.Count > 0 && version == problemsVersion)
+                problems.Value = [.. problems.Value, .. found];
         }
 
         private async Task SaveAllToDb()

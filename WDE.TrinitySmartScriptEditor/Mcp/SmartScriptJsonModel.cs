@@ -147,6 +147,8 @@ public sealed class McpProblem
     public required string Message { get; init; }
     [Description("Line number as reported by smart_script_get")]
     public required int Line { get; init; }
+
+    public static McpProblem Of(IInspectionResult result) => new() { Severity = result.Severity.ToString(), Message = result.Message, Line = result.Line };
 }
 
 // ---------- input model (what smart_script_update / smart_script_validate accept) ----------
