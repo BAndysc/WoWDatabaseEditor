@@ -47,4 +47,17 @@ public class VehicleBoardingTests
         var found = VehicleRiders.FindBoarding([Event(SniffEventType.InRange, 0, vehicle, Bat), comes], new Dictionary<string, SniffObjectInfo> { ["civilian"] = rider, [vehicle] = Creature(vehicle, Bat) });
         Assert.That(found.Contains((Bat, Troll)), Is.EqualTo(isBoarding));
     }
+
+    [Test]
+    public void WhoIsNotThereWithTheDriverGotOnLater()
+    {
+        const uint driver = 7;
+        Assert.That("0x24309898807044000032D6000007437C".TryParseGuid(Bat, UniversalHighGuid.Vehicle, out var ferry), Is.True);
+        var on = ferry!.Value;
+        var vehicle = on.ToHexString();
+        var objects = new Dictionary<string, SniffObjectInfo> { [vehicle] = Creature(vehicle, Bat), ["driver"] = Creature("driver", driver), ["civilian"] = Creature("civilian", Troll) };
+        objects["driver"].RidesOn = objects["civilian"].RidesOn = ferry;
+        var found = VehicleRiders.FindBoarding([Event(SniffEventType.InRange, 0, vehicle, Bat), Event(SniffEventType.InRange, 10, "driver", driver), Event(SniffEventType.InRange, 27000, "civilian", Troll)], objects);
+        Assert.That(found, Is.EquivalentTo(new[] { (Bat, Troll) }));
+    }
 }

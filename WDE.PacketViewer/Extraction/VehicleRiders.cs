@@ -46,15 +46,22 @@ public static class VehicleRiders
             if (info.SummonedBy is { } by && objects.TryGetValue(by, out var summoner) && summoner is { IsCreature: true, Entry: not 0 } && info.IsCreature)
                 result.Add((info.Entry, summoner.Entry));
         var since = new Dictionary<string, long>();
+        // (one who came with the vehicle: so the others could have been seen then, too)
+        var firstRiders = new Dictionary<string, long>();
         foreach (var e in events)
             switch (e)
             {
                 case { Type: SniffEventType.Spawn or SniffEventType.InRange, Guid: { } guid }:
                     since[guid] = e.TimeMs;
-                    // (it appeared on a vehicle which was there without it: somebody who gets on at a stop)
-                    if (objects.TryGetValue(guid, out var appeared) && appeared is { IsCreature: true, RidesOn: { } on } && e.Packet == appeared.FirstPacket && objects.TryGetValue(on.ToHexString(), out var carrier)
-                        && (e.Type == SniffEventType.Spawn || appeared.SeenFrom is [{ Distance: < NearYards }, ..]) && since.TryGetValue(carrier.Guid, out var carrierThere) && e.TimeMs - carrierThere >= LaterMs)
-                        result.Add((carrier.Entry, appeared.Entry));
+                    if (objects.TryGetValue(guid, out var appeared) && appeared is { IsCreature: true, RidesOn: { } on } && e.Packet == appeared.FirstPacket)
+                    {
+                        var carrier = on.ToHexString();
+                        // (it appeared on a vehicle which was there without it: somebody who gets on at a stop)
+                        if (since.TryGetValue(carrier, out var carrierThere) && e.TimeMs - carrierThere >= LaterMs && objects.TryGetValue(carrier, out var ofCarrier)
+                            && (e.Type == SniffEventType.Spawn || appeared.SeenFrom is [{ Distance: < NearYards }, ..] || firstRiders.TryGetValue(carrier, out var other) && other - carrierThere < LaterMs))
+                            result.Add((ofCarrier.Entry, appeared.Entry));
+                        firstRiders.TryAdd(carrier, e.TimeMs);
+                    }
                     break;
                 // (who had been on it before only comes back)
                 case { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Guid: { } rider, Entry: { } entry, Target: { } vehicle }:
