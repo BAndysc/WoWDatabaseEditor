@@ -28,6 +28,7 @@ public sealed class ReplayStatusSystem
     public const long CastTextMs = 1800;
     private const float CastRise = 1.0f;
     private const int MaxCastsShown = 4;
+    private const long SameCastMs = 100;
     private static readonly Vector4 FullColor = new(0.45f, 0.95f, 0.4f, 1);
     private static readonly Vector4 EmptyColor = new(1, 0.3f, 0.25f, 1);
     private static readonly Vector4 CastColor = new(1, 0.85f, 0.4f, 1);
@@ -273,12 +274,18 @@ public sealed class ReplayStatusSystem
 
             // what was just cast goes up and fades, as the hits do; the newest is the lowest
             float rise = 0;
-            for (int i = lastWent; i >= 0 && i > lastWent - MaxCastsShown; --i)
+            int newer = -1;
+            for (int i = lastWent, shown = 0; i >= 0 && shown < MaxCastsShown; --i)
             {
                 long age = time - wentOff![i].GoTime;
                 if (age >= CastTextMs)
                     break;
-                rise = i == lastWent ? GetCastRise(age) : GetCastRiseAbove(rise, time - wentOff[i + 1].GoTime, age);
+                // the parts of one spell go off at once and have its name
+                if (newer >= 0 && wentOff[newer].GoTime - wentOff[i].GoTime <= SameCastMs && GetSpellName(wentOff[newer].Spell) == GetSpellName(wentOff[i].Spell))
+                    continue;
+                rise = newer < 0 ? GetCastRise(age) : GetCastRiseAbove(rise, time - wentOff[newer].GoTime, age);
+                newer = i;
+                ++shown;
                 var name = GetSpellName(wentOff[i].Spell).AsSpan();
                 if (name.Length > MaxSpellNameLength)
                     name = name[..MaxSpellNameLength];
