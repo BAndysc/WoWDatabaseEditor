@@ -111,4 +111,21 @@ public class SeenPlayerAuraTests
         Assert.That(aura.Applied, Is.Zero);
         Assert.That(aura.MissedAtPacket, Is.EqualTo(missedAt));
     }
+
+    [TestCase(9000, 20000, 77u)]
+    [TestCase(1000, 20000, 0u, Description = "the player had it before the quest")]
+    [TestCase(9000, 40000, 0u, Description = "it went long before the objectives were done")]
+    public void AnAuraCanLastUntilTheObjectivesAreDone(long comes, long done, uint quest)
+    {
+        var aura = Read([Other, .. new[] { Of(5000, SniffEventType.QuestAccept, 77), Gets(comes), Loses(comes + 1000), Gets(comes + 5000), Loses(20050), Of(done, SniffEventType.QuestObjectivesComplete, 77) }.OrderBy(e => e.TimeMs)],
+            At(100, Zone, Area));
+        Assert.That(aura.WhileInProgress, Is.EqualTo(quest));
+    }
+
+    [Test]
+    public void WhatComesBackAfterTheObjectivesDoesNotDependOnThem()
+    {
+        var aura = Read([Other, Of(5000, SniffEventType.QuestAccept, 77), Gets(9000), Of(20000, SniffEventType.QuestObjectivesComplete, 77), Loses(20050), Gets(60000)], At(100, Zone, Area));
+        Assert.That(aura.WhileInProgress, Is.Zero);
+    }
 }

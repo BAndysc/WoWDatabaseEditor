@@ -48,14 +48,14 @@ public class CreatureMovementUpdate
     public string? Comment { get; init; }
 }
 
-/// <summary>A spell_area row in terms every core has: the aura is given from the moment <see cref="QuestStart"/> is
-/// taken (or only when it is rewarded) until <see cref="QuestEnd"/> is rewarded.</summary>
+/// <summary>A spell_area row in terms every core has: the aura is given while <see cref="QuestStart"/> is in one of its
+/// states, until <see cref="QuestEnd"/> is rewarded.</summary>
 public class SpellAreaUpdate
 {
     public uint Spell { get; init; }
     public uint Area { get; init; }
     public uint QuestStart { get; init; }
-    public bool QuestStartActive { get; init; }
+    public PhaseQuestStates QuestStartStates { get; init; } = PhaseQuestStates.Rewarded;
     public uint QuestEnd { get; init; }
     public string? Comment { get; init; }
 }

@@ -362,7 +362,7 @@ public class QueryGeneratorTester
         yield return () => Queries.Raw(DataDatabaseType.World, $"DELETE FROM `spell_area` WHERE `spell` = {0xFFFFFF - 1}");
         yield return () => spellArea.TryBulkReplace(new[]
         {
-            new SpellAreaUpdate() { Spell = 0xFFFFFF - 1, Area = 1, QuestStart = 1, QuestStartActive = true, QuestEnd = 1 }
+            new SpellAreaUpdate() { Spell = 0xFFFFFF - 1, Area = 1, QuestStart = 1, QuestStartStates = PhaseQuestStates.Taken, QuestEnd = 1 }
         })!;
         yield return () => gossipMenu.TryBulkReplace(new[] { new AbstractGossipMenuLine() { MenuId = 0xFFFF - 1, TextId = 1 }, new AbstractGossipMenuLine() { MenuId = 0xFFFF - 1, TextId = 2 } })!;
         yield return () => gossipMenuOption.TryBulkReplace(new[] { new AbstractGossipMenuOption() { MenuId = 0xFFFF - 1, OptionIndex = 1 }, new AbstractGossipMenuOption() { MenuId = 0xFFFF - 1, OptionIndex = 2 } })!;

@@ -18,7 +18,6 @@ internal static class TrinityQuestStatusMask
     private const int None = 1;
     public const int AnyGender = 2;
 
-    public static int Start(SpellAreaUpdate area) => area.QuestStartActive ? Complete | Incomplete | Rewarded : Rewarded;
     /// <summary>The states of the end quest in which the aura stays.</summary>
     public static int End => None | Complete | Incomplete;
 
@@ -53,7 +52,7 @@ internal class TrinityWrathSpellAreaQueryProvider : BaseInsertQueryProvider<Spel
         racemask = 0,
         gender = TrinityQuestStatusMask.AnyGender,
         autocast = 1,
-        quest_start_status = TrinityQuestStatusMask.Start(area),
+        quest_start_status = TrinityQuestStatusMask.Of(area.QuestStartStates),
         quest_end_status = TrinityQuestStatusMask.End,
         __comment = area.Comment
     };
@@ -79,7 +78,7 @@ internal class TrinityCataSpellAreaQueryProvider : BaseInsertQueryProvider<Spell
         racemask = 0,
         gender = TrinityQuestStatusMask.AnyGender,
         flags = 1,
-        quest_start_status = TrinityQuestStatusMask.Start(area),
+        quest_start_status = TrinityQuestStatusMask.Of(area.QuestStartStates),
         quest_end_status = TrinityQuestStatusMask.End,
         __comment = area.Comment
     };
@@ -100,8 +99,9 @@ internal class MangosSpellAreaQueryProvider : BaseInsertQueryProvider<SpellAreaU
         spell = area.Spell,
         area = area.Area,
         quest_start = area.QuestStart,
-        quest_start_active = area.QuestStartActive ? 1 : 0,
-        quest_end = area.QuestEnd,
+        quest_start_active = area.QuestStartStates.HasFlag(PhaseQuestStates.Taken) ? 1 : 0,
+        // (it can't end with the objectives, the reward is the next thing which ends it)
+        quest_end = area.QuestEnd == 0 && !area.QuestStartStates.HasFlag(PhaseQuestStates.Rewarded) ? area.QuestStart : area.QuestEnd,
         aura_spell = 0,
         racemask = 0,
         gender = TrinityQuestStatusMask.AnyGender,

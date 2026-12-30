@@ -39,6 +39,12 @@ public sealed class SeenPlayerAura(uint spell)
     public int MissedAtPacket { get; private set; }
     /// <summary>The player also got it in another zone, and no quest gave it: it is of the player, e.g. a talent, and not of the zone.</summary>
     public bool IsOfPlayer => gotElsewhere && Start == 0 && End == 0;
+    /// <summary>The quests which were taken and not done each time when the player got it, null = the player never got it.</summary>
+    private HashSet<uint>? inProgress;
+    /// <summary>The quests whose last objective was done when it went.</summary>
+    private readonly HashSet<uint> done = [];
+    /// <summary>The player has it while this quest is taken and its objectives are not done, 0 = nothing tells that.</summary>
+    public uint WhileInProgress => End == 0 && inProgress != null ? done.FirstOrDefault(inProgress.Contains) : 0;
     private int appliedAtExit;
     /// <summary>The player got it mostly when leaving a vehicle: it takes the place of the aura of the ride.</summary>
     public bool ComesAfterRide => appliedAtExit > 0 && appliedAtExit * 2 >= Applied;
@@ -66,8 +72,13 @@ public sealed class SeenPlayerAura(uint spell)
         Visit(place);
     }
 
-    private void Apply(SniffEvent applied, SniffEvent? step, AreaChange place, bool isFromStart, bool atExit)
+    private void Apply(SniffEvent applied, SniffEvent? step, AreaChange place, bool isFromStart, bool atExit, QuestProgress quests)
     {
+        var going = quests.InProgressAt(applied.TimeMs);
+        if (inProgress == null)
+            inProgress = [.. going];
+        else
+            inProgress.IntersectWith(going);
         hasAura = true;
         if (!isFromStart)
             Applied++;
@@ -90,8 +101,9 @@ public sealed class SeenPlayerAura(uint spell)
             Caster ??= applied.Target;
     }
 
-    private void Remove(SniffEvent removed, SniffEvent? step, AreaChange from, AreaChange to)
+    private void Remove(SniffEvent removed, SniffEvent? step, AreaChange from, AreaChange to, QuestProgress quests)
     {
+        done.UnionWith(quests.DoneAt(removed.TimeMs));
         hasAura = false;
         Removed++;
         Packets.Add(removed.Packet);
@@ -125,6 +137,7 @@ public sealed class SeenPlayerAura(uint spell)
     {
         foreach (var aura in auras.Values)
             aura.hasAura = aura.cameWithoutQuest = aura.endedByQuest = false;
+        var progress = new QuestProgress(events, SameMomentMs);
         var questSteps = events.Where(e => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward && e.Quest.HasValue).ToList();
         var ofItems = events.Where(e => e is { Type: SniffEventType.PlayerUseItem, Spell: not null }).Select(e => e.Spell!.Value).ToHashSet();
         var ofPlayer = events.Where(e => e.Guid == player && e is { Spell: not null, Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved }).ToList();
@@ -151,9 +164,9 @@ public sealed class SeenPlayerAura(uint spell)
             }
             var step = questSteps.Where(q => Math.Abs(q.TimeMs - e.TimeMs) <= SameMomentMs).MinBy(q => Math.Abs(q.TimeMs - e.TimeMs));
             if (e.Type == SniffEventType.AuraApplied)
-                aura.Apply(e, step, to, e.Packet == firstAuras, exits.Exists(exit => Math.Abs(e.TimeMs - exit) <= SameMomentMs));
+                aura.Apply(e, step, to, e.Packet == firstAuras, exits.Exists(exit => Math.Abs(e.TimeMs - exit) <= SameMomentMs), progress);
             else
-                aura.Remove(e, step, here, to);
+                aura.Remove(e, step, here, to, progress);
         }
         VisitUntil(long.MaxValue);
 
