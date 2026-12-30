@@ -57,6 +57,26 @@ public sealed class ActorPlaces
     /// <summary>The guids of the actors which only other players fight, see <see cref="StrangerFights"/>.</summary>
     public IReadOnlySet<string> FoughtByStrangers { get; init; } = new HashSet<string>();
 
+    /// <summary>In yards, for everything but a yell.</summary>
+    private const float HeardYards = 40;
+    /// <summary>Of the player who records the sniff, null = nobody told it.</summary>
+    public PlayerTrack? Player { get; init; }
+    /// <summary>The player is too far away from all of the entry to hear what they say without a yell. false = they hear it, or nobody knows.</summary>
+    public bool IsOutOfEarshot(uint entry, long time)
+    {
+        if (Player?.PlaceAt(start + time) is not { } ear)
+            return false;
+        var isFar = false;
+        foreach (var actor in actors)
+            if (actor.Entry == entry && PlaceOf(actor, time) is { } mouth)
+            {
+                if (mouth.DistanceTo(ear) <= HeardYards)
+                    return false;
+                isFar = true;
+            }
+        return isFar;
+    }
+
     /// <param name="events">of the whole sniff</param>
     /// <param name="guids">of the actors</param>
     /// <param name="objects">all objects of the sniff by the guid</param>

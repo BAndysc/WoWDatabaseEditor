@@ -132,6 +132,23 @@ public class ActorPlacesTests
         Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(20, VerificationResult.NotSeen)]
+    [TestCase(90, VerificationResult.CantTell)]
+    public void ALineIsNotHeardFromFarAway(int yards, VerificationResult expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        var player = new PlayerTrack();
+        player.Add(0, new ScenePosition(500, 0, 0));
+        player.Add(SceneStart, new ScenePosition(yards, 0, 0));
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Talk, Entry = Main, Time = new TimeRange(2000, 2000), Texts = ["Farewell"] });
+
+        var result = SceneVerifier.Verify(script, [], [new SceneStep { Kind = SceneStepKind.Emote, Id = 1, Entry = Main, Time = 0 }], [Main],
+            Substitute.For<IDbcSpellService>(), new ActorPlaces([At("main", 0, SniffEventType.InRange, 0)], ["main"], objects, SceneStart) { EndMs = 9000, Player = player });
+
+        Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     [Test]
     public void ASearchWhichIsTooShortDiffersOnce()
     {

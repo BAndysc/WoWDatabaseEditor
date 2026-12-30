@@ -77,6 +77,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
     private const int LateMs = 3000;
     /// <summary>The script starts at once, so what comes much later has another pause.</summary>
     private const int StartToleranceMs = 1500;
+    private const int EarlyLineMs = 500;
 
     /// <param name="Play">where it is</param>
     /// <param name="Verified">null = the creature did nothing, or the script did not have to start</param>
@@ -147,6 +148,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
         int from = events.FirstAt(start.TimeMs - SceneBuilder.SameMomentMs), to = events.FirstAt(endMs + 1) - 1;
         if ((start.Actor ?? FindActor(document.Sniff, from, to, entry, start.Place)) is not { } main)
             return null;
+        from = WithEarlyLines(events, from, main);
         var actors = new List<string> { main };
         foreach (var other in scene.Steps.Select(s => s.Entry).Where(e => e != entry && e != 0).Distinct())
             if (FindActor(document.Sniff, from, to, other, PlaceOf(events, main, from, to)) is { } actor)
@@ -162,6 +164,19 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
             return new ComparedPlay(play, null, null);
         var late = verified.StartsAt - triggeredAt;
         return new ComparedPlay(play with { Score = ScoreOf(verified) }, verified, verified.Matched > 0 && Math.Abs(late) > StartToleranceMs ? late : null);
+    }
+
+    /// <summary>What a summoned creature says at once can come before the packet which shows it.</summary>
+    private static int WithEarlyLines(IReadOnlyList<SniffEvent> events, int from, string actor)
+    {
+        for (int i = from - 1; i >= 0 && events[from].TimeMs - events[i].TimeMs <= SceneBuilder.SameMomentMs + EarlyLineMs; --i)
+            if (events[i].Guid == actor)
+            {
+                if (events[i].Type != SniffEventType.Chat)
+                    break;
+                return WithEarlyLines(events, i, actor);
+            }
+        return from;
     }
 
     private static int? ScoreOf(SceneVerification verified)

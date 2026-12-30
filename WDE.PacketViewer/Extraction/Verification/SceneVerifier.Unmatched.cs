@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 
@@ -98,6 +99,8 @@ public sealed partial class SceneVerifier
         if (TwinOf(step, offset) is var (twin, once))
             return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet),
                 Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
+        if (step.Kind == SceneStepKind.Talk && step.LineType is not (CreatureTextType.Yell or CreatureTextType.BossEmote or CreatureTextType.BossWhisper) && places?.IsOutOfEarshot(step.Entry, MiddleOf(step.Time) + offset) == true)
+            return check with { Result = VerificationResult.CantTell, Why = "The player who recorded the sniff was too far away to hear it" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
     }
 
