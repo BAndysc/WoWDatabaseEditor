@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Services.Mcp;
@@ -127,39 +126,8 @@ namespace WDE.MangosEventAiEditor.Mcp
 
         private static IEnumerable<EventActionGenericJsonData> Filter(IEnumerable<EventActionGenericJsonData> source, string? filter)
         {
-            if (string.IsNullOrWhiteSpace(filter))
-                return source;
-
-            Regex? regex = null;
-            try
-            {
-                regex = new Regex(filter, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-            }
-            catch (ArgumentException)
-            {
-                // not a valid regex - fall back to substring matching
-            }
-
-            return source.Where(d => Matches(d.Name, filter, regex) || Matches(d.NameReadable, filter, regex));
-        }
-
-        private static bool Matches(string? text, string filter, Regex? regex)
-        {
-            if (text == null)
-                return false;
-            if (regex != null)
-            {
-                try
-                {
-                    return regex.IsMatch(text);
-                }
-                catch (RegexMatchTimeoutException)
-                {
-                    return false;
-                }
-            }
-
-            return text.Contains(filter, StringComparison.OrdinalIgnoreCase);
+            var matches = McpTextFilter.Of(filter);
+            return source.Where(d => matches(d.Name) || matches(d.NameReadable));
         }
 
         private static EventAiDataEntryJson ToJson(EventActionGenericJsonData data)

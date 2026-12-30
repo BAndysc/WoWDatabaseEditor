@@ -5813,6 +5813,7 @@
         "id": 9992,
         "name": "SMART_ACTION_META_AWAIT",
         "name_readable": "Wait for previous",
+        "help": "Only of the editor. In a timed action list: the actions below wait until the action above is finished",
         "description": "       Wait for previous",
         "tags": [
             "TrinityMaster"
@@ -5825,6 +5826,7 @@
         "id": 9993,
         "name": "SMART_ACTION_META_LINK",
         "name_readable": "Link to event",
+        "help": "Only of the editor. The actions of the event with this link id follow",
         "parameters": [
             {
                 "name": "Link id",
@@ -5838,6 +5840,7 @@
         "id": 9994,
         "name": "SMART_ACTION_META_REPEAT_CURRENT_ACTIONLIST",
         "name_readable": "Repeat current action list",
+        "help": "Only of the editor. The last action of an inline action list: the list starts again",
         "description": "    Repeat",
         "implicit_source": "SMART_TARGET_SELF"
     },
@@ -5845,6 +5848,7 @@
         "id": 9995,
         "name": "SMART_ACTION_META_AFTER_MOVEMENT",
         "name_readable": "After movement finished",
+        "help": "Only of the editor. Right after a move to a point or the start of a waypoint path in an inline action list: the actions below wait until it is there",
         "description": "       After movement finished",
         "implicit_source": "SMART_TARGET_NONE",
         "usable_with_script_types": "Creature"
@@ -5853,6 +5857,7 @@
         "id": 9996,
         "name": "SMART_ACTION_META_AFTER",
         "name_readable": "After _ seconds",
+        "help": "Only of the editor. A pause in an inline action list. The first one begins the list when there is no begin inline actionlist",
         "parameters": [
             {
                 "name": "Min seconds to wait",
@@ -5871,6 +5876,7 @@
         "id": 9997,
         "name": "SMART_ACTION_META_BEGIN_ACTIONLIST",
         "name_readable": "Begin inline actionlist",
+        "help": "Only of the editor. What is below it in the event becomes a timed action list, with after _ seconds for the pauses",
         "parameters": [
             {
                 "name": "Update type",
@@ -5894,6 +5900,7 @@
         "id": 9998,
         "name": "SMART_ACTION_META_COMMENT",
         "name_readable": "Comment",
+        "help": "Only of the editor. A comment between the actions, it does nothing",
         "description": "",
         "implicit_source": "SMART_TARGET_NONE",
         "comment_field": "Comment"
@@ -5902,6 +5909,7 @@
         "id": 9999,
         "name": "SMART_ACTION_META_WAIT",
         "name_readable": "Wait",
+        "help": "Only of the editor. A pause without an action list: the actions below are in an event of a timer. After _ seconds is the pause of an inline action list",
         "parameters": [
             {
                 "name": "Seconds to wait",

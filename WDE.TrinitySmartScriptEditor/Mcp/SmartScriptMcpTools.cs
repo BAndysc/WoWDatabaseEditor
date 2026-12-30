@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Prism.Events;
@@ -36,7 +35,7 @@ public sealed class SmartDataSearchInput
     [Description("Which kind of smart data to search: Event, Action or Target (targets double as action sources)")]
     public required SmartDataKind Type { get; init; }
 
-    [Description("Case-insensitive regex (invalid regex falls back to substring match) over the internal name (SMART_EVENT_...) and the readable name")]
+    [Description("Case-insensitive regex (invalid regex falls back to substring match) over the internal name (SMART_EVENT_...), the readable name and the help. Those with a matching name come first")]
     public string? Filter { get; init; }
 
     [Description("Exact id to look up")]
@@ -118,33 +117,16 @@ public class SmartDataSearchTool : McpTool<SmartDataSearchInput, List<SmartDataE
 
         var all = smartDataManager.Value.GetAllData(smartType).Value;
 
-        Func<SmartGenericJsonData, bool> matches = _ => true;
-        var filter = input.Filter;
-        if (!string.IsNullOrEmpty(filter))
-        {
-            Regex? regex = null;
-            try
-            {
-                regex = new Regex(filter, RegexOptions.IgnoreCase);
-            }
-            catch (ArgumentException)
-            {
-                // not a valid regex - fall back to substring matching
-            }
-
-            if (regex != null)
-                matches = d => regex.IsMatch(d.Name) || regex.IsMatch(d.NameReadable);
-            else
-                matches = d => d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                               d.NameReadable.Contains(filter, StringComparison.OrdinalIgnoreCase);
-        }
+        var matches = McpTextFilter.Of(input.Filter);
 
         var result = all
             .Where(d => !input.Id.HasValue || d.Id == input.Id.Value)
             .Where(d => input.IncludeDeprecated || !d.Deprecated)
-            .Where(matches)
-            .OrderBy(d => d.Id)
+            .Select(d => (Data: d, HasName: matches(d.Name) || matches(d.NameReadable)))
+            .Where(d => d.HasName || matches(d.Data.Help))
+            .OrderByDescending(d => d.HasName).ThenBy(d => d.Data.Id)
             .Take(Math.Max(1, input.Limit))
+            .Select(d => d.Data)
             .Select(d => new SmartDataEntry
             {
                 Id = d.Id,
