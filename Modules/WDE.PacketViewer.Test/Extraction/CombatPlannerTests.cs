@@ -314,6 +314,15 @@ public class CombatPlannerTests
         Assert.That((plan.RepeatMin, plan.RepeatMax), Is.EqualTo((0, 0)));
     }
 
+    [TestCase(60740, 61443, 60000, Description = "the same pause twice is no accident")]
+    [TestCase(40000, 61443, 10000)]
+    public void TheScriptsOfOthersDoNotShortenARegularPause(int one, int other, int atLeast)
+    {
+        var spell = Plan(new CombatObservation { Spell = 1, First = { 0, 500, 700 }, Repeat = { one, other }, OnSelf = 5, LongestWithout = other, LongestWhileCasting = other }, Other(10, CombatCast.Timed));
+        Assert.That(spell.RepeatMin, Is.GreaterThanOrEqualTo(atLeast));
+        Assert.That(spell.RepeatMin < 40000, Is.EqualTo(atLeast < 40000));
+    }
+
     [Test]
     public void ManySamplesAreUsedWithALittleBefore()
     {

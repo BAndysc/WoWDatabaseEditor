@@ -71,6 +71,11 @@ public static class CombatTimes
             return new TimeRange(min, max);
         if (seen.IsOncePerFight)
             return default;
+        if (IsRegular(seen.Repeat))
+        {
+            AddFewSamples(name, seen, notes);
+            return new TimeRange(min, max);
+        }
         // on itself it is not cast again while the aura is still there
         var aura = seen.OnSelf > seen.OnOthers || seen.IsBuffAround ? Math.Min(seen.DurationMs, LongestAura) : 0;
         if (likeThis != null)
@@ -112,6 +117,12 @@ public static class CombatTimes
         var from = Round(Math.Max(Math.Max(UsualRepeatMin, seen.LongestWithout), Math.Max(aura, Math.Min(seen.DurationMs, SurelyOnce))), true);
         return new TimeRange(from, Math.Max(UsualRepeatMax, from * 3 / 2));
     }
+
+    /// <summary>Two long pauses which are nearly the same are no accident: the scripts of others can't tell it better.</summary>
+    private static bool IsRegular(IReadOnlyCollection<int> pauses) => pauses.Count > 1 && pauses.Min() >= LeastRegular && (pauses.Max() - pauses.Min()) * 100L <= pauses.Min() * RegularSpread;
+    /// <summary>In percent of the shortest pause.</summary>
+    private const int RegularSpread = 5;
+    private const int LeastRegular = 10000;
 
     private static void AddFewSamples(string name, CombatObservation seen, List<string> notes) =>
         notes.Add($"{name}: it was cast again in a fight only {seen.Repeat.Count.Times()}, after {string.Join(" and ", seen.Repeat.Order().Select(r => r.Seconds()))}: the repeat time is not sure");

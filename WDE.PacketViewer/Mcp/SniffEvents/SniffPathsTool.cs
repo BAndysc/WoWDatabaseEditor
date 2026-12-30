@@ -52,6 +52,7 @@ public sealed class SniffPathPoint
 
 public sealed class SniffPathsOutput
 {
+    [Description("How much its moves look like wandering, from 0 to 1. Only clearly more than a half means random movement: fixed paths with many bends have some of it, too")]
     public float RandomMovementRatio { get; init; }
     public required List<SniffPathDto> Paths { get; init; }
     public string? Sql { get; init; }
