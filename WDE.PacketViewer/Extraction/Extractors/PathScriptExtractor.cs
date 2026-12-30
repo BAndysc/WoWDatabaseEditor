@@ -86,6 +86,10 @@ public class PathScriptExtractor : ISniffCandidateExtractor
             if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && drafts.Any(d => d.Tool == ScriptTools.SmartScriptUpdate) && context.ScriptsOf(template) is { } existing)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
             notes.AddRange(TooShortStays(walked));
+            var notWalking = ofEntry.Select(c => c.DatabaseCreature!).DistinctBy(s => s.Guid).Where(s => !s.MovementType.HasPath() && !walkTogether.IsFollower(s.Guid)
+                && (walked.Exists(w => w.Spawn == s.Guid) || waits.Exists(w => w.Seen.Spawn == s.Guid))).Select(s => s.Guid).ToList();
+            if (notWalking.Count > 0)
+                notes.Insert(0, DraftQuestion.Of($"the movement type of {notWalking.First(ShownItems.InNote, guid => $"spawn {guid}", ", ")} is not the one of a path: unless a script starts it, the path is never walked, and nothing here happens. Change the movement type as well"));
             notes.AddRange(waits.Select(w => $"Point {w.Seen.Point} of the path {w.Path.Id}: it waits {((long)w.Seen.DatabaseMs).Seconds()} there in the database, {((long)w.Seen.SniffMs).Seconds()} in the sniff ({w.Seen.Visits.Times()})"));
             var all = walked.SelectMany(w => w.Stops).ToList();
             result.Add(new SniffCandidate
