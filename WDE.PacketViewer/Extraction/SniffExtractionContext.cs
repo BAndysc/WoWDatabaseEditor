@@ -195,6 +195,7 @@ public sealed class SniffExtractionContext
 
     /// <summary>What creatures say after the hits of a spell.</summary>
     internal HitLineFinder HitLines => field ??= new HitLineFinder(Sniffs);
+    internal HitScenes HitScenes => field ??= new HitScenes(Sniffs, HitLines);
 
     /// <summary>The emotes and lines of creatures in each sniff, in the order of time: few events, for what looks at them again for each entry.</summary>
     internal IReadOnlyList<IReadOnlyList<SniffEvent>> EmotesAndLines => field ??= [.. Sniffs.Select(s => (IReadOnlyList<SniffEvent>)[.. s.Events.Where(e => e is { Type: SniffEventType.Emote or SniffEventType.Chat, IsOfCreature: true })])];

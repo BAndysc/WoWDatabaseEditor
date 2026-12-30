@@ -168,4 +168,19 @@ public unsafe partial class SniffEventCollector
         move.Waits = path.Segments.Where(s => s.Wait.HasValue).Select(s => (uint)s.Wait!.Value.TotalMilliseconds).ToList() is { Count: > 0 } waits ? waits : null;
     }
 
+    /// <summary>After the last packet: who goes from thing to thing looks like one who wanders, but a script sends it.</summary>
+    public void FinishMoves()
+    {
+        var objects = ObjectsByGuid();
+        foreach (var move in Events)
+            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry, Guid: { } guid } && Visits.Of(entry) is { AreItsWay: true })
+            {
+                move.Type = SniffEventType.Move;
+                var counts = objects[guid].EventCounts;
+                counts.Increase(SniffEventType.Move);
+                if (--counts[SniffEventType.MoveRandom] == 0)
+                    counts.Remove(SniffEventType.MoveRandom);
+            }
+    }
+
 }

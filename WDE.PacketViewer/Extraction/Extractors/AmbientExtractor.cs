@@ -170,6 +170,9 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             record.TakeOutCastsOf(auras, spells);
             await TakeOutChannelsOfSpawns(context, record);
+            // (a scene has the lines and all what comes then)
+            if (context.HitScenes.Of(entry) != null)
+                record.LinesOfHits = null;
             var repeated = RepeatedOf(record);
             var talk = repeated.Exists(t => t.Key == AmbientKey.Emotes) ? partners.Of(entry) : null;
             if (talk is { IsAnswer: true })

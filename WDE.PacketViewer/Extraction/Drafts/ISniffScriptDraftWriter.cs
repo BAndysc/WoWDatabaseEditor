@@ -289,6 +289,8 @@ public sealed class SceneStep
     public SceneGoal? Goal { get; init; }
     /// <summary>Of a move: back to the place of the creature.</summary>
     public bool ToHome { get; init; }
+    /// <summary>Of the last cast: when its aura ends the creature begins again. null = it does not.</summary>
+    public SceneRest? Rest { get; set; }
     /// <summary>A core with such a step can draft it without a place.</summary>
     public bool NeedsNoPlace => Relative != null && Orientation == null;
     /// <summary>Of a move: from where to where it goes in a straight line, in yards. null = not known.</summary>

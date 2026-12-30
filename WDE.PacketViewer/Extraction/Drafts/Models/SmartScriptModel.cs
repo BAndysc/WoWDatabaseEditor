@@ -104,6 +104,7 @@ public enum SmartActionType
     StoreTarget = 64,
     SetOrientation = 66,
     CreateTimedEvent = 67,
+    RemoveTimedEvent = 74,
     /// <summary>Only AzerothCore, another action on the others: see <see cref="ISmartScriptDialect.Go"/>.</summary>
     MoveForward = 46,
     MoveToPosition = 69,

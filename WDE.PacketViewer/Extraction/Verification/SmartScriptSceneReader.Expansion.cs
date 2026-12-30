@@ -247,9 +247,11 @@ public partial class SmartScriptSceneReader
                 case SmartActionType.SetData:
                     await SendData(action, place, self, time, isOptional, depth);
                     return true;
-                case SmartActionType.CreateTimedEvent:
-                    await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0],
-                        time.Later(new TimeRange((int)action.Params[1], (int)action.Params[2])), isOptional || action.Params[5] is > 0 and < Always, depth);
+                case SmartActionType.CreateTimedEvent when time.Later(new TimeRange((int)action.Params[1], (int)action.Params[2])) is var later:
+                    // (e.g. it works again and again after each rest)
+                    if (library.IsAfterScene(later))
+                        return true;
+                    await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], later, isOptional || action.Params[5] is > 0 and < Always, depth);
                     return true;
                 case SmartActionType.TriggerTimedEvent:
                     await Start(self, SmartEventType.TimedEventTriggered, e => e.Params[0] == action.Params[0], time, isOptional, depth);

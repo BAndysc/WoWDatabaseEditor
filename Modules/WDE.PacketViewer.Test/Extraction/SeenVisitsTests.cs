@@ -68,16 +68,16 @@ public class SeenVisitsTests
         Assert.That(target.IsUnseen, Is.True);
         Assert.That(target.Target.Entry, Is.EqualTo(Tree));
         Assert.That(target.Yards, Is.EqualTo(Contact).Within(0.01f));
-        var (guid, place) = target.UnseenPlaces.Single();
-        Assert.That(guid, Is.EqualTo("tree"));
+        var (visitor, place) = target.UnseenPlaces.Single();
+        Assert.That(visitor, Is.EqualTo("walker"));
         Assert.That(place.DistanceTo(new ScenePosition(80, 20, 0)), Is.LessThan(0.01f));
     }
 
     [Test]
-    public void FromOneSideNobodyKnowsTheDistance()
+    public void FromOneSideTheDistanceIsGuessed()
     {
         var target = Find([Beside(80, 20, 1, "tree"), Beside(80, 20, 1, "tree"), Beside(80, 20, 1, "tree")])!.Targets.Single();
         Assert.That(target.Yards, Is.Null);
-        Assert.That(target.UnseenPlaces, Is.Empty);
+        Assert.That(target.UnseenPlaces.Single().At.DistanceTo(new ScenePosition(80, 20, 0)), Is.LessThan(0.01f));
     }
 }

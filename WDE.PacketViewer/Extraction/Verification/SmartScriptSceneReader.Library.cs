@@ -14,7 +14,14 @@ public partial class SmartScriptSceneReader
     /// <summary>The scripts and the texts, of the drafts before the ones of the editor.</summary>
     private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry, IReadOnlyList<SceneStep> steps)
     {
+        /// <summary>A scene can be longer in the script than in the sniff.</summary>
+        private const int MarginMs = 30_000;
+
+        /// <summary>Of the sniff.</summary>
         public IReadOnlyList<SceneStep> Steps => steps;
+
+        /// <summary>The sniff can tell nothing about it.</summary>
+        public bool IsAfterScene(TimeRange time) => steps.Count > 0 && time.Min > steps[^1].Time + MarginMs;
 
         /// <returns>null = it has another entry than the creature with the script, or it can be any spawn</returns>
         public bool? IsByAnother(SmartActor actor) => actor.Entry == mainEntry && (actor.IsAnother || actor.Spawn == null) ? actor.IsAnother : null;

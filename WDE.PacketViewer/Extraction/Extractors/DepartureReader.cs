@@ -31,7 +31,7 @@ internal sealed class DepartureReader(ICachedDatabaseProvider database, IDbcSpel
         {
             token.ThrowIfCancellationRequested();
             var leaving = group.Where(Visitors.Left).ToList();
-            if (leaving.Count < Fewest || database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null || context.HasNothingToScript(group.Key))
+            if (leaving.Count < Fewest || database.GetCachedCreatureTemplate(group.Key) is not { } template || context.ScriptsOf(template) != null || context.HasNothingToScript(group.Key) || context.HitScenes.Of(group.Key) != null)
                 continue;
             var seen = new List<Seen>();
             foreach (var unit in leaving)

@@ -40,6 +40,9 @@ internal static class SmartDrafts
         Source = spawnGuid is { } guid ? new SmartTarget(SmartTargetType.CreatureGuid, [guid, entry]) : Closest(entry, yards)
     };
 
+    /// <summary>The creature starts another event of its own script.</summary>
+    public static SmartAction SetDataOfItself(long signal) => new(SmartActionType.SetData, [StartData, signal]) { Source = Self };
+
     /// <summary>Starts all creatures of the entry around.</summary>
     public static SmartAction SetDataOfAll(uint entry, long signal, int yards) => new(SmartActionType.SetData, [StartData, signal]) { Source = new SmartTarget(SmartTargetType.CreatureDistance, [entry, yards]) };
 

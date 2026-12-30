@@ -268,6 +268,39 @@ public class SmartScriptDraftWriterTests
         }));
     }
 
+    /// <summary>The hit and the end of each rest start the same work.</summary>
+    [Test]
+    public async Task WhoRestsAtHomeWorksAgainAndAgain()
+    {
+        var pile = new SceneGoal(new SpellTargetEntry(SpellTargetKind.GameObject, 175784), 1, false);
+        SceneStep[] steps =
+        [
+            new() { Kind = SceneStepKind.RemoveAura, Entry = 1, Time = 0, Id = 17743 },
+            new() { Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 5000, Position = [50, 60, 7], Goal = pile, Runs = true },
+            new() { Kind = SceneStepKind.Emote, Entry = 1, Time = 7500, Id = 16 },
+            new() { Kind = SceneStepKind.Move, Entry = 1, Time = 9500, MovesMs = 3000, Position = [0, 0, 0], ToHome = true },
+            new() { Kind = SceneStepKind.Cast, Entry = 1, Time = 12500, Id = 17743, TargetsSelf = true, Rest = new SceneRest(17743, 120000, 900, 5) }
+        ];
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 19938, HitsMainActor = true, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, steps, null, trigger, []);
+        var events = Json(drafts[^1]).SelectToken("script.events")!.Select(e => $"{(SmartEventType)(int)e["id"]!}: {string.Join(", ", e["actions"]!.Select(a => (SmartActionType)(int)a["id"]!))}").ToList();
+        Assert.That(events, Is.EqualTo(new[]
+        {
+            "SpellHit: RemoveAura, RemoveTimedEvent, SetRun, SetData",
+            "DataSet: BeginInlineActionList, MoveToPosition, AfterMovement, After, Emote, After, SetRun, Evade",
+            "ReachedHome: Cast, CreateTimedEvent", "Respawn: Cast, CreateTimedEvent", "TimedEventTriggered: SetRun, SetData"
+        }));
+        var condition = Json(drafts[^1]).SelectToken("script.events[0].conditions[0]")!;
+        Assert.That(((int)condition["type"]!, (int)condition["target"]!, (int)condition["value1"]!), Is.EqualTo((1, 1, 17743)));
+
+        var scene = (await new SmartScriptSceneReader(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect())
+            .Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(1, [1], []) { Steps = steps })).First(s => s.Name.EndsWith("event 0"));
+        Assert.That(scene.Steps.Select(s => (s.Kind, s.Time.Min)), Is.EquivalentTo(new[]
+        {
+            (SceneStepKind.RemoveAura, 0L), (SceneStepKind.Move, 0L), (SceneStepKind.Emote, 7500L), (SceneStepKind.Move, 9500L), (SceneStepKind.Cast, 12500L)
+        }));
+    }
+
     [Test]
     public async Task SummonStartsWhenItIsThere()
     {

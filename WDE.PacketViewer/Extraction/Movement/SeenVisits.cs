@@ -23,11 +23,18 @@ public readonly record struct Visit(int Packet, string Creature, string Target, 
 /// <param name="IsUnseen">the client never knew it, e.g. an invisible one: only the turns of the creatures tell of it</param>
 public sealed record VisitedTarget(SpellTargetEntry Target, float? Yards, IReadOnlyList<Visit> Visits, bool IsUnseen)
 {
-    /// <summary>Where the unseen ones are.</summary>
-    public IEnumerable<(string Guid, ScenePosition Place)> UnseenPlaces => !IsUnseen || Yards is not { } yards ? [] :
-        Visits.GroupBy(v => v.Target).Select(g => (g.Key, Place: FacedPlace.PlaceOf([.. g.Select(v => v.Look).OfType<FacedPlace.Look>()], yards)))
-            .Where(g => g.Place != null).Select(g => (g.Key, g.Place!.Value));
+    /// <summary>In yards: scripts mostly send them so close to a thing.</summary>
+    private const float UsualYards = 1;
+
+    /// <summary>Where the unseen ones are. (About there when nobody came from two sides.)</summary>
+    public IEnumerable<UnseenPlace> UnseenPlaces => !IsUnseen ? [] :
+        Visits.GroupBy(v => v.Target).Select(g => (Visit: g.First(), Place: FacedPlace.PlaceOf([.. g.Select(v => v.Look).OfType<FacedPlace.Look>()], Yards ?? UsualYards)))
+            .Where(g => g.Place != null).Select(g => new UnseenPlace(g.Visit.Creature, g.Place!.Value));
 }
+
+/// <param name="Visitor">the guid of a creature which goes there</param>
+/// <param name="At">the thing</param>
+public readonly record struct UnseenPlace(string Visitor, ScenePosition At);
 
 /// <summary>Where the creatures of an entry go.</summary>
 /// <param name="Moves">all of them</param>

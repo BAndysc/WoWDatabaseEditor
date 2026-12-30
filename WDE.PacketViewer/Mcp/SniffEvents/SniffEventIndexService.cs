@@ -42,6 +42,7 @@ public class SniffEventIndexService
             {
                 await run;
                 await difficulties.UseNormal(collector);
+                collector.FinishMoves();
                 return collector;
             });
             cache.AddOrUpdate(document, new Index(isSplit, packets, task));

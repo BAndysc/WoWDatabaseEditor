@@ -39,6 +39,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private long time = startsAt;
     private int point = 1;
     private bool? runs;
+
+    /// <summary>What it does before the list starts, null = not known.</summary>
+    public bool? Runs { init => runs = value; }
     private readonly SmartTarget starter = starter;
     private SmartTarget player = starter;
     /// <summary>The last long way: what comes then starts at its points. Null = there was none.</summary>

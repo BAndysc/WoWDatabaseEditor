@@ -142,6 +142,11 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         var toStart = new Queue<SceneStep>(isMain ? scene.Others.Where(o => !summons.ContainsKey((o.Entry, o.Number)) && !StartsOnItsOwn(o)).OrderBy(o => o.AppearedAt ?? long.MinValue) : []);
         var startsAt = summons.TryGetValue((entry, actor.Key), out var summoned) ? summoned : actor.First().AppearedAt ?? -(trigger?.DelayMs ?? 0);
         var isBeaten = isMain && trigger?.Kind == SceneTriggerKind.LowHealth;
+        if (isMain && IsStartedByTrigger && trigger is { Kind: SceneTriggerKind.UseItem } && scene.Others.Count == 0 && actor.LastOrDefault() is { Rest: { } rest })
+        {
+            await AddWorker(events, scene, texts, [.. actor], startsAt, rest);
+            return;
+        }
         var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart) { IsBeaten = isBeaten };
         // (it knows its enemies only until the fight ends)
         var actions = await writer.Write([.. actor.OrderBy(s => isBeaten && !IsCreditOfFight(s))]);
@@ -169,6 +174,31 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         else if (actions.Count > 1) // (else it only answers)
             events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, scene.LastSignal + actor.Key], Actions = actions });
         events.AddRange(writer.LaterEvents);
+    }
+
+    /// <summary>For the time in which it rests.</summary>
+    private const int RestEvent = 1;
+
+    /// <summary>The work begins with the hit, and also on its own after each rest: it has its own event, and both start that one.</summary>
+    private async Task AddWorker(List<SmartEvent> events, SmartSceneContext scene, SmartCreatureTexts texts, List<SceneStep> all, long startsAt, SceneRest rest)
+    {
+        var goes = all.First(s => s is { Kind: SceneStepKind.Move, Goal: not null });
+        var work = scene.LastSignal + 1;
+        List<SceneStep> answers = [.. all.TakeWhile(s => s != goes), .. all.SkipWhile(s => s != goes).Where(s => s.Kind != SceneStepKind.Move && s.Time == goes.Time)];
+        var answer = await new SmartActorWriter(scene, texts, PlayerFor(true), startsAt, []).Write(answers);
+        answer.AddRange([Action(SmartActionType.RemoveTimedEvent, null, [RestEvent]), Action(SmartActionType.SetRun, null, [goes.Runs ? 1 : 0]), SetDataOfItself(work)]);
+        if (SmartActorWriter.NeedsNoList(answer))
+            answer.RemoveAt(0);
+        events.Add(triggerEvent! with { Actions = answer, Conditions = [.. triggerEvent.Conditions ?? [], SmartCondition.HasAuraItself(rest.Spell).ToJson()] });
+
+        var writer = new SmartActorWriter(scene, texts, PlayerFor(false), goes.Time, []) { Runs = goes.Runs };
+        events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, work], Actions = await writer.Write([.. all.Except(answers)]) });
+        List<SmartAction> rests = [Action(SmartActionType.Cast, SmartDrafts.Self, [rest.Spell]), Action(SmartActionType.CreateTimedEvent, null, [RestEvent, rest.PauseMs, rest.PauseMs])];
+        events.AddRange([
+            new SmartEvent { Id = SmartEventType.ReachedHome, Actions = rests }, new SmartEvent { Id = SmartEventType.Respawn, Actions = rests },
+            new SmartEvent { Id = SmartEventType.TimedEventTriggered, Params = [RestEvent], Actions = [Action(SmartActionType.SetRun, null, [0]), SetDataOfItself(work)] }]);
+        notes.Add($"At its own place {mainEntry} rests with the aura {rest.Spell} for {((long)rest.LastsMs).Seconds()}, and when it ends it goes to work again without any hit ({rest.Times} times in the sniff): the draft does the same with a timed event, also after the spawn. " +
+                  "The hit only counts while it rests. The number of rounds, and how long each step of the work takes, are the ones of this play: other plays have others");
     }
 
     /// <summary>Everybody who fights with it gets it at once.</summary>

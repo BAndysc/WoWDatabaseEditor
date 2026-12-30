@@ -43,6 +43,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly SharedSpotSuggestions sharedSpots;
     private readonly NewSpawnWriter writer;
     private readonly ISpawnPhaseProvider? phaseWriter;
+    private readonly UnseenSpawns unseen;
 
     public SpawnExtractor(ICachedDatabaseProvider database, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters, CreatureLookReader lookReader,
         IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations, IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore,
@@ -53,6 +54,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         scripts = new ScriptedPaths(database, dialects.FirstOrDefault(), otherScripts.FirstOrDefault());
         this.sharedSpots = sharedSpots;
         this.writer = writer;
+        unseen = new UnseenSpawns(database, writer);
         this.pathWriter = pathWriter;
         this.invisibility = invisibility;
         this.summons = summons.FirstOrDefault();
@@ -114,6 +116,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
                 result.Add(suggestion);
         }
         result.AddRange(noNewSpawns.Suggest());
+        result.AddRange(await unseen.Suggest(context, previewIndex));
     }
 
     /// <summary>What is known about all spawns.</summary>
