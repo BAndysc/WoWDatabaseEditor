@@ -97,7 +97,7 @@ public partial class SmartScriptSceneReader : ISniffSceneReader
                 await expansion.FollowPaths();
                 if (events[i].Id != SmartEventType.Death)
                 {
-                    await expansion.AddPlay(main, content.StartOf(scene));
+                    await expansion.AddPlay(main, events[i], content.StartOf(scene));
                     await expansion.FollowPaths();
                 }
                 scenes.Add(scene);

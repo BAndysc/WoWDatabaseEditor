@@ -307,9 +307,12 @@ public partial class SmartScriptSceneReader
 
         /// <summary>What the player does in the sniff, and no script: the deaths of who acts in the scene, and the answers to hits.</summary>
         /// <param name="main">the owner of the script</param>
+        /// <param name="startedBy">the event of the scene: a hit which starts it is no other one</param>
         /// <param name="startsAt">when the script starts, from the start of the scene</param>
-        public async Task AddPlay(SmartActor main, long startsAt)
+        public async Task AddPlay(SmartActor main, SmartEvent startedBy, long startsAt)
         {
+            if (startedBy.Id == SmartEventType.SpellHit)
+                hits.Add((main, (uint)startedBy.Params[0]));
             await AddDeaths(main, startsAt);
             var ofScripts = hits.ToHashSet();
             foreach (var hit in library.Steps.Where(s => s.Hit != null).Select(s => (s.Entry, s.Actor, Hit: s.Hit!.Value)).DistinctBy(h => (h.Actor, h.Hit.Spell, h.Hit.Time)).ToList())

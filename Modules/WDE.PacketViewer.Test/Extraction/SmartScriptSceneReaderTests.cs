@@ -321,6 +321,20 @@ public class SmartScriptSceneReaderTests
         Assert.That(scene.Steps[^1].Entry, Is.EqualTo(steps == 1 ? Entry : Victim));
     }
 
+    /// <summary>The hit of the player which is in the middle of a scene is the start of the other one.</summary>
+    [TestCase(false, 1)]
+    [TestCase(true, 2, Description = "the script starts with something else, and answers the hit later")]
+    public async Task AHitWhichStartsTheSceneIsAnsweredOnce(bool hasStart, int steps)
+    {
+        const uint rope = 70927;
+        var hit = On(SmartEventType.SpellHit, [rope], Do(SmartActionType.Emote, 3));
+        var drafts = hasStart ? Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.Emote, 16)), hit) : Draft(Entry, SmartScriptType.Creature, hit);
+        SceneStep[] seen = [new() { Kind = SceneStepKind.Emote, Entry = Entry, Time = 0, Id = 16 }, new() { Kind = SceneStepKind.Emote, Entry = Entry, Time = 5000, Id = 3, Hit = new SceneHit(rope, 5000) }];
+        var reader = new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>());
+        var scenes = await reader.Read(new SceneScripts(null, null, ScriptDrafts.Of([drafts])), new SceneContent(Entry, [Entry], []) { Steps = seen });
+        Assert.That(scenes.Single().Steps.Count, Is.EqualTo(steps));
+    }
+
     [Test]
     public async Task TimedEventsGoOnWithTheScene()
     {
