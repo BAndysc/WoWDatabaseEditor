@@ -31,7 +31,7 @@ public class MissingLineExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => CandidateKind;
-    public string Description => "Lines of creatures which creature_text lacks, though it has others of them: more random ones, and the right words of wrong ones";
+    public string Description => "Lines of creatures which creature_text lacks, though it has others of them: more random ones, and the right words of wrong ones. (Who has none at all: see its scenes and 'coverage')";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -42,11 +42,15 @@ public class MissingLineExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             if (context.OnlyEntry is { } only && only != ofEntry.Key || await database.GetCreatureTemplate(ofEntry.Key) is not { } template)
                 continue;
-            // (who has no line at all has no script either: that is told by other suggestions)
+            // (who has no line at all has no script either: that is told by other suggestions, but an answer about this creature must not look as if it had them)
             var known = await database.GetCreatureTextsByEntryAsync(ofEntry.Key);
-            if (known.Count == 0)
-                continue;
             List<SniffEvent> lines = [.. ofEntry];
+            if (known.Count == 0)
+            {
+                if (context.OnlyEntry != null)
+                    result.Add(NoLines(template, lines));
+                continue;
+            }
             var missing = MissingLines.NotKnown(lines, known);
             if (missing.Count == 0)
                 continue;
@@ -56,6 +60,19 @@ public class MissingLineExtractor : ISniffCandidateExtractor
 
             SceneStep StepOf(string text, int? type) => new() { Kind = SceneStepKind.Talk, Entry = ofEntry.Key, Time = 0, Text = text, ChatType = type };
         }
+    }
+
+    private SniffCandidate NoLines(ICreatureTemplate template, IReadOnlyList<SniffEvent> lines)
+    {
+        List<SniffEvent> said = [.. lines.DistinctBy(l => l.Text)];
+        return new SniffCandidate
+        {
+            Id = $"{CandidateKind}:{template.Entry}", Kind = Kind, Entry = template.Entry, Confidence = ExtractionConfidence.Low,
+            Title = $"{template.Name} ({template.Entry}): the database has no lines of it, it says {said.Count}",
+            Notes = ["Nothing to write here: the drafts of its scenes and scripts add the lines which they need"],
+            Packets = [.. said.Select(l => l.Packet).Take(SniffCandidate.MaxPackets)],
+            Summary = [.. said.Select(l => $"\"{SceneText.Shorten(l.Text!)}\" (packet {l.Packet})")]
+        };
     }
 
     private SniffCandidate Suggest(ICreatureTemplate template, IReadOnlyList<ICreatureText> known, MissingLines lines)

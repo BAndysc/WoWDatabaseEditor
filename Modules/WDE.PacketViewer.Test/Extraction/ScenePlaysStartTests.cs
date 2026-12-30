@@ -54,6 +54,17 @@ public class ScenePlaysStartTests
         Assert.That(variants.SelectMany(v => v.Instead).Select(e => e.Text), isTold ? Is.EqualTo(new[] { text }) : Is.Empty);
     }
 
+    /// <summary>The creature shows its option in another menu once the player knows it.</summary>
+    [TestCase("I am ready.", true)]
+    [TestCase("Who are you?", false)]
+    public void TheSameOptionOfAnotherMenuIsTheSameStart(string second, bool isSame)
+    {
+        SniffEvent[] events = [Option(10_000, 10972, "I am ready."), Said(12_000), Option(60_000, 10974, second), Said(62_000)];
+        Assert.That(ScenePlaysStart.PausesOf(events, SceneTrigger.Of(events[0])!, [12_000, 62_000]), Is.EqualTo(new TimeRange(2000, isSame ? 2000 : 52_000)));
+
+        static SniffEvent Option(long time, uint menu, string text) => new() { TimeMs = time, Type = SniffEventType.GossipSelect, Entry = Goon, Guid = "goon", Id = menu, Text = text, ObjectType = UniversalHighGuid.Creature };
+    }
+
     [Test]
     public void OnePlayTellsNothing() => Assert.That(ScenePlaysStart.Find(Events, Goon, [39_000]), Is.Empty);
 

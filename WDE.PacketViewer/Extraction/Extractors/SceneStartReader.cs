@@ -40,7 +40,8 @@ internal sealed class SceneStartReader(ICachedDatabaseProvider database, IDbcSpe
             // what the player did before a spawn is told only when it was the same every time
             var first = trigger.First().Trigger!;
             var isSame = trigger.All(p => p.Trigger!.Description == first.Description);
-            notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await (isSame ? first : first with { Description = first.Cause }).Describe(database, spells)}");
+            notes.Add($"{WhenBefore(trigger.First())} ({trigger.Count()} of {plays.Count} times): {await (isSame ? first : first with { Description = first.Cause }).Describe(database, spells)}" +
+                (first.Kind == SceneTriggerKind.GossipSelect && trigger.Select(p => p.Trigger!.Id).Distinct().ToList() is { Count: > 1 } menus ? $" (the same option was in the menus {string.Join(", ", menus.Order())})" : ""));
         }
         if (triggers.Count == 0 && start.Signal == null)
             notes.Add(CreditAtStart.Find(context.Sniffs[scene.Sniff].Events, scene.StartMs) is { } credit ? await credit.Describe(database)
@@ -89,7 +90,7 @@ internal sealed class SceneStartReader(ICachedDatabaseProvider database, IDbcSpe
 
     /// <summary>What was seen right before the plays, the most frequent one first.</summary>
     private static List<IGrouping<string, SeenScene>> TriggersOf(IReadOnlyList<SeenScene> plays) =>
-        [.. plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Cause).OrderByDescending(g => g.Count())];
+        [.. plays.Where(p => p.Trigger != null).GroupBy(p => p.Trigger!.Deed).OrderByDescending(g => g.Count())];
 
     /// <summary>It is played as often without what was seen before it.</summary>
     public static bool IsByChance(IReadOnlyList<SeenScene> plays) => TriggersOf(plays) is [var most, ..] && most.Count() * 2 <= plays.Count;

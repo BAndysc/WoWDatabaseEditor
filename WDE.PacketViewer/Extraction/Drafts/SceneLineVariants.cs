@@ -29,7 +29,7 @@ public sealed record SceneLineVariants(SceneStep Line, IReadOnlyList<SniffEvent>
         if (lines.Count == 0)
             yield break;
         var ofScene = steps.Where(s => s.Kind == SceneStepKind.Talk).Select(s => s.Text).ToHashSet();
-        var otherStarts = events.Where(e => e.TimeMs != trigger.TimeMs && SceneTrigger.Of(e)?.Cause == trigger.Cause).Select(e => e.TimeMs).Distinct().ToList();
+        var otherStarts = events.Where(e => e.TimeMs != trigger.TimeMs && SceneTrigger.Of(e)?.Deed == trigger.Deed).Select(e => e.TimeMs).Distinct().ToList();
         foreach (var line in lines)
         {
             var after = startMs + line.Time - trigger.TimeMs;

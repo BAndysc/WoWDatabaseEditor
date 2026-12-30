@@ -278,7 +278,7 @@ public sealed class SceneStep
     public SceneRoute? StraightWay { get; init; }
 
     /// <summary>What the points of a drafted path do not tell. Every core turns the creature at the end of a path in another way.</summary>
-    public string FacingAfterPath => (Route ?? StraightWay) != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, which the draft lacks: turn the creature when it is there" : "";
+    public string FacingAfterPath => (Route ?? StraightWay) != null && Orientation is { } facing ? $". It ends with the facing {facing:0.##}, and a path has none: check that the draft turns the creature when it is there" : "";
     /// <summary>The actor waits for this death, null = it only waits some time. The writer of the draft has to tell what it does with it.</summary>
     public SceneDeath? After { get; set; }
     /// <summary>It comes with this death, or the actor waits for it, but only the dead one can tell it. Only for a writer with <see cref="ISniffScriptDraftWriter.TellsDeaths"/>.</summary>

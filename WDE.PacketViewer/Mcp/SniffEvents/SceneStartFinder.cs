@@ -29,7 +29,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             return null;
         // the player does something all the time: what starts a scene is there in most of the plays
         if (scene.Plays.Count > 1 && !scene.NeedsPlayer &&
-            scene.Plays.Count(p => FindBefore(p.TimeMs)?.Description == trigger.Description) * 2 <= scene.Plays.Count)
+            scene.Plays.Count(p => FindBefore(p.TimeMs)?.IsSameAs(trigger) == true) * 2 <= scene.Plays.Count)
             return null;
         if (trigger is { Kind: SceneTriggerKind.Death, Entry: { } dead } && !scene.Actors.Any(a => scene.Content.Objects[a].Entry == dead) && scene.Plays.Count <= 1 && trigger.CountOtherDeaths(events) is > 0 and var otherDeaths)
         {

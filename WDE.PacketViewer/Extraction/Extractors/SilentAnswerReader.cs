@@ -76,7 +76,7 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
             Scene = new SniffSceneRange(sniff, answer.FromPacket, answer.ToPacket, [answer.Guid]),
             Confidence = cause.Times > 1 && cause.Times == cause.All ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{template.Name} ({template.Entry}): casts {left.First(ShownItems.InTitle, spells.Named)} when {when}",
-            Notes = [$"Seen {cause.Times} of {cause.All} times"],
+            Notes = [cause.Times == cause.All ? $"Every time it cast something ({cause.All.Times()}) it came after that" : $"{cause.Times} of the {cause.All} times when it cast something came after that"],
             Details = new { sniff, fromPacket = answer.FromPacket, toPacket = answer.ToPacket, actors = new[] { answer.Guid }, spells = left }
         };
     }

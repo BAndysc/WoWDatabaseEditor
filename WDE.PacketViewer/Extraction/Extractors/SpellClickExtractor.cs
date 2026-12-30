@@ -57,16 +57,16 @@ public class SpellClickExtractor : ISniffCandidateExtractor
             if ((known.Count > 0 || best == null) && !context.IncludeExisting)
                 continue;
 
-            var name = best == null ? null : spells.ToString(best.Key.Spell);
+            var name = best == null ? null : NameOf(spells, best.Key.Spell);
             bool exists = best != null && (spells.Items is not { Count: > 0 } all || all.ContainsKey(best.Key.Spell));
             bool between = best != null && best.Any(c => c.BetweenBoth);
             int times = best?.Count() ?? 0, total = clicks.Count();
             var spellsOfQuests = known.Count > 0 ? [] : ClickQuest.FindSpells(context.Sniffs.Select(s => s.Events), [.. clicks]);
             var notes = new List<string>();
             if (known.Count > 0)
-                notes.Add($"The database casts {string.Join(", ", known.Select(k => spells.ToString(k.Spell)))}{(agrees ? "" : ", which was not seen after the click")}");
+                notes.Add($"The database casts {string.Join(", ", known.Select(k => NameOf(spells, k.Spell)))}{(agrees ? "" : ", which was not seen after the click")}");
             else if (spellsOfQuests.Count > 0)
-                notes.Add("It casts another spell on each quest: " + string.Join("; ", spellsOfQuests.Select(s => $"{spells.ToString(s.Spell)} on {string.Join(" and ", s.WhileOnQuests.Select(q => parameters.Named("QuestParameter", q)))}")));
+                notes.Add("It casts another spell on each quest: " + string.Join("; ", spellsOfQuests.Select(s => $"{NameOf(spells, s.Spell)} on {string.Join(" and ", s.WhileOnQuests.Select(q => parameters.Named("QuestParameter", q)))}")));
             else if (times < total)
                 notes.Add($"Seen after {times} of {total} clicks");
             if (best != null && !between)
@@ -86,7 +86,7 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 Confidence = between ? times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium
                     : times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): a click " + (best == null ? "cast nothing that was seen"
-                    : $"casts {(spellsOfQuests.Count > 0 ? string.Join(" or ", spellsOfQuests.Select(s => spells.ToString(s.Spell))) : name)}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}" +
+                    : $"casts {(spellsOfQuests.Count > 0 ? string.Join(" or ", spellsOfQuests.Select(s => NameOf(spells, s.Spell))) : name)}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}" +
                       (!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")),
                 Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees,
                     database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
@@ -95,4 +95,7 @@ public class SpellClickExtractor : ISniffCandidateExtractor
             });
         }
     }
+
+    /// <summary>With the number: some spells have an empty name.</summary>
+    private static string NameOf(IParameter<long> spells, uint spell) => spells.ToString(spell) is var name && string.IsNullOrWhiteSpace(name) ? $"spell {spell}" : name;
 }

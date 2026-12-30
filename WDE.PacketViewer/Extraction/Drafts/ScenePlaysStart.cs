@@ -58,7 +58,7 @@ public sealed record ScenePlaysStart(SniffEvent Example, TimeRange After, int Pl
         {
             SniffEvent? last = null;
             for (int i = events.FirstAt(play - LongestStartMs); i < events.Count && events[i].TimeMs <= play; ++i)
-                if (SceneTrigger.Of(events[i])?.Cause == trigger.Cause)
+                if (SceneTrigger.Of(events[i])?.Deed == trigger.Deed)
                     last = events[i];
             if (last == null)
                 return null;

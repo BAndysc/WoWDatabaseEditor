@@ -72,7 +72,11 @@ public sealed record SceneTrigger
     public required string Description { get; init; }
     /// <summary>The description without what happened before a spawn.</summary>
     public string Cause => Kind == SceneTriggerKind.Spawn && Entry is { } entry ? DescribeSpawn(entry) : Description;
+    /// <summary>The same for all starts which are the same deed: a creature can show an option in several menus.</summary>
+    public string Deed => Kind == SceneTriggerKind.GossipSelect && OptionText is { Length: > 0 } option ? $"{Entry} {option}" : Cause;
     private static string DescribeSpawn(uint? entry) => $"{entry} is spawned";
+    /// <summary>Also what happened before a spawn is the same.</summary>
+    public bool IsSameAs(SceneTrigger other) => Kind == SceneTriggerKind.GossipSelect ? Deed == other.Deed : Description == other.Description;
     /// <summary>From it to the first step of the scene. Negative = something else happened before it.</summary>
     public long DelayMs { get; init; }
     /// <summary>The spell of the item was cast on the main actor.</summary>
