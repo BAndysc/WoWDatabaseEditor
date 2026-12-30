@@ -2,6 +2,7 @@ using System.Text;
 using WDE.Common.Database;
 using WDE.Common.Utils;
 using WDE.MapRenderer.Managers.Entities;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
@@ -190,6 +191,7 @@ public sealed class ReplayJournal
     {
         PlayerUpdateKind.Looted => update.Loot != null,
         PlayerUpdateKind.ItemGained => update.Gain is { FromLoot: false }, // the line of the loot has it
+        PlayerUpdateKind.TextEmote => !TextEmotes.IsByClient(update.TextEmoteId),
         _ => true
     };
 
