@@ -335,14 +335,6 @@ public sealed class ReplaySpellSystem : IDisposable
         }
     }
 
-    /// <summary>What who casts does as long as the kit is on them, -1 = the kit doesn't say</summary>
-    private int GetLastingAnimation(SpellVisualKit kit)
-    {
-        if (kit.Animation >= 0 || kit.AnimKit == 0 || !animKits.TryGetState(kit.AnimKit, out var state))
-            return kit.Animation;
-        return state.Body > 0 ? state.Body : state.UpperBody > 0 ? state.UpperBody : -1;
-    }
-
     private void BeginCast(SniffSpellCast cast)
     {
         var caster = scene.IndexOf(cast.Caster);
@@ -352,7 +344,7 @@ public sealed class ReplaySpellSystem : IDisposable
         int animation = (int)(cast.Target.IsEmpty() ? M2AnimationType.ReadySpellOmni : M2AnimationType.ReadySpellDirected);
         if (data.TryGetSpell(cast.Spell, out var visual, out _))
         {
-            if (data.TryGetKit(visual.PrecastKit, out var kit) && GetLastingAnimation(kit) is >= 0 and var ofKit)
+            if (data.TryGetKit(visual.PrecastKit, out var kit) && visuals.GetLastingAnimation(kit) is >= 0 and var ofKit)
                 animation = ofKit;
             if (scene.GetShownUnit(caster) is { } unit)
                 group = visuals.PlayKit(visual.PrecastKit, unit, true);
@@ -500,7 +492,7 @@ public sealed class ReplaySpellSystem : IDisposable
         // every time: the end of the cast took the animation away
         int animation = (int)M2AnimationType.ChannelCastOmni;
         if (tables.TryGetSpell(shown.ChannelSpell, out var channel, out _) && tables.TryGetKit(channel.ChannelKit, out var kit) &&
-            GetLastingAnimation(kit) is >= 0 and var ofKit)
+            visuals.GetLastingAnimation(kit) is >= 0 and var ofKit)
             animation = ofKit;
         scene.Get<ReplayAnimation>(index).Cast = animation;
     }

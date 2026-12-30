@@ -81,6 +81,7 @@ public partial class SpawnViewer : IGameModule
     /// <summary>The name of the layer which everything of the spawns is drawn in</summary>
     public const string RenderLayerName = "Map Spawns";
     private RenderLayer renderLayer;
+    private SpawnAuraSystem auras = null!;
 
     private Entity selectionDecal;
     private bool selectionDecalCreated;
@@ -259,6 +260,7 @@ public partial class SpawnViewer : IGameModule
 
         spawnGroupVisualizer.Initialize();
         placement.Initialize(renderLayer);
+        auras = new SpawnAuraSystem(gameContext, renderLayer, IsShown);
 
         spawnPreview = new SpawnPreviewRenderStage(gameContext, databaseProvider, entityManager, renderLayer);
         gameContext.Engine.RenderManager.RegisterRenderStage(spawnPreview);
@@ -357,6 +359,7 @@ public partial class SpawnViewer : IGameModule
         UpdateSpawnsData();
         UpdateFromDatabase(delta);
 
+        auras.Update();
         UpdateSelectionDecal();
 
         spawnGroupVisualizer.Update(delta);
@@ -1174,6 +1177,10 @@ public partial class SpawnViewer : IGameModule
 
             if (!await DressCreature(creatureSpawnInstance, creatureInstance, creatureInstance, creatureSpawnInstance.Equipment, creatureSpawnInstance.Addon, cancellationToken))
                 return;
+
+            if (creatureSpawnInstance.Auras.LiesDead)
+                creatureInstance.Animation = M2AnimationType.Dead;
+            auras.Add(creatureSpawnInstance, creatureInstance);
 
             entityManager.AddManagedComponent(creatureInstance.WorldObjectEntity, spawn);
             entityManager.SetParent(creatureInstance.WorldObjectEntity, EnsureCreatureEntryNode(spawn.Entry, template.Name));

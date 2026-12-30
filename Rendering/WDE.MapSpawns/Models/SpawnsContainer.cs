@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.Common.Utils;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.StaticData;
@@ -42,6 +43,7 @@ public class SpawnsContainer : ISpawnsContainer
     private readonly ICachedDatabaseProvider databaseProvider;
     // null = the core has no vehicles
     private readonly IVehicleAccessoryProvider? vehicleAccessories;
+    private readonly ISpellService spells;
     public bool IsLoading { get; private set; }
     public int? LoadedMap { get; private set; }
     public CreatureLooks? Looks { get; private set; }
@@ -55,8 +57,9 @@ public class SpawnsContainer : ISpawnsContainer
     public PerChunkHolder<List<SpawnInstance>> SpawnsPerChunk => spawnsPerChunk;
     public FlatTreeList<SpawnEntry, SpawnInstance> Spawns => spawns;
 
-    public SpawnsContainer(ICachedDatabaseProvider databaseProvider, IEnumerable<IVehicleAccessoryProvider> vehicleAccessories)
+    public SpawnsContainer(ICachedDatabaseProvider databaseProvider, IEnumerable<IVehicleAccessoryProvider> vehicleAccessories, ISpellService spells)
     {
+        this.spells = spells;
         this.vehicleAccessories = vehicleAccessories.FirstOrDefault();
         this.databaseProvider = databaseProvider;
         spawns = new FlatTreeList<SpawnEntry, SpawnInstance>(entries);
@@ -185,7 +188,7 @@ public class SpawnsContainer : ISpawnsContainer
             await databaseProvider.GetCreatureEquipmentTemplates(),
             await databaseProvider.GetMangosCreatureEquipmentTemplates(),
             vehicleAccessories == null ? null : await vehicleAccessories.GetAll(),
-            creatureTemplates == null ? databaseProvider.GetCachedCreatureTemplate : creatureTemplates.GetValueOrDefault);
+            creatureTemplates == null ? databaseProvider.GetCachedCreatureTemplate : creatureTemplates.GetValueOrDefault, spells);
 
         var choices = await SpawnChoices.Load(databaseProvider,
             entry => creatureTemplates == null ? databaseProvider.GetCachedCreatureTemplate(entry)?.Name : creatureTemplates.GetValueOrDefault(entry)?.Name,

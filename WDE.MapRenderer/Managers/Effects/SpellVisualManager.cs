@@ -79,7 +79,7 @@ public sealed class SpellVisualManager : System.IDisposable
     private readonly IGameFiles gameFiles;
     private readonly List<ActiveEffect> active = new();
     private readonly Stack<ActiveEffect> freeRecords = new();
-    private readonly Dictionary<string, Stack<SpellEffectInstance>> pool = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<RenderLayer, Dictionary<string, Stack<SpellEffectInstance>>> pool = new();
     private SpellVisualData? data;
     private readonly IDatabaseClientFileOpener opener;
     private bool loadRequested;
@@ -109,6 +109,20 @@ public sealed class SpellVisualManager : System.IDisposable
     }
 
     public int ActiveCount => active.Count;
+
+    /// <summary>Another one than before = everything was removed at once, see <see cref="Clear"/></summary>
+    public int Generation { get; private set; }
+
+    /// <summary>What a unit does as long as the kit is on it, -1 = the kit doesn't say</summary>
+    public int GetLastingAnimation(SpellVisualKit kit)
+    {
+        if (kit.Animation >= 0 || kit.AnimKit == 0 || !gameContext.DbcManager.AnimKitStore.TryGetState(kit.AnimKit, out var state))
+            return kit.Animation;
+        return state.Body > 0 ? state.Body : state.UpperBody > 0 ? state.UpperBody : -1;
+    }
+
+    /// <summary>Is a unit there near enough for effects?</summary>
+    public bool IsInReach(Vector3 position) => IsNearCamera(position);
 
     /// <summary>Speed of effect time against real time: 0 freezes missiles and one shots (paused replay).</summary>
     public float TimeScale { get; set; } = 1;
@@ -161,7 +175,11 @@ public sealed class SpellVisualManager : System.IDisposable
 
     /// <summary>Shows the models of a kit on a unit. A looping kit stays until <see cref="StopGroup"/>;
     /// a one shot plays the models' animation once. Returns the group id (0 = nothing was started).</summary>
-    public int PlayKit(uint kitId, WorldObjectInstance unit, bool looping)
+    /// <param name="kitId">what to show</param>
+    /// <param name="unit">who has it</param>
+    /// <param name="looping">see above</param>
+    /// <param name="layer">to draw it in, null = <see cref="RenderLayer"/></param>
+    public int PlayKit(uint kitId, WorldObjectInstance unit, bool looping, RenderLayer? layer = null)
     {
         var tables = Data;
         if (tables == null || !tables.TryGetKit(kitId, out var kit) || kit.Effects.Length == 0)
@@ -176,7 +194,7 @@ public sealed class SpellVisualManager : System.IDisposable
             ref readonly var effect = ref kit.Effects[i];
             if (!tables.TryGetEffectName(effect.EffectName, out var name))
                 continue;
-            var record = Start(name);
+            var record = Start(name, layer);
             if (record == null)
                 break;
             record.Group = group;
@@ -327,6 +345,7 @@ public sealed class SpellVisualManager : System.IDisposable
     /// <summary>Removes everything at once (seek, map change, replay closed).</summary>
     public void Clear()
     {
+        ++Generation;
         for (int i = active.Count - 1; i >= 0; --i)
             Release(i);
     }
@@ -502,12 +521,20 @@ public sealed class SpellVisualManager : System.IDisposable
         record.InTree = true;
     }
 
-    private ActiveEffect? Start(SpellVisualEffectName name)
+    private Dictionary<string, Stack<SpellEffectInstance>> PoolOf(RenderLayer layer)
+    {
+        if (!pool.TryGetValue(layer, out var ofLayer))
+            pool[layer] = ofLayer = new(StringComparer.OrdinalIgnoreCase);
+        return ofLayer;
+    }
+
+    private ActiveEffect? Start(SpellVisualEffectName name, RenderLayer? ofLayer = null)
     {
         if (active.Count >= MaxActive)
             return null;
+        var layer = ofLayer ?? renderLayer;
         SpellEffectInstance instance;
-        if (pool.TryGetValue(SpellEffectInstance.KindOf(name.File, name.Texture), out var stack) && stack.Count > 0)
+        if (PoolOf(layer).TryGetValue(SpellEffectInstance.KindOf(name.File, name.Texture), out var stack) && stack.Count > 0)
         {
             instance = stack.Pop();
             instance.Restart();
@@ -515,7 +542,7 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         else
         {
-            instance = new SpellEffectInstance(gameContext, name.File, renderLayer, name.Texture);
+            instance = new SpellEffectInstance(gameContext, name.File, layer, name.Texture);
             instance.Load().AsTask().ListenErrors();
         }
         var record = freeRecords.Count > 0 ? freeRecords.Pop() : new ActiveEffect();
@@ -565,8 +592,9 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
         }
         string key = instance.Kind;
-        if (!pool.TryGetValue(key, out var stack))
-            pool[key] = stack = new Stack<SpellEffectInstance>();
+        var ofLayer = PoolOf(instance.Layer);
+        if (!ofLayer.TryGetValue(key, out var stack))
+            ofLayer[key] = stack = new Stack<SpellEffectInstance>();
         if (stack.Count >= MaxPooledPerModel)
             instance.Dispose();
         else
@@ -702,7 +730,7 @@ public sealed class SpellVisualManager : System.IDisposable
     public void Dispose()
     {
         Clear();
-        foreach (var stack in pool.Values)
+        foreach (var stack in pool.Values.SelectMany(static ofLayer => ofLayer.Values))
             while (stack.Count > 0)
                 stack.Pop().Dispose();
         pool.Clear();

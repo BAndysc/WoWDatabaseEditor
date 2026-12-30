@@ -45,6 +45,7 @@ public sealed class SpellEffectInstance : WorldObjectInstance
 
     /// <summary>What tells one kind of these from another: used ones of the same kind can stand in for each other</summary>
     public static string KindOf(FileId path, uint texture) => texture == 0 ? path.ToString() : path + ":" + texture;
+    public RenderLayer Layer => renderLayer;
     public string Kind => KindOf(path, texture);
 
     public async ValueTask Load()

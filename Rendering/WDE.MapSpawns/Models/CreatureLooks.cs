@@ -1,4 +1,5 @@
 using WDE.Common.Database;
+using WDE.Common.Services;
 using WDE.MapSpawns.ViewModels;
 using WDE.QueryGenerators.Base;
 
@@ -11,12 +12,14 @@ public sealed class CreatureLooks
     private readonly Dictionary<(uint, byte), IBaseEquipmentTemplate>? trinityEquipments;
     private readonly Dictionary<uint, IBaseEquipmentTemplate>? mangosEquipments;
     private readonly VehicleRiderFinder? riders;
+    private readonly ISpellService spells;
 
     public CreatureLooks(IEnumerable<ICreatureTemplateAddon> templateAddons,
         IReadOnlyList<ICreatureEquipmentTemplate>? trinityEquipments,
         IReadOnlyList<IMangosCreatureEquipmentTemplate>? mangosEquipments,
-        IEnumerable<VehicleAccessory>? accessories, Func<uint, ICreatureTemplate?> templates)
+        IEnumerable<VehicleAccessory>? accessories, Func<uint, ICreatureTemplate?> templates, ISpellService spells)
     {
+        this.spells = spells;
         this.templateAddons = templateAddons.ToDictionary(x => x.Entry);
         this.trinityEquipments = trinityEquipments?.ToDictionary(x => (x.Entry, x.Id), x => (IBaseEquipmentTemplate)x);
         this.mangosEquipments = mangosEquipments?.ToDictionary(x => x.Entry, x => (IBaseEquipmentTemplate)x);
@@ -29,6 +32,7 @@ public sealed class CreatureLooks
     public void Dress(CreatureSpawnInstance instance, ICreature data, ICreatureTemplate template, IBaseCreatureAddon? addon)
     {
         instance.Addon = addon ?? templateAddons.GetValueOrDefault(template.Entry);
+        instance.Auras = CreatureAuras.Of(spells, template, instance.Addon);
         instance.Equipment = FindEquipment(template, (int)data.EquipmentId);
         instance.Riders = riders?.Find(data.Entry, data.Guid);
     }

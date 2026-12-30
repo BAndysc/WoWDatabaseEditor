@@ -22,6 +22,9 @@ public class CreatureSpawnInstance : SpawnInstance
     public MovementType MovementType => data.MovementType;
     public List<IGameEventCreature>? GameEvents { get; set; }
     public IBaseCreatureAddon? Addon { get; set; }
+    public CreatureAuras Auras { get; set; } = CreatureAuras.None;
+    /// <summary>Of its auras, null = they show nothing</summary>
+    public IDisposable? AuraEffects { get; set; }
     public IBaseEquipmentTemplate? Equipment { get; set; }
     /// <summary>Who comes together with it and sits on it</summary>
     public IReadOnlyList<VehicleRider>? Riders { get; set; }
@@ -40,6 +43,8 @@ public class CreatureSpawnInstance : SpawnInstance
 
     public override void Dispose()
     {
+        AuraEffects?.Dispose();
+        AuraEffects = null;
         // riders before what they sit on
         for (int i = RiderInstances.Count - 1; i >= 0; --i)
             RiderInstances[i].Dispose();
