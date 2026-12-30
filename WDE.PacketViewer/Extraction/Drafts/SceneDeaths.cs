@@ -16,6 +16,28 @@ public static class SceneDeaths
     /// <summary>The actor goes on that soon.</summary>
     private const int GoesOnMs = 10000;
 
+    /// <summary>Who dies in the scene is a corpse from then on, and that goes on its own: with a timer the draft would take a living one away when the fight is longer.</summary>
+    /// <param name="steps">of the scene, the ones of corpses are removed</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="sceneStart">the time of the first step in the sniff</param>
+    public static List<LeftOutSteps> RemoveCorpses(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long sceneStart)
+    {
+        var left = new List<LeftOutSteps>();
+        foreach (var gone in steps.Where(s => s is { Kind: SceneStepKind.Despawn, Actor: not null }).ToList())
+        {
+            SniffEvent? death = null;
+            for (int i = events.FirstAt(sceneStart + SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= sceneStart + gone.Time; ++i)
+                if (events[i].Guid == gone.Actor)
+                    death = events[i].Type switch { SniffEventType.Death => events[i], SniffEventType.Spawn => null, _ => death };
+            if (death == null)
+                continue;
+            steps.Remove(gone);
+            left.Add(new LeftOutSteps(gone.Entry, 1, "despawn", gone.Packet, $"it died {(sceneStart + gone.Time - death.TimeMs).Seconds()} before (packet {death.Packet}): only its corpse goes. " +
+                "When the corpse must not stay longer, despawn it from the event of its death"));
+        }
+        return left;
+    }
+
     /// <param name="death">for which the actor waits</param>
     /// <param name="waits">false = the draft can't do it</param>
     public static string Describe(SceneDeath death, bool waits) => waits
