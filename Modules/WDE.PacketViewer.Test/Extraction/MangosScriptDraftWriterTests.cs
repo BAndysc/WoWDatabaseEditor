@@ -143,8 +143,18 @@ public class MangosScriptDraftWriterTests
     {
         var trigger = new SceneTrigger { Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = 7, HealthPct = 1, TimeMs = 0, Description = "" };
         var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 }], null, trigger, new List<string>());
-        Assert.That(Events(drafts[^1]), Is.EqualTo("11 0 [] 42(1); 2 0 [1 0] 53(700 1)"));
+        Assert.That(Events(drafts[^1]), Is.EqualTo("11 0 [] 42(1); 2 0 [1 0] 53(700 1), 24(1)"));
         Assert.That(Json(drafts[0]).SelectToken("rows[0].source")!.ToString(), Is.EqualTo("OriginalTarget"));
+    }
+
+    [Test]
+    public async Task TheEventGivesTheCreditOfWhoGivesUp()
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = 7, HealthPct = 5, TimeMs = 0, Description = "" };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Emote, Entry = 7, Time = 0, Id = 5 }, new() { Kind = SceneStepKind.KillCredit, Entry = 7, Time = 0, Id = 70 }];
+        var drafts = await Writer(new OpenRelays()).Scene(7, steps, null, trigger, new List<string>());
+        Assert.That(Events(drafts[^1]), Is.EqualTo("11 0 [] 42(1); 2 0 [5 0] 33(70 1), 53(700 1), 24(1)"));
+        Assert.That(Json(drafts[0])["rows"]!.Count(), Is.EqualTo(1));
     }
 
     [Test]

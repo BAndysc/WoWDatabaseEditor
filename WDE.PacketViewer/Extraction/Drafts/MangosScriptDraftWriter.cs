@@ -162,7 +162,11 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
     {
         var relay = await freeIds.FindRelay(mainEntry);
-        var start = trigger != null ? await new MangosSceneStart(mainEntry, trigger, relay, database, executor, freeIds, notes).Write()
+        // (the event gives it to everybody who fought, the relay knows only one player)
+        var credit = trigger?.Kind == SceneTriggerKind.LowHealth ? steps.FirstOrDefault(s => s.Kind == SceneStepKind.KillCredit && s.Entry == mainEntry && s.Time <= SceneBuilder.SameMomentMs) : null;
+        if (credit != null)
+            steps = [.. steps.Where(s => s != credit)];
+        var start = trigger != null ? await new MangosSceneStart(mainEntry, trigger, relay, database, executor, freeIds, notes) { Credit = credit?.Id }.Write()
             : repeat == null ? []
             : [EventStartsRelay(mainEntry, relay, EventAiEventType.TimerOutOfCombat, EventAiEventFlags.Repeatable, [repeat.Min, repeat.Max, repeat.Min, repeat.Max])];
         notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted). " +

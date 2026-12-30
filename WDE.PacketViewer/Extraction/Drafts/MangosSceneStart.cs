@@ -16,6 +16,11 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
     private const string Quests = "quest_template", GossipOptions = "gossip_menu_option", GossipScript = "action_script_id", GossipMenu = "action_menu_id";
     /// <summary>The next menu of an option which closes the window.</summary>
     private const int ClosesWindow = -1;
+    /// <summary>It only leaves the fight, and does not go home.</summary>
+    private const int StopsInPlace = 1;
+
+    /// <summary>What the event of who gives up gives to its enemies, null = nothing.</summary>
+    public uint? Credit { get; init; }
 
     /// <returns>nothing when the sniff doesn't tell what to change</returns>
     public async Task<IReadOnlyList<SniffScriptDraft>> Write()
@@ -42,7 +47,13 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
                 return [EventAi(mainEntry,
                 [
                     new EventAiEvent { Id = EventAiEventType.Spawned, Actions = [new EventAiAction(EventAiActionType.PreventDeath, [1])] },
-                    new EventAiEvent { Id = EventAiEventType.Health, Params = [trigger.HealthPct, 0], Actions = [StartRelayAction(relay, EventAiTarget.Victim)] }
+                    new EventAiEvent { Id = EventAiEventType.Health, Params = [trigger.HealthPct, 0], Actions =
+                    [
+                        .. Credit is { } credit ? new[] { new EventAiAction(EventAiActionType.KillCredit, [credit, (long)EventAiTarget.Victim]) } : [],
+                        StartRelayAction(relay, EventAiTarget.Victim),
+                        // (it knows its victim only until then)
+                        new EventAiAction(EventAiActionType.Evade, [StopsInPlace])
+                    ] }
                 ])];
             case SceneTriggerKind.UseItem when trigger.HitsMainActor:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0], EventAiTarget.Invoker)];
