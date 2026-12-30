@@ -23,6 +23,8 @@ public struct ReplayObject : IComponentData
     public int Index;
     /// <summary>The recorded display id</summary>
     public int Model;
+    /// <summary>The recorded flag: only what it wears and holds is drawn</summary>
+    public bool HidesBody;
     /// <summary>Entity of the model, empty while it is being loaded</summary>
     public Entity Entity;
     public bool Shown;
@@ -278,11 +280,12 @@ public sealed class ReplayScene : IDisposable
 
             int model = slot.Object.Model.GetValueAt(time);
             var appearance = slot.Object.Appearance.GetValueAt(time); // players only; a new object when the look changed
-            if (slot.Entity == Entity.Empty || Get<ReplayObject>(i).Model != model || !ReferenceEquals(slot.Appearance, appearance))
+            bool hidesBody = slot.Object.HidesBody.GetValueAt(time);
+            if (slot.Entity == Entity.Empty || Get<ReplayObject>(i) is var shown && (shown.Model != model || shown.HidesBody != hidesBody) || !ReferenceEquals(slot.Appearance, appearance))
             {
                 bool wasThere = slot.Entity != Entity.Empty && Get<ReplayObject>(i) is { Shown: true, GoneSince: 0 };
                 Unload(i);
-                if (!Load(i, model, appearance))
+                if (!Load(i, model, hidesBody, appearance))
                     continue;
                 Get<ReplayObject>(i).ReplacesModel = wasThere;
             }
@@ -409,7 +412,7 @@ public sealed class ReplayScene : IDisposable
         }
     }
 
-    private bool Load(int index, int model, PlayerAppearance? appearance)
+    private bool Load(int index, int model, bool hidesBody, PlayerAppearance? appearance)
     {
         ref var slot = ref slots[index];
         string name;
@@ -424,8 +427,8 @@ public sealed class ReplayScene : IDisposable
                 var template = databaseProvider.GetCachedCreatureTemplate(shownEntry);
                 name = template?.Name ?? Replay.CreatureNames.GetValueOrDefault(shownEntry) ?? "Creature " + shownEntry;
                 var unit = template != null
-                    ? new CreatureInstance(gameContext, template, (uint)model, renderLayer)
-                    : new CreatureInstance(gameContext, name, (uint)model, renderLayer);
+                    ? new CreatureInstance(gameContext, template, (uint)model, renderLayer) { HidesBody = hidesBody }
+                    : new CreatureInstance(gameContext, name, (uint)model, renderLayer) { HidesBody = hidesBody };
                 unit.Load().FireAndForget();
                 slot.Instance = unit;
                 break;
@@ -463,7 +466,7 @@ public sealed class ReplayScene : IDisposable
         slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype,
             shownEntry != 0 ? $"{name} ({shownEntry})" : name);
         entityManager.SetParent(slot.Entity, isGameObject ? gameObjects : slot.Guid.Type is UniversalHighGuid.Player ? players : creatures);
-        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model, Opacity = 1 };
+        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model, HidesBody = hidesBody, Opacity = 1 };
         if (isGameObject)
             Get<ReplayGameObject>(index) = ReplayGameObject.Create(scale);
         else

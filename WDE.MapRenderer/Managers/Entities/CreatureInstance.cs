@@ -24,6 +24,10 @@ public class CreatureInstance : WorldObjectInstance
     /// clicked. Without it only its particles and name are shown, like in the game.</summary>
     public bool ShowPlaceholder { get; init; } = true;
 
+    /// <summary>Only what it wears and holds is drawn, not itself (the flag of the unit, at first the one of the
+    /// template). Those are mostly triggers: with <see cref="ShowPlaceholder"/> they have the same marker.</summary>
+    public bool HidesBody { get; init; }
+
     /// <summary>Its files are read ahead of the ones of everything else which loads: for the one unit which the user
     /// looks at.</summary>
     public bool LoadsFirst { get; init; }
@@ -35,6 +39,7 @@ public class CreatureInstance : WorldObjectInstance
     {
         this.creatureTemplate = creatureTemplate;
         unitName = creatureTemplate.Name;
+        HidesBody = (creatureTemplate.UnitFlags2 & GameDefines.UnitFlags2.HideBody) != 0;
         CreatureDisplayId = creatureDisplayId ?? creatureTemplate.GetRandomModel();
     }
 
@@ -65,6 +70,8 @@ public class CreatureInstance : WorldObjectInstance
             instance = await mdxManager.LoadM2Mesh(mdxManager.PlaceholderModel);
         }
 
+        var marker = HidesBody && ShowPlaceholder ? await mdxManager.LoadM2Mesh(mdxManager.PlaceholderModel) : null;
+
         if (disposed)
             return; // we are disposed, so we don't need to load anything
 
@@ -80,13 +87,17 @@ public class CreatureInstance : WorldObjectInstance
         };
         entityManager.GetComponent<HeldItems>(entity) = new HeldItems { Sheath = SheathState.Melee };
         entityManager.GetComponent<Rider>(entity) = default;
-        masterAnimation = models.AddModel(entity, Mdx, hideInactiveParts: true);
+        masterAnimation = models.AddModel(entity, Mdx, hideInactiveParts: true, withoutMesh: HidesBody);
+        if (marker != null)
+            models.CreateAttached(entity, "Marker", marker, null, null);
 
         // helm and shoulders
         if (Mdx.attachments != null)
         {
             foreach (var (attachmentType, itemModel) in Mdx.attachments)
             {
+                if (itemModel.skinnedByOwner && HidesBody)
+                    continue;
                 if (itemModel.skinnedByOwner)
                     models.CreateAttached(entity, "Part of the body", itemModel, masterAnimation, null).Animation.SkinnedBy = masterAnimation;
                 else
@@ -211,7 +222,7 @@ public class CreatureInstance : WorldObjectInstance
     public ValueTask LoadMount(uint mountDisplayId) => gameContext.Mounts.SetMount(objectEntity, mountDisplayId);
 
     /// <summary>Its model has nothing which is drawn, the way of triggers and other helpers of scripts</summary>
-    public bool DrawsNothing => Mdx is { materials.Length: 0 };
+    public bool DrawsNothing => HidesBody || Mdx is { materials.Length: 0 };
 
     /// <summary>Hides the name and the title above the unit, or shows them again.</summary>
     public void SetNameHidden(bool hidden)

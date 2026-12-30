@@ -391,12 +391,13 @@ public class SniffReplayBuilderTests
         var replay = new SniffPackets()
             .Create(0, unit, 100, 100, 10)
             .Add(1000, p => p.UpdateObject = Flags(2049))
-            .Add(2000, p => p.UpdateObject = Flags(2048))
+            .Add(2000, p => p.UpdateObject = Flags(2050)) // and only what it holds is seen
             .Build();
 
         var obj = replay.AllObjects.Single().Value;
         Assert.That((obj.LooksDeadAt(500), obj.LooksDeadAt(1500), obj.LooksDeadAt(2500)), Is.EqualTo((false, true, false)));
         Assert.That(obj.IsDead.GetValueAt(1500), Is.False);
+        Assert.That((obj.HidesBody.GetValueAt(1500), obj.HidesBody.GetValueAt(2500)), Is.EqualTo((false, true)));
     }
 
     private static Written.PacketUpdateObject CreatedOn(Written.UniversalGuid who, Written.UniversalGuid ship, float x, float y, float z)

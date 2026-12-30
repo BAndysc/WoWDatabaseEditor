@@ -136,6 +136,9 @@ public class SniffObject
     /// <summary>It has health, but lies there like a corpse</summary>
     public TimedValue<bool> FeignsDeath { get; } = new();
 
+    /// <summary>Only what it wears and holds is seen of it</summary>
+    public TimedValue<bool> HidesBody { get; } = new();
+
     /// <summary>Does it lie there as if it were dead, whether it is or not?</summary>
     public bool LooksDeadAt(long time) => IsDead.GetValueAt(time) || FeignsDeath.GetValueAt(time);
 
@@ -234,6 +237,7 @@ public class SniffObject
         Chats.Add(0, default); // Add an empty chat message at the start to avoid issues with empty messages
         IsDead.Add(0, false);
         FeignsDeath.Add(0, false);
+        HidesBody.Add(0, false);
         IsInCombat.Add(0, false);
         IsCastingSpell.Add(0, false);
         ChannelSpell.Add(0, 0);

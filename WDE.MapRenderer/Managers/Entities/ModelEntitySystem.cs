@@ -39,8 +39,9 @@ public sealed class ModelEntitySystem
     /// <param name="instance">the model</param>
     /// <param name="attachedTo">set = the model hangs on a bone of this one and moves with it</param>
     /// <param name="attachment">where on that model it hangs</param>
+    /// <param name="withoutMesh">it only carries others: it moves, but nothing of itself is drawn</param>
     public M2AnimationComponentData AddModel(Entity entity, MdxManager.MdxInstance instance,
-        M2AnimationComponentData? attachedTo = null, M2AttachmentType? attachment = null, bool hideInactiveParts = false)
+        M2AnimationComponentData? attachedTo = null, M2AttachmentType? attachment = null, bool hideInactiveParts = false, bool withoutMesh = false)
     {
         var animation = CreateAnimation(instance.model, attachedTo, attachment);
         (animation.BoneBase, animation.ColorBase, animation.TexTransformBase) = gameContext.AnimationSystem.AllocateAnimationSlots(instance.model);
@@ -51,7 +52,7 @@ public sealed class ModelEntitySystem
         entityManager.SetManagedComponent(entity, resources);
         entityManager.SetManagedComponent(entity, renderer);
 
-        foreach (var (material, submesh, batch) in instance.materials)
+        foreach (var (material, submesh, batch) in withoutMesh ? [] : instance.materials)
         {
             var instanceData = new Int4(
                 batch.colorIndex < 0 ? -1 : animation.ColorBase + batch.colorIndex,
