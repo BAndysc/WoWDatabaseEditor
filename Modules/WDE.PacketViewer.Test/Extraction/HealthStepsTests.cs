@@ -12,6 +12,7 @@ public class HealthStepsTests
     [TestCase(new[] { 80f, 70f, 60f, 79f, 71f, 61f }, 2, null, Description = "a timer")]
     [TestCase(new[] { 94.5f, 85f, 93.8f, 85f }, 2, null, Description = "too close to each other")]
     [TestCase(new[] { 48f, 47f, 20f, 20f }, 1, null, Description = "of one fight")]
+    [TestCase(new[] { 54.5f, 9.2f, 58.7f, 0.4f }, 2, new[] { 60, 10 }, Description = "the last hit was a big one")]
     public void TheHealthStartsWhatComesAtTheSameStepsInEveryFight(float[] health, int fights, int[]? steps) => Assert.That(HealthSteps.Find(health, fights), Is.EqualTo(steps));
 
     [Test]

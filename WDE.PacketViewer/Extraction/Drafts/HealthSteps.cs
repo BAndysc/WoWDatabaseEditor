@@ -9,6 +9,8 @@ internal static class HealthSteps
 {
     /// <summary>In percent of the health: the hit which starts the cast takes a bit more or less.</summary>
     private const float SameStepPct = 5;
+    /// <summary>Near its death one hit takes it far below the step.</summary>
+    private const float NearDeathPct = 15;
     /// <summary>Two steps are at least that far from each other.</summary>
     private const float NextStepPct = 10;
     /// <summary>With more health it was hardly hurt: a timer.</summary>
@@ -37,7 +39,7 @@ internal static class HealthSteps
     {
         var steps = new List<List<float>>();
         foreach (var pct in health.OrderDescending())
-            if (steps.Count > 0 && steps[^1][0] - pct <= SameStepPct)
+            if (steps.Count > 0 && (steps[^1][0] - pct <= SameStepPct || steps[^1][0] <= NearDeathPct))
                 steps[^1].Add(pct);
             else if (pct > HurtPct || steps.Count > 0 && steps[^1][^1] - pct < NextStepPct)
                 return null;
