@@ -98,6 +98,8 @@ public unsafe partial class SniffEventCollector
                 {
                     turn.Orientation = packet.LookTarget.Orientation;
                     turn.Target = packet.LookTarget.Target.IsEmpty() ? null : Guid(packet.LookTarget.Target);
+                    if (turn.Target is { } faced && !Objects.ContainsKey(packet.LookTarget.Target))
+                        FacedOutOfSight.TryAdd(faced, packet.LookTarget.Target);
                 }
             }
             return base.Process(in basePacket, in packet);

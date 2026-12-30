@@ -28,7 +28,7 @@ internal sealed class NewSpawnPaths(SniffExtractionContext context, PatrolPathWr
     public NewSpawnPath? Of(SeenPlace place, WanderArea? area)
     {
         var item = place.Units[0];
-        if (item.IsGameObject || area != null || item.RandomRatio > PatrolExtractor.RandomMovementRatio || context.WalksForPlayer(item.Entry)
+        if (item.IsGameObject || area != null || item.RandomRatio > PatrolExtractor.RandomMovementRatio || context.WalksForPlayer(item.Entry) || context.GoesToThings(item.Entry)
             || PatrolPathFinder.Find(place.Units) is not { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } path
             || path.Confidence != ExtractionConfidence.High && context.WanderDistances.Explains(place.Units))
             return null;

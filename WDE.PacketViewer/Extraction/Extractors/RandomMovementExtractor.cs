@@ -53,7 +53,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var spawn = all[0].DatabaseCreature!;
             var moves = units.Sum(u => u.OwnMoves);
             // (the formation leads it: alone it would leave the others)
-            if (walkTogether.IsLed(spawn.Guid))
+            if (walkTogether.IsLed(spawn.Guid) || context.GoesToThings(spawn.Entry))
                 continue;
             if (spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
                 continue;

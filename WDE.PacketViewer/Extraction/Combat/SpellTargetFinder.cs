@@ -171,7 +171,7 @@ public static class SpellTargetFinder
         return closest;
     }
 
-    private static SpellTargetEntry? EntryOf(UniversalGuid guid) => guid.Type switch
+    internal static SpellTargetEntry? EntryOf(UniversalGuid guid) => guid.Type switch
     {
         UniversalHighGuid.Creature or UniversalHighGuid.Vehicle when guid.Entry > 0 => new SpellTargetEntry(SpellTargetKind.Creature, guid.Entry),
         UniversalHighGuid.GameObject when guid.Entry > 0 => new SpellTargetEntry(SpellTargetKind.GameObject, guid.Entry),

@@ -166,6 +166,9 @@ public sealed class SniffExtractionContext
 
     private IReadOnlySet<uint> SentAwayEntries => field ??= SentAway.FindEntries(Sniffs, Creatures);
 
+    /// <summary>A script sends the creatures of the entry from one thing to another: they neither wander nor have paths.</summary>
+    public bool GoesToThings(uint entry) => Sniffs.Any(s => s.Visits.Of(entry)?.AreItsWay == true);
+
     /// <summary>The player makes creatures of the entry go somewhere: their way is a part of a quest.</summary>
     public bool WalksForPlayer(uint entry) => EscortedEntries.Contains(entry) || SentAwayEntries.Contains(entry);
 

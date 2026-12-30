@@ -69,6 +69,12 @@ IDespawnDetector, ISpellCastProcessor>
     /// <summary>Who was hit by a spell before the client knew it, or without that at all: only the guid tells what it is.</summary>
     public Dictionary<string, UniversalGuid> HitOutOfSight { get; } = [];
 
+    /// <summary>To what creatures turned though the client did not know it then: it can be invisible.</summary>
+    public Dictionary<string, UniversalGuid> FacedOutOfSight { get; } = [];
+
+    /// <summary>The objects and creatures to which others go.</summary>
+    public Extraction.Movement.SeenVisits Visits => field ??= new Extraction.Movement.SeenVisits(EventsByGuid, ObjectsByGuid(), FacedOutOfSight);
+
     /// <summary>By the guids of the events.</summary>
     public IReadOnlyDictionary<string, SniffObjectInfo> ObjectsByGuid()
     {

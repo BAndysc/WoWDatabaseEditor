@@ -68,7 +68,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         foreach (var units in groups)
         {
             token.ThrowIfCancellationRequested();
-            if (PatrolPathFinder.Find(units) is not { } path)
+            if (context.GoesToThings(units[0].Entry) || PatrolPathFinder.Find(units) is not { } path)
                 continue;
 
             if (path.Confidence != ExtractionConfidence.High && !context.OnlyEntry.HasValue && context.WanderDistances.Explains(units))
