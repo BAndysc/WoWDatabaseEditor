@@ -36,6 +36,21 @@ public class TalkPartnersTests
     [Test]
     public void TwoEqualTimersKeepTheirDistance() => Assert.That(TalkPartners.AreAnswers(Times(20, 60000, 3000), Times(20, 60000)), Is.False);
 
+    [TestCase(7700, true)]
+    [TestCase(5200, false, Description = "each has its own reason to begin")]
+    public void WhoBeginsEachRoundAfterTheOtherAnswers(long lastDelay, bool isAnswer)
+    {
+        long[] rounds = [0, 123_700, 268_200], delays = [7700, 7650, lastDelay];
+        Assert.That(TalkPartners.AreAnswers([.. rounds.Zip(delays, (start, delay) => Times(5, 9700, start + delay)).SelectMany(t => t)], [.. rounds.SelectMany(start => Times(5, 9700, start))]), Is.EqualTo(isAnswer));
+    }
+
+    [Test]
+    public void TimersWhichWereSeenAFewTimesAreNoRounds()
+    {
+        long[] rounds = [0, 97_000, 970_000];
+        Assert.That(TalkPartners.AreAnswers([.. rounds.SelectMany(start => Times(5, 9700, start + 7700))], [.. rounds.SelectMany(start => Times(5, 9700, start))]), Is.False);
+    }
+
     [Test]
     public void OnlyTheTimeInWhichBothWereSeenCounts() => Assert.That(TalkPartners.MeetingsWhenIndependent(Times(20, 6000), Times(20, 6000, 500_000)), Is.Null);
 }

@@ -175,7 +175,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 record.LinesOfHits = null;
             var repeated = RepeatedOf(record);
             var talk = repeated.Exists(t => t.Key == AmbientKey.Emotes) ? partners.Of(entry) : null;
-            if (talk is { IsAnswer: true })
+            if (talk is { Role: TalkRole.Answers })
                 repeated.RemoveAll(t => t.Key == AmbientKey.Emotes);
             var causes = CausesOf(context, entry, repeated);
             repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Spell && causes.ContainsKey(t.Key.Spell));

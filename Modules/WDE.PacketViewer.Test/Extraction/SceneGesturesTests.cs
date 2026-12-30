@@ -33,6 +33,18 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(75, 220, 0, Description = "it is silent for long before and after")]
+    [TestCase(98, 220, 3, Description = "it goes on without the scene")]
+    [TestCase(75, 145, 3, Description = "it goes on after it")]
+    public void ARoundOfGesturesIsAPartOfTheScene(int lastBefore, int firstAfter, int leftOut)
+    {
+        // (inside: 110, 120 and 130 s, the last packet of the scene is 140)
+        List<SniffEvent> events = [.. new[] { (60, 25), (70, 1), (lastBefore, 11), (110, 25), (120, 1), (130, 25), (firstAfter, 25), (firstAfter + 10, 1) }.Select(e => Event(e.Item1, SniffEventType.Emote, emote: e.Item2))];
+        List<SceneStep> steps = [.. new[] { 110, 120, 130 }.Select(packet => new SceneStep { Kind = SceneStepKind.Emote, Entry = Entry, Actor = Goon, Time = packet * 1000, Id = 25, Packet = packet })];
+        SceneGestures.Remove(steps, events, From, 140);
+        Assert.That(3 - steps.Count, Is.EqualTo(leftOut));
+    }
+
     [TestCase(false, 1, Description = "it talks all day")]
     [TestCase(true, 2, Description = "the scene is played twice")]
     public void WhoSaysItWithoutTheSceneToo(bool isPlayedTwice, int left)

@@ -16,6 +16,11 @@ public static class SceneGestures
     /// <summary>An emote so close to a line belongs to a talk, maybe to another play of the scene.</summary>
     private const int WithLineMs = 5000;
 
+    /// <summary>With fewer nobody knows how long the usual pause is.</summary>
+    private const int LeastInRound = 3;
+    /// <summary>A silence of so many of the longest pauses is no pause of a timer.</summary>
+    private const int LongSilence = 3;
+
     /// <param name="steps">of the scene, without the gestures afterwards</param>
     /// <param name="events">of the sniff</param>
     /// <param name="fromPacket">of the scene</param>
@@ -40,7 +45,38 @@ public static class SceneGestures
         }
         gestures.RemoveAll(e => lines.Exists(line => Math.Abs(line - e.TimeMs) <= WithLineMs));
         var habitual = gestures.GroupBy(e => e.Guid!).Where(g => g.Count() >= ManyGestures && g.Select(e => e.Emote).Distinct().Count() >= FewestDifferent).Select(g => g.Key).ToHashSet();
+        habitual.RemoveWhere(guid => IsRound(events, guid, fromPacket, toPacket));
         return LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Emote && s.Actor is { } actor && habitual.Contains(actor),
             "it plays such ones all the time, also before and after the scene: sniff_creature_draft drafts the timer", "emotes");
+    }
+
+    /// <summary>It gestures a few times in the scene, and is in sight for long before and after them without a gesture: the scene makes it do that, no timer.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="guid">of the actor</param>
+    /// <param name="fromPacket">of the scene</param>
+    /// <param name="toPacket">of the scene</param>
+    private static bool IsRound(IReadOnlyList<SniffEvent> events, string guid, int fromPacket, int toPacket)
+    {
+        // when it appeared or gestured last before the scene, and when it did or vanished first after it
+        long? before = null, after = null;
+        var inside = new List<long>();
+        foreach (var e in events)
+        {
+            if (e.Guid != guid || e.Type is not (SniffEventType.Emote or SniffEventType.InRange or SniffEventType.Spawn or SniffEventType.OutOfRange or SniffEventType.Despawn))
+                continue;
+            if (e.Packet < fromPacket)
+                before = e.TimeMs;
+            else if (e.Type == SniffEventType.Emote && e.Packet <= toPacket)
+                inside.Add(e.TimeMs);
+            else if (e.Packet > toPacket)
+            {
+                after = e.TimeMs;
+                break;
+            }
+        }
+        if (inside.Count < LeastInRound || before is not { } last)
+            return false;
+        var silence = inside.Zip(inside.Skip(1), (one, next) => next - one).Max() * LongSilence;
+        return inside[0] - last > silence && (after ?? events[^1].TimeMs) - inside[^1] > silence;
     }
 }
