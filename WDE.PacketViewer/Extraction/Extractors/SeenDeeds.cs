@@ -32,6 +32,9 @@ internal sealed class SeenDeeds
     public IEnumerable<uint> CastsOfCasts(IDbcSpellService spellService) =>
         spells.Keys.SelectMany(spell => spellService.TriggeredSpells(spell).Where(triggered => spells.ContainsKey(triggered) && !spellService.TriggeredSpells(triggered).Contains(spell)));
 
+    /// <summary>The spells which only a newer client has: the core can't cast them.</summary>
+    public IEnumerable<uint> UnknownSpells(IDbcSpellService spellService) => spellService.WarningOfMissingData() != null ? [] : spells.Keys.Where(spell => !spellService.Exists(spell));
+
     /// <summary>All different ones.</summary>
     public IReadOnlyCollection<string> Lines => lines;
 

@@ -182,6 +182,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
         result.Add(Dazed);
         result.UnionWith(deeds.RenewedAuras(spells));
         result.UnionWith(deeds.CastsOfCasts(spells));
+        result.UnionWith(deeds.UnknownSpells(spells));
         // and the spells of a vehicle are the ones of its driver
         result.UnionWith(deeds.SpellsOfPlayer.SelectMany(s => spells.TriggeredSpells(s).Append(s)));
         return result;
