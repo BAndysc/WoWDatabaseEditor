@@ -29,6 +29,7 @@ public static class UpdateFields
     public const string UnitCreatedBySpell = "UNIT_CREATED_BY_SPELL";
     public const string UnitCritter = "UNIT_FIELD_CRITTER";
     public const string UnitDemonCreator = "UNIT_FIELD_DEMON_CREATOR";
+    public const string UnitDynamicFlags = "UNIT_DYNAMIC_FLAGS";
     public const string UnitDisplayId = "UNIT_FIELD_DISPLAYID";
     public const string UnitDisplayPower = "UNIT_FIELD_DISPLAY_POWER";
     public const string UnitDisplayScale = "UNIT_FIELD_DISPLAY_SCALE";

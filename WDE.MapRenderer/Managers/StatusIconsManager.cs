@@ -49,6 +49,7 @@ public class StatusIconsManager : System.IDisposable
         Leader = 4,    // spawn group formation leader crown (set by the spawn-group tool)
         Waypoints = 5, // creature has a movement path assigned (set by the waypoints tool)
         SpellClick = 6, // a click on it casts a spell
+        Sparkle = 7,    // the player can take something of it - only sniffs tell it (SetTold)
     }
 
     /// <summary>Bit registry driving both the renderer and the settings dropdown; adding an icon
@@ -84,10 +85,9 @@ public class StatusIconsManager : System.IDisposable
         public uint TemplateEntry; // 0 = no template in the database
         public uint StaticMask; // gossip/AI bits from the template - never change
         public uint Mask;       // StaticMask | quest bits (re-stamped when relations arrive)
-        public bool QuestTold;  // the quest bits are of a sniff, not of the database
+        public uint Told;       // these bits are of a sniff, not of the database...
+        public uint ToldShown;  // ...and it has these of them now
         public QuestMarkColor QuestColor;
-        public bool ClickTold;  // and so is if it can be clicked
-        public bool Clickable;
         public uint Dynamic;    // editor-set bits (leader crown...) - bypass ShowStatusIcons/hidden mask
     }
 
@@ -97,12 +97,26 @@ public class StatusIconsManager : System.IDisposable
         public required HashSet<(QuestRelationObjectType, uint)> Enders;
     }
 
-    /// <summary>The marks of <see cref="SetQuestMark"/> are shown also when the other icons are not</summary>
-    public bool ShowToldQuestMarks { get; set; } = true;
-    /// <summary>The same for <see cref="SetClickable"/></summary>
-    public bool ShowToldClicks { get; set; } = true;
-    private const uint ClickMask = 1u << (int)StatusIcon.SpellClick;
     private const uint QuestMask = 1u << (int)StatusIcon.QuestGiver | 1u << (int)StatusIcon.QuestEnder;
+    /// <summary>What a sniff can tell</summary>
+    private const uint ToldMask = QuestMask | 1u << (int)StatusIcon.SpellClick | 1u << (int)StatusIcon.Sparkle;
+
+    // of the ones which a sniff told
+    private uint shownTold = ToldMask;
+
+    /// <summary>The marks of <see cref="SetQuestMark"/> are shown also when the other icons are not</summary>
+    public bool ShowToldQuestMarks
+    {
+        get => (shownTold & QuestMask) != 0;
+        set => ShowTold(QuestMask, value);
+    }
+
+    /// <summary>The same for the icons of <see cref="SetTold"/></summary>
+    public bool ShowsTold(StatusIcon icon) => (shownTold & BitOf(icon)) != 0;
+
+    public void ShowTold(StatusIcon icon, bool show) => ShowTold(BitOf(icon), show);
+
+    private void ShowTold(uint mask, bool show) => shownTold = show ? shownTold | mask : shownTold & ~mask;
 
     private readonly IGameContext gameContext;
     private readonly Engine engine;
@@ -217,24 +231,24 @@ public class StatusIconsManager : System.IDisposable
         if (!indexOf.TryGetValue(owner, out var index))
             index = Add(owner, 0, 0); // the database doesn't have it
         ref var entry = ref CollectionsMarshal.AsSpan(entries)[index];
-        entry.QuestTold = true;
         entry.QuestColor = color;
-        entry.Mask = entry.StaticMask | (icon == null ? 0 : BitOf(icon.Value));
+        entry.Told |= QuestMask;
+        entry.ToldShown = entry.ToldShown & ~QuestMask | (icon == null ? 0 : BitOf(icon.Value));
     }
 
-    /// <summary>Shows if a click on a creature cast a spell at that time (it is a vehicle to get on...), in place of what the
-    /// database knows, until it goes away.</summary>
-    public void SetClickable(CreatureInstance owner, bool clickable)
+    /// <summary>Shows if a creature or a gameobject had the icon at that time (a click on it casts a spell, a corpse can be looted...), in place
+    /// of what the database knows, until it goes away.</summary>
+    public void SetTold(WorldObjectInstance owner, StatusIcon icon, bool has)
     {
         if (!indexOf.TryGetValue(owner, out var index))
         {
-            if (!clickable)
+            if (!has)
                 return;
             index = Add(owner, 0, 0);
         }
         ref var entry = ref CollectionsMarshal.AsSpan(entries)[index];
-        entry.ClickTold = true;
-        entry.Clickable = clickable;
+        entry.Told |= BitOf(icon);
+        entry.ToldShown = has ? entry.ToldShown | BitOf(icon) : entry.ToldShown & ~BitOf(icon);
     }
 
     /// <summary>Sets a DYNAMIC (editor-driven) icon bit - one not derived from the creature template -
@@ -271,8 +285,7 @@ public class StatusIconsManager : System.IDisposable
             // one-time re-stamp of everything registered before the DB answered
             var span = CollectionsMarshal.AsSpan(entries);
             for (int i = 0; i < span.Length; ++i)
-                if (!span[i].QuestTold)
-                    span[i].Mask = span[i].StaticMask | QuestMaskOf(span[i].Type, span[i].TemplateEntry);
+                span[i].Mask = span[i].StaticMask | QuestMaskOf(span[i].Type, span[i].TemplateEntry);
         }
     }
 
@@ -298,7 +311,7 @@ public class StatusIconsManager : System.IDisposable
 
     public void Render()
     {
-        if (entries.Count == 0 || !properties.ShowStatusIcons && !ShowToldQuestMarks && !ShowToldClicks)
+        if (entries.Count == 0 || !properties.ShowStatusIcons && shownTold == 0)
             return;
 
         EnsureResources();
@@ -320,10 +333,7 @@ public class StatusIconsManager : System.IDisposable
             ref var e = ref span[i];
             // dynamic (editor-set) bits render just like template/quest bits - subject to the mask
             uint mask = (e.Mask | e.Dynamic) & enabledMask;
-            if (e.QuestTold)
-                mask = mask & ~QuestMask | (ShowToldQuestMarks ? e.Mask & QuestMask : 0);
-            if (e.ClickTold)
-                mask = mask & ~ClickMask | (ShowToldClicks && e.Clickable ? ClickMask : 0);
+            mask = mask & ~e.Told | e.ToldShown & shownTold;
             if (mask == 0)
                 continue;
 

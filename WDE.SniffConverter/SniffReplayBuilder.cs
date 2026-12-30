@@ -529,6 +529,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                 }
 
                 // a create block carries only what is not zero
+                obj.Sparkles.Add(time, false);
                 if (!IsGameObject(create.Guid.Type))
                 {
                     ResetUnitState(time, create.Guid, obj, create.Values);
@@ -817,6 +818,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         if (IsGameObject(unitGuid.Type) && values.TryGetGameObjectState(out var state))
             obj.GameObjectState.Add(time, state);
+        if (values.TryGetSparkles(unitGuid.Type, GameBuild, out var sparkles))
+            obj.Sparkles.Add(time, sparkles);
         // gameobjects and units: a unit can grow or shrink, e.g. by a spell
         var hasScale = values.TryGetFloat(UpdateFields.ObjectScale, out var scale) && scale > 0;
         if (hasScale)

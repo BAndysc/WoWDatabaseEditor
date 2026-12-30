@@ -136,6 +136,9 @@ public class SniffObject
     /// <summary>It has health, but lies there like a corpse</summary>
     public TimedValue<bool> FeignsDeath { get; } = new();
 
+    /// <summary>The client lets it sparkle: the player can loot the corpse, or the object is for one of their quests</summary>
+    public TimedValue<bool> Sparkles { get; } = new();
+
     /// <summary>Only what it wears and holds is seen of it</summary>
     public TimedValue<bool> HidesBody { get; } = new();
     /// <summary>It looks like the player who created it</summary>

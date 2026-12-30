@@ -16,7 +16,10 @@ public struct ReplayQuestMark : IComponentData
     /// <summary>Which of the recorded flags of the npc is shown, -1 = none yet</summary>
     public int ShownFlags;
 
-    public static ReplayQuestMark Create() => new() { Shown = -1, ShownFlags = -1 };
+    /// <summary>Which of the times when it sparkled or not is shown, -1 = none yet</summary>
+    public int ShownSparkles;
+
+    public static ReplayQuestMark Create() => new() { Shown = -1, ShownFlags = -1, ShownSparkles = -1 };
 }
 
 /// <summary>Shows the marks of quests above the units and gameobjects as the player had them, and who could be clicked. Who the server said nothing about keeps
@@ -44,9 +47,13 @@ public sealed class ReplayQuestMarkSystem
         {
             Update(index, scene.GetUnit(index), clock.Time);
             UpdateClickable(index, clock.Time);
+            UpdateSparkles(index, scene.GetUnit(index), clock.Time);
         }
         foreach (var index in scene.GameObjects)
+        {
             Update(index, scene.GetGameObject(index), clock.Time);
+            UpdateSparkles(index, scene.GetGameObject(index), clock.Time);
+        }
     }
 
     private void Update(int index, WorldObjectInstance instance, long time)
@@ -74,14 +81,34 @@ public sealed class ReplayQuestMarkSystem
         if (current == mark.ShownFlags)
             return;
         mark.ShownFlags = current;
-        icons.SetClickable(scene.GetUnit(index), flags.GetEntry(current).Value.HasFlag(GameDefines.NpcFlags.SpellClick));
+        icons.SetTold(scene.GetUnit(index), StatusIcon.SpellClick, flags.GetEntry(current).Value.HasFlag(GameDefines.NpcFlags.SpellClick));
+    }
+
+    private void UpdateSparkles(int index, WorldObjectInstance instance, long time)
+    {
+        var sparkles = scene.GetObject(index).Sparkles;
+        if (sparkles.Count == 0)
+            return;
+        ref var mark = ref scene.Get<ReplayQuestMark>(index);
+        int current = Math.Max(0, sparkles.GetIndexAt(time));
+        if (current == mark.ShownSparkles)
+            return;
+        mark.ShownSparkles = current;
+        icons.SetTold(instance, StatusIcon.Sparkle, sparkles.GetEntry(current).Value);
     }
 
     /// <summary>Off = who can be clicked isn't marked</summary>
     public bool ClickableShown
     {
-        get => icons.ShowToldClicks;
-        set => icons.ShowToldClicks = value;
+        get => icons.ShowsTold(StatusIcon.SpellClick);
+        set => icons.ShowTold(StatusIcon.SpellClick, value);
+    }
+
+    /// <summary>Off = corpses with loot and objects for quests aren't marked</summary>
+    public bool SparklesShown
+    {
+        get => icons.ShowsTold(StatusIcon.Sparkle);
+        set => icons.ShowTold(StatusIcon.Sparkle, value);
     }
 
     private static (StatusIcon? Icon, QuestMarkColor Color) GetLook(QuestGiverMark mark) => mark switch

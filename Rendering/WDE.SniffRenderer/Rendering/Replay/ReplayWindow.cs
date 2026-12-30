@@ -237,6 +237,9 @@ public sealed class ReplayWindow
                 bool showClickable = QuestMarks.ClickableShown;
                 if (ImGui.Checkbox("Who can be clicked (spell click)"u8, ref showClickable))
                     QuestMarks.ClickableShown = showClickable;
+                bool showSparkles = QuestMarks.SparklesShown;
+                if (ImGui.Checkbox("What the player can loot or needs for a quest"u8, ref showSparkles))
+                    QuestMarks.SparklesShown = showSparkles;
             }
             if (QuestMessages != null)
                 ImGui.Checkbox("How the player gets on with quests"u8, ref QuestMessages.Enabled);
@@ -591,13 +594,15 @@ public sealed class ReplayWindow
         if (isGameObject)
         {
             ImGuiEx.Text($"State: {obj.GameObjectState.GetValueAt(time)}");
+            if (obj.Sparkles.GetValueAt(time))
+                ImGui.TextUnformatted("For a quest of the player"u8);
             return;
         }
 
         if (scene.GetPresentUnit(index) != null)
             ImGuiEx.Text($"Animation: {scene.Get<ReplayAnimation>(index).Current}");
         if (obj.IsDead.GetValueAt(time))
-            ImGui.TextUnformatted("Dead"u8);
+            ImGui.TextUnformatted(obj.Sparkles.GetValueAt(time) ? "Dead, the player can loot it"u8 : "Dead"u8);
         else if (obj.FeignsDeath.GetValueAt(time))
             ImGui.TextUnformatted("Feigns death"u8);
         else if (obj.IsInCombat.GetValueAt(time))

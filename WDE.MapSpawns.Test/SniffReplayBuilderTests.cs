@@ -679,6 +679,36 @@ public class SniffReplayBuilderTests
         Assert.That(played.GetValueAt(5000).IsDespawn);
     }
 
+    [TestCase(15595, "GAMEOBJECT_DYNAMIC", 0x9, true)]
+    [TestCase(15595, "GAMEOBJECT_DYNAMIC", 0x1, false, Description = "it can be used without a quest")]
+    [TestCase(20574, "OBJECT_DYNAMIC_FLAGS", 0xFFFF0012, true)]
+    [TestCase(20574, "OBJECT_DYNAMIC_FLAGS", 0xFFFF0000, false)]
+    [TestCase(24742, "OBJECT_DYNAMIC_FLAGS", 0xFFFF0024, true)]
+    [TestCase(24742, "OBJECT_DYNAMIC_FLAGS", 0xFFFF0012, false)]
+    public void AnObjectForAQuestSparkles(int build, string field, long flags, bool sparkles) =>
+        AssertSparkles(build, Written.UniversalHighGuid.GameObject, field, flags, sparkles);
+
+    [TestCase(15595, "UNIT_DYNAMIC_FLAGS", 0xD, true)]
+    [TestCase(15595, "UNIT_DYNAMIC_FLAGS", 0xC, false, Description = "somebody else killed it")]
+    [TestCase(20574, "OBJECT_DYNAMIC_FLAGS", 0x1A, true)]
+    [TestCase(24742, "OBJECT_DYNAMIC_FLAGS", 0x4, true)]
+    [TestCase(24742, "OBJECT_DYNAMIC_FLAGS", 0x40, false)]
+    public void ACorpseWithLootSparkles(int build, string field, long flags, bool sparkles) =>
+        AssertSparkles(build, Written.UniversalHighGuid.Creature, field, flags, sparkles);
+
+    private static void AssertSparkles(int build, Written.UniversalHighGuid type, string field, long flags, bool sparkles)
+    {
+        var guid = SniffPackets.Creature(448, 1);
+        guid.Type = type;
+        var replay = new SniffPackets { GameBuild = (ulong)build }
+            .Create(0, guid, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Told(guid, new() { Legacy = new() { Ints = { [field] = flags } } }))
+            .Build();
+
+        var seen = replay.AllObjects.Values.Single().Sparkles;
+        Assert.That((seen.GetValueAt(500), seen.GetValueAt(2000)), Is.EqualTo((false, sparkles)));
+    }
+
     [Test]
     public void QuestMarksAreKeptWhenTheyChange()
     {

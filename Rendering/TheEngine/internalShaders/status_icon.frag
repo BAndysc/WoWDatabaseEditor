@@ -132,6 +132,15 @@ float pointer(vec2 p)
     return min(head, tail);
 }
 
+// star with four rays - the player can take something
+float sparkle(vec2 p)
+{
+    p = abs(p);
+    vec2 upright = vec2(1.0 / 0.11, 1.0 / 0.40);
+    float d = min(dot(p, upright), dot(p, upright.yx));
+    return (d - 1.0) / length(upright);
+}
+
 void main()
 {
     // uv (y down) -> icon space (y up), quad spans [-0.5, 0.5]^2
@@ -151,6 +160,7 @@ void main()
     else if (icon == 3) { d = gear(p);       tint = vec3(0.45, 0.78, 1.00); } // blue gear
     else if (icon == 4) { d = crown(p);      tint = vec3(1.00, 0.80, 0.15); } // gold crown
     else if (icon == 6) { d = pointer(p);    tint = vec3(0.45, 0.88, 1.00); } // light blue pointer
+    else if (icon == 7) { d = sparkle(p);    tint = vec3(1.00, 0.95, 0.60); } // pale yellow star
     else                     { d = waypoints(p);  tint = vec3(0.40, 1.00, 0.55); } // green route
 
     float body = fill(d);
