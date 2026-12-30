@@ -440,6 +440,19 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
     }
 
+    [TestCase(4000, VerificationResult.Confirmed, Description = "the potion of the same event healed it")]
+    [TestCase(500, VerificationResult.Differs)]
+    public void ALineCanComeAfterTheHeal(int lowAt, VerificationResult result)
+    {
+        var fight = new Fight { Guid = "c", FirstPacket = 1, StartMs = 0, SeenFromMs = 0, EndMs = FightLength };
+        fight.Health.Add(new FightHealth(lowAt, 30));
+        fight.Lines.Add(new SniffEvent { Type = SniffEventType.Chat, TimeMs = 5000, Packet = 5, Text = "Die!", HealthPct = 36 });
+        fights.Fights.Add(fight);
+        fights.Said["Die!"] = 1;
+        script.Lines.Add(new ScriptedLine(new ScriptPlace(ScriptPart.Event, 0), 100, null, ["Die!"]) { Health = new HealthRange(0, 30) });
+        Assert.That(Verify().Checks.Single().Result, Is.EqualTo(result), Verify().Checks.Single().Why);
+    }
+
     [Test]
     public void ACastInAFightIsNoneOutsideOfFights()
     {

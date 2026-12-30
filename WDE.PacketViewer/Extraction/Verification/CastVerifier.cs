@@ -132,7 +132,9 @@ internal sealed class CastVerifier(CreatureComparison comparison)
     private void VerifyUnknownSpell(CheckedPart part, uint spell)
     {
         var wasCast = fights.AllCasts.Contains(spell);
-        if (wasCast || fights.Auras.Contains(spell))
+        if (!wasCast && fights.BegunCasts.TryGet(spell, out var begun))
+            part.CantTell("The client data has no such spell, but the sniff has the beginning of its cast: only the server knows it", begun);
+        else if (wasCast || fights.Auras.Contains(spell))
             part.CantTell($"The client data has no such spell, but the sniff has {(wasCast ? "its cast" : "its aura on the creature")}", fights.AllCasts.Of(spell));
         else
             part.Differ("The client data has no such spell: the number is wrong, or only the server knows it");

@@ -46,6 +46,15 @@ public class TriggerOccurrencesTests
     }
 
     [Test]
+    public void AnEventOfTheHealthIsOnceInAFight()
+    {
+        SniffEvent Of(long time, float health, SniffEventType type = SniffEventType.SpellCast) => new() { Type = type, TimeMs = time, Packet = 1, Guid = Actor, Entry = Entry, ObjectType = UniversalHighGuid.Creature, HealthPct = health };
+        var found = Find(new ScriptedTrigger(SceneTriggerKind.LowHealth) { HealthPct = 30, RestMs = long.MaxValue },
+            Of(1000, 80), Of(5000, 25), Of(9000, 20), Of(12000, 20, SniffEventType.CombatExit), Of(60000, 28), Of(65000, 20));
+        Assert.That(found.Select(f => f.TimeMs), Is.EqualTo(new[] { 5000L, 60000L }));
+    }
+
+    [Test]
     public void AFightBeginsOnce()
     {
         SniffEvent Aggro(SniffEventType type, long time) => new() { Type = type, TimeMs = time, Packet = 1, Guid = Actor, Entry = Entry, ObjectType = UniversalHighGuid.Creature };

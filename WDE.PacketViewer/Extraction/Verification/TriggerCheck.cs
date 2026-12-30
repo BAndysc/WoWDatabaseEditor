@@ -31,8 +31,9 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
 
-    /// <summary>It is only once in the life of the creature.</summary>
+    /// <summary>It is only once until the creature leaves the fight or dies.</summary>
     private const long Once = long.MaxValue;
+    public bool IsOnce => RestMs == Once;
 
     /// <returns>null = nothing which a sniff shows, e.g. a signal of another script or a timer</returns>
     public static ScriptedTrigger? Of(SmartEvent e, SmartSceneReference script) => (script.ScriptType, e.Id) switch
@@ -52,7 +53,10 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
-        (SmartScriptType.Creature, SmartEventType.Health) => new ScriptedTrigger(SceneTriggerKind.LowHealth) { HealthPct = (int)e.Params[1] },
+        (SmartScriptType.Creature, SmartEventType.Health) => new ScriptedTrigger(SceneTriggerKind.LowHealth)
+        {
+            HealthPct = (int)e.Params[1], RestMs = e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) == true ? Once : (long)Math.Max(e.Params[2], e.Params[3])
+        },
         _ => null
     };
 
@@ -64,7 +68,10 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         EventAiEventType.Spawned => new ScriptedTrigger(SceneTriggerKind.Spawn),
         EventAiEventType.Aggro => new ScriptedTrigger(SceneTriggerKind.Aggro),
         EventAiEventType.Death => new ScriptedTrigger(SceneTriggerKind.Death),
-        EventAiEventType.Health => new ScriptedTrigger(SceneTriggerKind.LowHealth) { HealthPct = (int)e.Params[0] },
+        EventAiEventType.Health => new ScriptedTrigger(SceneTriggerKind.LowHealth)
+        {
+            HealthPct = (int)e.Params[0], RestMs = e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? (long)Math.Max(e.Params[2], e.Params[3]) : Once
+        },
         EventAiEventType.ReceiveEmote => new ScriptedTrigger(SceneTriggerKind.TextEmote, (uint)e.Params[0]),
         EventAiEventType.SpellHit => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
         {
@@ -257,7 +264,7 @@ public sealed record TriggerCheck
         SceneTriggerKind.Aggro => e.Type is SniffEventType.CombatEnter or SniffEventType.AiReaction && e.Guid == mainActor,
         SceneTriggerKind.Death => e.Type == SniffEventType.Death && e.Guid == mainActor,
         SceneTriggerKind.GossipHello => e.Type == SniffEventType.GossipHello && e.Guid == mainActor,
-        SceneTriggerKind.LowHealth => e.HealthPct <= trigger.HealthPct + HealthTolerance && e.Guid == mainActor,
+        SceneTriggerKind.LowHealth => e.HealthPct <= trigger.HealthPct + HealthTolerance && e.Guid == mainActor && e.Type is not (SniffEventType.CombatExit or SniffEventType.Death),
         _ => false
     };
 

@@ -27,6 +27,10 @@ public static class TriggerOccurrences
         var lastOf = new Dictionary<string, long>();
         var startedAt = new Dictionary<string, long>();
         foreach (var e in events)
+        {
+            // (the core forgets then what it did only once)
+            if (trigger.IsOnce && e is { Type: SniffEventType.CombatExit or SniffEventType.Death, Guid: { } over })
+                startedAt.Remove(over);
             if (IsOfTarget(trigger.Kind))
             {
                 foreach (var target in TargetsOf(e))
@@ -41,6 +45,7 @@ public static class TriggerOccurrences
             // the packet of a quest has no quest giver, a used object is not the creature
             else if (trigger.Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.UseGameObject or SceneTriggerKind.AreaTrigger && IsSame(trigger, e))
                 found.Add(new TriggerOccurrence(null, e.TimeMs, ScenePosition.Of(e.Position ?? (e.Guid is { } used ? objects.GetValueOrDefault(used)?.FirstPosition : null))));
+        }
         // not every summon tells that it is one
         if (trigger.OnlySummons && found.Exists(IsSummon))
             found.RemoveAll(o => !IsSummon(o));

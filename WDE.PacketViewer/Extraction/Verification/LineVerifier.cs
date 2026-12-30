@@ -97,21 +97,29 @@ internal sealed class LineVerifier(CreatureComparison comparison, CastTimes time
 
     private void VerifyHealth(CheckedPart part, ScriptedLine line, HealthRange health)
     {
-        var seen = fights.Fights.SelectMany(f => f.Lines).Where(l => l.HealthPct != null && IsOneOf(line.Texts, l.Text!)).Select(l => l.HealthPct!.Value).ToList();
+        var seen = fights.Fights.SelectMany(f => f.Lines.Where(l => l.HealthPct != null && IsOneOf(line.Texts, l.Text!)).Select(l => HealthAt(f, l.TimeMs, l.HealthPct!.Value))).ToList();
         if (seen.Count == 0)
             // who dies had less health before, but one hit can take a lot
             part.Unseen(health.Min > 0 ? 0 : line.Chance, fights.Fights.Count(f => f.Health.Any(h => h.Pct > 0 && h.Pct <= health.Max)), "fights in which it lived with so little health");
-        else if (seen.Where(h => h < health.Min - HealthTolerance || h > health.Max + HealthTolerance).ToList() is { Count: > 0 } others)
+        else if (seen.Where(h => !IsInside(h)).ToList() is { Count: > 0 } others)
             part.Differ($"Said at {string.Join(", ", others.Take(ShownHealth).Select(h => $"{h:0}"))}% health");
         else if (line.Chance == Always && FightsWithLessHealthBefore(line, health.Max) is { Count: > 0 } silent && silent.Count * 2 > seen.Count)
             part.Differ($"It had {string.Join(", ", silent.Take(ShownHealth).Select(h => $"{h:0.#}"))}% health and went on with the fight without it, it says it at {string.Join(", ", seen.Take(ShownHealth).Select(h => $"{h:0.#}"))}%",
                 faults: ScriptFaults.Moment);
         else
             part.Confirm();
+
+        // the one which can have started the event, else the one of the line
+        float HealthAt(Fight fight, long timeMs, float atLine) => IsInside(atLine) ? atLine
+            : fight.Health.Where(h => h.Pct > 0 && timeMs - h.TimeMs is >= 0 and <= HealedBeforeMs && IsInside(h.Pct)).Select(h => h.Pct).DefaultIfEmpty(atLine).Last();
+
+        bool IsInside(float pct) => pct >= health.Min - HealthTolerance && pct <= health.Max + HealthTolerance;
     }
 
     /// <summary>The script looks at the health that soon.</summary>
     private const int NoticesHealthMs = 1000;
+    /// <summary>The same event can heal the creature first, and a line can come after the cast.</summary>
+    private const int HealedBeforeMs = 3000;
 
     /// <summary>The least health with which it still fought and did not say the line, for each fight in which the event had to come before.</summary>
     private List<float> FightsWithLessHealthBefore(ScriptedLine line, int max)
