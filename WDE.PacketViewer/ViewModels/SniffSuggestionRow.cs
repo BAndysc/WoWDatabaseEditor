@@ -159,6 +159,14 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
             ? same[0].Candidate.Title
             : $"{same[0].Subject} ×{same.Count}: {Summary(same.Select(i => i.Finding).Distinct().ToList())}").ToList();
 
+    /// <summary>Not the ones behind names, "Wolf (8)" is always the same creature.</summary>
+    [GeneratedRegex(@"(?<![\d(.])\d+(\.\d+)?")]
+    private static partial Regex OwnNumbers();
+
+    /// <summary>At the end of the titles of spawns.</summary>
+    [GeneratedRegex(@" \(-?\d+ -?\d+ -?\d+, map \d+\)")]
+    private static partial Regex Place();
+
     [GeneratedRegex(@"\d+(\.\d+)?")]
     private static partial Regex Numbers();
 
@@ -206,6 +214,9 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
             return start;
         // "aura 5, 8 spawns" says "aura 5" already
         var different = findings.Where(f => !findings.Any(other => other.StartsWith(f + ", ", StringComparison.Ordinal))).ToList();
+        // "is not in the database (1 2 3, map 0)" three times and something else once: count what is only at another place
+        different = [.. different.GroupBy(f => Place().IsMatch(f) ? OwnNumbers().Replace(Place().Replace(f, ""), "…") : f).OrderByDescending(same => same.Count())
+            .Select(same => same.Count() > 1 ? $"{same.Key} ×{same.Count()}" : same.First())];
         return string.Join(" / ", different.Take(MaxFindings)) + (different.Count > MaxFindings ? " / ..." : "");
     }
 }

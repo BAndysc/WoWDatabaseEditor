@@ -466,12 +466,17 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         if (await MakeSql(chosen) is not { Length: > 0 } sql)
             return;
         var position = Selected == null ? -1 : Rows.IndexOf(Selected);
-        await textDocumentService.ExecuteSqlSaveSession(sql, true);
         // what is in the database now is not a suggestion any more, what failed stays (and stays checked)
+        if (await textDocumentService.ExecuteSqlSaveSession(sql, true))
+        {
+            all.RemoveAll(new HashSet<SniffSuggestionViewModel>(chosen).Contains);
+            Filter();
+            // the next one is where the applied one was
+            if (position >= 0 && Rows.Count > 0)
+                Selected ??= Rows[Math.Min(position, Rows.Count - 1)];
+        }
+        // (others can depend on the applied ones)
         await Refresh();
-        // the next one is where the applied one was
-        if (position >= 0 && Rows.Count > 0)
-            Selected = Rows[Math.Min(position, Rows.Count - 1)];
     }
 
     private async Task OpenDraft()

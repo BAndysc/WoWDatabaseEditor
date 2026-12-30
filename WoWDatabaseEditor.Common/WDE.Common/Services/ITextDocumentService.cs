@@ -8,7 +8,8 @@ namespace WDE.Common.Services
     public interface ITextDocumentService
     {
         IDocument CreateDocument(string title, string text, string extension, bool inspectQuery = false);
-        Task ExecuteSqlSaveSession(string sql, bool inspectQuery);
+        /// <returns>false = it failed, the user was told why</returns>
+        Task<bool> ExecuteSqlSaveSession(string sql, bool inspectQuery);
         Task ExecuteSql(string sql);
     }
 }

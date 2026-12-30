@@ -52,10 +52,11 @@ public class TextDocumentService : ITextDocumentService
         this.mySqlExecutor = mySqlExecutor;
     }
         
-    public Task ExecuteSqlSaveSession(string query, bool inspectQuery)
+    public async Task<bool> ExecuteSqlSaveSession(string query, bool inspectQuery)
     {
-        return taskRunner.ScheduleTask("Executing query",
-            () => WrapStatusbar(async () =>
+        var isDone = false;
+        await taskRunner.ScheduleTask("Executing query",
+            async () => isDone = await WrapStatusbar(async () =>
             {
                 IList<ISolutionItem>? solutionItems = null;
                 IList<string>? errors = null;
@@ -81,6 +82,7 @@ public class TextDocumentService : ITextDocumentService
                     }
                 }
             }));
+        return isDone;
     }
 
     public Task ExecuteSql(string sql)
@@ -89,18 +91,21 @@ public class TextDocumentService : ITextDocumentService
             () => WrapStatusbar(() => mySqlExecutor.ExecuteSql(sql)));
     }
         
-    private async Task WrapStatusbar(Func<Task> action)
+    /// <returns>false = it failed</returns>
+    private async Task<bool> WrapStatusbar(Func<Task> action)
     {
         statusBar.Value.PublishNotification(new PlainNotification(NotificationType.Info, "Executing query"));
         try
         {
             await action();
             statusBar.Value.PublishNotification(new PlainNotification(NotificationType.Success, "Query executed"));
+            return true;
         }
         catch (Exception e)
         {
             statusBar.Value.PublishNotification(new PlainNotification(NotificationType.Error, "Failure during query execution: " + e.Message));
             LOG.LogError(e);
+            return false;
         }
     }
 

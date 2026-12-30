@@ -80,6 +80,9 @@ public class SniffSuggestionRowTests
         Assert.That(Of("emote 1", "emote 2"), Is.EqualTo("emote 1 / emote 2"));
         Assert.That(Of("a", "b", "c", "d"), Is.EqualTo("a / b / c / ..."));
         Assert.That(Of("aura 5, 8 spawns", "emote 3, aura 5", "aura 5"), Is.EqualTo("aura 5, 8 spawns / emote 3, aura 5"));
+        Assert.That(Of("stands 9 yd away from its spawn (4 5 6, map 1)", "is not in the database (1 -2 3, map 1)", "is not in the database (7 8 9, map 1)"),
+            Is.EqualTo("is not in the database ×2 / stands 9 yd away from its spawn (4 5 6, map 1)"));
+        Assert.That(Of("can appear at the spawn 7 of Wolf (8) (1 2 3, map 0)", "x", "can appear at the spawn 9 of Wolf (8) (4 5 6, map 0)"), Is.EqualTo("can appear at the spawn … of Wolf (8) ×2 / x"));
         Assert.That(Of("wanders up to 5 yd", "wanders up to 5 yd, more"), Is.EqualTo("wanders up to 5 yd"));
     }
 
