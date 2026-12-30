@@ -1,11 +1,20 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
 using WDE.QueryGenerators.Models;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -61,6 +70,27 @@ public class CreatureTemplateExtractorTests
     [TestCase((GameDefines.UnitFlags)0, true, "")]
     public void UnitFlagsAreToldInWords(GameDefines.UnitFlags flags, bool has, string text) =>
         Assert.That(string.Join(", ", CreatureTemplateExtractor.Describe(flags, has)), Is.EqualTo(text));
+
+    [TestCase(0u, 835u, false, true)]
+    [TestCase(0u, 835u, true, true, Description = "what a player summons has seats as well")]
+    [TestCase(0u, null, false, false)]
+    [TestCase(120u, 835u, false, false, Description = "a script can change the seats")]
+    public async Task SeatsWhichTheDatabaseLacksAreAdded(uint known, uint? seen, bool isSummon, bool isAdded)
+    {
+        var info = new SniffObjectInfo { Guid = "wagon", Entry = 5, ObjectType = UniversalHighGuid.Vehicle, VehicleId = seen, Look = Look(), SummonedByPlayer = isSummon };
+        var database = Substitute.For<ICachedDatabaseProvider>();
+        database.GetCachedCreatureTemplate(5).Returns(new AbstractCreatureTemplate { Entry = 5, Name = "Wagon", FactionTemplate = 35, SpeedWalk = 1, SpeedRun = 1.14286f, VehicleId = known });
+        List<SniffedObject> creatures = [new() { Guid = new UniversalGuid { Entry = 5, Type = UniversalHighGuid.Vehicle }, GuidString = "wagon", Map = 1, Sightings = { new Sighting(0, info) } }];
+        var context = new SniffExtractionContext
+        {
+            Sniffs = [SceneDoubtsTests.NewSniff()], Creatures = creatures, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(),
+            OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances(creatures)
+        };
+        var core = Substitute.For<ICurrentCoreVersion>();
+        List<SniffCandidate> found = [];
+        await new CreatureTemplateExtractor(database, Substitute.For<IParameterFactory>(), Substitute.For<IQueryGenerator<CreatureTemplateUpdate>>(), core, []).Extract(context, found, default);
+        Assert.That(found.Select(c => c.Title), Is.EqualTo(isAdded ? ["Wagon (5): has the seats of vehicle 835"] : Array.Empty<string>()));
+    }
 
     [Test]
     public void NpcFlagsOfTheFirstClientAreNotCompared()

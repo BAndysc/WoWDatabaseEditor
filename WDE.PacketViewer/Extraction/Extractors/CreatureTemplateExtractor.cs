@@ -16,7 +16,7 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
-/// <summary>What the template of a creature says otherwise than the sniff: its faction, flags and speeds.</summary>
+/// <summary>What the template of a creature says otherwise than the sniff: its faction, flags, speeds and seats.</summary>
 [AutoRegister]
 [SingleInstance]
 public class CreatureTemplateExtractor : ISniffCandidateExtractor
@@ -50,7 +50,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "template";
-    public string Description => "Faction, npc flags, immunity to players and creatures, and speeds of creatures which are not as in the database";
+    public string Description => "Faction, npc flags, immunity to players and creatures, speeds, and seats (the vehicle id) of creatures which are not as in the database";
 
     private const int UsualPercent = 75;
     private const int SpeedDecimals = 5;
@@ -107,22 +107,46 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        foreach (var group in context.Creatures.Where(c => c.First.Look != null && !c.First.SummonedByPlayer).GroupBy(c => c.Entry))
+        foreach (var group in context.Creatures.Where(c => c.First.Look != null).GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
-            if (database.GetCachedCreatureTemplate(group.Key) is not { } template || context.PlayerSummons.Of(group.Key) != null)
+            if (database.GetCachedCreatureTemplate(group.Key) is not { } template)
                 continue;
             var units = group.ToList();
             var notes = new List<string>();
-            var update = Compare(template, units.Select(u => u.First.Look!).ToList(), sameNpcFlags);
+            // (what a player summons has seats as well, but it takes the rest from the player)
+            var vehicle = VehicleOf(template, units, notes);
+            var ownLooks = context.PlayerSummons.Of(group.Key) != null ? [] : units.Where(u => !u.First.SummonedByPlayer).ToList();
+            if (ownLooks.Count > 0)
+                units = ownLooks;
+            else if (vehicle == null)
+                continue;
+            var update = Compare(template, ownLooks.Select(u => u.First.Look!).ToList(), sameNpcFlags);
             if (update is { } newer && context.AgeOf(units[0]).IsNewer)
                 update = await WithoutNewerClient(context, template, units, newer, notes);
             if (update is { } seen)
                 update = WithoutForeignFaction(units, seen, notes);
+            if (vehicle != null)
+                update = (update ?? new CreatureTemplateUpdate { Entry = template.Entry, Comment = template.Name }) with { VehicleId = vehicle };
             var changes = update is { IsEmpty: false };
             if (changes || context.IncludeExisting)
                 result.Add(Suggest(template, units, update, context.AgeOf(units[0]).IsNewer, notes));
         }
+    }
+
+    /// <summary>The seats which it has in the sniff and not in the database: nobody can sit on it there.</summary>
+    /// <returns>null = it has seats in the database, or in the sniff it has none</returns>
+    private uint? VehicleOf(ICreatureTemplate template, List<SniffedObject> units, List<string> notes)
+    {
+        if (template.VehicleId != 0 || Usual(units.Select(u => u.First.VehicleId ?? 0)) is not (> 0 and var vehicle))
+            return null;
+        if (parameters.Factory("VehicleIdParameter").Items is { Count: > 0 } known && !known.ContainsKey(vehicle))
+        {
+            notes.Add($"It is the vehicle {vehicle} in the sniff, which the client of the core does not have: left out");
+            return null;
+        }
+        notes.Add("It has no seats in the database, so nobody can sit on it there");
+        return vehicle;
     }
 
     /// <summary>Later clients changed some creatures: that is no mistake of the database.</summary>
@@ -197,7 +221,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
             Title = changes ? $"{template.Name} ({template.Entry}): {string.Join(", ", Describe(template, update!.Value))}" : $"{template.Name} ({template.Entry}) is as in the database",
             Details = new
             {
-                seen = units.Count, faction = update?.Faction, addNpcFlags = update?.AddNpcFlags, addUnitFlags = (uint?)update?.AddUnitFlags, removeUnitFlags = (uint?)update?.RemoveUnitFlags, speedWalk = update?.SpeedWalk, speedRun = update?.SpeedRun,
+                seen = units.Count, faction = update?.Faction, addNpcFlags = update?.AddNpcFlags, addUnitFlags = (uint?)update?.AddUnitFlags, removeUnitFlags = (uint?)update?.RemoveUnitFlags, speedWalk = update?.SpeedWalk, speedRun = update?.SpeedRun, vehicleId = update?.VehicleId,
                 database = new { faction = template.FactionTemplate, npcFlags = (ulong)template.NpcFlags, unitFlags = (uint)template.UnitFlags, speedWalk = template.SpeedWalk, speedRun = template.SpeedRun }
             },
             CreateQuery = changes ? _ => Task.FromResult<IQuery?>(templates.Update(update!.Value)) : null
@@ -208,6 +232,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     {
         if (update.Faction is { } faction)
             yield return $"faction {Factions.ToString(faction)}";
+        if (update.VehicleId is { } vehicle)
+            yield return $"has the seats of vehicle {vehicle}";
         if (update.AddNpcFlags is { } flags)
             yield return $"npc flags {parameters.Factory("NpcFlagParameter").ToString(flags)}";
         foreach (var change in Describe(update.AddUnitFlags ?? 0, true).Concat(Describe(update.RemoveUnitFlags ?? 0, false)))
