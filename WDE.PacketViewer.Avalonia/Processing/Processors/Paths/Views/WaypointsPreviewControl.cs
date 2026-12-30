@@ -93,6 +93,8 @@ public class WaypointsPreviewControl : Control
                 context.DrawEllipse(Brushes.White, pen, local, 2, 2);
                 prevPoint = new Vector3(point.X, point.Y, point.Z);
             }
+            if (path.IsClosed && prevPoint is { } last && path.Waypoints.Count > 0)
+                context.DrawLine(pen, WorldToLocal(last), WorldToLocal(path.Waypoints[0].Point));
         }
 
         if (Selection is { } selection)
@@ -188,6 +190,7 @@ public class WaypointsPreviewControl : Control
                 boundPaths.Remove(o);
             }
         }
+        InvalidateVisual();
     }
 
     private void OnPathPropertyChanged(object? sender, PropertyChangedEventArgs e)

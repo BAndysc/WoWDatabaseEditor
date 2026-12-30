@@ -22,6 +22,7 @@ using WDE.Common.Services.QueryParser.Models;
 using WDE.Common.Types;
 using WDE.Common.Utils;
 using WDE.MVVM;
+using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
@@ -37,6 +38,9 @@ public partial class SniffWaypointsDocumentViewModel : ObservableBase, IDocument
         new ObservableCollection<CreaturePathsViewModel>();
 
     [Notify] private int basePathId;
+
+    /// <summary>One path of everything seen of the creature, not each part by itself.</summary>
+    [Notify] private bool joinParts;
     
     [Notify] [AlsoNotify(nameof(SelectedGroup), nameof(SelectedGuid))] 
     private object? selectedObject;
@@ -93,11 +97,8 @@ public partial class SniffWaypointsDocumentViewModel : ObservableBase, IDocument
         TextOutput = textOutput;
         ParsingSettings = parsingSettings;
         
-        On(() => SelectedGuid, _ =>
-        {
-            PointsSelection.Clear();
-            UpdateQuery();
-        });
+        On(() => SelectedGuid, _ => ShowSelected());
+        On(() => JoinParts, _ => ShowSelected());
         On(() => BasePathId, _ =>
         {
             UpdateQuery();
@@ -154,6 +155,13 @@ public partial class SniffWaypointsDocumentViewModel : ObservableBase, IDocument
         });
     }
     
+    private void ShowSelected()
+    {
+        PointsSelection.Clear();
+        SelectedGuid?.Show(joinParts);
+        UpdateQuery();
+    }
+
     private async Task UpdateQueryAsync(CreatureGuidViewModel creature, int basePathId, CancellationToken token)
     {
         if (ParsingSettings.WaypointsExporter == null)
@@ -163,7 +171,7 @@ public partial class SniffWaypointsDocumentViewModel : ObservableBase, IDocument
 
         var movementState = new IWaypointProcessor.UnitMovementState();
 
-        foreach (var pathVM in creature.Paths)
+        foreach (var pathVM in creature.Paths.Where(p => p.IsVisible))
         {
             var path = new IWaypointProcessor.Path();
             var segment = new IWaypointProcessor.Segment(0, 0, new Vec3(), null);
@@ -246,8 +254,12 @@ public class CreaturePathsViewModel : ObservableBase
     public ObservableCollection<CreatureGuidViewModel> Guids { get; } = new();
 }
 
-public class CreatureGuidViewModel : ObservableBase
+public partial class CreatureGuidViewModel : ObservableBase
 {
+    private bool isJoined;
+    /// <summary>How the joined path was found, null = the parts are shown.</summary>
+    [Notify] private string? joinedNote;
+
     public CreatureGuidViewModel(SniffWaypointsDocumentViewModel parent, UniversalGuid guid, float randomnessPct, IWaypointProcessor.UnitMovementState movement)
     {
         Parent = parent;
@@ -258,9 +270,60 @@ public class CreatureGuidViewModel : ObservableBase
         // the full parser string ("Full: 0x2033... Creature/0 R... Map: 0 Entry: 12380 Low: 123") is cut off in
         // the list long before the part that differs between two spawns of one creature
         ShortString = $"guid low {guid.GetLow()}";
+        AddSeenParts();
+    }
 
+    /// <summary>The parts as they were seen, or the one path they are of.</summary>
+    /// <remarks>Points deleted by the user come back when this changes.</remarks>
+    public void Show(bool joined)
+    {
+        if (joined == isJoined)
+            return;
+        isJoined = joined;
+        // (the preview wants to know which ones go)
+        while (Paths.Count > 0)
+            Paths.RemoveAt(Paths.Count - 1);
+        var path = joined ? PatrolPathFinder.Find(PatrolPathFinder.Split(Movement), RandomnessPct / 100) : null;
+        if (path != null)
+            AddJoined(path);
+        else
+            AddSeenParts();
+        JoinedNote = path != null ? $"Found: {path.Reason}" : joined ? "No path was found, these are the parts" : null;
+    }
+
+    private void AddJoined(PatrolPath path)
+    {
+        var duration = path.Speed > 0 ? TimeSpan.FromSeconds(path.Length / path.Speed) : TimeSpan.Zero;
+        var joined = new CreaturePathViewModel(this, duration, path.Points[0].Position)
+        {
+            Title = path.Shape switch
+            {
+                PatrolShape.Loop => "Loop",
+                PatrolShape.BackAndForth => "There and back",
+                _ => "Part"
+            },
+            IsClosed = path.Shape != PatrolShape.Partial
+        };
+        Vector3? previous = null;
+        using (joined.Waypoints.SuspendNotifications())
+        {
+            foreach (var point in path.Points)
+            {
+                joined.Waypoints.Add(new CreatureWaypointViewModel
+                {
+                    PointId = joined.Waypoints.Count + 1, X = point.Position.X, Y = point.Position.Y, Z = point.Position.Z,
+                    DistanceToPrevious = previous is { } from ? Vector3.Distance(from, point.Position) : 0
+                });
+                previous = point.Position;
+            }
+        }
+        Paths.Add(joined);
+    }
+
+    private void AddSeenParts()
+    {
         Vector3? previousPoint = null;
-        foreach (var path in movement.Paths)
+        foreach (var path in Movement.Paths)
         {
             if (path.Segments.Count == 0)
                 continue;
@@ -318,6 +381,9 @@ public partial class CreaturePathViewModel : ObservableBase, ITableRowGroup
     [Notify] private bool isVisible = true;
     [Notify] private float totalDistance;
     [Notify] private float averageSpeed;
+    public string Title { get; init; } = "Path";
+    /// <summary>After the last point the creature goes to the first one.</summary>
+    public bool IsClosed { get; init; }
     public string Duration => $"{(int)duration.TotalSeconds} s {(int)duration.Milliseconds} ms";
     
     public FastObservableCollection<CreatureWaypointViewModel> Waypoints { get; } = new();

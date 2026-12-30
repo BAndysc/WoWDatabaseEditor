@@ -45,6 +45,10 @@
       
       <DockPanel Grid.Row="2">
         <GroupingHeader DockPanel.Dock="Top" GroupName="Points" />
+        <CheckBox DockPanel.Dock="Top" Margin="5,2" IsChecked="{CompiledBinding JoinParts}" Content="Join parts into one path"
+                  ToolTip.Tip="A creature is often seen several times, each time on another part of its path. The parts are joined where they go along the same way for at least 12 yd" />
+        <TextBlock DockPanel.Dock="Top" Margin="5,0,5,4" TextWrapping="Wrap" Opacity="0.7" Text="{CompiledBinding SelectedGuid.JoinedNote}"
+                   IsVisible="{CompiledBinding SelectedGuid.JoinedNote, Converter={x:Static NullConverter.IsNotNull}, FallbackValue=False}" />
         <ScrollViewer IsVisible="{CompiledBinding SelectedGuid, Converter={x:Static NullConverter.IsNotNull}}">
           <fastTableView:VeryFastTableView  Columns="{CompiledBinding Columns}" 
                                             Items="{CompiledBinding SelectedGuid.Paths}"
@@ -56,7 +60,7 @@
                 <CheckBox IsChecked="{CompiledBinding IsVisible}" 
                           HorizontalAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch">
                   <Grid ColumnDefinitions="Auto,10,*,5,*,5,*" Background="{DynamicResource ContentBackground}">
-                    <TextBlock Grid.Column="0" VerticalAlignment="Center" >Path</TextBlock>
+                    <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="{CompiledBinding Title}" />
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{CompiledBinding Duration}" />
                     <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{CompiledBinding TotalDistance, StringFormat={}{0:0.0} yd}" />
                     <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{CompiledBinding  AverageSpeed, StringFormat={}{0:0.0} yd/s}" />
