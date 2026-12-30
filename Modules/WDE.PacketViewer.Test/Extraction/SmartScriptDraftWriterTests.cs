@@ -12,6 +12,7 @@ using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -230,6 +231,41 @@ public class SmartScriptDraftWriterTests
 
         var scene = (await new SmartScriptSceneReader(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect()).Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(1, [1], [])))[0];
         Assert.That(scene.Steps.Single(s => s.Kind == SceneStepKind.Move).ToPlayer, Is.True);
+    }
+
+    /// <summary>Each spawn goes to the thing which is close to it, and does there what it does when it arrives.</summary>
+    [Test]
+    public async Task WhoGoesToAThingWaitsUntilItIsThere()
+    {
+        var pile = new SceneGoal(new SpellTargetEntry(SpellTargetKind.GameObject, 175784), 1, false);
+        SceneStep[] steps =
+        [
+            new() { Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 5000, Position = [50, 60, 7], Goal = pile, Runs = true },
+            new() { Kind = SceneStepKind.EmoteState, Entry = 1, Time = 0 },
+            new() { Kind = SceneStepKind.Turn, Entry = 1, Time = 5100, Goal = pile, Orientation = 2 },
+            new() { Kind = SceneStepKind.Emote, Entry = 1, Time = 7600, Id = 16 },
+            new() { Kind = SceneStepKind.Move, Entry = 1, Time = 9600, MovesMs = 3000, Position = [0, 0, 0], ToHome = true },
+            new() { Kind = SceneStepKind.Emote, Entry = 1, Time = 12600, Id = 1 }
+        ];
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.QuestAccept, Id = 12688, Entry = 1, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, steps, null, trigger, []);
+        var events = Json(drafts[^1]).SelectToken("script.events")!.ToList();
+        var ids = events.Select(e => e["actions"]!.Select(a => (SmartActionType)(int)a["id"]!).Where(id => id != SmartActionType.BeginInlineActionList)).ToList();
+        Assert.That(ids[0], Is.EqualTo(new[]
+        {
+            SmartActionType.SetEmoteState, SmartActionType.SetRun, SmartActionType.MoveToPosition, SmartActionType.AfterMovement, SmartActionType.SetOrientation,
+            SmartActionType.After, SmartActionType.Emote, SmartActionType.After, SmartActionType.SetRun, SmartActionType.Evade
+        }));
+        Assert.That(((int)events[1]["id"]!, ids[1]), Is.EqualTo(((int)SmartEventType.ReachedHome, new[] { SmartActionType.Emote })));
+        Assert.That(Json(drafts[^1]).SelectTokens("script.events[0].actions[*].target.id").Select(id => (int)id), Has.Exactly(2).EqualTo((int)SmartTargetType.ClosestGameObject));
+
+        var scene = (await new SmartScriptSceneReader(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect())
+            .Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(1, [1], []) { Steps = steps }))[0];
+        Assert.That(scene.Steps.Select(s => (s.Kind, s.Goal, s.ToHome, s.Time.Min)), Is.EquivalentTo(new[]
+        {
+            (SceneStepKind.EmoteState, null, false, 0L), (SceneStepKind.Move, pile.Target, false, 0L), (SceneStepKind.Turn, pile.Target, false, 5000L), (SceneStepKind.Emote, null, false, 7500L),
+            (SceneStepKind.Move, (SpellTargetEntry?)null, true, 9500L), (SceneStepKind.Emote, null, false, 12500L)
+        }));
     }
 
     [Test]

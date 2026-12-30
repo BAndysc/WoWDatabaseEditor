@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -15,6 +16,10 @@ internal static class SmartDrafts
     public static readonly SmartTarget Invoker = new(SmartTargetType.Invoker);
 
     public static SmartTarget Closest(uint entry, int yards = SceneStep.UsualSearch) => new(SmartTargetType.ClosestCreature, [entry, yards]);
+
+    /// <param name="target">a creature or an object</param>
+    /// <param name="yards">how far away it can be</param>
+    public static SmartTarget Closest(SpellTargetEntry target, int yards) => target.Kind == SpellTargetKind.GameObject ? new(SmartTargetType.ClosestGameObject, [target.Entry, yards]) : Closest(target.Entry, yards);
 
     /// <summary>A cast on one of the creatures of the entry around, each time a random one.</summary>
     public static SmartAction CastOnAny(uint spell, uint entry, int yards = SceneStep.UsualSearch) =>

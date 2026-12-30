@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
+using WDE.QueryGenerators.Base;
 using static WDE.PacketViewer.Extraction.Drafts.MangosDrafts;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -80,6 +81,8 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             time = step.Time;
             if (step.Kind == SceneStepKind.Despawn && Actor.Of(step) == leader && FindSuccessor(steps, i) is { } next)
                 await GoOnWith(next, step.Time);
+            else if (GoesToThing(step) && WaitsForArrival(steps, i))
+                await GoOnAtThing(step);
             else if (CanGoLongWay(step) && SceneWay.IsLong(steps, i, out var route))
                 await GoLongWay(step, route);
             else
@@ -102,6 +105,8 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     /// <summary>A step can have one buddy: the actor when it is not the source, else the target.</summary>
     private Roles RolesOf(SceneStep step)
     {
+        if (GoesToThing(step))
+            return new Roles(DbScriptObject.OriginalSource, DbScriptObject.Buddy, Nearest(step.Goal!.Target.Entry, step.TargetSearchDistance) with { IsGameObject = step.Goal.Target.Kind == SpellTargetKind.GameObject ? true : null });
         var hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Turn && !step.TargetsSelf;
         var isOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
         if (Actor.Of(step) != leader)
@@ -339,6 +344,34 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         (rows, current, time, isAtEndOfWay) = ([], new DbScriptReference(DbScriptTable.CreatureMovement, newestOfWay), on.StartAt(moment, newestOfWay), on.IsAtEnd(moment));
     }
 
+    // ---- a thing where it does something ------------------------------------------------------------
+
+    /// <summary>In whole yards, on top of the sizes of both.</summary>
+    private const float UsualSizes = 0.8f;
+
+    /// <summary>A row has one buddy: only the source of the script can go to a thing.</summary>
+    private bool GoesToThing(SceneStep step) => step is { Kind: SceneStepKind.Move or SceneStepKind.Turn, Goal: not null } && Actor.Of(step) == leader;
+
+    /// <summary>The script which the core starts at the end of the move has no player, and nobody can do something on the way.</summary>
+    private bool WaitsForArrival(IReadOnlyList<SceneStep> steps, int index) => Table == DbScriptTable.Relay && steps[index].Kind == SceneStepKind.Move && way == null && index + 1 < steps.Count &&
+        steps[index + 1].Time >= steps[index].Time + steps[index].MovesMs - SceneWay.SamePlaceMs && !steps.Skip(index + 1).Any(s => s.TargetsPlayer || s.ToPlayer);
+
+    /// <summary>Each spawn has another way to the thing: the core starts the next script when it is there.</summary>
+    private async Task GoOnAtThing(SceneStep step)
+    {
+        var next = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
+        GoToThing(step, RolesOf(step), next);
+        FinishScript();
+        (rows, current, time) = ([], new DbScriptReference(DbScriptTable.Relay, next), step.Time + step.MovesMs);
+    }
+
+    private void GoToThing(SceneStep step, Roles roles, long relay)
+    {
+        SetRun(step, roles);
+        var distance = Math.Max(0, (int)MathF.Round((step.Goal!.Yards ?? 0) - UsualSizes));
+        Add(roles, DbScriptCommand.MoveDynamic, [new(DbScriptParameters.FixedDistance, distance), new(DbScriptParameters.Relay, relay)]);
+    }
+
     // ---- an enemy has to die first ------------------------------------------------------------------
 
     private SceneDeath? DeathBefore(IReadOnlyList<SceneStep> steps, int index)
@@ -370,11 +403,25 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             events.Add((mainEntry, new EventAiEvent { Id = EventAiEventType.SummonedDies, Flags = EventAiEventFlags.Repeatable, Params = [death.Entry], Actions = [StartRelayAction(newestRelay)] }));
     }
 
-    private void Move(SceneStep step, float[] position, Roles roles)
+    private void SetRun(SceneStep step, Roles roles)
     {
         if (!runs.TryGetValue(Actor.Of(step), out var running) || running != step.Runs)
-            Add(roles, DbScriptCommand.SetRun, [new(DbScriptParameters.Run, step.Runs ? 1 : 0)]);
+            Add(roles with { Target = DbScriptObject.OriginalTarget, Buddy = roles.IsByBuddy ? roles.Buddy : null }, DbScriptCommand.SetRun, [new(DbScriptParameters.Run, step.Runs ? 1 : 0)]);
         runs[Actor.Of(step)] = step.Runs;
+    }
+
+    private void Move(SceneStep step, float[] position, Roles roles)
+    {
+        if (GoesToThing(step))
+        {
+            GoToThing(step, roles, 0);
+            return;
+        }
+        SetRun(step, roles);
+        if (step.Goal is { } goal)
+            notes.Add($"{step.Entry} goes to the closest {SceneGoal.Describe(goal.Target)} (packet {step.Packet}), but a row has only one buddy: the draft has the place of this play");
+        if (step.ToHome)
+            notes.Add($"{step.Entry} goes back to its own place (packet {step.Packet}): the draft has the one of this spawn, the others would go there, too");
         if (step.ToPlayer && hasPlayer)
         {
             Add(roles with { Target = DbScriptObject.OriginalTarget }, DbScriptCommand.MoveDynamic, []);

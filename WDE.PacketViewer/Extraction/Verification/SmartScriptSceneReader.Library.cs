@@ -12,8 +12,10 @@ namespace WDE.PacketViewer.Extraction.Verification;
 public partial class SmartScriptSceneReader
 {
     /// <summary>The scripts and the texts, of the drafts before the ones of the editor.</summary>
-    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry)
+    private sealed class Library(SmartScriptSceneReader reader, ScriptDrafts drafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry, IReadOnlyList<SceneStep> steps)
     {
+        public IReadOnlyList<SceneStep> Steps => steps;
+
         /// <returns>null = it has another entry than the creature with the script, or it can be any spawn</returns>
         public bool? IsByAnother(SmartActor actor) => actor.Entry == mainEntry && (actor.IsAnother || actor.Spawn == null) ? actor.IsAnother : null;
 

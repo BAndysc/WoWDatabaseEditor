@@ -72,7 +72,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         public uint MainEntry => Content.MainEntry;
         public Actor Summoner => new(Content.SummonerEntry ?? 0);
 
-        public Expansion Expand(DbScriptSceneReader reader, ScriptedScene scene) => new(reader, scene, Drafts, Scripts.Drafts, Content.Spells, Content.Hits, Content.Places, MainEntry);
+        public Expansion Expand(DbScriptSceneReader reader, ScriptedScene scene) => new(reader, scene, Drafts, Scripts.Drafts, Content.Spells, Content.Hits, Content.Places, MainEntry, Content.Steps);
     }
 
     /// <summary>The drafts which can't be found in any scene: the scenes which are there tell about them.</summary>

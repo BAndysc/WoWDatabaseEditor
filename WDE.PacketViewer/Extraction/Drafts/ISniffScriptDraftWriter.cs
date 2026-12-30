@@ -168,6 +168,18 @@ public sealed record JumpSpeed(float Horizontal, float Vertical, float Height)
     public static JumpSpeed WithVertical(float horizontal, float vertical) => new(horizontal, vertical, vertical * vertical / (2 * Gravity));
 }
 
+/// <summary>A script sends the creature to the closest thing of an entry, and not to a place.</summary>
+/// <param name="Target">what it is</param>
+/// <param name="Yards">how far away from it the creature stops, null = not known</param>
+/// <param name="IsUnseen">the client never knew it</param>
+public sealed record SceneGoal(SpellTargetEntry Target, float? Yards, bool IsUnseen)
+{
+    /// <returns>null = it goes nowhere</returns>
+    public static SceneGoal? Of(VisitedTarget? visited) => visited == null ? null : new SceneGoal(visited.Target, visited.Yards, visited.IsUnseen);
+
+    public static string Describe(SpellTargetEntry target) => $"{(target.Kind == SpellTargetKind.GameObject ? "object" : "creature")} {target.Entry}";
+}
+
 public sealed class SceneStep
 {
     private long time;
@@ -273,6 +285,10 @@ public sealed class SceneStep
     public RelativeMove? Relative { get; init; }
     /// <summary>Of a move: it ends in the point where the player stands. The position is only the one of this play.</summary>
     public bool ToPlayer { get; init; }
+    /// <summary>Of a move: it goes to such a thing, of a turn: it turns to it. The position is only the one of this play. null = it does not.</summary>
+    public SceneGoal? Goal { get; init; }
+    /// <summary>Of a move: back to the place of the creature.</summary>
+    public bool ToHome { get; init; }
     /// <summary>A core with such a step can draft it without a place.</summary>
     public bool NeedsNoPlace => Relative != null && Orientation == null;
     /// <summary>Of a move: from where to where it goes in a straight line, in yards. null = not known.</summary>

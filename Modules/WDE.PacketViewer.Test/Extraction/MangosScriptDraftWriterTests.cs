@@ -12,6 +12,7 @@ using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -320,6 +321,24 @@ public class MangosScriptDraftWriterTests
         var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.Move, Entry = 7, Time = 0, Position = [50, 60, 7], ToPlayer = true }], null, trigger, notes);
         Assert.That(string.Join("; ", drafts.SelectMany(d => Json(d)["rows"] ?? Enumerable.Empty<Newtonsoft.Json.Linq.JToken>()).Select(r => $"{r["command"]} {r["target"]}")), Is.EqualTo(expected));
         Assert.That(notes.Exists(n => n.Contains("where the player stands")), Is.EqualTo(!hasPlayer));
+    }
+
+    /// <summary>The core starts the next relay when it is there. A row has one buddy: who is not the source goes to the place of this play.</summary>
+    [TestCase(7u, "21 OriginalTarget; 25 OriginalTarget; 37 Buddy; 1 OriginalTarget; 21 OriginalTarget")]
+    [TestCase(8u, "21 OriginalTarget; 25 OriginalTarget; 3 OriginalTarget; Wait 5000; 1 OriginalTarget; 21 OriginalTarget")]
+    public async Task WhoGoesToAThingWaitsUntilItIsThere(uint actor, string expected)
+    {
+        var pile = new SceneGoal(new SpellTargetEntry(SpellTargetKind.GameObject, 175784), 1, false);
+        SceneStep[] steps =
+        [
+            new() { Kind = SceneStepKind.Move, Entry = actor, Time = 0, MovesMs = 5000, Position = [50, 60, 7], Goal = pile },
+            new() { Kind = SceneStepKind.Emote, Entry = actor, Time = 5000, Id = 16 }
+        ];
+        var drafts = await Writer(new OpenRelays()).Scene(7, steps, null, null, []);
+        var rows = drafts.Reverse().SelectMany(d => Json(d)["rows"] ?? Enumerable.Empty<Newtonsoft.Json.Linq.JToken>()).ToList();
+        Assert.That(rows.Select(r => r["command"] is { } command ? $"{command} {r["target"]}" : $"{r["kind"]} {r["milliseconds"]}"), Is.EquivalentTo(expected.Split("; ")));
+        if (actor == 7)
+            Assert.That(rows.Single(r => (string?)r["target"] == "Buddy")["buddy"]!["isGameObject"], Is.EqualTo(new Newtonsoft.Json.Linq.JValue(true)));
     }
 
     [Test]

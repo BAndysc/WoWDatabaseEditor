@@ -336,6 +336,11 @@ public partial class SmartScriptSceneReader
                 arrivals[actor] = await ArrivalOf(actor, goal, time);
             else if (step.Relative is { } relative)
                 arrivals[actor] = await ArrivalAfter(actor, relative.Yards, time);
+            else if (step.Goal != null && step.Kind == SceneStepKind.Move || step.ToHome)
+            {
+                places.Remove(actor);
+                arrivals[actor] = ways.NextArrival(actor.Entry, step.Goal, time, scene);
+            }
             if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
                 places[actor] = position;
             if (step.Kind == SceneStepKind.Despawn)
@@ -380,6 +385,8 @@ public partial class SmartScriptSceneReader
             return arrival;
         }
 
+        private readonly SeenWays ways = new(library.Steps);
+
         /// <summary>The point of the moves without a place, on most cores.</summary>
         private const int PointOfRelativeMoves = 0xFFFFFE;
 
@@ -394,6 +401,8 @@ public partial class SmartScriptSceneReader
                     time.Later((int)action.Params[1]), isOptional, depth);
             if (action.Id == SmartActionType.MoveToPosition || step.Relative != null)
                 await Start(actor, SmartEventType.MovementInform, e => IsArrival(e, action), arrivals.GetValueOrDefault(actor, time), isOptional, depth);
+            if (step.ToHome)
+                await Start(actor, SmartEventType.ReachedHome, _ => true, arrivals.GetValueOrDefault(actor, time), isOptional, depth);
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
                 places[new SmartActor(step.Ids[0])] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)

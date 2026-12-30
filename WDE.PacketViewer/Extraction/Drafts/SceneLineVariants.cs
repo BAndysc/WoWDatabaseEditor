@@ -6,15 +6,17 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 
 /// <summary>After other starts of the scene the creature says something else at the same moment: the server takes a random line of the group.</summary>
 /// <param name="Line">of the scene</param>
-/// <param name="AtMs">when it is said in the scene</param>
 /// <param name="Instead">the first one of each other text</param>
-public sealed record SceneLineVariants(string Line, long AtMs, IReadOnlyList<SniffEvent> Instead)
+public sealed record SceneLineVariants(SceneStep Line, IReadOnlyList<SniffEvent> Instead)
 {
     /// <summary>The server looks at its timers only from time to time.</summary>
     private const int SameMomentMs = 400;
 
-    public string Note => $"'{Line}' at {AtMs} ms: after the same start it said other lines at this moment: {string.Join(", ", Instead.Select(i => $"'{i.Text}' (packet {i.Packet})"))}. " +
-        "The draft has only the one of this scene: put them all into one text group, a random one is said then";
+    public string Note => $"'{Line.Text}' at {Line.Time} ms: after the same start it said other lines at this moment: {string.Join(", ", Instead.Select(i => $"'{i.Text}' (packet {i.Packet})"))}. " +
+        "The draft says a random one of them";
+
+    /// <summary>The draft says a random one.</summary>
+    public void Merge() => Line.Others.AddRange(Instead.Select(SpokenLine.Of));
 
     /// <param name="events">of the sniff</param>
     /// <param name="entry">the main actor</param>
@@ -34,7 +36,7 @@ public sealed record SceneLineVariants(string Line, long AtMs, IReadOnlyList<Sni
             var instead = otherStarts.SelectMany(start => Around(events, start + after)).Where(e => e is { Type: SniffEventType.Chat, Text.Length: > 0 } && e.Entry == entry && !ofScene.Contains(e.Text))
                 .DistinctBy(e => e.Text).ToList();
             if (instead.Count > 0)
-                yield return new SceneLineVariants(line.Text!, line.Time, instead);
+                yield return new SceneLineVariants(line, instead);
         }
     }
 

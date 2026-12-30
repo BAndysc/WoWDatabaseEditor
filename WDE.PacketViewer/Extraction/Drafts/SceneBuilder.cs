@@ -24,7 +24,7 @@ public static class SceneBuilder
 
     public static List<SceneStep> Build(SniffEventCollector sniff, HashSet<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
         int fromPacket, int toPacket, IDbcSpellService spells, string? mainActor = null) =>
-        SceneStepReader.Read(sniff.Events, actors, objects, fromPacket, toPacket, spells, mainActor, player: sniff.PlayerTrack);
+        SceneStepReader.Read(sniff.Events, actors, objects, fromPacket, toPacket, spells, mainActor, player: sniff.PlayerTrack, visits: sniff.Visits);
 
     /// <summary>Tells the actors of one entry apart, in the order of the actors: the main one is the first of its entry.
     /// Returns the actors of the entries which have more than one.</summary>

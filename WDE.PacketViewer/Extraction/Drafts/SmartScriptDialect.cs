@@ -26,6 +26,8 @@ public interface ISmartScriptDialect
     /// <summary>The speed of such an action, null = it doesn't tell it.</summary>
     JumpSpeed? SpeedOfJump(ScriptParameters action);
     SmartAction Go(RelativeMove move);
+    /// <summary>The parameter for a creature which stops so many yards away from the middle of something.</summary>
+    int ContactDistance(float yards);
     /// <summary>The way of such an action, null = it is another one, or it goes to the side.</summary>
     RelativeMove? ReadRelativeMove(SmartAction action);
     /// <summary>The client has animation kits, and the core sends them.</summary>
@@ -161,6 +163,15 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     public virtual JumpSpeed? SpeedOfJump(ScriptParameters action) => action[0] > 0 && action[1] > 0 ? JumpSpeed.WithVertical(action[0], action[1]) : null;
 
     // (x of the offset is to the right, y is to the front)
+    /// <summary>In yards: the core adds the reach of the creature, for most of them it is this one.</summary>
+    private const float UsualReach = 1.5f;
+    /// <summary>With 0 it goes into the thing.</summary>
+    private const int LeastContactDistance = 1;
+
+    public virtual int ContactDistance(float yards) => WholeYards(yards - UsualReach);
+
+    protected static int WholeYards(float yards) => Math.Max((int)MathF.Round(yards), LeastContactDistance);
+
     public virtual SmartAction Go(RelativeMove move) => new(SmartActionType.MoveOffset)
     {
         Source = new SmartTarget(SmartTargetType.Self) { X = 0, Y = move.Direction == RelativeDirection.Ahead ? move.Yards : 0, Z = move.Direction == RelativeDirection.Up ? move.Yards : 0 }
@@ -285,6 +296,7 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
     // (the other table and its action are for escorts)
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, HasPathSpeeds);
     public override SmartAction StartPath(uint path, bool runs) => new(SmartActionType.MovementPathStart, [path]);
+    public override int ContactDistance(float yards) => WholeYards(yards);
     public override SmartAction Go(RelativeMove move) => new(move.Direction == RelativeDirection.Up ? SmartActionType.RiseUp : SmartActionType.MoveForward, [(long)MathF.Round(move.Yards)]);
     public override RelativeMove? ReadRelativeMove(SmartAction action) => action.Id switch
     {

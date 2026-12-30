@@ -24,6 +24,8 @@ public enum SmartEventType
     /// <summary>A friend has lost so much health, not in percent. Not all cores have it any more.</summary>
     FriendlyHealthDeficit = 14,
     FriendlyMissingBuff = 16,
+    /// <summary>After a fight, or when a script let it evade.</summary>
+    ReachedHome = 21,
     /// <summary>These four are only for the scripts of quests.</summary>
     QuestAccepted = 47,
     QuestObjectiveCompleted = 48,

@@ -44,7 +44,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var leader in LeadersOf(scripts))
         {
             var entry = Objects[leader].Entry;
-            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, Places = Places, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent };
+            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, Places = Places, Steps = Steps, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent };
             foreach (var scene in await reader.Read(scripts, content))
                 if (scenes.All(s => s.Name != scene.Name) && leaders.TryAdd(scene, leader))
                     scenes.Add(scene);

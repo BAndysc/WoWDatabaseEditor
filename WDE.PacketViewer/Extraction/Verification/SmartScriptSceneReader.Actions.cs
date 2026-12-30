@@ -63,6 +63,10 @@ public partial class SmartScriptSceneReader
                         Orientation = at!.O is not (null or 0) ? (float)at.O : null };
                 case SmartActionType.MoveToPosition when on == null && action.Target?.Id is SmartTargetType.Invoker or SmartTargetType.ClosestPlayer or SmartTargetType.Stored or SmartTargetType.OwnerOrSummoner:
                     return step with { Kind = SceneStepKind.Move, ToPlayer = true, Runs = runs.TryGetValue(actor, out var goes) ? goes : null };
+                case SmartActionType.MoveToPosition when GoalOf(action.Target, on) is { } goal:
+                    return step with { Kind = SceneStepKind.Move, Goal = goal, Runs = runs.TryGetValue(actor, out var hurries) ? hurries : null };
+                case SmartActionType.Evade:
+                    return step with { Kind = SceneStepKind.Move, ToHome = true };
                 case SmartActionType.MoveForward or SmartActionType.MoveOffset when library.ReadRelativeMove(action) is { } relative:
                     return step with { Kind = SceneStepKind.Move, Relative = relative, Runs = runs.TryGetValue(actor, out var isRunning) ? isRunning : null };
                 case SmartActionType.Jump when position.HasValue:
@@ -70,7 +74,7 @@ public partial class SmartScriptSceneReader
                 case SmartActionType.SetOrientation:
                     return step with
                     {
-                        Kind = SceneStepKind.Turn, TargetEntry = on, Orientation = action.Target is { Id: SmartTargetType.Position, O: { } o } ? (float)o : null,
+                        Kind = SceneStepKind.Turn, TargetEntry = on, Goal = GoalOf(action.Target, null), Orientation = action.Target is { Id: SmartTargetType.Position, O: { } o } ? (float)o : null,
                         TurnsTo = action.Target?.Id switch
                         {
                             SmartTargetType.Self => TurnTo.Home,
@@ -113,5 +117,11 @@ public partial class SmartScriptSceneReader
                     return null;
             }
         }
+
+        /// <param name="target">of the action</param>
+        /// <param name="creature">the entry of a creature, null = it is none</param>
+        /// <returns>null = it is no thing of an entry</returns>
+        private static SpellTargetEntry? GoalOf(SmartTarget? target, uint? creature) => target.GameObjectOf() is { } entry ? new SpellTargetEntry(SpellTargetKind.GameObject, entry)
+            : creature is { } other ? new SpellTargetEntry(SpellTargetKind.Creature, other) : null;
     }
 }

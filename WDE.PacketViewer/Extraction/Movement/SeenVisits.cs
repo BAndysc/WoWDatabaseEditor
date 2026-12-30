@@ -32,7 +32,8 @@ public sealed record VisitedTarget(SpellTargetEntry Target, float? Yards, IReadO
 /// <summary>Where the creatures of an entry go.</summary>
 /// <param name="Moves">all of them</param>
 /// <param name="Targets">the most visited first</param>
-public sealed record EntryVisits(int Moves, IReadOnlyList<VisitedTarget> Targets)
+/// <param name="Returns">the packets of the moves which bring a creature back to its own place</param>
+public sealed record EntryVisits(int Moves, IReadOnlyList<VisitedTarget> Targets, IReadOnlySet<int> Returns)
 {
     private readonly Dictionary<int, VisitedTarget> targetOf = TargetsByPacket(Targets);
 
@@ -48,6 +49,10 @@ public sealed record EntryVisits(int Moves, IReadOnlyList<VisitedTarget> Targets
     /// <param name="packet">of the move</param>
     /// <returns>null = it goes somewhere else</returns>
     public VisitedTarget? Of(int packet) => targetOf.GetValueOrDefault(packet);
+
+    /// <param name="guid">to which a creature turns</param>
+    /// <returns>null = they go to nothing with this guid</returns>
+    public VisitedTarget? OfThing(string guid) => Targets.FirstOrDefault(t => t.Visits.Any(v => v.Target == guid));
 
     /// <summary>They neither wander nor have paths: most of their moves go to these things.</summary>
     public bool AreItsWay => targetOf.Count * 2 >= Moves;
@@ -95,7 +100,23 @@ public sealed class SeenVisits
                 Add(CellOf(thing.Map, at), new Standing(guid, target, at));
         foreach (var (entry, all) in moves)
             if (Find(entry, all) is { Count: > 0 } targets)
-                entries[entry] = new EntryVisits(all.Count, targets);
+                entries[entry] = new EntryVisits(all.Count, targets, ReturnsOf(all, targets));
+    }
+
+    /// <summary>Between the things each creature comes back to a place of its own.</summary>
+    private HashSet<int> ReturnsOf(List<Move> moves, List<VisitedTarget> targets)
+    {
+        var visits = targets.SelectMany(t => t.Visits).Select(v => v.Packet).ToHashSet();
+        var returns = new HashSet<int>();
+        foreach (var ofOne in moves.Where(m => !visits.Contains(m.Event.Packet)).GroupBy(m => m.Event.Guid!))
+        {
+            var others = ofOne.ToList();
+            var first = ScenePosition.Of(objects[ofOne.Key].HomePosition);
+            foreach (var move in others)
+                if (first is { } home && OnGround(home, move.End) < SamePlace || others.Exists(other => other != move && OnGround(other.End, move.End) < SamePlace))
+                    returns.Add(move.Event.Packet);
+        }
+        return returns;
     }
 
     private void Add(Cell cell, Standing thing)

@@ -13,8 +13,9 @@ public partial class DbScriptSceneReader
 {
     /// <summary>Writes the rows of a script and of the relays it starts on one line of time.</summary>
     private sealed partial class Expansion(DbScriptSceneReader reader, ScriptedScene scene, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> drafts,
-        ScriptDrafts allDrafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry)
+        ScriptDrafts allDrafts, IDbcSpellService? spells, SpellHits hits, ActorPlaces? seen, uint mainEntry, IReadOnlyList<SceneStep> steps)
     {
+        private readonly SeenWays ways = new(steps);
         /// <summary>It is there already.</summary>
         private const float SamePlaceYards = 1;
 

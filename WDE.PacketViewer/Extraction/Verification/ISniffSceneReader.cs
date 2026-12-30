@@ -26,6 +26,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public SpellHits Hits { get; init; } = SpellHits.None;
     /// <summary>Where the actors are in the sniff, null = not known.</summary>
     public ActorPlaces? Places { get; init; }
+    /// <summary>What the actors do in the sniff: only that tells how long some of their ways take.</summary>
+    public IReadOnlyList<SceneStep> Steps { get; init; } = [];
     /// <summary>What the players of the sniff send.</summary>
     public PlayerEvents Events { get; init; } = PlayerEvents.None;
     /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>

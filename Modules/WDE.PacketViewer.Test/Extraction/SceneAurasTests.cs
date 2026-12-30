@@ -16,11 +16,12 @@ public class SceneAurasTests
 
     private static readonly EndedAura[] TheAura = [new(EndPacket, Actor, Spell)];
 
-    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false)
+    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false, bool isHitForScripts = false)
     {
         var spells = Substitute.For<IDbcSpellService>();
         spells.Exists(Spell).Returns(true);
         spells.GetAttributes<SpellAttr1>(Spell).Returns(isChannel ? SpellAttr1.IsChannelled : default);
+        spells.Exists(OtherSpell).Returns(isHitForScripts);
         List<SniffEvent> events = [];
         if (isThereAtFirst)
             events.Add(Event(1, 999, SniffEventType.InRange, Actor));
@@ -71,5 +72,16 @@ public class SceneAurasTests
         var hit = Event(9, 8990, SniffEventType.SpellCast, Player, OtherSpell);
         hit.Targets = [target];
         Assert.That(EndedByScript(hit), Has.Count.EqualTo(ended));
+    }
+
+    [TestCase(120000u, true, 1, Description = "it was asleep, and the player woke it")]
+    [TestCase(120000u, false, 0, Description = "the spell itself can take it off")]
+    [TestCase(8000u, true, 0, Description = "it ended alone at this moment")]
+    [TestCase(null, true, 1)]
+    public void AnAnswerToASpellEndsItTooSoon(uint? durationMs, bool isHitForScripts, int ended)
+    {
+        var hit = Event(9, 8990, SniffEventType.SpellCast, Player, OtherSpell);
+        hit.Targets = [Actor];
+        Assert.That(EndedByScript(hit, durationMs: durationMs, isHitForScripts: isHitForScripts), Has.Count.EqualTo(ended));
     }
 }

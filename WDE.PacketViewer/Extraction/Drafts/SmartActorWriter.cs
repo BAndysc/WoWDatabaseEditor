@@ -44,6 +44,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     /// <summary>The last long way: what comes then starts at its points. Null = there was none.</summary>
     private SceneWay<SmartPathScript>? way;
     private bool isAtEndOfWay, runsOnWay, isInParts;
+    /// <summary>When its last move to a thing ends in the sniff. Each spawn has another way, so what it does there waits for the arrival. null = nothing waits.</summary>
+    private long? arrives;
     /// <summary>The hit to which the last step was an answer.</summary>
     private SceneHit? answered;
 
@@ -56,9 +58,10 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private SmartTarget Rewarded => IsBeaten && time <= SceneBuilder.SameMomentMs ? new(SmartTargetType.ThreatList) : player;
 
     /// <returns>the actions of the start</returns>
-    public async Task<List<SmartAction>> Write(IReadOnlyList<SceneStep> steps)
+    public async Task<List<SmartAction>> Write(IReadOnlyList<SceneStep> allSteps)
     {
         var first = actions;
+        var steps = GoalsLast(allSteps);
         StartOthers(time);
         for (int i = 0; i < steps.Count; ++i)
         {
@@ -106,6 +109,16 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
         if (LaterEvents.SelectMany(e => e.Actions ?? []).Any(a => a.Source?.Id == SmartTargetType.Stored || a.Target?.Id == SmartTargetType.Stored))
             first.Insert(1, Action(SmartActionType.StoreTarget, starter, [StoredPlayer]));
         return first;
+    }
+
+    /// <summary>What it does when it leaves comes before the move: only right after that one a script can wait for the arrival.</summary>
+    private static List<SceneStep> GoalsLast(IReadOnlyList<SceneStep> steps)
+    {
+        List<SceneStep> ordered = [.. steps];
+        for (int i = ordered.Count - 2; i >= 0; --i)
+            for (int j = i; j + 1 < ordered.Count && ordered[j].Goal != null && ordered[j].Kind == SceneStepKind.Move && ordered[j + 1].Kind != SceneStepKind.Move && ordered[j + 1].Time == ordered[j].Time; ++j)
+                (ordered[j], ordered[j + 1]) = (ordered[j + 1], ordered[j]);
+        return ordered;
     }
 
     private async Task GoLongWay(SceneStep step, SceneRoute route)
@@ -173,6 +186,18 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
 
     private void WaitUntil(long moment)
     {
+        if (arrives is { } arrival && moment > time)
+        {
+            arrives = null;
+            if (moment >= arrival - SceneWay.SamePlaceMs && actions[^1].Id == SmartActionType.MoveToPosition)
+            {
+                actions.Add(Meta(SmartActionType.AfterMovement, default));
+                if (TimeRounding.Pause(moment - arrival) is > 0 and var stays)
+                    actions.Add(Pause(stays));
+                time = moment;
+                return;
+            }
+        }
         if ((!isInParts ? moment - time : TimeRounding.Pause(moment - time)) is > 0 and var pause)
             actions.Add(Pause(pause));
         time = Math.Max(time, moment);
@@ -231,7 +256,17 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                     actions.Add(walk with { Source = walk.Source ?? Self });
                     break;
                 }
-                if (step.ToPlayer)
+                if (step.ToHome)
+                {
+                    GoHome(step);
+                    break;
+                }
+                if (step.Goal is { } goal)
+                {
+                    Add(SmartActionType.MoveToPosition, Closest(goal.Target, SceneStep.SearchFor(step.Distance)), [point++, 0, 0, goal.Yards is { } yards ? scene.Dialect.ContactDistance(yards) : 1]);
+                    arrives = step.Time + step.MovesMs;
+                }
+                else if (step.ToPlayer)
                     Add(SmartActionType.MoveToPosition, player, [point++]);
                 else
                     Add(SmartActionType.MoveToPosition, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [point++]);
@@ -241,6 +276,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 break;
             case SceneStepKind.Turn when step.TargetsPlayer:
                 Add(SmartActionType.SetOrientation, player, default);
+                break;
+            case SceneStepKind.Turn when step.Goal is { } thing:
+                Add(SmartActionType.SetOrientation, Closest(thing.Target, SceneStep.UsualSearch), default);
                 break;
             case SceneStepKind.Turn when step is { TargetEntry: { } faced, TargetsSelf: false }:
                 Add(SmartActionType.SetOrientation, Closest(faced, step.TargetSearchDistance), default);
@@ -309,6 +347,17 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 notes.Add(SceneNotes.NotWritten(step));
                 break;
         }
+    }
+
+    /// <summary>The core knows the place of each spawn: when it is there, an event goes on.</summary>
+    private void GoHome(SceneStep step)
+    {
+        Add(SmartActionType.Evade, default);
+        if (!step.Runs)
+            notes.Add($"{step.Entry} goes back to its own place (packet {step.Packet}): the draft lets it evade, that brings each spawn home. It walks in the sniff, with an evade it runs");
+        StartPart();
+        LaterEvents.Add(new SmartEvent { Id = SmartEventType.ReachedHome, Actions = actions });
+        (time, isAtEndOfWay) = (step.Time + step.MovesMs, true);
     }
 
     private void Talk(SceneStep step)

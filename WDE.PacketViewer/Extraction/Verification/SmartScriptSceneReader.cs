@@ -38,7 +38,7 @@ public partial class SmartScriptSceneReader : ISniffSceneReader
     {
         if (scripts.DbScript != null)
             throw new McpToolException("This core has no dbscripts: use smartScript");
-        var library = new Library(this, scripts.Drafts, content.Spells, content.Hits, content.Places, content.MainEntry);
+        var library = new Library(this, scripts.Drafts, content.Spells, content.Hits, content.Places, content.MainEntry, content.Steps);
         var reference = scripts.SmartScript ?? new SmartSceneReference(content.MainEntry, SmartScriptType.Creature);
         var (events, origin) = await library.EventsOf(new SmartScriptReference(reference.EntryOrGuid, reference.ScriptType));
         if (scripts.SmartScript != null && events.Count == 0)

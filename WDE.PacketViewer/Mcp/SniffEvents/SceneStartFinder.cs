@@ -79,7 +79,11 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
     public void CompareWithOtherPlays(DraftedScene scene, SceneTrigger? trigger)
     {
         if (trigger != null)
-            scene.Notes.AddRange(SceneLineVariants.Find(scene.Sniff.Events, scene.MainEntry, scene.Steps, trigger, scene.StartMs).Select(v => v.Note));
+            foreach (var variants in SceneLineVariants.Find(scene.Sniff.Events, scene.MainEntry, scene.Steps, trigger, scene.StartMs))
+            {
+                variants.Merge();
+                scene.Notes.Add(variants.Note);
+            }
         if (trigger is { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } && HitOutcomes.Of(scene.Sniff.Events, scene.Content.Objects, scene.MainEntry, trigger.Id) is { IsChoice: true } outcomes)
             scene.Notes.Add(DraftQuestion.Of($"After the spell {trigger.Id} of the player {scene.MainEntry} does not always do the same: {outcomes.Describe()}. " +
                 "The draft has only this scene: draft the other one, too, and let the script choose a random one"));

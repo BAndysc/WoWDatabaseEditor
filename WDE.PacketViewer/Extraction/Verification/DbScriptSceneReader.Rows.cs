@@ -130,7 +130,14 @@ public partial class DbScriptSceneReader
             });
             if (lost != LostReason.None)
                 return;
-            if (step.Kind == SceneStepKind.Summon)
+            if (step is { Kind: SceneStepKind.Move, Goal: { } goal })
+            {
+                places.Remove(actor);
+                var arrival = ways.NextArrival(actor.Entry, goal, time, scene);
+                if (row[DbScriptParameters.Relay] is > 0 and var next)
+                    await Add(new DbScriptReference(DbScriptTable.Relay, (long)next), new Actors(source, target, areSame), arrival, isOptional, depth + 1);
+            }
+            else if (step.Kind == SceneStepKind.Summon)
                 await Summon(source, step.Ids[0], (int)row[DbScriptParameters.DespawnDelay] is > 0 and var stays ? stays : null, time, isOptional, depth);
             else if (step.Kind == SceneStepKind.Cast)
                 foreach (var spell in step.Ids)
@@ -178,6 +185,10 @@ public partial class DbScriptSceneReader
             return target.Entry != 0 ? step with { TargetEntry = target.Entry } : step with { OnStarter = target.CanBePlayer };
         }
 
+        /// <returns>null = the target of the row is not the closest of an entry</returns>
+        private static SpellTargetEntry? ThingOf(DbScriptRow row) => row is { Target: DbScriptObject.Buddy, Buddy: { Mode: DbScriptBuddyMode.NearestByEntry } buddy }
+            ? new SpellTargetEntry(buddy.IsGameObject == true ? SpellTargetKind.GameObject : SpellTargetKind.Creature, (uint)buddy.Entry) : null;
+
         private bool? IsByAnother(Actor actor) => actor.Entry == mainEntry ? actor.IsAnother : null;
 
         private async Task<ScriptedStep?> Read(DbScriptRow row, Actor actor, Actor target)
@@ -206,6 +217,8 @@ public partial class DbScriptSceneReader
                     };
                 case DbScriptCommand.MoveDynamic when row[DbScriptParameters.MaxDistance] == 0 && target.CanBePlayer:
                     return step with { Kind = SceneStepKind.Move, ToPlayer = true, Runs = runs.GetValueOrDefault(actor) };
+                case DbScriptCommand.MoveDynamic when row[DbScriptParameters.MaxDistance] == 0 && ThingOf(row) is { } goal:
+                    return step with { Kind = SceneStepKind.Move, Goal = goal, Runs = runs.GetValueOrDefault(actor) };
                 case DbScriptCommand.SetMovement when row.Variant == DbScriptParameters.JumpVariant:
                     return step with
                     {
@@ -254,7 +267,7 @@ public partial class DbScriptSceneReader
                         Ids = [Id(DbScriptParameters.UnitFlags)]
                     };
                 case DbScriptCommand.Face when row.Variant != DbScriptParameters.ResetFacingVariant && row[DbScriptParameters.ResetFacing] == 0:
-                    return step with { Kind = SceneStepKind.Turn };
+                    return step with { Kind = SceneStepKind.Turn, Goal = ThingOf(row) };
                 default:
                     return null;
             }
