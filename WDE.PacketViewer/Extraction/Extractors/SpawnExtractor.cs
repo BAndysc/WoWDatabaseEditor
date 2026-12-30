@@ -186,7 +186,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, IsGameObject = item.IsGameObject, SniffGuids = new List<string> { item.GuidString },
             Packets = new List<int> { item.First.FirstPacket }, Notes = notes, Confidence = verdict.Confidence,
-            Title = spot != null ? sharedSpots.TitleOf(spot, [item]) : $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) is not in the database ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
+            Title = spot != null ? sharedSpots.TitleOf(spot, [item]) : $"{(item.IsGameObject ? "Gameobject" : "Creature")} {item.Name} ({item.Entry}) {(verdict.IsOnlyTold ? "has no spawn here, but probably needs none" : "is not in the database")} ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
             Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, o = item.First.FirstOrientation, phases, wanderDistance = item.IsGameObject ? null : (float?)row.WanderDistance },
             CreateQuery = verdict.IsOnlyTold ? null : execute => writer.Write(added, execute ? null : previewIndex),
             Preview = SniffPreview.Spawn.Of(item, position, phases)
