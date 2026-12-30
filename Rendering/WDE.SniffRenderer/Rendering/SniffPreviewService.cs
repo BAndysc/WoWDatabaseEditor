@@ -71,7 +71,7 @@ public class SniffPreviewService : ISniffPreviewService
             ShowPhases(spawns);
         foreach (var spawn in spawns)
             eventAggregator.GetEvent<SpawnCreateRequestedEvent>().Publish(new SpawnCreateRequest(spawn.IsCreature, spawn.Entry, spawn.Map, spawn.Position, spawn.Orientation, spawn.Rotation,
-                withPhases && spawn.Phase is { } phase ? new SpawnPhase(0, (int)phase, 0) : null));
+                withPhases && spawn.Phase is { } phase ? new SpawnPhase(0, (int)phase, 0) : null, Select: spawns.Count == 1));
     }
 
     /// <summary>The new spawns would be hidden otherwise.</summary>

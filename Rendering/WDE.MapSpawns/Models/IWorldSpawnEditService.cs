@@ -7,8 +7,9 @@ using WDE.Module.Attributes;
 
 namespace WDE.MapSpawns.Models;
 
-/// <summary>A creature/gameobject spawn added this session (not yet in the DB base data).</summary>
-public readonly record struct PendingSpawn(bool IsCreature, uint Entry, uint Guid, int Map, Vector3 Position, float Orientation);
+/// <summary>A creature/gameobject spawn added this session (not yet in the DB base data).
+/// Select: it becomes the selected one as soon as it is in the world.</summary>
+public readonly record struct PendingSpawn(bool IsCreature, uint Entry, uint Guid, int Map, Vector3 Position, float Orientation, bool Select = false);
 
 /// <summary>
 /// The game-side surface for editing spawns (add/delete) with undo and a single Save. It is a thin

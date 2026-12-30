@@ -231,7 +231,7 @@ public class WorldSpawnEditBridge
         ApplyTransform(entity, r.IsCreature, r.Position.X, r.Position.Y, r.Position.Z, r.Orientation, r.Rotation);
         SetPhaseOfNewRow(entity, r.Phase);
 
-        var spawn = new PendingSpawn(r.IsCreature, r.Entry, guid, r.Map, r.Position, r.Orientation);
+        var spawn = new PendingSpawn(r.IsCreature, r.Entry, guid, r.Map, r.Position, r.Orientation, r.Select);
         int index = doc.Entities.Count;
 
         ApplyOp(new EditOp

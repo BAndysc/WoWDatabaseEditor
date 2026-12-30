@@ -935,6 +935,8 @@ public partial class SpawnViewer : IGameModule
             // changes, which this async load completes after)
             instance.WorldObject?.SetTranslucent(true);
             pendingSpawnInstances[key] = (instance, data);
+            if (s.Select)
+                spawnSelectionService.SelectedSpawn.Value = instance;
         }
         finally
         {
