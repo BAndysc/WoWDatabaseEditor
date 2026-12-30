@@ -98,7 +98,24 @@ public class SniffExtractionService
             candidate.Confidence = ExtractionConfidence.Low;
             candidate.Notes.Add("Another suggestion has a script for it, look if it does all of this");
         }
+        PointToScenes(candidates);
+
         bool IsScripted(SniffCandidate candidate) => candidate.Kind == CoverageExtractor.CoverageKind && candidate.Entry != null && scripted.Contains(candidate.Entry);
+    }
+
+    /// <summary>The lines of a creature without a script are the ones of a scene which is suggested as well.</summary>
+    private static void PointToScenes(List<SniffCandidate> candidates)
+    {
+        var scenes = candidates.Where(c => c is { Scene: not null, Confidence: > ExtractionConfidence.Low }).ToList();
+        foreach (var candidate in candidates.Where(c => c.Kind == CoverageExtractor.CoverageKind))
+        {
+            if (scenes.Find(s => s.Scene!.Actors.Any(candidate.SniffGuids.Contains)) is not { } scene)
+                continue;
+            candidate.Notes.Insert(0, $"It takes part in a suggested scene, begin with that one: {scene.Title}");
+            // (it is only that high because it speaks)
+            if (candidate.Confidence == ExtractionConfidence.High)
+                candidate.Confidence = ExtractionConfidence.Medium;
+        }
     }
 
     /// <summary>What was seen on the old continents by a client from after Cataclysm says little about them before it.</summary>
