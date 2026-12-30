@@ -18,6 +18,14 @@ public class SniffEventLineTests
         Assert.That(line, Is.EqualTo("0 0.000 aura_applied #7000465F02 -> #8000465F02"));
     }
 
+    /// <summary>The reader gives the short guid to other tools, which look in the whole sniff.</summary>
+    [Test]
+    public void AlsoTheOtherObjectsOfTheSniffAreToldApart()
+    {
+        var entries = new Dictionary<string, uint> { [Creature] = Entry, ["0xF130006C5A3D397F"] = Entry };
+        Assert.That(SniffEventLine.Of([new SniffEventDto { Event = new SniffEvent { Type = SniffEventType.Death, Guid = Creature } }], entries)[0], Is.EqualTo("0 0.000 death 27741#D3D397F"));
+    }
+
     [Test]
     public void ACastTellsWhoAndWhom()
     {

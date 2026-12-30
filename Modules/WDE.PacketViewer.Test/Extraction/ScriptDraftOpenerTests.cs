@@ -68,7 +68,7 @@ public class ScriptDraftOpenerTests
         Assert.That(notes, Is.EqualTo(new[] { DraftQuestion.Of("It is there already"), "Check the start" }));
         Assert.That(tools.Calls, Is.EqualTo(new[]
         {
-            """sniff_scene_draft {"documentIndex":3,"fromPacket":5,"toPacket":9,"actors":["a"]}""", """table_change {"table":"waypoints"}""",
+            """sniff_scene_draft {"documentIndex":3,"fromPacket":5,"toPacket":9,"actors":["a"],"draftsAnyway":true}""", """table_change {"table":"waypoints"}""",
             """smart_script_open {"entryOrGuid":7}""", """smart_script_update {"entryOrGuid":7,"script":{"events":[{"id":38}]}}"""
         }));
     }

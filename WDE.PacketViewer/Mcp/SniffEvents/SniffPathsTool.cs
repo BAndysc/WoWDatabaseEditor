@@ -17,7 +17,7 @@ public sealed class SniffPathsInput
 {
     [Description("Index of the packet viewer document (packet_documents)")]
     public int DocumentIndex { get; init; }
-    [Description("Guid of the creature (sniff_objects) or its last hex digits (e.g. 3D397F) when they identify one object")]
+    [Description("Guid of the creature (sniff_objects) its last hex digits (e.g. 3D397F) when they identify one object, or the short form of the compact lines (27741#3D397F)")]
     public required string Guid { get; init; }
     [Description("Optional: also export the paths as SQL in this format (exporter id, see the error for the list), e.g. for the core's waypoint table")]
     public string? ExportFormat { get; init; }

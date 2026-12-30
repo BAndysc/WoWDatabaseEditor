@@ -17,12 +17,12 @@ public static class SniffEventLine
     /// <summary>What the columns mean.</summary>
     public const string Legend = "packet, seconds since the start of the sniff, type, name, entry#last digits of the guid (the guid arguments take this), then only what is known";
 
-    /// <summary>One line per event. The guids are as short as the objects can still be told apart.</summary>
+    /// <summary>One line per event. The guids are as short as the objects of the whole sniff can still be told apart.</summary>
     /// <param name="events">with their names</param>
-    /// <param name="entries">of the creatures and objects, by the guid</param>
+    /// <param name="entries">of all creatures and objects of the sniff, by the guid</param>
     public static IReadOnlyList<string> Of(IReadOnlyList<SniffEventDto> events, IReadOnlyDictionary<string, uint> entries)
     {
-        var guids = new ShortGuids(events.SelectMany(e => (e.Event.Targets ?? []).Append(e.Event.Guid).Append(e.Event.Target)).OfType<string>().ToHashSet(), entries);
+        var guids = new ShortGuids(events.SelectMany(e => (e.Event.Targets ?? []).Append(e.Event.Guid).Append(e.Event.Target)).OfType<string>().Concat(entries.Keys).ToHashSet(), entries);
         return [.. events.Select(e => Of(e, guids))];
     }
 

@@ -33,7 +33,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
 {
     private static readonly TimeSpan LoadingPatience = TimeSpan.FromSeconds(20), LoadingCheck = TimeSpan.FromMilliseconds(50);
 
-    private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
+    private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors, bool DraftsAnyway);
     private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts, string? DoNotApply, IReadOnlyList<string>? Notes);
     private readonly record struct ToolCall(string Tool, JsonObject Arguments);
     private readonly record struct ChangeAnswer(string? Sql);
@@ -58,7 +58,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
         var notes = new List<string>();
         if (candidate.Scene is { } scene)
         {
-            var answer = DraftJson.Read<SceneAnswer>(await tools.Call(ScriptTools.SniffSceneDraft, new SceneRequest(documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors)));
+            var answer = DraftJson.Read<SceneAnswer>(await tools.Call(ScriptTools.SniffSceneDraft, new SceneRequest(documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors, DraftsAnyway: true)));
             drafts.AddRange(answer.Drafts);
             if (answer.DoNotApply is { } why)
                 notes.Add(DraftQuestion.Of(why));

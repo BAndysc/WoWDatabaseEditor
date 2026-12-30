@@ -14,7 +14,7 @@ public class SniffSceneDraftInput
     public required int FromPacket { get; init; }
     [Description("Last packet of the scene")]
     public required int ToPacket { get; init; }
-    [Description("The actors: full guids of sniff_objects, their last hex digits, or the entry when only one creature of it acts in these packets. Take one guid per actor. The first one is the main actor")]
+    [Description("The actors: full guids of sniff_objects, their last hex digits, the short form of the compact lines (27741#3D397F), or the entry when only one creature of it acts in these packets. Take one guid per actor. The first one is the main actor")]
     public required List<string> Actors { get; init; }
     [Description("The 'index' of other open sniffs with the same scene: lines which the player of this sniff did not hear are taken from them")]
     public List<int>? OtherDocumentIndexes { get; init; }
@@ -24,11 +24,13 @@ public class SniffSceneDraftInput
     public bool WithFightCasts { get; init; }
     [Description("The drafts as if no scripts were there: without the events which the creatures have in the database, and the verification tells only about the drafts. Don't apply such drafts, they would remove these events")]
     public bool IgnoreExisting { get; init; }
+    [Description("Write the drafts also when 'doNotApply' tells that they must not be applied. By default they are left out then")]
+    public bool DraftsAnyway { get; init; }
 
     /// <summary>The same scene with other actors, or in another order.</summary>
     internal SniffSceneDraftInput With(List<string> actors) => new()
     {
-        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip, IgnoreExisting = IgnoreExisting, WithFightCasts = WithFightCasts
+        DocumentIndex = DocumentIndex, FromPacket = FromPacket, ToPacket = ToPacket, Actors = actors, OtherDocumentIndexes = OtherDocumentIndexes, Skip = Skip, IgnoreExisting = IgnoreExisting, WithFightCasts = WithFightCasts, DraftsAnyway = DraftsAnyway
     };
 }
 
@@ -46,7 +48,7 @@ public sealed class ExistingSceneScript
 
 public sealed class SniffSceneDraftOutput
 {
-    [Description("Why the drafts must not be applied as they are: a script plays the scene already, with the drafts it would run twice. Omitted = no such script was found")]
+    [Description("Why the drafts must not be applied as they are: a script plays the scene already, with the drafts it would run twice. The answer has no drafts then, see draftsAnyway. Omitted = no such script was found")]
     public string? DoNotApply { get; init; }
     [Description("The script of the editor which is the most like this scene: when it does most of the steps change it, don't add the draft. Omitted = there is none")]
     public ExistingSceneScript? Existing { get; init; }

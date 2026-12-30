@@ -85,13 +85,16 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var (drafts, verification) = await writer.Write(scene, repeat, trigger, severalActors);
         await AddServerScripts(scene, trigger);
         var existing = await knownScripts.FindExisting(scene);
-        var written = ScriptDrafts.Of(drafts);
-        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
         var random = scene.Steps.Where(s => s.Kind == SceneStepKind.Talk).GroupBy(s => s.Entry).Select(lines => RandomOrder.Find(scene.Sniff.Events, lines.Key) is { } order && order.IsIn(lines.Select(l => l.Text)) ? order : null)
             .FirstOrDefault(order => order != null);
+        var doNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : random != null ? RandomOrder.Warning : null;
+        if (doNotApply != null && !input.DraftsAnyway)
+            (drafts, verification) = ([], null);
+        var written = ScriptDrafts.Of(drafts);
+        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
         return new SniffSceneDraftOutput
         {
-            DoNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : random != null ? RandomOrder.Warning : null,
+            DoNotApply = doNotApply,
             RandomOrder = random,
             Existing = existing,
             Timeline = [.. seen.Select(s => s.Describe(severalActors.Contains(s.Entry), spells.Value))],

@@ -18,7 +18,7 @@ public sealed class SniffEventsInput
     public int DocumentIndex { get; init; }
     public int? FromPacket { get; init; }
     public int? ToPacket { get; init; }
-    [Description("Only events of this object - as the actor, or as a target. The full guid as returned by sniff_objects, or its last hex digits (e.g. 3D397F) when they identify one object")]
+    [Description("Only events of this object - as the actor, or as a target. The full guid as returned by sniff_objects, its last hex digits (e.g. 3D397F) when they identify one object, or the short form of the compact lines (27741#3D397F)")]
     public string? Guid { get; init; }
     [Description("Only events of objects with this entry, as the actor")]
     public uint? Entry { get; init; }
