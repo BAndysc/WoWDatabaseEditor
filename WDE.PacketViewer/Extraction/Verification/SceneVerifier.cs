@@ -98,9 +98,17 @@ public sealed partial class SceneVerifier
         {
             Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start,
             Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start,
-            StartSlackMs = SlackOf(script.Steps), Steps = checks, Missing = missing,
+            StartSlackMs = SlackOf(script.Steps), SaysLine = verifier.SaysLine(), Steps = checks, Missing = missing,
             Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes(), .. verifier.WideWaits(script.Travels)]
         };
+    }
+
+    private bool SaysLine()
+    {
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i].Kind == SceneStepKind.Talk)
+                return true;
+        return false;
     }
 
     /// <summary>The first steps have random times: the start is known only so exactly.</summary>

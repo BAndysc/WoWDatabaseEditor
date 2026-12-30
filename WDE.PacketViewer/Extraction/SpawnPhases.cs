@@ -24,8 +24,23 @@ internal sealed class SpawnPhases(SniffExtractionContext context, IPhaseStore st
             return found;
         var (sniff, info) = item.Sightings[0];
         var shift = shifts[sniff].LastOrDefault(e => e.Packet <= info.FirstPacket);
-        return shift?.Phases?.Where(p => p != 0 && p != PlayerPhases.Default && store.IsCosmetic(p) != true).Distinct().ToList() ?? [];
+        return shift != null ? PhasesOf(shift) : [];
     }
+
+    /// <summary>It went away together with a phase, but the player had others before, one after another, and it was in sight all the time: it is in
+    /// each of them.</summary>
+    /// <returns>null = it is only known to be in one</returns>
+    public List<uint>? AllOf(SniffedObject item)
+    {
+        if (FoundFor(item) is not [var last])
+            return null;
+        var stay = new StayInPhases(last, PhasesOf);
+        foreach (var (sniff, _) in item.Sightings)
+            stay.Add(context.Sniffs[sniff].EventsByGuid[item.GuidString], shifts[sniff]);
+        return stay.All;
+    }
+
+    private List<uint> PhasesOf(SniffEvent shift) => shift.Phases?.Where(p => p != 0 && p != PlayerPhases.Default && store.IsCosmetic(p) != true).Distinct().ToList() ?? [];
 
     /// <summary>The phase of most spawns of the database which were seen around the place.</summary>
     /// <returns>0 = they have none, null = there are too few</returns>

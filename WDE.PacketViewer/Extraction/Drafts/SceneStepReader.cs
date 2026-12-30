@@ -206,7 +206,8 @@ internal sealed class SceneStepReader
     {
         if (mainActor == null || spawn.Guid == mainActor || spawn.Position == null || objects.GetValueOrDefault(spawn.Guid!) is not { CreatedBySpell: null or 0 } summoned)
             return null;
-        return summoned.SummonedBy is { } summoner && actors.ContainsKey(summoner) && objects.ContainsKey(summoner) ? summoner : mainActor;
+        return summoned.SummonedBy is { } summoner && actors.ContainsKey(summoner) && objects.ContainsKey(summoner) ? summoner
+            : start == null ? mainActor : SceneStandIn.Of(steps, mainActor, TimeOf(spawn), guid => actors.TryGetValue(guid, out var other) && other.IsGone, spawn.Guid);
     }
 
     private SceneStep SummonOf(SniffEvent spawn, string summoner, long time)

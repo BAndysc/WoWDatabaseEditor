@@ -85,6 +85,7 @@ public sealed class SniffQuestSummaryOutput
     public string? AcceptedFrom { get; init; }
     public int? CompletedPacket { get; init; }
     public int? RewardedPacket { get; init; }
+    public string? Note { get; init; }
     [Description("Player actions in the window: items used, gameobjects used, spell clicks, areatriggers, gossip options, spells the player cast")]
     public required List<SummaryCount> Player { get; init; }
     [Description("Own spells the player casts also outside of this quest: fights, mounts, auras. Hardly ever a part of the quest")]
@@ -149,6 +150,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             AcceptedFrom = range.Accept is { Entry: { } giver } accept ? $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim() : null,
             CompletedPacket = range.Completed,
             RewardedPacket = range.Rewarded,
+            Note = input.Quest != null ? range.Note : null,
             Player = SummaryCount.Of(player),
             PlayerRoutine = routine.Count == 0 ? null : string.Join(", ", SummaryCount.Of(routine).Select(r => $"{r.What} x{r.Count}")),
             Steps = steps,

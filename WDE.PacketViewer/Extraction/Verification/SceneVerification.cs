@@ -88,4 +88,7 @@ public sealed record SceneVerification
     /// <summary>How many steps of the script are in the scene.</summary>
     [JsonIgnore]
     public int Matched => Steps.Count(s => s.SeenAt.HasValue);
+    /// <summary>A line tells for sure which scene it is, an emote can be the same by chance.</summary>
+    [JsonIgnore]
+    public bool SaysLine { get; init; }
 }

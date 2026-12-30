@@ -106,4 +106,19 @@ public class SceneStepReaderTests
         var read = SceneStepReader.Read(events, new HashSet<string> { "a", "b" }, objects, 0, 10000, Substitute.For<IDbcSpellService>(), "a");
         Assert.That(read.Single(s => s.Kind == SceneStepKind.Summon).StaysMs, Is.EqualTo(expected));
     }
+
+    /// <summary>The dead run no script, so somebody who still does something summons it.</summary>
+    [TestCase(SniffEventType.Death, "c")]
+    [TestCase(SniffEventType.Emote, "a")]
+    public void ADeadMainActorSummonsNobody(SniffEventType before, string summoner)
+    {
+        SniffObjectInfo Creature(uint entry) => new() { Entry = entry, ObjectType = UniversalHighGuid.Creature };
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = Creature(7), ["b"] = Creature(8), ["c"] = Creature(9) };
+        SniffEvent Of(int packet, SniffEventType type, string guid) =>
+            new() { Packet = packet, TimeMs = packet * 1000, Type = type, Guid = guid, Entry = objects[guid].Entry, Text = "Come!", Position = [1, 2, 3], ObjectType = UniversalHighGuid.Creature };
+        List<SniffEvent> events = [Of(1, SniffEventType.Chat, "a"), Of(2, SniffEventType.Chat, "c"), Of(3, before, "a"), Of(4, SniffEventType.Spawn, "b")];
+
+        var read = SceneStepReader.Read(events, new HashSet<string> { "a", "b", "c" }, objects, 0, 10, Substitute.For<IDbcSpellService>(), "a");
+        Assert.That(read.Single(s => s.Kind == SceneStepKind.Summon).Actor, Is.EqualTo(summoner));
+    }
 }

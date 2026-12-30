@@ -26,7 +26,11 @@ public readonly record struct SpawnRow(SiblingSpawns Siblings, float WanderDista
 /// <param name="AddonOf">makes the addon row for the guid. null = it needs none</param>
 /// <param name="PathOf">makes the path for the spawn, and tells if that has an addon row. null = it has no path</param>
 public readonly record struct NewSpawn(SniffedObject Item, Vector3 Position, List<uint> Phases, SpawnRow Row, SpawnPoolPlan? Pool, IReadOnlyList<short> Events,
-    Func<uint, CreatureAddonUpdate>? AddonOf, Func<ICreature, bool, Task<IQuery?>>? PathOf);
+    Func<uint, CreatureAddonUpdate>? AddonOf, Func<ICreature, bool, Task<IQuery?>>? PathOf)
+{
+    /// <summary>It is there in each of the phases. A spawn has only one, so it gets one for each. false = nobody knows which one is right.</summary>
+    public bool IsInAllPhases { get; init; }
+}
 
 /// <summary>Writes new spawns with all what belongs to them.</summary>
 [AutoRegister]
@@ -37,10 +41,22 @@ public class NewSpawnWriter(IIdGeneratorService ids, IQueryGenerator<CreatureSpa
     /// <summary>The preview does not take ids of the user's range, and must not touch a real spawn when it is executed. (Ten times as much is the id of a path)</summary>
     private const uint PreviewGuid = 400_000_000;
     private const uint PreviewPool = 16000000;
+    /// <summary>More than there are suggestions.</summary>
+    private const uint PreviewsOfPhase = 1_000_000;
 
     /// <param name="spawn">what is added</param>
     /// <param name="previewIndex">of a query which is only shown, null = it is executed</param>
     public async Task<IQuery?> Write(NewSpawn spawn, uint? previewIndex)
+    {
+        if (!spawn.IsInAllPhases)
+            return await WriteOne(spawn, previewIndex);
+        var query = Queries.BeginTransaction(DataDatabaseType.World);
+        for (int i = 0; i < spawn.Phases.Count; ++i)
+            query.Add(await WriteOne(spawn with { Phases = [spawn.Phases[i]] }, previewIndex + PreviewsOfPhase * (uint)i));
+        return query.Close();
+    }
+
+    private async Task<IQuery?> WriteOne(NewSpawn spawn, uint? previewIndex)
     {
         var (item, position, phases, row, pool, events, addonOf, pathOf) = spawn;
         var guid = PreviewGuid + previewIndex ?? (uint)await ids.GetNext(item.IsGameObject ? new GameObjectGuidIdType { Entry = item.Entry } : new CreatureGuidIdType { Entry = item.Entry });

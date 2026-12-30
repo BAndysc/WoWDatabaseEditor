@@ -58,7 +58,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             // (what the other actors do somewhere else says nothing about the scene)
             .Where(r => r.Leader == Actors[0] || r.Matched > 0)
             // (several objects can have the same script: the right one is the one which was used)
-            .OrderByDescending(r => r.Matched).ThenByDescending(r => r.Score).ThenByDescending(r => WithTrigger(r).Trigger is { Result: VerificationResult.Confirmed }).ToList();
+            .OrderByDescending(r => r.SaysLine).ThenByDescending(r => r.Matched).ThenByDescending(r => r.Score).ThenByDescending(r => WithTrigger(r).Trigger is { Result: VerificationResult.Confirmed }).ToList();
     }
 
     /// <summary>When the start of the script happened: rather as long before the scene as the script waits.</summary>

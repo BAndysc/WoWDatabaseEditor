@@ -33,7 +33,7 @@ public sealed class SceneObjects(IReadOnlyList<SniffEvent> events, IReadOnlyDict
         var added = false;
         for (int i = events.FirstAt(start); i < events.Count && events[i].Packet <= toPacket; ++i)
             if (events[i] is { Type: SniffEventType.Spawn, ObjectType: UniversalHighGuid.GameObject, Guid: { } guid } e && objects.GetValueOrDefault(guid) is { } info
-                && IsNear(info, actors) && MakerOf(e, info) == null && await StepOf(e, info, actors[0], start) is { } step)
+                && IsNear(info, actors) && MakerOf(e, info) == null && await StepOf(e, info, SceneStandIn.Of(steps, actors[0], e.TimeMs - start, actor => IsGoneBefore(actor, i)), start) is { } step)
             {
                 steps.Add(step);
                 added = true;
@@ -43,6 +43,15 @@ public sealed class SceneObjects(IReadOnlyList<SniffEvent> events, IReadOnlyDict
         var inOrder = steps.OrderBy(s => s.Time).ToList();
         steps.Clear();
         steps.AddRange(inOrder);
+    }
+
+    /// <summary>Whether it is dead or away when the event comes.</summary>
+    private bool IsGoneBefore(string actor, int index)
+    {
+        for (int i = index - 1; i >= 0; --i)
+            if (events[i].Guid == actor && events[i].Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Death or SniffEventType.Despawn)
+                return events[i].Type is SniffEventType.Death or SniffEventType.Despawn;
+        return false;
     }
 
     private bool IsNear(SniffObjectInfo info, IReadOnlyList<string> actors) => ScenePosition.Of(info.FirstPosition) is { } place && actors.Any(a =>

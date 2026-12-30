@@ -31,4 +31,18 @@ public class QuestSummaryTests
         ];
         Assert.That(QuestRange.Find(new SniffQuestSummaryInput { DocumentIndex = 0, Quest = 5 }, events).To, Is.EqualTo(lastPacket));
     }
+
+    [Test]
+    public void AQuestWithoutAcceptOrRewardHasARangeToo()
+    {
+        SniffEvent[] events =
+        [
+            new() { Packet = 1, TimeMs = 0, Type = SniffEventType.Chat }, new() { Packet = 2, TimeMs = 1000, Type = SniffEventType.QuestDetails, Quest = 5 },
+            new() { Packet = 3, TimeMs = 2000, Type = SniffEventType.QuestKillCredit, Quest = 5 }, new() { Packet = 4, TimeMs = 30_000, Type = SniffEventType.Chat },
+            new() { Packet = 5, TimeMs = 3_000_000, Type = SniffEventType.Chat }
+        ];
+        var range = QuestRange.Find(new SniffQuestSummaryInput { DocumentIndex = 0, Quest = 5 }, events);
+        Assert.That((range.From, range.To), Is.EqualTo((2, 4)));
+        Assert.That(range.Note, Does.Contain("not rewarded"));
+    }
 }

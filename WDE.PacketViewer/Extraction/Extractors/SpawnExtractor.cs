@@ -163,7 +163,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
         // (what a spawn would get tells nothing when none is written)
         var notesOfRow = verdict.IsOnlyTold ? [] : notes;
         var (siblings, phases) = FindPhases(context, place, knowledge, await FindSiblings(context, place, usualRespawns, notesOfRow), spot, notesOfRow);
-        if (phases.Count > 1)
+        // (one of a pool or on a spot with others would need them in each phase, too)
+        var allPhases = !context.HasPhaseMasks && pool == null && spot == null ? knowledge.Phases.AllOf(item) : null;
+        if (allPhases != null)
+        {
+            phases = allPhases;
+            notesOfRow.Add($"It stayed in sight while the player went through the phases {string.Join(", ", phases)}, and went away with the last one: it gets a spawn in each of them");
+        }
+        else if (phases.Count > 1)
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
 
@@ -181,7 +188,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         if (look != null && !verdict.IsOnlyTold && await invisibility.DoubtOf(context.Sniffs, place.Units, CreatureAddonExtensions.AuraSpells(look.Difference.Auras)) is { } doubt)
             verdict.AtMost(ExtractionConfidence.Medium, doubt);
         var added = new NewSpawn(item, position, phases, row, pool, ofEvents, look == null ? null : guid => looks.UpdateOf(look, guid, $"{item.Name} ({item.Entry})"),
-            path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon));
+            path == null ? null : (spawn, hasAddon) => newPaths.Write(path, spawn, item.Name, hasAddon)) { IsInAllPhases = allPhases != null };
         var suggestion = new SniffCandidate
         {
             Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, IsGameObject = item.IsGameObject, SniffGuids = new List<string> { item.GuidString },
