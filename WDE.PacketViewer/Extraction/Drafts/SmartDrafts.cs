@@ -35,6 +35,9 @@ internal static class SmartDrafts
         Source = spawnGuid is { } guid ? new SmartTarget(SmartTargetType.CreatureGuid, [guid, entry]) : Closest(entry, yards)
     };
 
+    /// <summary>Starts all creatures of the entry around.</summary>
+    public static SmartAction SetDataOfAll(uint entry, long signal, int yards) => new(SmartActionType.SetData, [StartData, signal]) { Source = new SmartTarget(SmartTargetType.CreatureDistance, [entry, yards]) };
+
     /// <param name="summon">a step with a position</param>
     public static SmartAction Summon(SceneStep summon) => Action(SmartActionType.Summon, SmartTarget.At(summon.Position![0], summon.Position[1], summon.Position[2], summon.Orientation ?? 0),
         [summon.Id, (long)SmartSummonType.TimedOrDeadDespawn, summon.StaysMs ?? SceneStep.UsualStayMs]);

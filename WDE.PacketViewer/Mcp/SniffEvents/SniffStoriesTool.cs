@@ -31,7 +31,13 @@ public sealed class SniffStoriesInput
 }
 
 /// <summary>A candidate: the id is the one which sniff_apply_candidates and sniff_extract_candidates know.</summary>
-public sealed record StoryPartDto(string Id, string Title, ExtractionConfidence Confidence, bool CanApply, string? Why);
+public sealed record StoryPartDto(string Id, string Title, ExtractionConfidence Confidence, bool CanApply, string? Why)
+{
+    [Description("Of a scene: what sniff_scene_draft takes")]
+    public StorySceneDto? Scene { get; init; }
+}
+
+public sealed record StorySceneDto(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
 
 public sealed class StoryChapterDto
 {
@@ -54,7 +60,7 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
     public override string Name => "sniff_stories";
     public override string Description => "Sorts the candidates of sniff_extract_candidates into what belongs together: for each quest what happens when the player accepts it, does it and turns it in " +
         "(who appears, what the player gets on, how long somebody walks, the lines) with the candidates which it needs, then the scenes without a quest. Begin here to script a quest: " +
-        "apply its candidates, and use sniff_scene_draft with the packets of a chapter for the scripts.";
+        "apply its candidates, and give the scene of a chapter to sniff_scene_draft for the scripts (ids with 'story:' are only such scenes).";
 
     protected override async Task<SniffStoriesOutput> Execute(SniffStoriesInput input, CancellationToken token)
     {
@@ -68,7 +74,10 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
         {
             Title = c.Title, Facts = c.Facts.Count > 0 ? c.Facts : null,
             PacketIn = c.At is { Sniff: { } sniff } at ? new SniffPacketPlace { DocumentIndex = documents[sniff], Packet = at.Packet } : null,
-            Candidates = c.Parts.Count > 0 ? [.. c.Parts.Select(p => new StoryPartDto(p.Candidate.Id, p.Candidate.Title, p.Candidate.Confidence, p.Candidate.CreateQuery != null, p.Why.Length > 0 ? p.Why : null))] : null
+            Candidates = c.Parts.Count > 0 ? [.. c.Parts.Select(p => new StoryPartDto(p.Candidate.Id, p.Candidate.Title, p.Candidate.Confidence, p.Candidate.CreateQuery != null, p.Why.Length > 0 ? p.Why : null)
+            {
+                Scene = p.Candidate.Scene is { } scene ? new StorySceneDto(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors) : null
+            })] : null
         })]))]);
     }
 }

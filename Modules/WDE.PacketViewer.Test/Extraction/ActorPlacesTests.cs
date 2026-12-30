@@ -61,6 +61,24 @@ public class ActorPlacesTests
         Assert.That(places.SpawnOf(Main), Is.Null);
     }
 
+    /// <summary>E.g. on a wagon which is pulled.</summary>
+    [Test]
+    public void AVehicleOnAnotherOneTakesItsRidersAlong()
+    {
+        var harness = new UniversalGuid { Entry = 9, Type = UniversalHighGuid.Vehicle };
+        var wagon = new UniversalGuid { Entry = 10, Type = UniversalHighGuid.Vehicle };
+        var ride = At(harness.ToHexString(), SceneStart, SniffEventType.Move, 60);
+        (ride.From, ride.DurationMs) = ([200, 0, 0], 1000);
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["main"] = new() { Guid = "main", Entry = Main },
+            [wagon.ToHexString()] = new() { Entry = wagon.Entry, IsPassenger = true, RidesOn = harness },
+            ["other"] = new() { Guid = "other", Entry = Other, IsPassenger = true, RidesOn = wagon }
+        };
+        var places = new ActorPlaces([At("main", 0, SniffEventType.InRange, 0), At("other", SceneStart, SniffEventType.Spawn, 1), ride], ["main", "other"], objects, SceneStart);
+        Assert.That(places.DistanceOf(Main, Other, 1500), Is.EqualTo(60));
+    }
+
     [TestCase(2, VerificationResult.Confirmed)]
     [TestCase(9000, VerificationResult.NotSeen, Description = "something else gives it the aura")]
     public void ACastOfTheSpawnLeavesOnlyItsAura(int auraMs, VerificationResult expected)

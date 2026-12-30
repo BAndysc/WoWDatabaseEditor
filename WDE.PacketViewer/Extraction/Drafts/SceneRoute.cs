@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -25,6 +26,20 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
     private const float SamePlaceYards = 0.5f;
     private const float SampleYards = 2;
     private const int MaxSamples = 500;
+
+    /// <summary>It goes at another speed than the creature usually does.</summary>
+    public bool HasOwnSpeed { get; init; }
+
+    /// <summary>What a path has to tell, null = the creature goes at its usual speed</summary>
+    public float? PathSpeed => (IsSmooth || HasOwnSpeed) && Speed > 0 ? MathF.Round(Speed, SpeedDecimals) : null;
+
+    private const int SpeedDecimals = 2;
+
+    /// <summary>With the speed, when the creature would take another time for the way.</summary>
+    /// <param name="template">of the creature</param>
+    /// <param name="isRunning">or it walks</param>
+    public SceneRoute For(ICreatureTemplate? template, bool isRunning) =>
+        Speed > 0 && PathTravel.TimeOf(Speed, isRunning, template) is var second && (second.Min > Amounts.MsPerSecond || second.Max < Amounts.MsPerSecond) ? this with { HasOwnSpeed = true } : this;
 
     /// <returns>null = it goes straight, or nearly so</returns>
     public static SceneRoute? Of(SniffEvent move) =>

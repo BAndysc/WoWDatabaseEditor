@@ -16,6 +16,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="Notes">for who reads the draft</param>
 internal sealed record SmartSceneContext(ISmartScriptDialect Dialect, SmartScenePaths Paths, IReadOnlyList<SceneStep> Others, long LastSignal, List<string> Notes)
 {
+    /// <summary>The entries whose creatures all play one part.</summary>
+    public IReadOnlySet<uint> Crowds { get; init; } = new HashSet<uint>();
+
     /// <summary>They share a script, but each goes its own way.</summary>
     public bool HasSeveral(uint entry) => Others.Any(o => o.Entry == entry && o.Number > 1);
 }
@@ -126,7 +129,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             toStart.Dequeue();
             if (other.AppearedAt is { } appears)
                 WaitUntil(appears);
-            actions.Add(SetData(other.Entry, scene.LastSignal + other.Number, other.SpawnGuid, other.SearchDistance));
+            actions.Add(scene.Crowds.Contains(other.Entry) ? SetDataOfAll(other.Entry, scene.LastSignal + other.Number, other.SearchDistance)
+                : SetData(other.Entry, scene.LastSignal + other.Number, other.SpawnGuid, other.SearchDistance));
         }
     }
 

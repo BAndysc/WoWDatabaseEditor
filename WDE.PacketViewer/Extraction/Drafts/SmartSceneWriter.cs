@@ -9,7 +9,7 @@ using static WDE.PacketViewer.Extraction.Drafts.SmartDrafts;
 namespace WDE.PacketViewer.Extraction.Drafts;
 
 /// <summary>Writes a scene as a script per creature: they all start at the same moment, so the pauses count from the start of the scene.</summary>
-internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneTrigger? trigger, SceneRepeat? repeat,
+internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> allSteps, SceneTrigger? trigger, SceneRepeat? repeat,
     IDatabaseProvider database, SmartScriptsInUse inUse, ISmartScriptDialect dialect, List<string> notes)
 {
     /// <summary>In points: it does not die.</summary>
@@ -19,6 +19,9 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     private readonly SmartEvent? triggerEvent = trigger == null ? null : EventOf(trigger);
     /// <summary>When the summoned actors are there. The others start with the main actor.</summary>
     private readonly Dictionary<(uint Entry, int Number), long> summons = new();
+    /// <summary>The entries whose creatures all do the same.</summary>
+    private readonly HashSet<uint> crowds = SceneCrowds.Find(allSteps, mainEntry);
+    private IReadOnlyList<SceneStep> steps = allSteps;
 
     /// <summary>The main actor has the event of the trigger.</summary>
     private bool IsStartedByTrigger => triggerEvent != null && (trigger!.Kind == SceneTriggerKind.UseItem || trigger.Entry == mainEntry && !trigger.IsGameObject);
@@ -29,6 +32,10 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Write()
     {
+        foreach (var entry in crowds)
+            notes.Add($"The actors {entry} do the same at the same moments: they have one part, and all of them around get it");
+        steps = [.. steps.Where(s => s.Number == 1 || !crowds.Contains(s.Entry))];
+
         // the actors of another scene of these creatures must not start with this one
         var used = new Dictionary<uint, SmartScriptUse>();
         foreach (var entry in steps.Select(s => s.Entry).Append(mainEntry).Distinct())
@@ -47,7 +54,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         TellStart(lastSignal);
         var summonsMain = trigger?.Summon is { } summon ? SummonBy(summon) : null;
 
-        var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), others, lastSignal, notes);
+        var scene = new SmartSceneContext(dialect, new SmartScenePaths(database, dialect, notes), others, lastSignal, notes) { Crowds = crowds };
         var newTexts = new List<CreatureTextRow>();
         var scripts = new List<SniffScriptDraft>();
         var broadcastTexts = await SceneBroadcastTexts.Find(database, steps);

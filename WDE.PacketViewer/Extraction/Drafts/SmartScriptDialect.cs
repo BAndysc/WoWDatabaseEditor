@@ -43,6 +43,8 @@ public interface ISmartScriptDialect
     IReadOnlyList<SmartPathPoint> MovementPathOf(ScriptDrafts drafts, uint path);
     /// <summary>New rows for the path. Its first point is 1: an event takes 0 for any point.</summary>
     IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs);
+    /// <summary>The tables of the paths have a speed.</summary>
+    bool HasPathSpeeds { get; }
     SmartAction StartPath(uint path, bool runs);
     /// <summary>The points of the paths which creatures walk without a script.</summary>
     PathPointColumns PointColumns { get; }
@@ -92,7 +94,7 @@ public static class SmartWaypoints
     [
         SniffScriptDraft.Insert(SmartWaypointRow.Table, route.Points.Select((p, i) => new SmartWaypointRow
         {
-            Path = path, Point = i + 1, X = p.X, Y = p.Y, Z = p.Z, Velocity = route is { IsSmooth: true, Speed: > 0 } ? MathF.Round(route.Speed, 2) : null,
+            Path = path, Point = i + 1, X = p.X, Y = p.Y, Z = p.Z, Velocity = route.PathSpeed,
             SmoothTransition = route.IsSmooth ? 1 : null
         }).ToList())
     ];
@@ -113,6 +115,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual bool HasAnimKits => false;
 
+    public virtual bool HasPathSpeeds => false;
     public virtual bool TellsDeathsOfSummons => true;
     public virtual SmartEventType PathPointReached => SmartEventType.WaypointReached;
 
@@ -170,7 +173,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     /// <summary>The action which starts the path tells if the creature runs, and not the points.</summary>
     private static IReadOnlyList<SmartPathPoint> AsScriptSays(IReadOnlyList<SmartPathPoint> path) => [.. path.Select(p => p with { Runs = null })];
 
-    public virtual IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, false);
+    public virtual IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, HasPathSpeeds);
 
     /// <param name="path">the id</param>
     /// <param name="route">of the sniff</param>
@@ -180,7 +183,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     [
         SniffScriptDraft.Insert(WaypointDataRow.Table, route.Points.Select((p, i) => new WaypointDataRow
         {
-            Path = path, Point = i + 1, X = p.X, Y = p.Y, Z = p.Z, MoveType = MoveTypeOf(runs), Velocity = hasSpeed && route is { IsSmooth: true, Speed: > 0 } ? MathF.Round(route.Speed, 2) : null,
+            Path = path, Point = i + 1, X = p.X, Y = p.Y, Z = p.Z, MoveType = MoveTypeOf(runs), Velocity = hasSpeed ? route.PathSpeed : null,
             SmoothTransition = hasSpeed && route.IsSmooth ? 1 : null
         }).ToList())
     ];
@@ -203,6 +206,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 [RequiresCore("TrinityMaster")]
 public class MasterSmartScriptDialect : WrathSmartScriptDialect
 {
+    public override bool HasPathSpeeds => true;
     public override bool HasAnimKits => true;
     public override PathPointColumns PointColumns => WaypointPathNodeRow.Columns;
     public override bool ListsDifficulties => true;
@@ -227,7 +231,7 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) =>
     [
         SniffScriptDraft.Insert(WaypointPathRow.Table, (IReadOnlyList<WaypointPathRow>)[new() { PathId = path, MoveType = MoveTypeOf(runs),
-            Velocity = route is { IsSmooth: true, Speed: > 0 } ? MathF.Round(route.Speed, 2) : null }]),
+            Velocity = route.PathSpeed }]),
         SniffScriptDraft.Insert(WaypointPathNodeRow.Table, route.Points.Select((p, i) => new WaypointPathNodeRow { PathId = path, NodeId = i + 1, X = p.X, Y = p.Y, Z = p.Z }).ToList())
     ];
 }
@@ -237,6 +241,7 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
 [RequiresCore("TrinityCata")]
 public class CataSmartScriptDialect : WrathSmartScriptDialect
 {
+    public override bool HasPathSpeeds => true;
     public override bool TellsDeathsOfSummons => false;
     public override bool HasAnimKits => true;
     public override IReadOnlyList<SmartAction> ChangeUnitFlags(GameDefines.UnitFlags flags, bool adds) => ChangeUnitFlagsAtOnce(flags, adds);
@@ -253,6 +258,7 @@ public class CataSmartScriptDialect : WrathSmartScriptDialect
 [RequiresCore("Azeroth")]
 public class AzerothSmartScriptDialect : WrathSmartScriptDialect
 {
+    public override bool HasPathSpeeds => true;
     public override bool KeepsWalkersActive => true;
     public override IReadOnlyList<SmartAction> ChangeUnitFlags(GameDefines.UnitFlags flags, bool adds) => ChangeUnitFlagsAtOnce(flags, adds);
     public override SmartEventType PathPointReached => SmartEventType.MovementPathReached;
@@ -265,7 +271,7 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
     public override Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => SmartPathPoint.OfSmartAi(database, path);
     public override IReadOnlyList<SmartPathPoint> PathOf(ScriptDrafts drafts, uint path) => SmartWaypoints.PathOf(drafts, path);
     // (the other table and its action are for escorts)
-    public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, true);
+    public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, HasPathSpeeds);
     public override SmartAction StartPath(uint path, bool runs) => new(SmartActionType.MovementPathStart, [path]);
     public override bool? RunsOnPath(ScriptParameters action) => (AzerothForcedMovement)action[0] switch
     {

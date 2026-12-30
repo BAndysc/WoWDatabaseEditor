@@ -64,7 +64,7 @@ public class StoryBuilderTests
 
         Assert.That(story.Select(Describe), Is.EqualTo(new[]
         {
-            $"Quest quest7: The quest itself [questtext ]; Accepting it from npc{Giver} [gossip {Giver}]; Click on npc{Wagon} [vehicle {Wagon}, coverage {Driver}]",
+            $"Quest quest7: The quest itself [questtext ]; Accepting it from npc{Giver} [gossip {Giver}]; Click on npc{Wagon} [scene , vehicle {Wagon}]",
             $"Creature npc{Wolf}: npc{Wolf} [combat {Wolf}]"
         }));
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
@@ -123,7 +123,7 @@ public class StoryBuilderTests
         foreach (var packet in new[] { turnIn, accept, click })
             scenes[packet] = new RelatedScene { FromPacket = Math.Min(packet, line), ToPacket = click, Actors = [Guid(Driver)], Packets = [] };
 
-        Assert.That(Build(Suggest("coverage", Driver)).Select(Describe), Is.EqualTo(new[] { $"Quest quest8: Accepting it from npc{Giver} [coverage {Driver}]" }));
+        Assert.That(Build(Suggest("coverage", Driver)).Select(Describe), Is.EqualTo(new[] { $"Quest quest8: Accepting it from npc{Giver} [scene ]" }));
     }
 
     [Test]
@@ -137,5 +137,19 @@ public class StoryBuilderTests
             scenes[packet] = new RelatedScene { FromPacket = turnIn, ToPacket = spawn, Actors = [Guid(Driver), Guid(Giver)], Packets = [] };
 
         Assert.That(Build(Suggest("coverage", Driver)).Select(Describe), Is.EqualTo(new[] { $"Quest quest8: Accepting it from npc{Giver} [coverage {Driver}]" }));
+    }
+
+    [Test]
+    public void AllWhoPlayTogetherAreOneSceneInsteadOfItsParts()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
+        Scene(click, Add(9000, SniffEventType.Chat, Wolf, text: "Grr"), Driver, Wolf, Wagon);
+        var part = new SniffCandidate { Id = "scene", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Scene = new SniffSceneRange(0, 3, 3, [Guid(Driver)]) };
+
+        var parts = Build(part, Suggest("coverage", Driver), Suggest("vehicle", Wagon)).Single().Chapters.Single().Parts;
+        Assert.That(parts.Select(p => p.Candidate.Kind), Is.EqualTo(new[] { "scene", "vehicle" }));
+        Assert.That(parts[0].Candidate.Scene!.Actors, Is.EqualTo(new[] { Guid(Driver), Guid(Wolf) }), "who only is there has nothing to do");
     }
 }

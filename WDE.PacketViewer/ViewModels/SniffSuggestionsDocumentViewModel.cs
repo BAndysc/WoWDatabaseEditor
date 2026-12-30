@@ -72,6 +72,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private readonly SniffSuggestionCategory everything = new(null, "All suggestions");
     private readonly HashSet<string> expanded = new();
     private IReadOnlyList<SniffStory> stories = [];
+    /// <summary>The suggestions which only the stories have.</summary>
+    private IReadOnlyList<SniffSuggestionViewModel> ofStories = [];
     private IReadOnlyList<SniffSuggestionCategory> kindCategories = [];
     private readonly IReadOnlyDictionary<StoryKind, SniffSuggestionCategory> storyCategories = Enum.GetValues<StoryKind>().ToDictionary(kind => kind, kind => new SniffSuggestionCategory(kind));
 
@@ -213,6 +215,9 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
                         UpdateStatus();
                 };
             stories = await sniffStories.Build(sniffs, candidates, closed.Token);
+            var known = candidates.ToHashSet();
+            ofStories = [.. stories.SelectMany(s => s.Chapters).SelectMany(c => c.Parts).Where(p => !known.Contains(p.Candidate))
+                .Select(p => new SniffSuggestionViewModel(p.Candidate, kinds.GetValueOrDefault(p.Candidate.Kind) ?? new SniffSuggestionCategory(p.Candidate.Kind, null)))];
             kindCategories = [.. kinds.Values];
             isCompared = true;
             ShowCategories();
@@ -302,7 +307,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     private List<SniffSuggestionRow> FindStories(string search)
     {
         // (a suggestion which was applied is gone until the sniff is compared again)
-        var items = all.ToDictionary(a => a.Candidate);
+        var items = all.Concat(ofStories).ToDictionary(a => a.Candidate);
         var inCategory = new List<SniffSuggestionViewModel>();
         var rows = new List<SniffSuggestionRow>();
         foreach (var category in Categories)
@@ -438,7 +443,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     public bool HasSummary => Summary.Count > 0;
     /// <summary>The summary tells the same with less words.</summary>
     public bool HasDetail => !HasSummary && Selected is { Detail.Length: > 0 };
-    public string SummaryCaption => Selected is SniffStoryRow or SniffChapterRow ? "WHAT HAPPENS" : Selected?.Category.Kind switch
+    public string SummaryCaption => Selected is SniffStoryRow or SniffChapterRow || Selected != null && ofStories.Contains(Selected) ? "WHAT HAPPENS" : Selected?.Category.Kind switch
     {
         ScriptSuggestions.Correction => HasDraft ? "WHAT CHANGES IN THE SCRIPT" : "WHAT DIFFERS FROM THE SNIFF",
         SceneExtractor.KindName => "WHAT THEY SAY",

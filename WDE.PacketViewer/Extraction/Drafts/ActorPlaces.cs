@@ -32,6 +32,9 @@ public readonly record struct ActorMoment(ActorMomentKind Kind, uint Entry, long
 /// <summary>Where the actors of a scene are, at any moment of it.</summary>
 public sealed class ActorPlaces
 {
+    /// <summary>One on another.</summary>
+    private const int MaxVehicles = 4;
+
     private readonly record struct Actor(uint Entry, List<ActorWay> Ways);
 
     private readonly List<Actor> actors = new();
@@ -103,10 +106,22 @@ public sealed class ActorPlaces
                 continue;
             if (ways.TryGetValue(moved, out var own) && !vehicleOf.ContainsKey(moved))
                 own.Add(way);
-            foreach (var (rider, vehicle) in vehicleOf)
-                if (vehicle == moved)
+            foreach (var rider in vehicleOf.Keys)
+                if (IsCarriedBy(rider, moved))
                     ways[rider].Add(way);
         }
+
+        // (a vehicle can ride on another one)
+        bool IsCarriedBy(string rider, string vehicle)
+        {
+            var carrier = vehicleOf.GetValueOrDefault(rider);
+            for (int depth = 0; carrier != null && depth < MaxVehicles; ++depth, carrier = CarrierOf(carrier))
+                if (carrier == vehicle)
+                    return true;
+            return false;
+        }
+
+        string? CarrierOf(string guid) => vehicleOf.TryGetValue(guid, out var known) ? known : objects.GetValueOrDefault(guid)?.RidesOn is { } on ? on.ToHexString() : null;
 
         void Add(ActorMomentKind kind, SniffEvent e, uint spell = 0) => moments.Add(new ActorMoment(kind, objects[e.Guid!].Entry, e.TimeMs - start, e.Packet, spell));
     }

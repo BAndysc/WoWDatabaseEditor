@@ -25,6 +25,8 @@ public sealed record QuestScene(uint Quest, QuestStep Step, SniffEvent Trigger, 
 {
     /// <summary>Who takes part, of all the times</summary>
     public HashSet<string> Actors { get; } = [];
+    /// <summary>Who takes part the first time, the ones who speak before the others. Empty = nothing came of it</summary>
+    public IReadOnlyList<string> FirstActors { get; init; } = [];
     /// <summary>The packets of all the times</summary>
     public List<(int From, int To)> Ranges { get; } = [];
     public int Times => Ranges.Count;
@@ -172,7 +174,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         if (same == null)
         {
             var (from, to) = scene == null ? (trigger.TimeMs, trigger.TimeMs) : TimeOf(scene, trigger);
-            result.Add(same = new QuestScene(quest, step, trigger, from, to, why));
+            result.Add(same = new QuestScene(quest, step, trigger, from, to, why) { FirstActors = [.. scene?.Actors ?? []] });
         }
         if (!same.Ranges.Contains(range))
             same.Ranges.Add(range);

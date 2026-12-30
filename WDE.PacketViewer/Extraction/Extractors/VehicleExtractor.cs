@@ -43,6 +43,10 @@ public class VehicleExtractor : ISniffCandidateExtractor
         return vehicle.ToHexString();
     }
 
+    /// <summary>A spell of the player summons the vehicle, and its riders are there at once: they belong to it, and not to the player.</summary>
+    private static bool CameWithVehicle(SniffObjectInfo rider, SniffEventCollector sniff) => rider is { SummonedByPlayer: true, Spawned: true, RidesOn: { } on }
+        && sniff.Objects.TryGetValue(on, out var vehicle) && vehicle is { SummonedByPlayer: true, Spawned: true } && vehicle.FirstPacket == rider.FirstPacket;
+
     /// <summary>The next free seat.</summary>
     private const int AnySeat = -1;
 
@@ -66,8 +70,9 @@ public class VehicleExtractor : ISniffCandidateExtractor
             return;
         var vehicles = context.Sniffs.SelectMany(s => s.Objects).Where(o => o.Key.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
             .GroupBy(o => o.Key.Entry).ToDictionary(g => g.Key, g => g.Select(o => o.Key).Distinct().Count());
+        var together = context.Sniffs.SelectMany(s => s.Objects.Values.Where(o => CameWithVehicle(o, s))).ToHashSet();
         var riding = context.Sniffs.SelectMany(s => s.Objects.Values)
-            .Where(o => o is { RidesOn.Entry: not 0, SummonedByPlayer: false, Entry: not 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle })
+            .Where(o => o is { RidesOn.Entry: not 0, Entry: not 0, ObjectType: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } && (!o.SummonedByPlayer || together.Contains(o)))
             .GroupBy(o => o.RidesOn!.Value.Entry);
         var boarding = context.Sniffs.SelectMany(s => VehicleRiders.FindBoarding(s.Events, s.ObjectsByGuid())).ToHashSet();
         foreach (var group in riding)
@@ -77,7 +82,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
             if (database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var riders = group.Where(r => database.GetCachedCreatureTemplate(r.Entry) != null).ToList();
-            if (riders.Count == 0 || context.OnlyEntry is { } only && entry != only && riders.All(r => r.Entry != only) || context.PlayerSummons.Of(entry) != null)
+            if (riders.Count == 0 || context.OnlyEntry is { } only && entry != only && riders.All(r => r.Entry != only) || context.PlayerSummons.Of(entry) != null && !riders.Exists(together.Contains))
                 continue;
             var places = VehicleRiders.Find(riders.Select(r => new VehicleRiders.Sighting(VehicleOf(r), r.RideSeat, r.Entry)));
             var known = await accessories.GetRiders(entry);

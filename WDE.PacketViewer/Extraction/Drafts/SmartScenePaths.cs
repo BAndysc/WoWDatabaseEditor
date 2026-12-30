@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -27,6 +28,7 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
         foreach (var known in paths)
             if (known.Runs == step.Runs && known.Route.Points.SequenceEqual(route.Points))
                 return known.Path;
+        route = await WithSpeed(step, route);
         var path = await NextFree(step.Entry);
         paths.Add((route, step.Runs, path));
         drafts.AddRange(dialect.DraftPath(path, route, step.Runs));
@@ -38,10 +40,21 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
     /// <summary>One which nobody else uses: scripts start at its points.</summary>
     public async Task<SceneWay<SmartPathScript>> LongWayOf(SceneStep step, SceneRoute route)
     {
+        route = await WithSpeed(step, route);
         var path = await NextFree(step.Entry);
         var way = new SceneWay<SmartPathScript>(route, path, step.Time, step.Time + step.MovesMs);
         notes.Add(SceneWay.Describe(step, $"path {path}"));
         return way;
+    }
+
+    private async Task<SceneRoute> WithSpeed(SceneStep step, SceneRoute route)
+    {
+        var template = await database.GetCreatureTemplate(step.Entry);
+        route = route.For(template, step.Runs);
+        if (route.HasOwnSpeed)
+            notes.Add($"{step.Entry} goes {route.Speed:0.#} yd/s (packet {step.Packet}), and usually {PathTravel.SpeedOf(step.Runs, template):0.#} yd/s: " +
+                      (dialect.HasPathSpeeds ? "its path has the speed" : "the paths of this core have no speed, so it needs another speed in its template or an aura"));
+        return route;
     }
 
     /// <summary>All of its scripts are written.</summary>

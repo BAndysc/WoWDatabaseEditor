@@ -5,6 +5,7 @@ using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -136,6 +137,7 @@ internal sealed class SceneStepReader
         switch (endsAura ? SceneStepKind.RemoveAura : SceneBuilder.KindOf(e))
         {
             case null:
+            case SceneStepKind.Despawn when LeavesWithVehicle(e):
             case SceneStepKind.Turn when !Turns(e, actor):
             case SceneStepKind.Cast when !IsOwnCast(e, actor):
                 break;
@@ -152,6 +154,10 @@ internal sealed class SceneStepReader
                 break;
         }
     }
+
+    /// <summary>Riders which come with a vehicle go with it: only the vehicle needs a script for it.</summary>
+    private bool LeavesWithVehicle(SniffEvent e) => objects.GetValueOrDefault(e.Guid!)?.RidesOn is { } on && on.ToHexString() is var vehicle && actors.ContainsKey(vehicle)
+        && objects.GetValueOrDefault(vehicle)?.DespawnPacket == e.Packet;
 
     private void AddSpawn(SniffEvent e, ActorState actor)
     {
