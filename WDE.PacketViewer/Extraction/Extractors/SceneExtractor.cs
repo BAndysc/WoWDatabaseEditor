@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
@@ -30,21 +31,23 @@ public class SceneExtractor : ISniffCandidateExtractor
     private readonly ILinesOfOthersProvider? linesOfOthers;
     private readonly SceneStartReader starts;
     private readonly SilentAnswerReader silentAnswers;
+    private readonly SurrenderReader surrenders;
 
     public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers,
-        IEnumerable<IQuestSpellProvider> questSpells)
+        IEnumerable<IQuestSpellProvider> questSpells, IEnumerable<ISniffScriptReader> scripts)
     {
         this.spells = spells;
         this.database = database;
         starts = new SceneStartReader(database, spells);
         silentAnswers = new SilentAnswerReader(database, spells, questSpells.FirstOrDefault());
+        surrenders = new SurrenderReader(database, new CombatObserver(database, spells), scripts.FirstOrDefault());
         this.scriptUsage = scriptUsage.FirstOrDefault();
         this.linesOfOthers = linesOfOthers.FirstOrDefault();
     }
 
     public const string KindName = "scene";
     public string Kind => KindName;
-    public string Description => "Talks of creatures outside of combat, and what they cast without a word when the player does something: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
+    public string Description => "Talks of creatures outside of combat, and what they cast without a word when the player does something, and who gives up in a fight: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -102,6 +105,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             result.Add(suggestion);
         }
         result.AddRange(await silentAnswers.Find(context, token));
+        result.AddRange(await surrenders.Find(context, scenes, token));
 
         RandomOrder? OrderOf(SeenScene scene, uint entry)
         {

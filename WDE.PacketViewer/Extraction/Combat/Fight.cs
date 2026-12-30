@@ -80,6 +80,7 @@ public sealed class Fight
     public List<FightEmote> Emotes { get; } = new();
     /// <summary>Every time the player saw that it has less health than before.</summary>
     public List<FightHealth> Health { get; } = new();
+    public float? LastHealth => Health is [.., var last] ? last.Pct : null;
     /// <summary>When it saw a new enemy during the fight, the event of the aggro comes again then.</summary>
     public List<long> Reactions { get; } = new();
     /// <summary>When it began again right after its end, or the creature was no longer stunned. Nothing tells if the timers began again, too.</summary>

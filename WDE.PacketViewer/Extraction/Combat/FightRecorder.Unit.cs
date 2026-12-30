@@ -32,6 +32,11 @@ internal sealed partial class FightRecorder
         public long? ReactedAt;
         /// <summary>When a script changed what it is the last time.</summary>
         public long? ChangedAt;
+        public bool WasCharmed;
+        /// <summary>null = it is, or it never was.</summary>
+        public long? CharmedUntil;
+        /// <summary>It has the faction of who charmed it, and gets its own one back right after that.</summary>
+        public bool IsCharmed(long timeMs) => WasCharmed && !(timeMs - CharmedUntil > CharmEndsMs);
         /// <summary>The one before the first change, null = it did not change yet.</summary>
         public uint? FirstFaction;
         public FightEnablers.Pending Changes { get; } = new();

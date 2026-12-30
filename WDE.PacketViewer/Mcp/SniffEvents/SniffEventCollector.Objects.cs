@@ -274,11 +274,7 @@ public unsafe partial class SniffEventCollector
             GetObject(guid, basePacket).DeathPacket = basePacket.Number;
         }
         if (health > 0)
-        {
             GetObject(guid, basePacket).DeathPacket = null;
-            CorrectHealth(basePacket, guid, health, updated.Values.TryGetInt(UpdateFields.UnitMaxHealth, out var newMax) ? newMax
-                : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitMaxHealth, 0));
-        }
 
         if (IsCreature(guid) && updated.Values.TryGetGuid(UpdateFields.UnitTarget, out var target) && startTime is { } start)
             Melee.AddTarget(GetObject(guid, basePacket).Guid, Guid(target), (long)(basePacket.Time.ToDateTime() - start).TotalMilliseconds);
@@ -310,6 +306,9 @@ public unsafe partial class SniffEventCollector
         }
         if (IsChanged(in updated, UpdateFields.UnitDisplayId, out var display))
             Add(basePacket, SniffEventType.DisplayChanged, guid).Id = (uint)display;
+        if (health > 0)
+            CorrectHealth(basePacket, guid, health, updated.Values.TryGetInt(UpdateFields.UnitMaxHealth, out var newMax) ? newMax
+                : updateObjectFollower.GetIntOrDefault(guid, UpdateFields.UnitMaxHealth, 0));
     }
 
     /// <summary>What was not known before is a change.</summary>

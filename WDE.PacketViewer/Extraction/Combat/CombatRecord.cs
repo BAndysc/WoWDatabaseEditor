@@ -167,7 +167,8 @@ public sealed class CombatRecord
 /// <param name="Faction">the new one, null = the same as before</param>
 /// <param name="Guid">the creature</param>
 /// <param name="Yards">how far away the player was, null = not known. Nobody hears its line from far away</param>
-public readonly record struct Surrender(int Packet, int LastPacket, uint? Faction, string Guid, float? Yards = null);
+/// <param name="HealthPct">the last one of the fight, null = not known. It can get all of it back in the same moment</param>
+public readonly record struct Surrender(int Packet, int LastPacket, uint? Faction, string Guid, float? Yards = null, float? HealthPct = null);
 
 /// <param name="Spell">of the step</param>
 /// <param name="First">the spell of the answer</param>

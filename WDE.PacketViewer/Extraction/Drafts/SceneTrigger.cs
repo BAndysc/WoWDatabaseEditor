@@ -261,11 +261,17 @@ public sealed record SceneTrigger
                 break;
             if (e.Guid != mainActor)
                 continue;
+            if (change == null && fights && e.TimeMs >= start - MaxAnswerMs && (e.Type == SniffEventType.FactionChanged || e.Type == SniffEventType.UnitFlagsChanged && StopsAttacks(e)))
+                change = e;
+            // (more than before: it got all of it back)
+            if (change != null && e.HealthPct is { } left)
+            {
+                if (left > health)
+                    break;
+                return Surrender(change, left, LimitOf(left));
+            }
             if (e.HealthPct != null)
                 (health, healthAt) = (e.HealthPct, e.TimeMs);
-            // the health is told only with the next thing it does
-            if (change != null && e.HealthPct != null)
-                return Surrender(change, health!.Value, LimitOf(health.Value));
             switch (e.Type)
             {
                 case SniffEventType.CombatEnter:
@@ -273,9 +279,6 @@ public sealed record SceneTrigger
                     break;
                 case SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Spawn:
                     fights = false;
-                    break;
-                case SniffEventType.FactionChanged or SniffEventType.UnitFlagsChanged when fights && e.TimeMs >= start - MaxAnswerMs && (e.Type == SniffEventType.FactionChanged || StopsAttacks(e)):
-                    change ??= e;
                     break;
             }
         }

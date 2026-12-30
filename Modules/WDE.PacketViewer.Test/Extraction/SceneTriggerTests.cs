@@ -27,6 +27,7 @@ public class SceneTriggerTests
     [TestCase(9f, 0.4f, 1)]
     [TestCase(60f, 12f, 15)]
     [TestCase(9f, null, 1, Description = "the last hit came later")]
+    [TestCase(9f, 100f, 1, Description = "it gets all of its health back")]
     [TestCase(60f, 55f, null, Description = "it is not beaten")]
     [TestCase(60f, null, null)]
     public void WhoChangesTheFactionWithoutHealthGivesUp(float before, float? after, int? healthPct)
@@ -41,6 +42,21 @@ public class SceneTriggerTests
         ];
         var trigger = SceneTrigger.Find(events, bandit, new HashSet<string>(), 20110);
         Assert.That((trigger?.Kind, trigger?.HealthPct), Is.EqualTo((healthPct == null ? (SceneTriggerKind?)null : SceneTriggerKind.LowHealth, healthPct)));
+    }
+
+    [TestCase(42f, 4.6f, 5)]
+    [TestCase(42f, 38f, null)]
+    [TestCase(11.5f, 100f, 1, Description = "it got all of it back before the change")]
+    public void TheHealthOfTheChangeCounts(float before, float change, int? healthPct)
+    {
+        const string boss = "boss";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.CombatEnter, Guid = boss },
+            new SniffEvent { TimeMs = 5000, Type = SniffEventType.SpellCast, Guid = boss, Entry = 8, HealthPct = before },
+            new SniffEvent { TimeMs = 9000, Type = SniffEventType.FactionChanged, Guid = boss, Entry = 8, HealthPct = change }
+        ];
+        Assert.That(SceneTrigger.Find(events, boss, new HashSet<string>(), 9000)?.HealthPct, Is.EqualTo(healthPct));
     }
 
     [Test]

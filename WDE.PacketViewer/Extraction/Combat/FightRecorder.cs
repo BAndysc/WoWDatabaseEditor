@@ -38,6 +38,7 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
     private const int AnswerMs = 1000;
     /// <summary>From the start of such a cast to the despawn.</summary>
     public const int FarewellMs = 5000;
+    private const int CharmEndsMs = 1000;
     /// <summary>From the start of such a cast to the death.</summary>
     private const int LastCastMs = 500;
     /// <summary>The first update of the creature comes about 800 ms after its spawn.</summary>
@@ -135,14 +136,18 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             unit.FirstFaction ??= (uint?)e.OldValue;
         switch (e)
         {
+            case { Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved, Spell: { } aura } when spells.IsCharm(aura):
+                unit.CharmedUntil = e.Type == SniffEventType.AuraApplied ? null : e.TimeMs;
+                unit.WasCharmed = true;
+                break;
             case { Type: SniffEventType.FactionChanged, Id: { } changed } when unit.SpawnedAt is { } spawned && e.TimeMs - spawned <= ReadyMs:
                 RecordOf(entry).FactionsAfterSpawn.Add(new FactionAfterSpawn(e.Guid!, changed, (int)(e.TimeMs - spawned), e.Packet));
                 break;
-            case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e) && faction != unit.FirstFaction:
-                unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!, e.YardsToPlayer);
+            case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e) && faction != unit.FirstFaction && !unit.IsCharmed(e.TimeMs):
+                unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!, e.YardsToPlayer, unit.Fight!.LastHealth);
                 break;
             case { Type: SniffEventType.UnitFlagsChanged } when SceneTrigger.StopsAttacks(e) && IsInMiddleOfFight(unit, e) && unit.Fight!.Health is [.., { Pct: <= SceneTrigger.BeatenHealth }]:
-                unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!, e.YardsToPlayer);
+                unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!, e.YardsToPlayer, unit.Fight.LastHealth);
                 break;
             case { Type: SniffEventType.FactionChanged, Id: { } fighting } when unit.Fight is { StartMs: { } start } && e.TimeMs - start <= OpeningMs:
                 RecordOf(entry).FactionsOfFights.Add(fighting);

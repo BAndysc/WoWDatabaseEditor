@@ -68,6 +68,9 @@ public unsafe partial class SniffEventCollector
     private void AddChange(PacketBase basePacket, SniffEventType type, UniversalGuid guid, long value, long? before)
     {
         var e = AddWithDistance(basePacket, type, guid);
+        // (who gives up does it because of its health)
+        if (IsInCombat(guid) == true)
+            e.HealthPct = HealthOf(guid);
         e.Id = (uint)value;
         e.OldValue = before;
     }

@@ -493,6 +493,22 @@ public class CombatObserverTests
         Assert.That(Observe().Surrenders, Is.EqualTo(Enumerable.Repeat(new Surrender(1, 2, friendly, "a"), surrenders)));
     }
 
+    [Test]
+    public void WhoIsCharmedDoesNotGiveUp()
+    {
+        const uint charm = 52488;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(charm).Returns(true);
+        spells.GetSpellEffectsCount(charm).Returns(1);
+        spells.GetSpellAuraType(charm, 0).Returns(SpellAuraType.ModCharm);
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.AuraApplied, 20000, charm);
+        Add(SniffEventType.FactionChanged, 20500);
+        sniff.Events[^1].Id = 1610;
+        Add(SniffEventType.Despawn, 26000);
+        Assert.That(Observe(spells).Surrenders, Is.Empty);
+    }
+
     [TestCase(200, 0, Description = "other fights begin with the faction")]
     [TestCase(null, 1)]
     public void TheFactionOfAFightIsNoSurrender(int? inOtherFight, int surrenders)
