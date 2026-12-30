@@ -198,8 +198,9 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
     {
         if (findings.Count == 1)
             return findings[0];
-        // "can appear at the spawn 5 of Wolf (7) (1 2 3, map 0)": only the spawns differ
-        if (findings.All(f => Place().IsMatch(f)) && findings.Select(WithoutPlace).Distinct().ToList() is [var same])
+        // "can appear at the spawn 5 of Wolf (7) (1 2 3, map 0)": what they have in common does not tell whose spawns it are
+        var arePlaces = findings.All(f => Place().IsMatch(f));
+        if (arePlaces && findings.Select(WithoutPlace).Distinct().ToList() is [var same])
             return same;
         // "is not in the database (1 2 3)" and "... (4 5 6)": what they have in common says enough
         var common = findings[0].Length;
@@ -215,7 +216,7 @@ public partial class SniffSuggestionGroup : SniffSuggestionRow
             start = start[..Math.Max(space, 0)];
         start = start.TrimEnd(' ', ',', '(', ':');
         const int enough = 10;
-        if (start.Length >= enough)
+        if (!arePlaces && start.Length >= enough)
             return start;
         // "aura 5, 8 spawns" says "aura 5" already
         var different = findings.Where(f => !findings.Any(other => other.StartsWith(f + ", ", StringComparison.Ordinal))).ToList();

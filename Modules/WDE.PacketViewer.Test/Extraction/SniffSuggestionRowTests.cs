@@ -63,11 +63,12 @@ public class SniffSuggestionRowTests
         Assert.That((items[1].Name, items[1].Detail), Is.EqualTo(("guid 8", "emote 10")));
     }
 
-    [Test]
-    public void SpawnsWhichShareSpotsWithTheSameOneAreNamed()
+    [TestCase("Wolf (7)", "Wolf (7)", "can appear at the spawn … of Wolf (7)")]
+    [TestCase("Wolf (7)", "Bear (8)", "can appear at the spawn 5 of Wolf (7) (1 2 3, map 0) / can appear at the spawn 8 of Bear (8) (17 2 3, map 0)")]
+    public void InAGroupItIsToldWhoseSpotsTheyShare(string first, string second, string expected)
     {
-        var items = new[] { Row("Kobold (6) can appear at the spawn 5 of Wolf (7) (1 2 3, map 0)", 6), Row("Kobold (6) can appear at the spawn 8 of Wolf (7) (17 2 3, map 0)", 6) };
-        Assert.That(new SniffSuggestionGroup(Category, items).Detail, Is.EqualTo("can appear at the spawn … of Wolf (7)"));
+        var items = new[] { Row($"Kobold (6) can appear at the spawn 5 of {first} (1 2 3, map 0)", 6), Row($"Kobold (6) can appear at the spawn 8 of {second} (17 2 3, map 0)", 6) };
+        Assert.That(new SniffSuggestionGroup(Category, items).Detail, Is.EqualTo(expected));
     }
 
     [Test]
