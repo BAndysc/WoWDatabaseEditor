@@ -32,6 +32,18 @@ public class WanderShapeTests
     [Test]
     public void ALongWayWithNewPlacesIsAPath() => Assert.IsFalse(NeverReturns([.. Enumerable.Range(0, 12).Select(i => (i * 10f, i % 2 * 5f))]));
 
+    [TestCase(0f, 0f, true)]
+    [TestCase(0f, 1f, false, Description = "another direction each time: only one place is left, which can be the home")]
+    [TestCase(null, null, false, Description = "it never turns at the end")]
+    public void WhoLooksTheSameWayAtTheSamePlacesWorksThere(float? first, float? again, bool isRound)
+    {
+        var paths = PathsOf([(0, 0), (5, 5), (9, 1), (3, 8), (5, 5), (9, 1)]);
+        paths[0].Segments[0].FinalOrientation = first;
+        paths[3].Segments[0].FinalOrientation = again;
+        paths[1].Segments[0].FinalOrientation = paths[4].Segments[0].FinalOrientation = first == null ? null : 2;
+        Assert.That(WanderShape.TurnsAtPlaces(paths), Is.EqualTo(isRound));
+    }
+
     private static IWaypointProcessor.Path[] PathsOf((float x, float y)[] stops)
     {
         return [.. stops.Zip(stops.Skip(1)).Select(way =>

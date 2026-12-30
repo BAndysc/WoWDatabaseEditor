@@ -452,6 +452,8 @@ namespace WDE.PacketViewer.Processing.Processors
                 if (ReturnsToTheSamePlaces(state.Paths.Where(p => p.Segments.Count > 0 && p.Segments[^1].Waypoints.Count > 0)
                         .Select(p => p.Segments[^1].Waypoints[^1]).Select(p => new Vector2(p.X, p.Y)).ToList()))
                     return 0;
+                if (WanderShape.TurnsAtPlaces(state.Paths))
+                    return 0;
 
                 Vector2 prevPoint = Vector2.Zero;
                 Vector2 thisPoint = Vector2.Zero;

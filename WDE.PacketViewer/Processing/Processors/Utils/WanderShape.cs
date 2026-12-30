@@ -73,6 +73,33 @@ public static class WanderShape
         static bool IsSame(Vector2 a, Vector2 b) => Vector2.DistanceSquared(a, b) < SamePlaceYards * SamePlaceYards;
     }
 
+    /// <summary>One of them can be the home, to which everybody comes back after a fight.</summary>
+    private const int LeastFacedPlaces = 2;
+    /// <summary>In radians.</summary>
+    private const float SameFacing = 0.01f;
+
+    /// <summary>It comes to the same places again and looks into the same direction there: that is a round, random movement has no facing at the end.</summary>
+    public static bool TurnsAtPlaces(IReadOnlyList<IWaypointProcessor.Path> paths)
+    {
+        var seen = new List<(Vector2 Place, float Facing)>();
+        var again = new List<(Vector2 Place, float Facing)>();
+        foreach (var path in paths)
+        foreach (var segment in path.Segments)
+        {
+            if (segment is not { FinalOrientation: { } facing, Waypoints: [.., var last] })
+                continue;
+            var stop = (Place: ToVector(last), Facing: facing);
+            if (!seen.Exists(IsSame))
+                seen.Add(stop);
+            else if (!again.Exists(IsSame))
+                again.Add(stop);
+
+            bool IsSame((Vector2 Place, float Facing) other) => Vector2.DistanceSquared(other.Place, stop.Place) < SamePlaceYards * SamePlaceYards &&
+                MathF.Abs(MathF.IEEERemainder(other.Facing - stop.Facing, MathF.Tau)) < SameFacing;
+        }
+        return again.Count >= LeastFacedPlaces;
+    }
+
     private static bool IsSmall(float area, float walked) => area <= MaxArea && area < walked * MaxAreaPart;
 
     private static Vector2 ToVector(Vec3 v) => new(v.X, v.Y);
