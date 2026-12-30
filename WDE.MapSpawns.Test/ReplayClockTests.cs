@@ -10,9 +10,9 @@ public class ReplayClockTests
 {
     private const long End = 60000;
 
-    private static ReplayClock PlayingClock(float speed = 1)
+    private static ReplayClock PlayingClock(float speed = 1, long begin = 0, long end = End)
     {
-        var clock = ReplayClock.Create();
+        var clock = ReplayClock.Create(begin, end);
         clock.SetPlaying(true);
         clock.SetSpeed(speed);
         clock.BeginUpdate(true);
@@ -25,41 +25,53 @@ public class ReplayClockTests
     {
         var clock = PlayingClock(0.25f);
         for (int i = 0; i < 1000; ++i)
-            clock.Advance(1.5f, End);
+            clock.Advance(1.5f);
         Assert.AreEqual(375, clock.Time);
     }
 
     [Test]
     public void AReplayOfNothingStandsAtItsStart()
     {
-        var clock = PlayingClock();
-        clock.Advance(500, 0);
+        var clock = PlayingClock(end: 0);
+        clock.Advance(500);
         Assert.AreEqual(0, clock.Time);
         // a length which makes no sense must not throw: it stopped the whole view
-        clock.Advance(500, -1000);
+        clock = PlayingClock(end: -1000);
+        clock.Advance(500);
         Assert.AreEqual(0, clock.Time);
-        clock.Seek(3000, -1000);
+        clock.Seek(3000);
         Assert.AreEqual(0, clock.Time);
+    }
+
+    [Test]
+    public void APartOfTheSniffBeginsWhereItDoes()
+    {
+        var clock = PlayingClock(begin: 20000, end: 30000);
+        Assert.AreEqual(20000, clock.Time);
+        clock.Seek(0);
+        Assert.AreEqual(20000, clock.Time);
+        clock.Advance(50000);
+        Assert.AreEqual(30000, clock.Time);
     }
 
     [Test]
     public void StaysInsideTheReplay()
     {
         var clock = PlayingClock(8);
-        clock.Advance(100000, End);
+        clock.Advance(100000);
         Assert.AreEqual(End, clock.Time);
         clock.SetSpeed(-8);
-        clock.Advance(100000, End);
+        clock.Advance(100000);
         Assert.AreEqual(0, clock.Time);
-        clock.Seek(End + 5, End);
+        clock.Seek(End + 5);
         Assert.AreEqual(End, clock.Time);
     }
 
     [Test]
     public void PausedClockStands()
     {
-        var clock = ReplayClock.Create();
-        clock.Advance(100, End);
+        var clock = ReplayClock.Create(0, End);
+        clock.Advance(100);
         Assert.AreEqual(0, clock.Time);
     }
 
@@ -68,7 +80,7 @@ public class ReplayClockTests
     public void SteadyOnlyInSmallSteps(float delta, bool steady)
     {
         var clock = PlayingClock();
-        clock.Advance(delta, End);
+        clock.Advance(delta);
         clock.BeginUpdate(true);
         Assert.AreEqual(steady, clock.Steady);
     }
@@ -77,15 +89,15 @@ public class ReplayClockTests
     public void NotSteadyBackwardsOrOnAnotherMap()
     {
         var clock = PlayingClock();
-        clock.Seek(1000, End);
+        clock.Seek(1000);
         clock.EndUpdate();
         clock.SetSpeed(-1);
-        clock.Advance(16, End);
+        clock.Advance(16);
         clock.BeginUpdate(true);
         Assert.IsFalse(clock.Steady);
 
         clock = PlayingClock();
-        clock.Advance(16, End);
+        clock.Advance(16);
         clock.BeginUpdate(false);
         Assert.IsFalse(clock.Steady);
     }
@@ -94,9 +106,9 @@ public class ReplayClockTests
     public void SeekIsAJumpUntilItIsShown()
     {
         var clock = PlayingClock();
-        clock.Seek(0, End);
+        clock.Seek(0);
         Assert.IsFalse(clock.Jumped); // it is there already
-        clock.Seek(500, End);
+        clock.Seek(500);
         Assert.IsTrue(clock.Jumped);
         clock.BeginUpdate(true);
         clock.EndUpdate();

@@ -136,7 +136,7 @@ public class SniffGameModule : IGameModule
         pathsWindow.Update();
         selectedPath.Update(selection.Selected);
 
-        scene.Clock.Advance(delta, scene.Replay.MaxMilliseconds);
+        scene.Clock.Advance(delta);
         camera.Update(delta);
         visibilityRing.Update();
         dayTime.Update();
@@ -283,7 +283,7 @@ public class SniffGameModule : IGameModule
             return;
 
         ref var clock = ref scene.Clock;
-        clock.Seek(moment.Time, scene.Replay.MaxMilliseconds);
+        clock.Seek(moment.Time);
         clock.SetPlaying(false); // or the moment is over before it is seen
 
         var index = moment.Actor is { } actor && actor != scene.Replay.PlayerGuid ? scene.IndexOf(actor) : -1;
@@ -306,11 +306,11 @@ public class SniffGameModule : IGameModule
                 continue; // timed out
             ref var clock = ref scene.Clock;
             if (request.SeekSeconds is { } seconds)
-                clock.Seek((long)(seconds * 1000), scene.Replay.MaxMilliseconds);
+                clock.Seek((long)(seconds * 1000));
             if (request.ToNextEvent && timeline.FindNext(clock.Time) is { } next)
-                clock.Seek(next, scene.Replay.MaxMilliseconds);
+                clock.Seek(next);
             if (request.ToPreviousEvent && timeline.FindPrevious(clock.Time) is { } previous)
-                clock.Seek(previous, scene.Replay.MaxMilliseconds);
+                clock.Seek(previous);
             if (request.Speed is { } speed && speed != 0)
                 clock.SetSpeed(speed);
             if (request.Playing is { } playing)

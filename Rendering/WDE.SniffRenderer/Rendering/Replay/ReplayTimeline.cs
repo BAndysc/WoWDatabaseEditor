@@ -72,9 +72,9 @@ public sealed class ReplayTimeline
     }
 
     /// <summary>Marks the events on the bar of the slider which was drawn last.</summary>
-    public void DrawMarks(long end)
+    public void DrawMarks(long begin, long end)
     {
-        if (end <= 0)
+        if (end <= begin)
             return;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
@@ -82,16 +82,16 @@ public sealed class ReplayTimeline
         float padding = ImGui.GetStyle().GrabMinSize * 0.5f;
         float left = min.X + padding, width = max.X - min.X - 2 * padding;
         var drawList = ImGui.GetWindowDrawList();
-        DrawMarks(drawList, textTimes, end, left, width, max.Y, (max.Y - min.Y) * TextMarkHeight, TextColor);
-        DrawMarks(drawList, questTimes, end, left, width, max.Y, (max.Y - min.Y) * QuestMarkHeight, QuestColor);
+        DrawMarks(drawList, textTimes, begin, end, left, width, max.Y, (max.Y - min.Y) * TextMarkHeight, TextColor);
+        DrawMarks(drawList, questTimes, begin, end, left, width, max.Y, (max.Y - min.Y) * QuestMarkHeight, QuestColor);
     }
 
-    private static void DrawMarks(ImDrawListPtr drawList, long[] times, long end, float left, float width, float bottom, float height, uint color)
+    private static void DrawMarks(ImDrawListPtr drawList, long[] times, long begin, long end, float left, float width, float bottom, float height, uint color)
     {
         float last = float.NegativeInfinity;
         foreach (var time in times)
         {
-            float x = MathF.Round(left + width * time / end);
+            float x = MathF.Round(left + width * (time - begin) / (end - begin));
             if (x == last)
                 continue; // many in one pixel
             last = x;

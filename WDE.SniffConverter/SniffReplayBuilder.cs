@@ -29,6 +29,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private SniffReplay reply = new();
     private readonly SniffSpellCastBuilder spellCasts = new();
     private readonly SniffSpellAreaBuilder spellAreas = new();
+    // only a part of the sniff is replayed: who is in it, and is the packet which is read now in it
+    private readonly SniffReplayActors actors = new();
+    private bool hasOtherPackets;
+    private bool isInReplay;
 
     public SniffReplayBuilder(IAuraSlotTracker auraSlotTracker,
         IDbcSpellService spellService,
@@ -45,7 +49,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     /// Finalizes the replay (folds in the chained waypoint-processor movement segmentation) and
     /// returns the built model. Call once after all packets have been processed.
     /// </summary>
-    public SniffReplay BuildReplay()
+    /// <param name="isHidden">Of the replay of a part: whom it leaves out on purpose, even when others deal with them</param>
+    public SniffReplay BuildReplay(Func<UniversalGuid, bool>? isHidden = null)
     {
         // who still goes round when the sniff ends
         while (rounds.Count > 0)
@@ -55,6 +60,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             EndRounds(any.Current, reply.MaxMilliseconds);
         }
         FindUnknownLooks();
+        if (hasOtherPackets)
+            actors.RemoveOthers(reply, isHidden);
         reply.Movements = waypointProcessor.State;
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
         FindChannelTargets();
@@ -73,6 +80,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     private bool TryGetObject(UniversalGuid guid, [NotNullWhen(true)] out SniffObject? sniffObject)
     {
+        if (isInReplay)
+            actors.Add(guid); // known or not: they can be shown later
         if (reply.AllObjects.TryGetValue(guid, out sniffObject))
             return true;
         sniffObject = null;
@@ -81,6 +90,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     private SniffObject GetOrCreateObject(UniversalGuid guid)
     {
+        if (isInReplay)
+            actors.Add(guid);
         if (!reply.AllObjects.TryGetValue(guid, out var sniffObject))
         {
             sniffObject = new SniffObject();
@@ -134,8 +145,19 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
     }
 
-    public override bool Process(ref readonly PacketHolder packet)
+    /// <summary>A packet which is not in the replayed part of the sniff. It says how somebody looks, where they are, on
+    /// what they ride: that is true in the part too. What it tells to happen is not replayed.</summary>
+    public void ProcessOther(ref readonly PacketHolder packet)
     {
+        hasOtherPackets = true;
+        Read(in packet, false);
+    }
+
+    public override bool Process(ref readonly PacketHolder packet) => Read(in packet, true);
+
+    private bool Read(ref readonly PacketHolder packet, bool inReplay)
+    {
+        isInReplay = inReplay;
         auraSlotTracker.Process(in packet);
         waypointProcessor.Process(in packet);
         if (startTime == default)
@@ -143,12 +165,42 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             reply.StartTime = startTime = packet.BaseData.Time.ToDateTime();
         }
         var time = (long)(packet.BaseData.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (!inReplay)
+            return !IsHappening(packet.KindCase) && base.Process(in packet);
+        if (reply.PacketId.Count == 0)
+            reply.BeginMilliseconds = Math.Max(0, time);
         reply.PacketId.Add(time, packet.BaseData.Number);
         // never back: a packet with a time before the first one (a sniff which was cut, or not understood) made
         // the replay end before it started
         reply.MaxMilliseconds = Math.Max(reply.MaxMilliseconds, time);
         return base.Process(in packet);
     }
+
+    /// <summary>Does the packet tell of something which happens at a moment, and not of how something is from then on?</summary>
+    private static bool IsHappening(PacketHolder.KindOneofCase kind) => kind is
+        PacketHolder.KindOneofCase.Chat or
+        PacketHolder.KindOneofCase.Emote or
+        PacketHolder.KindOneofCase.SpellStart or
+        PacketHolder.KindOneofCase.SpellGo or
+        PacketHolder.KindOneofCase.SpellFailure or
+        PacketHolder.KindOneofCase.SpellCastFailed or
+        PacketHolder.KindOneofCase.SpellCombatLog or
+        PacketHolder.KindOneofCase.PlaySpellVisual or
+        PacketHolder.KindOneofCase.PlaySpellVisualKit or
+        PacketHolder.KindOneofCase.OneShotAnimKit or
+        PacketHolder.KindOneofCase.GameObjectCustomAnim or
+        PacketHolder.KindOneofCase.GameObjectAnimKit or
+        PacketHolder.KindOneofCase.AttackerStateUpdate or
+        PacketHolder.KindOneofCase.GossipSelect or
+        PacketHolder.KindOneofCase.SpellClick or
+        PacketHolder.KindOneofCase.LootResponse or
+        PacketHolder.KindOneofCase.ClientUseItem or
+        PacketHolder.KindOneofCase.ClientUseGameObject or
+        PacketHolder.KindOneofCase.QuestGiverAcceptQuest or
+        PacketHolder.KindOneofCase.QuestGiverQuestComplete or
+        PacketHolder.KindOneofCase.QuestComplete or
+        PacketHolder.KindOneofCase.QuestFailed or
+        PacketHolder.KindOneofCase.QuestAddKillCredit;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientMove packet)
     {
@@ -403,7 +455,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
                         obj.VirtualItems.ReplaceAllBefore(time, 0, obj.VirtualItems.LastValue);
                 }
             }
-            else if (SniffSpellAreaBuilder.IsArea(create.Guid) && create.Stationary != null)
+            else if (isInReplay && SniffSpellAreaBuilder.IsArea(create.Guid) && create.Stationary != null)
                 spellAreas.Create(time, create.Guid, create.Stationary->Position.ToVector3(), create.Stationary->Orientation, create.Values);
         }
 
@@ -530,6 +582,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         obj.SheathState.Add(time, 0);
         obj.Mount.Add(time, default);
         obj.IsInCombat.Add(time, false);
+        obj.FeignsDeath.Add(time, false);
         obj.IsCastingSpell.Add(time, false);
         obj.ChannelSpell.Add(time, 0);
         obj.MoveSpeed.Add(time, 0);
@@ -637,6 +690,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         {
             obj.IsInCombat.Add(time, (unitFlags & (int)GameDefines.UnitFlags.InCombat) != 0);
         }
+        if (values.TryGetInt(UpdateFields.UnitFlags2, out var unitFlags2))
+            obj.FeignsDeath.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.FeignDeath) != 0);
         if (values.TryGetChannelSpell(out var channelSpell))
             obj.ChannelSpell.Add(time, channelSpell);
         UpdateChannel(time, unitGuid, obj, values);
@@ -738,6 +793,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var hitTargets = packet.Data->HitTargets.Count == 0 ? Array.Empty<UniversalGuid>() : packet.Data->HitTargets.AsSpan().ToArray();
         var cast = spellCasts.Go(time, packet.Data->Caster, packet.Data->Spell, packet.Data->TargetUnit,
             packet.Data->DstLocation != null ? packet.Data->DstLocation->ToVector3() : null, hitTargets);
+        actors.Add(hitTargets);
+        actors.Add(packet.Data->TargetUnit);
         cast.MissileTravelTime = packet.Data->MissileTravelTime ?? 0;
         cast.MissilePitch = packet.Data->MissilePitch ?? 0;
         obj.IsCastingSpell.Add(time, false);
@@ -760,10 +817,23 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
         if (!TryGetObject(packet.Mover, out var obj))
         {
-            // (on a vehicle the place is not told in the world)
-            if (!IsCreature(packet.Mover.Type) || packet.TransportGuid.Type is UniversalHighGuid.Vehicle || !SniffObject.IsPlace(packet.Position.ToVector3()))
+            bool isPlayer = packet.Mover.Type is UniversalHighGuid.Player;
+            if (!isPlayer && !IsCreature(packet.Mover.Type))
+                return false;
+            // on a vehicle the place is not told in the world: they are where it is
+            Vector3 seenAt;
+            if (packet.TransportGuid.Type is not UniversalHighGuid.Vehicle)
+                seenAt = packet.Position.ToVector3();
+            else if (TryGetObject(packet.TransportGuid, out var vehicle) && vehicle.Position.Count > 0)
+                seenAt = vehicle.Position.GetValueAt(time);
+            else
+                return false;
+            if (!SniffObject.IsPlace(seenAt))
                 return false;
             obj = AddSeenBefore(packet.Mover, time);
+            if (isPlayer)
+                obj.Model.Add(obj.Exists.FirstTimestamp!.Value, UnknownPlayerModel);
+            obj.AddPosition(time, seenAt);
         }
         EndRounds(obj, time);
 
@@ -1124,11 +1194,6 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
         foreach (ref var update in packet.Updates.AsSpan())
         {
-            if (!update.Remove && update.Spell is 29266 or 58951 /* permanent feign death */)
-            {
-                obj.StandState.Add(time, 7 /* dead */);
-            }
-
             var spellId = update.Remove ? (auraSlotTracker.GetSpellForAuraSlot(packet.Unit, update.Slot) ?? 0) : update.Spell;
             if (spellId != 0)
             {
@@ -1287,7 +1352,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellClick packet)
     {
-        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        actors.Add(packet.Target);
         return base.Process(in basePacket, in packet);
     }
 
@@ -1356,6 +1421,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (packet.GameObject.IsEmpty())
             return base.Process(in basePacket, in packet); // not a use: older parsers gave this for what the server says of a gameobject
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        actors.Add(packet.GameObject);
         reply.PlayerUpdates.AddEvent(time, PlayerUpdate.UseGameObject(basePacket.Number, packet.GameObject));
         return base.Process(in basePacket, in packet);
     }

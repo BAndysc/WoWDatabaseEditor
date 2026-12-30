@@ -96,7 +96,11 @@ internal sealed unsafe class SniffPackets
         return read;
     }
 
-    public SniffReplay Build()
+    /// <summary>The replay of all packets</summary>
+    public SniffReplay Build() => Build(static _ => true);
+
+    /// <summary>The replay of the packets of these numbers, as when the others are filtered out</summary>
+    public SniffReplay Build(Func<int, bool> isInReplay, Func<UniversalGuid, bool>? isHidden = null)
     {
         var read = Read();
         var paths = Substitute.For<IWaypointProcessor>();
@@ -105,7 +109,12 @@ internal sealed unsafe class SniffPackets
             Substitute.For<ICachedDatabaseProvider>(), paths);
         builder.Initialize(0);
         foreach (ref var packet in read.Packets_.AsSpan())
-            builder.Process(in packet);
-        return builder.BuildReplay();
+        {
+            if (isInReplay(packet.BaseData.Number))
+                builder.Process(in packet);
+            else
+                builder.ProcessOther(in packet);
+        }
+        return builder.BuildReplay(isHidden);
     }
 }

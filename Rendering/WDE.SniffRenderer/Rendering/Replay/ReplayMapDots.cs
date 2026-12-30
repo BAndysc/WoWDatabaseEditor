@@ -65,7 +65,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
             return false;
         var obj = scene.GetObject(index);
         if (!hoveredObjectIsSeen && obj.Exists.FirstTimestamp is { } first)
-            scene.Clock.Seek(first, scene.Replay.MaxMilliseconds);
+            scene.Clock.Seek(first);
         // it would take the camera back at once
         if (index != scene.IndexOf(scene.Replay.PlayerGuid))
             camera.FollowsPlayer = false;

@@ -7,6 +7,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Processing;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.ViewModels;
+using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
 
@@ -16,7 +17,7 @@ namespace WDE.SniffRenderer.Rendering;
 /// 3D document. All the proto->model conversion lives in the base class; only the UI hand-off is here.
 /// </summary>
 [AutoRegister]
-public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper
+public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnfilteredPacketProcessor
 {
     private readonly IContainerProvider containerProvider;
     private readonly IParameterFactory parameterFactory;
@@ -42,9 +43,14 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper
                         replay.LootNames[(item.Item, item.IsCurrency)] = name.Name;
     }
 
+    /// <summary>What the filter of the sniff leaves out is not replayed, but it tells how those who are replayed look,
+    /// where they are and on what they ride.</summary>
+    public void ProcessUnfiltered(ref PacketHolder unfiltered) => ProcessOther(in unfiltered);
+
     public Task<IDocument> Generate(PacketDocumentViewModel? packetDocumentViewModel)
     {
-        var reply = BuildReplay();
+        var filter = packetDocumentViewModel is { DisableFilters: false } ? packetDocumentViewModel.FilterData : null;
+        var reply = BuildReplay(guid => filter?.ExcludedEntries?.Contains(guid.Entry) == true || filter?.ExcludedGuids?.Contains(guid) == true);
         FindLootNames(reply);
         return Task.FromResult<IDocument>(containerProvider.Resolve<FakeSniffDocumentViewModel>((typeof(SniffReplay), reply), (typeof(PacketDocumentViewModel), packetDocumentViewModel)));
     }

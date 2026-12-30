@@ -84,14 +84,13 @@ public sealed class ReplayWindow
 
         // transport: to the start, 5 s back, play/pause, 5 s forward
         ref var clock = ref scene.Clock;
-        long end = replay.MaxMilliseconds;
         if (ImGui.Button($"{TheEngine.Lucide.SkipBack}##toStart"))
-            clock.Seek(0, end);
+            clock.Seek(clock.Begin);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("To the start"u8);
         ImGui.SameLine();
         if (ImGui.Button($"{TheEngine.Lucide.Rewind}##back5"))
-            clock.Seek(clock.Time - 5000, end);
+            clock.Seek(clock.Time - 5000);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("5 s back"u8);
         ImGui.SameLine();
@@ -99,12 +98,12 @@ public sealed class ReplayWindow
             clock.SetPlaying(!clock.Playing);
         ImGui.SameLine();
         if (ImGui.Button($"{TheEngine.Lucide.FastForward}##fwd5"))
-            clock.Seek(clock.Time + 5000, end);
+            clock.Seek(clock.Time + 5000);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("5 s forward"u8);
         ImGui.SameLine();
         var ts = TimeSpan.FromMilliseconds(clock.Time);
-        var total = TimeSpan.FromMilliseconds(replay.MaxMilliseconds);
+        var total = TimeSpan.FromMilliseconds(clock.End);
         ImGui.AlignTextToFramePadding();
         ImGuiEx.Text($"{ts:hh\\:mm\\:ss\\.fff}");
         ImGui.SameLine();
@@ -113,21 +112,21 @@ public sealed class ReplayWindow
         // the timeline, full width
         int v = (int)clock.Time;
         ImGui.SetNextItemWidth(-1);
-        ImGui.SliderInt("##timeline"u8, ref v, 0, (int)replay.MaxMilliseconds, " "u8); // no number on the bar
-        timeline.DrawMarks(end);
+        ImGui.SliderInt("##timeline"u8, ref v, (int)clock.Begin, (int)clock.End, " "u8); // no number on the bar
+        timeline.DrawMarks(clock.Begin, clock.End);
         if (v != (int)clock.Time)
-            clock.Seek(v, end);
+            clock.Seek(v);
 
         // to the events which are marked on the timeline
         if (!timeline.IsEmpty)
         {
             if (ImGui.Button($"{TheEngine.Lucide.ChevronFirst}##previousEvent") && timeline.FindPrevious(clock.Time) is { } previous)
-                clock.Seek(previous, end);
+                clock.Seek(previous);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("To the previous quest event or text"u8);
             ImGui.SameLine();
             if (ImGui.Button($"{TheEngine.Lucide.ChevronLast}##nextEvent") && timeline.FindNext(clock.Time) is { } next)
-                clock.Seek(next, end);
+                clock.Seek(next);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("To the next quest event or text"u8);
             ImGui.SameLine();
@@ -577,6 +576,8 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Animation: {scene.Get<ReplayAnimation>(index).Current}");
         if (obj.IsDead.GetValueAt(time))
             ImGui.TextUnformatted("Dead"u8);
+        else if (obj.FeignsDeath.GetValueAt(time))
+            ImGui.TextUnformatted("Feigns death"u8);
         else if (obj.IsInCombat.GetValueAt(time))
             ImGui.TextUnformatted("In combat"u8);
         long maxHealth = obj.MaxHealth.GetValueAt(time);

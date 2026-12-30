@@ -112,7 +112,7 @@ public sealed class ReplayScene : IDisposable
         creatures = CreateGroup("Creatures");
         players = CreateGroup("Players");
         gameObjects = CreateGroup("Gameobjects");
-        Clock = ReplayClock.Create();
+        Clock = ReplayClock.Create(replay.BeginMilliseconds, replay.MaxMilliseconds);
         unitArchetype = entityManager.NewArchetype()
             .WithComponentData<ReplayObject>()
             .WithComponentData<ReplayPlacement>()

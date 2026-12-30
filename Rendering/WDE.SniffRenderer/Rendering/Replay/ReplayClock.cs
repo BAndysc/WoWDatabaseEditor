@@ -11,8 +11,10 @@ public struct ReplayClock : IComponentData
     // things which happened in a longer step than this are not shown
     private const long MaxSteadyStepMs = 2000;
 
-    /// <summary>Milliseconds since the start</summary>
+    /// <summary>Milliseconds since the start of the sniff</summary>
     public long Time;
+    /// <summary>The part of the sniff which is replayed</summary>
+    public long Begin, End;
     /// <summary>What the replayed objects show, -1 = nothing yet</summary>
     public long ShownTime;
     public float Speed;
@@ -25,13 +27,16 @@ public struct ReplayClock : IComponentData
     public bool Refresh;
     private float leftover;
 
-    public static ReplayClock Create() => new() { ShownTime = -1, Speed = 1 };
+    /// <param name="begin">where the replay begins, it stands there</param>
+    /// <param name="end">where it ends</param>
+    public static ReplayClock Create(long begin, long end) =>
+        new() { Time = begin, Begin = begin, End = Math.Max(begin, end), ShownTime = -1, Speed = 1 }; // a replay of nothing has no length
 
     public readonly bool TimeChanged => Time != ShownTime;
 
-    public void Seek(long time, long end)
+    public void Seek(long time)
     {
-        time = Math.Clamp(time, 0, Math.Max(0, end));
+        time = Math.Clamp(time, Begin, End);
         if (time == Time)
             return;
         Time = time;
@@ -54,7 +59,7 @@ public struct ReplayClock : IComponentData
         Playing = playing;
     }
 
-    public void Advance(float deltaMs, long end)
+    public void Advance(float deltaMs)
     {
         if (!Playing)
             return;
@@ -62,7 +67,7 @@ public struct ReplayClock : IComponentData
         float step = Speed * deltaMs + leftover;
         long whole = (long)step;
         leftover = step - whole;
-        Time = Math.Clamp(Time + whole, 0, Math.Max(0, end)); // a replay of nothing has no length
+        Time = Math.Clamp(Time + whole, Begin, End);
     }
 
     /// <summary>To call before the objects are updated to the current time</summary>

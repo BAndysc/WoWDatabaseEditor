@@ -277,6 +277,94 @@ public class SniffReplayBuilderTests
         Assert.That(obj.Position.GetValueAt(9500), Is.EqualTo(new Vector3(152, 100, 10)));
     }
 
+    private static Written.PacketMonsterMove GetsOn(Written.UniversalGuid rider, Written.UniversalGuid vehicle, int seat)
+    {
+        var move = new Written.PacketMonsterMove
+        {
+            Mover = rider, Position = SniffPackets.Point(0, 1, 2), MoveTime = 500,
+            Flags = Written.UniversalSplineFlag.TransportEnter, TransportGuid = vehicle, VehicleSeat = seat
+        };
+        move.Points.Add(SniffPackets.Point(0, 1, 2));
+        return move;
+    }
+
+    [Test]
+    public void WhoWasNeverShownGetsOnTheVehicleToo()
+    {
+        var kodo = SniffPackets.Vehicle(41744, 9);
+        var replay = new SniffPackets()
+            .Create(0, kodo, 105, 100, 10)
+            .Add(1000, p => p.MonsterMove = GetsOn(SniffPackets.Player(2), kodo, 1))
+            .Build();
+
+        var rider = replay.AllObjects.Single(o => o.Key.Type == WowPacketParser.Proto.UniversalHighGuid.Player).Value;
+        Assert.That(rider.Vehicle.GetValueAt(2000).Seat, Is.EqualTo(1));
+        // where it gets on is told from the vehicle: that is no place of the world
+        Assert.That(rider.Position.GetValueAt(2000), Is.EqualTo(new Vector3(105, 100, 10)));
+    }
+
+    [Test]
+    public void APartOfTheSniffKnowsWhatWasBeforeIt()
+    {
+        var rider = SniffPackets.Player(2);
+        var bystander = SniffPackets.Creature(100, 5);
+        var wagon = SniffPackets.Vehicle(41737, 9);
+        var kodo = SniffPackets.Vehicle(41736, 9);
+        var infantry = SniffPackets.Creature(41741, 7);
+        Written.PacketChat Says(Written.UniversalGuid who, string text) => new() { Sender = who, Text = text };
+        var replay = new SniffPackets()
+            .Create(0, rider, 100, 100, 10) // 0
+            .Create(0, bystander, 90, 100, 10)
+            .Create(0, kodo, 105, 100, 10)
+            .Create(0, wagon, 105, 100, 10)
+            .Create(0, infantry, 105, 100, 10)
+            .Add(100, p => p.UpdateObject = Told(rider, new() { Legacy = new() { Ints = { ["UNIT_FIELD_DISPLAYID"] = 1234 } } })) // 5
+            .Add(200, p => p.MonsterMove = GetsOn(wagon, kodo, 1))
+            .Add(300, p => p.MonsterMove = GetsOn(infantry, wagon, 2))
+            .Add(400, p => p.Chat = Says(rider, "before"))
+            .Add(5000, p => p.MonsterMove = GetsOn(rider, wagon, 1)) // 9
+            .Add(6000, p => p.Chat = Says(bystander, "not in the part"))
+            .Add(7000, p => p.Chat = Says(rider, "in the part")) // 11
+            .Build(number => number is 9 or 11);
+
+        Assert.That((replay.BeginMilliseconds, replay.MaxMilliseconds), Is.EqualTo((5000L, 7000L)));
+        // the bystander has nothing to do with it; what the player rides has, with all who are on it
+        Assert.That(replay.AllObjects.Keys.Select(guid => guid.Entry), Is.EquivalentTo(new uint[] { 0, 41736, 41737, 41741 }));
+        var obj = replay.AllObjects.Single(o => o.Key.Entry == 0).Value;
+        Assert.That(obj.Model.GetValueAt(5000), Is.EqualTo(1234));
+        Assert.That(obj.Vehicle.GetValueAt(5500).Seat, Is.EqualTo(1));
+        Assert.That(obj.Chats.GetValueAt(1000).IsEmpty, Is.True);
+        Assert.That(obj.Chats.GetValueAt(7000).Text, Is.EqualTo("in the part"));
+    }
+
+    [Test]
+    public void WhoIsFilteredOutStaysOutWhenAnotherDealsWithThem()
+    {
+        var caster = SniffPackets.Creature(100, 5);
+        var hidden = SniffPackets.Creature(200, 6);
+        var cast = new Written.PacketSpellGo { Data = new Written.PacketSpellData { Caster = caster, Spell = 133, TargetUnit = hidden } };
+        SniffPackets Sniff() => new SniffPackets().Create(0, caster, 1, 1, 1).Create(0, hidden, 2, 2, 2).Add(1000, p => p.SpellGo = cast);
+
+        Assert.That(Sniff().Build(number => number == 2).AllObjects, Has.Count.EqualTo(2));
+        Assert.That(Sniff().Build(number => number == 2, guid => guid.Entry == 200).AllObjects.Keys.Single().Entry, Is.EqualTo(100));
+    }
+
+    [Test]
+    public void WhoFeignsDeathLooksDeadUntilTheFlagIsGone()
+    {
+        var unit = SniffPackets.Creature(34843, 5);
+        Written.PacketUpdateObject Flags(int flags) => Told(unit, new() { Legacy = new() { Ints = { ["UNIT_FIELD_FLAGS_2"] = flags } } });
+        var replay = new SniffPackets()
+            .Create(0, unit, 100, 100, 10)
+            .Add(1000, p => p.UpdateObject = Flags(2049))
+            .Add(2000, p => p.UpdateObject = Flags(2048))
+            .Build();
+
+        var obj = replay.AllObjects.Single().Value;
+        Assert.That((obj.LooksDeadAt(500), obj.LooksDeadAt(1500), obj.LooksDeadAt(2500)), Is.EqualTo((false, true, false)));
+        Assert.That(obj.IsDead.GetValueAt(1500), Is.False);
+    }
+
     private static Written.PacketUpdateObject CreatedOn(Written.UniversalGuid who, Written.UniversalGuid ship, float x, float y, float z)
     {
         var update = new Written.PacketUpdateObject();

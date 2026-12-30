@@ -10,7 +10,11 @@ public class SniffReplay
     public Dictionary<UniversalGuid, SniffObject> AllObjects { get; init; } = new();
     /// <summary>The entry of an object: not every guid has it (the pets of old clients, ships), then it is what the object says itself</summary>
     public uint GetEntry(UniversalGuid guid) => guid.Entry != 0 || !AllObjects.TryGetValue(guid, out var obj) ? guid.Entry : obj.Entry;
+    /// <summary>Where it ends</summary>
     public long MaxMilliseconds { get; set; }
+    /// <summary>Where it begins: later than 0 when only a part of the sniff is replayed. The times stay those of the
+    /// whole sniff.</summary>
+    public long BeginMilliseconds { get; set; }
     /// <summary>The time of the first packet: the zero of all the milliseconds here</summary>
     public DateTime StartTime { get; set; }
     public UniversalGuid PlayerGuid { get; set; } = default;
