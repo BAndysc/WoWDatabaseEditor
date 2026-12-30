@@ -32,12 +32,20 @@ public sealed class SceneObjects(IReadOnlyList<SniffEvent> events, IReadOnlyDict
     {
         var added = false;
         for (int i = events.FirstAt(start); i < events.Count && events[i].Packet <= toPacket; ++i)
-            if (events[i] is { Type: SniffEventType.Spawn, ObjectType: UniversalHighGuid.GameObject, Guid: { } guid } e && objects.GetValueOrDefault(guid) is { } info
-                && IsNear(info, actors) && MakerOf(e, info) == null && await StepOf(e, info, SceneStandIn.Of(steps, actors[0], e.TimeMs - start, actor => IsGoneBefore(actor, i)), start) is { } step)
-            {
-                steps.Add(step);
-                added = true;
-            }
+        {
+            if (events[i] is not { Type: SniffEventType.Spawn, ObjectType: UniversalHighGuid.GameObject, Guid: { } guid } e || objects.GetValueOrDefault(guid) is not { FirstPosition: not null } info)
+                continue;
+            SceneStep? step = null;
+            var maker = MakerOf(e, info);
+            if (maker == 0 && info.SummonedBy is { } owner && actors.Contains(owner))
+                step = StepOf(e, info, owner, null, start);
+            else if (maker == null && IsNear(info, actors))
+                step = await StepOf(e, info, SceneStandIn.Of(steps, actors[0], e.TimeMs - start, actor => IsGoneBefore(actor, i)), start);
+            if (step == null)
+                continue;
+            steps.Add(step);
+            added = true;
+        }
         if (!added)
             return;
         var inOrder = steps.OrderBy(s => s.Time).ToList();
@@ -76,14 +84,25 @@ public sealed class SceneObjects(IReadOnlyList<SniffEvent> events, IReadOnlyDict
         // the spawns of the database are not complete: one which respawns somewhere else can do it here, too
         if (here.Count > 0 ? here.TrueForAll(o => !o.WaitsForScript) : known.Any(o => !o.WaitsForScript) && !await IsDecoration(info.Entry))
             return null;
+        var step = StepOf(spawn, info, mainActor, here.Find(o => o.WaitsForScript)?.Guid, start);
+        step.ToTarget = ScenePosition.Of(objects[mainActor].FirstPosition)?.DistanceTo(place);
+        return step;
+    }
+
+    /// <param name="spawn">the event</param>
+    /// <param name="info">the object</param>
+    /// <param name="actor">the guid of the one who makes it appear</param>
+    /// <param name="waiting">the spawn of the database which waits for the script, null = none</param>
+    /// <param name="start">when the scene starts in the sniff</param>
+    private SceneStep StepOf(SniffEvent spawn, SniffObjectInfo info, string actor, uint? waiting, long start)
+    {
         var gone = events.Skip(events.FirstAt(spawn.TimeMs)).FirstOrDefault(e => e.Guid == info.Guid && e.Type is SniffEventType.Despawn or SniffEventType.OutOfRange);
         return new SceneStep
         {
-            Kind = SceneStepKind.SummonObject, Entry = objects[mainActor].Entry, Actor = mainActor, Time = spawn.TimeMs - start, Packet = spawn.Packet, Id = info.Entry,
+            Kind = SceneStepKind.SummonObject, Entry = objects[actor].Entry, Actor = actor, Time = spawn.TimeMs - start, Packet = spawn.Packet, Id = info.Entry,
             SummonedActor = info.Guid, Position = info.FirstPosition, Orientation = info.FirstOrientation, TargetsSelf = true,
-            ObjectSpawn = here.Find(o => o.WaitsForScript)?.Guid,
-            StaysMs = SceneStepReader.StayOf(spawn.TimeMs, gone?.Type == SniffEventType.Despawn ? gone.TimeMs : null),
-            ToTarget = ScenePosition.Of(objects[mainActor].FirstPosition)?.DistanceTo(place)
+            ObjectSpawn = waiting,
+            StaysMs = SceneStepReader.StayOf(spawn.TimeMs, gone?.Type == SniffEventType.Despawn ? gone.TimeMs : null)
         };
     }
 

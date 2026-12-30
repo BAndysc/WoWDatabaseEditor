@@ -64,6 +64,19 @@ public class SceneObjectsTests
         return steps.Where(s => s.Kind == SceneStepKind.SummonObject).ToList();
     }
 
+    /// <summary>It can have walked away from where it was seen first, and the object can have other spawns.</summary>
+    [TestCase(Actor, 1)]
+    [TestCase("other", 0)]
+    public async Task AnObjectOfAnActorIsItsStepWhereverItIs(string owner, int expected)
+    {
+        events.Clear();
+        Appear(Object, 500, AppearsMs);
+        objects[Object].SummonedBy = owner;
+        Spawns((1, 500, 60));
+
+        Assert.That((await Steps()).Select(s => s.Actor), Is.EqualTo(Enumerable.Repeat(Actor, expected)));
+    }
+
     private void Creates(uint spell)
     {
         spells.Exists(spell).Returns(true);
