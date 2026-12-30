@@ -231,7 +231,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 return new SpawnWithPath(guid, IsSamePath(guid, path));
         // (one on a big circle can be seen far away from its spawn; a part of a path is on others by chance)
         if (walker.Path.Shape != PatrolShape.Partial)
-            foreach (var spawn in context.CreatureSpawns[walker.Unit.Entry].Where(s => s.Guid != walker.Unit.DatabaseGuid && s.Map == walker.Unit.Map && s.MovementType == MovementType.Waypoint && walker.Unit.CanBeIn(s.PhaseId)
+            foreach (var spawn in context.CreatureSpawns[walker.Unit.Entry].Where(s => s.Guid != walker.Unit.DatabaseGuid && s.Map == walker.Unit.Map && s.MovementType.HasPath() && walker.Unit.CanBeIn(s.PhaseId)
                          && PathOwner.YardsBeside(walker.Path, new Vector3(s.X, s.Y, s.Z)) == null))
                 if (await paths.Of(spawn, walkTogether) is { Points.Count: > 1 } path && IsSamePath(spawn.Guid, path))
                     return new SpawnWithPath(spawn.Guid, true, false);
