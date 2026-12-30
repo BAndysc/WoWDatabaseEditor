@@ -122,6 +122,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
             SpawnsElsewhere.Find(context.CreatureSpawns.GetValueOrDefault(entry) ?? [], [.. context.Creatures.Where(c => c.Entry == entry)],
                 drafted.Select(AmbientKey.Of).Where(things.ContainsKey).SelectMany(k => things[k].Units).ToHashSet()) is { } elsewhere)
             notes.Add(DraftQuestion.Of(elsewhere.Describe(spells.Named(drafted))));
+        if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).ToHashSet() is { Count: > 0 } casts && SynchronousGesture.FindCasts(context.Casts, entry, casts) is { } duet)
+            notes.Insert(0, DraftQuestion.Of(duet.DescribeCasts(duet.Partner == entry ? "Another one of the entry" : $"{database.GetCachedCreatureTemplate(duet.Partner)?.Name ?? "Another creature"} ({duet.Partner})")));
         foreach (var spell in actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().Where(spells.NeedsConditions))
             notes.Add($"{spells.Named(spell)}: conditions of the database choose whom it hits or where it goes, check that they are there. Without them it takes anything which is near, or fails");
         if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)

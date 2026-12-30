@@ -196,6 +196,9 @@ public sealed class SniffExtractionContext
     /// <summary>The emotes and lines of creatures in each sniff, in the order of time: few events, for what looks at them again for each entry.</summary>
     internal IReadOnlyList<IReadOnlyList<SniffEvent>> EmotesAndLines => field ??= [.. Sniffs.Select(s => (IReadOnlyList<SniffEvent>)[.. s.Events.Where(e => e is { Type: SniffEventType.Emote or SniffEventType.Chat, IsOfCreature: true })])];
 
+    /// <summary>What the creatures cast in each sniff, in the order of time.</summary>
+    internal IReadOnlyList<IReadOnlyList<SniffEvent>> Casts => field ??= [.. Sniffs.Select(s => (IReadOnlyList<SniffEvent>)[.. s.Events.Where(e => e is { Type: SniffEventType.SpellCast, IsOfCreature: true })])];
+
     public SeenHits Hits => field ??= new SeenHits(Sniffs.Select(s => s.Events));
 
     /// <summary>The auras of the players which change what they see, by the spell.</summary>

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
@@ -24,6 +25,18 @@ public class SynchronousGestureTests
     [TestCase(2, 0, 0, false, Description = "chance")]
     [TestCase(8, 1500, 0, false, Description = "an answer")]
     public void OneScriptPlaysBoth(int times, int laterMs, int alone, bool isTogether) => Assert.That(Find(times, laterMs, alone)?.Partner, Is.EqualTo(isTogether ? Zazo : (uint?)null));
+
+    [TestCase(0, false, true)]
+    [TestCase(0, true, false, Description = "the first spell makes it cast")]
+    [TestCase(1500, false, false)]
+    public void TwoWhichCastInTheSameMomentPlayAScene(int laterMs, bool isTriggered, bool isScene)
+    {
+        const uint wound = 95695, breath = 95691;
+        SniffEvent Cast(uint entry, uint spell, long time, bool triggered = false) =>
+            new() { Type = SniffEventType.SpellCast, Spell = spell, Entry = entry, Guid = $"{entry}", TimeMs = time, Triggered = triggered, ObjectType = UniversalHighGuid.Creature };
+        SniffEvent[] events = [.. Enumerable.Range(0, 5).SelectMany(i => new[] { Cast(Goma, wound, i * EveryMs), Cast(Zazo, breath, i * EveryMs + laterMs, isTriggered) })];
+        Assert.That(SynchronousGesture.FindCasts([events], Goma, new HashSet<uint> { wound })?.Partner, Is.EqualTo(isScene ? Zazo : (uint?)null));
+    }
 
     [Test]
     public void AnotherOneOfTheEntryCanBeThePartner() =>
