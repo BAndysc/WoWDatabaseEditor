@@ -63,6 +63,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<ISpellPlaceProvider> spellPlaces;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
     private readonly IEnumerable<ICreatureMoveProvider> creatureMoves;
+    private readonly IEnumerable<ICreatureBarSpellProvider> creatureBars;
     private readonly IEnumerable<IGameObjectStateProvider> gameObjectStates;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
 
@@ -113,6 +114,7 @@ public class QueryGeneratorTester
         IEnumerable<ISpellPlaceProvider> spellPlaces,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
         IEnumerable<ICreatureMoveProvider> creatureMoves,
+        IEnumerable<ICreatureBarSpellProvider> creatureBars,
         IEnumerable<IGameObjectStateProvider> gameObjectStates,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
         IQueryGenerator<ICreatureFormation> creatureFormation,
@@ -141,6 +143,7 @@ public class QueryGeneratorTester
         this.spellPlaces = spellPlaces;
         this.vehicleRiders = vehicleRiders;
         this.creatureMoves = creatureMoves;
+        this.creatureBars = creatureBars;
         this.gameObjectStates = gameObjectStates;
         this.creatureTemplates = creatureTemplates;
         this.questRelations = questRelations;
@@ -538,6 +541,12 @@ public class QueryGeneratorTester
             {
                 moves.GetStates([1, 0xFFFFFF - 1]).GetAwaiter().GetResult();
                 return moves.Add(new CreatureMoveState(0xFFFFFF - 1, true, true), "it's");
+            };
+        foreach (var bars in creatureBars)
+            yield return () =>
+            {
+                bars.GetSpells([1, 0xFFFFFF - 1]).GetAwaiter().GetResult();
+                return bars.Add([new CreatureBarSpell(0xFFFFFF - 1, 0, 1), new CreatureBarSpell(0xFFFFFF - 1, bars.Slots - 1, 2)], "it's");
             };
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, AddUnitFlags = GameDefines.UnitFlags.ImmuneToPc, RemoveUnitFlags = GameDefines.UnitFlags.ImmuneToNpc, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
         if (vehicleRiders.Any())

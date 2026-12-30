@@ -13,6 +13,22 @@ public unsafe partial class SniffEventCollector
     /// <summary>The auras a unit has when it comes in sight are sent right after it.</summary>
     private const int InitialAurasMs = 500;
 
+    /// <summary>The kind of a button tells its slot, and has flags above that.</summary>
+    private const uint FirstSpellButton = 8, ButtonKindMask = 0x3F;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPetSpells packet)
+    {
+        if (!packet.Pet.IsEmpty() && packet.Pet.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
+        {
+            var info = GetObject(packet.Pet, basePacket);
+            foreach (ref readonly var button in packet.Buttons.AsSpan())
+                if (button.Spell != 0 && (button.Kind & ButtonKindMask) is >= FirstSpellButton and var kind && new SniffBarSpell((int)(kind - FirstSpellButton), button.Spell) { Packet = basePacket.Number } is var spell
+                    && !info.BarSpells.Contains(spell))
+                    info.BarSpells.Add(spell);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
     private void AuraApplied(PacketBase basePacket, UniversalGuid unit, in PacketAuraUpdateEntry update)
     {
         var e = Add(basePacket, SniffEventType.AuraApplied, unit);

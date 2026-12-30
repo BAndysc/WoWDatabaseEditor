@@ -29,6 +29,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         (CreatureMoveExtractor.CandidateKind, "Flying and rooted", "document_creature_template"),
         ("model", "Model sizes", "document_creature_model_info"),
         ("vehicle", "Vehicle riders", "document_seat"),
+        (BarSpellExtractor.CandidateKind, "Vehicle spells", "document_creature_spell"),
         ("visibility", "Visibility", "document_gpssignal"),
         ("questgiver", "Quest givers", "document_queststarter"),
         ("questtext", "Quest texts", "document_quest"),

@@ -163,6 +163,18 @@ public static class SniffObjectExtensions
     }
 }
 
+/// <summary>A button on the bar of a creature which the player controls.</summary>
+/// <param name="Slot">the first one is 0</param>
+/// <param name="Spell">which it casts</param>
+public readonly record struct SniffBarSpell(int Slot, uint Spell)
+{
+    /// <summary>The first one with the button.</summary>
+    public int Packet { get; init; }
+
+    public bool Equals(SniffBarSpell other) => Slot == other.Slot && Spell == other.Spell;
+    public override int GetHashCode() => System.HashCode.Combine(Slot, Spell);
+}
+
 public sealed class SniffObjectInfo
 {
     public string Guid { get; set; } = "";
@@ -224,6 +236,10 @@ public sealed class SniffObjectInfo
     public int RideSeat { get; set; }
     /// <summary>The seats which it has as a vehicle, null = it is none.</summary>
     public uint? VehicleId { get; set; }
+    /// <summary>The buttons which the player got with the control over it, each once.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public List<SniffBarSpell> BarSpells { get; } = [];
     /// <summary>Of a creature, when it came into sight for the first time.</summary>
     public SniffMoveState? MoveState { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>

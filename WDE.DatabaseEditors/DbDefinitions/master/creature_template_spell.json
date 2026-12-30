@@ -1,7 +1,9 @@
 {
   "id": "creature_template_spell",
   "compatibility": [
-    "TrinityMaster"
+    "TrinityMaster",
+    "TrinityWrath",
+    "Azeroth"
   ],
   "name": "Creature Template Spell",
   "single_solution_name": "{name} spells",
