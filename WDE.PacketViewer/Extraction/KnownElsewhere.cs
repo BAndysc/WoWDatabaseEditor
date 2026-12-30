@@ -15,6 +15,8 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
 {
     /// <summary>So close to the path it is on it.</summary>
     private const float OnPath = 3;
+    /// <summary>One place is only enough when it is the very point.</summary>
+    private const float AtPoint = 0.5f;
     /// <summary>In percent of the places where it was seen.</summary>
     private const int MostPlaces = 90;
     private const int EnoughPlaces = 4;
@@ -35,6 +37,8 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
             return "It was dead already when it came into sight: it can have died far from its home";
         if (await FindPath(place) is { } walked)
             return $"It walks the path of the spawn {walked}, which was not seen at the same time: probably it is that one";
+        if (await FindPathPoint(place) is { } waiting)
+            return $"It stands exactly at a point of the path of the spawn {waiting}, which was not seen at the same time: probably it is that one, and waits there";
         if (spots.Of(place) is { Spawn: var other, Known: var entries })
             return $"The spawn {other.Guid} of the entry {string.Join(", ", entries)} stands on exactly the same spot, and that creature was not there: rather one spawn on which one of them appears";
         return null;
@@ -48,13 +52,30 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
             .Where(IsEnough).ToList();
         if (seen.Count == 0)
             return null;
-        if (!pathsOfEntry.TryGetValue(item.Entry, out var ofEntry))
-            pathsOfEntry[item.Entry] = ofEntry = await LoadPaths(item.Entry);
-        foreach (var (spawn, points) in ofEntry)
+        foreach (var (spawn, points) in await PathsOf(item.Entry))
             if (spawn.Map == item.Map && !WasThere(spawn.Guid, place)
                 && seen.Exists(way => Amounts.IsAtLeast(way.Count(p => PatrolPathFinder.DistanceTo(points, p) <= OnPath), way.Count, way.Count >= EnoughPlaces ? MostPlaces : 100)))
                 return spawn.Guid;
         return null;
+    }
+
+    /// <summary>The path of somebody who only stood while it was seen.</summary>
+    private async Task<uint?> FindPathPoint(SeenPlace place)
+    {
+        var item = place.Units[0];
+        if (place.Units.Exists(u => u.Moves > 0))
+            return null;
+        foreach (var (spawn, points) in await PathsOf(item.Entry))
+            if (spawn.Map == item.Map && !WasThere(spawn.Guid, place) && points.Exists(p => Vector3.Distance(p.Position, place.Position) <= AtPoint))
+                return spawn.Guid;
+        return null;
+    }
+
+    private async Task<List<WalkedPath>> PathsOf(uint entry)
+    {
+        if (!pathsOfEntry.TryGetValue(entry, out var ofEntry))
+            pathsOfEntry[entry] = ofEntry = await LoadPaths(entry);
+        return ofEntry;
     }
 
     private static bool IsEnough(List<Vector3> way) => way.Count >= EnoughPlaces || way.Exists(p => Vector3.Distance(p, way[0]) >= FarPlaces);

@@ -1,6 +1,7 @@
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -21,5 +22,20 @@ public class SpellServiceExtensionsTests
         spells.GetSpellEffectType(Spell, 0).Returns(SpellEffectType.Dummy);
         spells.GetSpellEffectTargetType(Spell, 0).Returns((target, SpellTarget.NoTarget));
         Assert.That(spells.IsAroundCaster(Spell), Is.EqualTo(findsIt));
+    }
+
+    [TestCase(SpellAuraType.PeriodicTriggerSpell, false)]
+    [TestCase(SpellAuraType.ProcTriggerSpell, true, Description = "only after a hit")]
+    public void WhatAnAuraCastsAgainAndAgainNeedsNoScript(SpellAuraType type, bool stays)
+    {
+        const uint aura = 200;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(aura).Returns(true);
+        spells.GetSpellEffectsCount(aura).Returns(1);
+        spells.GetSpellEffectTriggerSpell(aura, 0).Returns(Spell);
+        spells.GetSpellAuraType(aura, 0).Returns(type);
+        var record = new AmbientRecord { Entry = 1, Actions = { [AmbientKey.Of(Spell)] = new AmbientObservation() } };
+        record.TakeOutCastsOf([aura], spells);
+        Assert.That(record.Actions.ContainsKey(AmbientKey.Of(Spell)), Is.EqualTo(stays));
     }
 }

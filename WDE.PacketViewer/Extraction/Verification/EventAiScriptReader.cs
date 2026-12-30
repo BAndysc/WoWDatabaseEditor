@@ -50,7 +50,10 @@ public class EventAiScriptReader : ISniffScriptReader
                 creature.EventsWithoutRoom.Add(i);
             await Read(creature, new PlacedEvent(events[i], new ScriptPlace(ScriptPart.Event, i)), drafts);
         }
-        foreach (var (index, reason) in DeadEventsOf(events))
+        var dead = DeadEventsOf(events).ToList();
+        if (dead.Exists(d => d.Reason == DeadEventReason.NoPhases) && await IsPhaseSetElsewhere(entryOrGuid, entry))
+            dead = [.. DeadEventsOf(events, true)];
+        foreach (var (index, reason) in dead)
             creature.EventsWhichNeverRun[index] = reason;
         foreach (var (index, e) in events.Index().Where(e => IsOfDifficulty(e.Item)))
         {
@@ -69,12 +72,25 @@ public class EventAiScriptReader : ISniffScriptReader
 
     internal static bool IsOfDifficulty(EventAiEvent e) => ((e.Flags ?? 0) & EventAiEventFlags.Difficulties) != 0;
 
+    private static readonly EventAiActionType[] PhaseActions = [EventAiActionType.SetPhase, EventAiActionType.ChangePhase, EventAiActionType.RandomPhase, EventAiActionType.RandomPhaseOfRange];
+
+    /// <summary>The script of the entry and the one of a spawn run together: one of them can set the phase for the other.</summary>
+    private async Task<bool> IsPhaseSetElsewhere(long entryOrGuid, uint entry)
+    {
+        var types = string.Join(", ", PhaseActions.Select(a => (int)a));
+        var others = entryOrGuid < 0 ? $"`creature_id` = {entry}" : $"`creature_id` < 0 AND -`creature_id` IN (SELECT `guid` FROM `creature` WHERE `id` = {entry})";
+        var rows = await executor.ExecuteSelectSql($"SELECT `id` FROM `creature_ai_scripts` WHERE {others} AND (`action1_type` IN ({types}) OR `action2_type` IN ({types}) OR `action3_type` IN ({types})) LIMIT 1");
+        return rows.Rows > 0;
+    }
+
     /// <summary>A creature begins in the phase 0.</summary>
-    public static IEnumerable<DeadEvent> DeadEventsOf(IReadOnlyList<EventAiEvent> events)
+    /// <param name="events">of the script</param>
+    /// <param name="isPhaseSetElsewhere">by another script of the creature</param>
+    public static IEnumerable<DeadEvent> DeadEventsOf(IReadOnlyList<EventAiEvent> events, bool isPhaseSetElsewhere = false)
     {
         const int allPhases = -1, firstPhase = 1;
-        var hasPhases = events.SelectMany(e => e.Actions ?? [])
-            .Any(a => a.Id is EventAiActionType.SetPhase or EventAiActionType.ChangePhase or EventAiActionType.RandomPhase or EventAiActionType.RandomPhaseOfRange);
+        var hasPhases = isPhaseSetElsewhere || events.SelectMany(e => e.Actions ?? [])
+            .Any(a => Array.IndexOf(PhaseActions, a.Id) >= 0);
         var hasRangedMode = events.SelectMany(e => e.Actions ?? []).Any(a => a.Id == EventAiActionType.SetRangedMode);
         for (int i = 0; i < events.Count; ++i)
             if (events[i].Flags?.HasFlag(EventAiEventFlags.DebugOnly) == true)

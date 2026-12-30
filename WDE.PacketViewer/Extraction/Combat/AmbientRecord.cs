@@ -168,6 +168,20 @@ public sealed class AmbientRecord
             Pauses.Remove(pause);
     }
 
+    /// <summary>Takes out what an aura of the database casts already.</summary>
+    /// <param name="auras">which the creature always has</param>
+    /// <param name="spells">tells what they cast</param>
+    internal void TakeOutCastsOf(IReadOnlyCollection<uint> auras, IDbcSpellService spells)
+    {
+        bool IsOfAura(uint spell) => spell != 0 && auras.Any(aura => spells.CastsAgainAndAgain(aura, spell));
+        foreach (var key in Actions.Keys.Where(k => k.Kind == AmbientKind.Spell && IsOfAura(k.Spell)).ToList())
+            Actions.Remove(key);
+        foreach (var run in Runs)
+            run.RemoveAll(cast => IsOfAura(cast.Spell));
+        foreach (var pause in Pauses.Keys.Where(p => IsOfAura(p.First) || p.Then.Kind == AmbientKind.Spell && IsOfAura(p.Then.Spell)).ToList())
+            Pauses.Remove(pause);
+    }
+
     /// <summary>The casts which always come so long after an answer.</summary>
     public IReadOnlyList<SpellStep> StepsOfAnswers { get; internal set; } = [];
     /// <summary>How many of them died.</summary>

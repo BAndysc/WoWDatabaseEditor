@@ -23,6 +23,11 @@ public class OtherScriptsTests
     public void OnlyAScriptWhichSurelyCastsItCounts(bool isSure) =>
         Assert.That(new OtherScripts(new HashSet<uint>(), [new CastOfOther(Beam, "a list", null, isSure)]).Cast([Beam], 5), Is.EqualTo(isSure));
 
+    [TestCase(true, "the script of the entry runs for it, too")]
+    [TestCase(false, "never runs for it")]
+    public void OnSomeCoresBothScriptsRun(bool runsBoth, string expected) =>
+        Assert.That(new OtherScripts(new HashSet<uint> { 7 }, []) { RunsBoth = runsBoth }.Describe(3, Substitute.For<IDbcSpellService>()), Does.EndWith(expected));
+
     [Test]
     public void SaysThatTheScriptOfTheEntryDoesNotRun()
     {

@@ -56,7 +56,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
                 || await check.Compare(seen) is not { } compared)
                 continue;
             // (the rows of another kind can allow them, too)
-            if ((compared.HitsAll || compared.Missing.Count == 0 || compared.Known.HasOther) && !context.IncludeExisting)
+            if ((compared.HitsAll || compared.Missing.Count == 0 || compared.Known.HasOther || IsOfOtherEffect(compared)) && !context.IncludeExisting)
                 continue;
 
             var (_, hits, known, missing) = compared;
@@ -93,6 +93,17 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
 
     private string NoteOfSpawn(NewSpellTarget target) => $"It always hit the {check.Describe(target.Target)} with the guid {target.Spawn}, and another one is closer to the caster: " +
         (targets!.SupportsSpawns ? "the row is for this spawn only" : "this core can only choose by the entry, so the spell needs another way");
+
+    /// <summary>The spell found what the database says nearly each time, and it has effects with targets of their own: these hit the few others, e.g. the damage of an explosion.</summary>
+    private static bool IsOfOtherEffect(CheckedSpellTargets compared) => compared.Seen.Search.HasOtherTargets
+        && IsOfOtherEffect(compared.Hits.Where(h => compared.Known.Targets.Contains(h.Target)).Sum(h => h.Times), compared.Hits.Where(h => compared.Missing.Contains(h.Target)).Sum(h => h.Times));
+
+    /// <param name="known">hits of what the database has</param>
+    /// <param name="others">hits of what it does not have</param>
+    internal static bool IsOfOtherEffect(int known, int others) => known > 0 && !Amounts.IsAtLeast(others, known, FewHits);
+
+    /// <summary>In percent of the hits of the known ones.</summary>
+    private const int FewHits = 25;
 
     /// <summary>Rows for a spell which nobody casts change nothing yet.</summary>
     private IEnumerable<string> NotesOfCasters(SniffExtractionContext context, IReadOnlyCollection<uint> casters)

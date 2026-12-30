@@ -18,11 +18,14 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 public readonly record struct CastOfOther(uint Spell, string Script, uint? Spawn, bool IsSure = true);
 
 /// <summary>The scripts beside the one of the entry: of its spawns, and of others which make it cast.</summary>
-/// <param name="Spawns">with scripts of their own. The one of the entry never runs for them</param>
+/// <param name="Spawns">with scripts of their own</param>
 /// <param name="Casts">of the wanted spells</param>
 public sealed record OtherScripts(IReadOnlySet<uint> Spawns, IReadOnlyList<CastOfOther> Casts)
 {
     public static readonly OtherScripts None = new(new HashSet<uint>(), []);
+
+    /// <summary>A spawn with a script of its own runs the one of the entry, too (EventAI). Else only its own one (SmartAI).</summary>
+    public bool RunsBoth { get; init; }
 
     /// <summary>All of these are cast by such scripts already.</summary>
     /// <param name="spells">of a new script</param>
@@ -40,7 +43,7 @@ public sealed record OtherScripts(IReadOnlySet<uint> Spawns, IReadOnlyList<CastO
             parts.Add($"{names.Named(ofSpell.Key)} is cast by {ofSpell.Select(c => c.Script).Distinct().ToList().First(ShownItems.InNote, s => s, ", ")} already" +
                       (ofSpell.Any(c => c.IsSure) ? "" : ", maybe by this creature"));
         if (Spawns.Count > 0)
-            parts.Add($"{Spawns.Count} of the {allSpawns} spawns {(Spawns.Count == 1 ? "has a script of its" : "have scripts of their")} own ({Spawns.Order().ToList().First(ShownItems.InNote, guid => $"{guid}", ", ")}): the script of the entry never runs for {(Spawns.Count == 1 ? "it" : "them")}");
+            parts.Add($"{Spawns.Count} of the {allSpawns} spawns {(Spawns.Count == 1 ? "has a script of its" : "have scripts of their")} own ({Spawns.Order().ToList().First(ShownItems.InNote, guid => $"{guid}", ", ")}): the script of the entry {(RunsBoth ? "runs" : "never runs")} for {(Spawns.Count == 1 ? "it" : "them")}{(RunsBoth ? ", too" : "")}");
         return parts.Count == 0 ? null : string.Join(". ", parts) + (Casts.Count > 0 ? ". Correct the times there, if they differ, and add no second cast" : "");
     }
 }
@@ -118,6 +121,6 @@ internal class MangosCastsOfOtherScriptsProvider(IMySqlExecutor executor) : ICas
                 if (Convert.ToInt32(rows.Value(row, 2 * i - 1)) == (int)EventAiActionType.Cast && Convert.ToInt64(rows.Value(row, 2 * i)) is > 0 and var spell && wanted.Contains((uint)spell))
                     found.Add(new CastOfOther((uint)spell, $"the script of the spawn {guid}", guid));
         }
-        return new OtherScripts(withScript, [.. found.Distinct()]);
+        return new OtherScripts(withScript, [.. found.Distinct()]) { RunsBoth = true };
     }
 }

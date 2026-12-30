@@ -5,12 +5,14 @@ using System.Numerics;
 using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -18,11 +20,14 @@ namespace WDE.PacketViewer.Test.Extraction;
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class KnownElsewhereTests
 {
-    private const uint Entry = 5, OtherEntry = 6, SpawnGuid = 100;
+    private const uint Entry = 5, OtherEntry = 6, SpawnGuid = 100, PathId = 1000;
 
     private readonly IDatabaseProvider database = Substitute.For<IDatabaseProvider>();
     private readonly List<SniffedObject> seen = [];
     private readonly Dictionary<uint, IReadOnlyList<ICreature>> spawns = new();
+
+    /// <summary>The spawn walks through these places.</summary>
+    private float[] path = [];
 
     private static SniffedObject Unit(uint entry, float x, int first, int last, bool fought = false) => new()
     {
@@ -40,10 +45,24 @@ public class KnownElsewhereTests
         spawn.PhaseMask.Returns(1u);
         foreach (var known in seen)
             known.DatabaseCreature = spawn;
+        spawn.MovementType.Returns(path.Length > 0 ? MovementType.Waypoint : MovementType.Idle);
+        var walks = Substitute.For<ICreaturePathAttachmentProvider>();
+        walks.PathTable.Returns(WaypointTables.WaypointData);
+        walks.ResolveAttachedPathId(SpawnGuid, Arg.Any<IBaseCreatureAddon?>(), MovementType.Waypoint).Returns(PathId);
+        var points = path.Select((x, i) =>
+        {
+            var point = Substitute.For<IWaypointData>();
+            point.PointId.Returns((uint)i);
+            point.X.Returns(x);
+            return point;
+        }).ToList();
+        database.GetWaypointData(PathId).Returns(points);
+        if (path.Length > 0)
+            spawns[spawnEntry] = [spawn];
         var place = new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, 0), [unit]);
         var spots = new SharedSpots();
         spots.Add([.. seen, unit], [OwnedSpot.Of(spawn)], Array.Empty<SpawnChoice<ICreature>>().ToLookup(c => c.Spawn.Guid, c => c.Entry), item => SiblingSpawns.Of(spawns.GetValueOrDefault(item.Entry) ?? [], 0), [place]);
-        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, []), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
+        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, [walks]), new SpawnFormations(new Dictionary<uint, FormationPlace>()));
         return await elsewhere.Find(place);
     }
 
@@ -51,6 +70,14 @@ public class KnownElsewhereTests
     [TestCase(OtherEntry, 11f, false, Description = "next to it")]
     [TestCase(Entry, 10.1f, false, Description = "a twin of the same entry is told in another place")]
     public async Task AnotherOneOfTheSpawn(uint entry, float x, bool isKnown) => Assert.That(await Find(entry, x, Unit(Entry, 9.95f, 0, 100)) != null, Is.EqualTo(isKnown));
+
+    [TestCase(60, true)]
+    [TestCase(58, false, Description = "between two points nobody waits")]
+    public async Task WhoWaitsAtAPointOfAPathIsTheSpawnWhichWalksIt(float x, bool isKnown)
+    {
+        path = [0, 30, 60];
+        Assert.That(await Find(Entry, 0, Unit(Entry, x, 0, 100)) != null, Is.EqualTo(isKnown));
+    }
 
     [TestCase(50, false, Description = "both were there at once")]
     [TestCase(200, true, Description = "one came after the other")]

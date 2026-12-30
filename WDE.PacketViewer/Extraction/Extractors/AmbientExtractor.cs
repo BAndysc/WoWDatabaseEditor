@@ -152,6 +152,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
         {
             var entry = record.Entry;
             token.ThrowIfCancellationRequested();
+            var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
+            record.TakeOutCastsOf(auras, spells);
             var repeated = RepeatedOf(record);
             var talk = repeated.Exists(t => t.Key == AmbientKey.Emotes) ? partners.Of(entry) : null;
             if (talk is { IsAnswer: true })
@@ -165,7 +167,6 @@ public class AmbientExtractor : ISniffCandidateExtractor
             if (existing != null && !context.IncludeExisting || context.HasNothingToScript(entry))
                 continue;
 
-            var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
                 [.. context.Creatures.Where(c => c.Entry == entry)]).Plan();
             // (the auras are suggested as an addon, there is nothing to script)

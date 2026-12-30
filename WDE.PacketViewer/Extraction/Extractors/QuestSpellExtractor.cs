@@ -48,7 +48,10 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
             if (context.OnlyEntry is { } only && first.Accept.Entry != only || await database.GetQuestTemplate(first.Quest) is not { } quest)
                 continue;
             var known = await questSpells.GetAcceptSpell(first.Quest);
-            var isScripted = known != first.Spell && await questSpells.IsCastByScript(first.Quest, first.Spell);
+            var isScripted = false;
+            // (one which only makes the player cast another spell: scripts often cast that one themselves)
+            foreach (var cast in known == first.Spell ? [] : spells.TriggeredSpells(first.Spell).Prepend(first.Spell))
+                isScripted |= await questSpells.IsCastByScript(first.Quest, cast);
             if ((known == first.Spell || isScripted) && !context.IncludeExisting)
                 continue;
             var name = spells.Named(first.Spell);
