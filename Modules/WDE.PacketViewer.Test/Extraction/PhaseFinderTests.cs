@@ -90,4 +90,14 @@ public class PhaseFinderTests
         Assert.That(phase.Contradictions, Is.EqualTo(1));
         Assert.That(phase.Unexplained, Is.EqualTo(1));
     }
+
+    [Test]
+    public void AQuestInTheSameMomentByChanceIsNoCondition()
+    {
+        // it comes and goes with the area, long before the quest is taken
+        var phase = Find(5, Phases(1000, 1), Phases(10000, 1, 5), Phases(20000, 1), Quest(40000, SniffEventType.QuestAccept, 100), Phases(40100, 1, 5), Phases(60000, 1));
+        Assert.That(phase.Begin, Is.Null);
+        Assert.That(phase.Conditions, Is.Empty);
+        Assert.That((phase.Unexplained, phase.Contradictions), Is.EqualTo((4, 0)));
+    }
 }

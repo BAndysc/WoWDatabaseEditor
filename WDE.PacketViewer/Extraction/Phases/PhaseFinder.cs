@@ -41,6 +41,8 @@ public sealed class FoundPhase
     public PhaseStep? End { get; set; }
     /// <summary>It came or went, but no quest did anything then.</summary>
     public int Unexplained { get; set; }
+    /// <summary>It came or went together with a step of a quest.</summary>
+    public int Explained { get; set; }
     /// <summary>It was active though the found conditions were not met.</summary>
     public int Contradictions { get; set; }
     /// <summary>The quest which ends it was taken before it was seen for the first time, null = it was there earlier.</summary>
@@ -49,6 +51,15 @@ public sealed class FoundPhase
     public string? Vehicle { get; set; }
     public List<int> Packets { get; } = new();
     public List<FoundPhaseCondition> Conditions { get; set; } = new();
+
+    /// <summary>No quest switches it.</summary>
+    public void ForgetQuests()
+    {
+        Begin = End = null;
+        OnlySeenWithQuest = null;
+        Conditions = [];
+        (Unexplained, Explained, Contradictions) = (Unexplained + Explained, 0, 0);
+    }
 }
 
 /// <summary>Finds the quest steps which switch the phases of the player.</summary>
@@ -119,6 +130,7 @@ public static class PhaseFinder
                 // it only went away for a moment
                 phase.Begin = phase.End = null;
                 phase.Unexplained += 2;
+                phase.Explained -= 2;
             }
             phase.Conditions = ToConditions(phase.Begin, phase.End);
             if (phase is { Begin: null, FromTheStart: false, End: { Kind: not PhaseStepKind.Accept } end } &&
@@ -129,6 +141,9 @@ public static class PhaseFinder
                         // the quest changes a moment before or after the phases
                         !IsMet(c, steps, shift.TimeMs - SameMomentMs) && !IsMet(c, steps, shift.TimeMs + SameMomentMs)))
                     phase.Contradictions++;
+            // (it was there before the quest could switch it, and mostly it changes on its own: the quest did something in that moment by chance)
+            if (phase.Contradictions > 0 && phase.Unexplained > phase.Explained)
+                phase.ForgetQuests();
         }
         return found.Values.OrderBy(p => p.Phase).ToList();
     }
@@ -139,8 +154,12 @@ public static class PhaseFinder
         if (first)
             return;
         if (step == null)
+        {
             phase.Unexplained++;
-        else if (added)
+            return;
+        }
+        phase.Explained++;
+        if (added)
             phase.Begin ??= step;
         else
             phase.End ??= step;
