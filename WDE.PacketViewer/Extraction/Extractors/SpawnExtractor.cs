@@ -42,12 +42,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly PatrolPathWriter pathWriter;
     private readonly SharedSpotSuggestions sharedSpots;
     private readonly NewSpawnWriter writer;
+    private readonly ISpawnPhaseProvider? phaseWriter;
 
     public SpawnExtractor(ICachedDatabaseProvider database, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters, CreatureLookReader lookReader,
         IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations, IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore,
         InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter, SharedSpotSuggestions sharedSpots, NewSpawnWriter writer,
-        IEnumerable<ISmartScriptDialect> dialects, IEnumerable<ICastsOfOtherScriptsProvider> otherScripts)
+        IEnumerable<ISmartScriptDialect> dialects, IEnumerable<ICastsOfOtherScriptsProvider> otherScripts, IEnumerable<ISpawnPhaseProvider> spawnPhases)
     {
+        phaseWriter = spawnPhases.FirstOrDefault(p => p.PhaseIdColumn != null);
         scripts = new ScriptedPaths(database, dialects.FirstOrDefault(), otherScripts.FirstOrDefault());
         this.sharedSpots = sharedSpots;
         this.writer = writer;
@@ -76,7 +78,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var spots = await SharedSpots.Find(context, database, places);
         var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations), scripts);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
-        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
+        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new WrongPhases(context.SpawnsOf), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
@@ -116,6 +118,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
 
     /// <summary>What is known about all spawns.</summary>
     /// <param name="Doubts">whether something is a spawn at all</param>
+    /// <param name="WrongPhases">spawns which only have a wrong phase</param>
     /// <param name="Phases">in which phases it can be</param>
     /// <param name="Events">which of the spawns in the database are only there in an event</param>
     /// <param name="Looks">for the addon rows</param>
@@ -123,14 +126,16 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="Misplaced">spawns which only have a wrong position</param>
     /// <param name="Paths">the paths which are added with the spawns</param>
     /// <param name="Spots">where the database has another creature</param>
-    private sealed record Knowledge(SpawnDoubts Doubts, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
+    private sealed record Knowledge(SpawnDoubts Doubts, WrongPhases WrongPhases, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
 
     private async Task<(SniffCandidate Suggestion, NoNewSpawn? Why)> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, _, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
+        var (doubts, wrongPhases, _, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? place.Position;
+        if (phaseWriter != null && !context.HasPhaseMasks && wrongPhases.Find(place) is { } inOtherPhase)
+            return (await SuggestPhase(context, place, inOtherPhase, knowledge), null);
         var pool = FindPool(context, item, place.Position, pools);
         // (one pool for all of them: when it is there the others join it)
         var shared = FindSpot(place, pools, knowledge);
@@ -280,6 +285,27 @@ public class SpawnExtractor : ISniffCandidateExtractor
             {
                 Guid = spawn.Guid, MovementType = spawn.MovementType, WanderDistance = spawn.WanderDistance, Position = position, Orientation = item.First.FirstOrientation, Comment = item.Name
             }))
+        };
+    }
+
+    /// <summary>The spawn is there, only in another phase.</summary>
+    private async Task<SniffCandidate> SuggestPhase(SniffExtractionContext context, SeenPlace place, PlacedSpawn spawn, Knowledge knowledge)
+    {
+        var (item, position) = (place.Units[0], place.Position);
+        var notes = new List<string>();
+        var (_, phases) = FindPhases(context, place, knowledge, await FindSiblings(context, place, knowledge.Respawns, []), null, notes);
+        var old = string.Join(", ", spawn.Phases ?? []);
+        var isKnown = phases is [var phase] && WrongPhases.CanMoveTo(phase, item, spawn);
+        notes.Insert(0, $"The spawn {spawn.Guid} of the entry is on the very spot, in the phase {old}, and the player did not have that one when this was seen: a new spawn would double it" +
+                        (isKnown ? "" : ". In which phase it belongs is not sure: nothing is written"));
+        notes.Add($"When it is in the phase {old} as well, add a second spawn instead");
+        return new SniffCandidate
+        {
+            Id = $"spawn:{item.GuidString}", Kind = Kind, Entry = item.Entry, IsGameObject = item.IsGameObject, DatabaseGuid = spawn.Guid, SniffGuids = [item.GuidString], Packets = [item.First.FirstPacket],
+            Confidence = isKnown ? ExtractionConfidence.Medium : ExtractionConfidence.Low, Notes = notes,
+            Title = $"{item.Name} ({item.Entry}) is in {(isKnown ? $"phase {phases[0]}" : "another phase")}, and its spawn in {old} ({position.X:0} {position.Y:0} {position.Z:0}, map {item.Map})",
+            Details = new { map = item.Map, x = position.X, y = position.Y, z = position.Z, phases, inDatabase = spawn.Phases },
+            CreateQuery = isKnown ? _ => Task.FromResult(phaseWriter!.SetPhase(item.IsGameObject, spawn.Guid, phases[0], item.Name)) : null
         };
     }
 

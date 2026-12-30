@@ -54,6 +54,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<IQuestSpellProvider> questSpells;
     private readonly IEnumerable<IModelSizeProvider> modelSizes;
     private readonly IEnumerable<ISharedSpawnProvider> sharedSpawns;
+    private readonly IEnumerable<ISpawnPhaseProvider> spawnPhases;
     private readonly IEnumerable<ISpellTargetProvider> spellTargets;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
@@ -96,6 +97,7 @@ public class QueryGeneratorTester
         IEnumerable<IQuestSpellProvider> questSpells,
         IEnumerable<IModelSizeProvider> modelSizes,
         IEnumerable<ISharedSpawnProvider> sharedSpawns,
+        IEnumerable<ISpawnPhaseProvider> spawnPhases,
         IEnumerable<ISpellTargetProvider> spellTargets,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
@@ -119,6 +121,7 @@ public class QueryGeneratorTester
         this.questSpells = questSpells;
         this.modelSizes = modelSizes;
         this.sharedSpawns = sharedSpawns;
+        this.spawnPhases = spawnPhases;
         this.spellTargets = spellTargets;
         this.vehicleRiders = vehicleRiders;
         this.creatureTemplates = creatureTemplates;
@@ -437,15 +440,19 @@ public class QueryGeneratorTester
                 yield return () => held.Change(new EquipmentChange(68, "it's") { CorrectFirst = new EquipmentItems(1899, 0, 0) }).GetAwaiter().GetResult();
             yield return () => held.Change(new EquipmentChange(68, "it's") { NewSets = [new EquipmentItems(1899, 143, 0)], ForEntry = new HeldSet(new EquipmentItems(1899, 143, 0)) }).GetAwaiter().GetResult();
         }
+        foreach (var phases in spawnPhases.Where(p => p.PhaseIdColumn != null))
+            foreach (var isGameObject in new[] { false, true })
+                yield return () => phases.SetPhase(isGameObject, 0xFFFFFF - 1, 169, "it's")!;
         foreach (var shared in sharedSpawns)
             foreach (var isGameObject in new[] { false, true }.Where(o => shared.CanShare(o, 2)))
                 yield return () => shared.Share(isGameObject, 0xFFFFFF - 1, [68, 69], "it's");
         foreach (var spellClick in spellClicks)
-            yield return () =>
-            {
-                spellClick.GetSpells(1).GetAwaiter().GetResult();
-                return spellClick.Add(0xFFFFFF - 1, 46598, NpcSpellClickFlags.CasterClicker, "it's");
-            };
+            foreach (var quest in new uint?[] { null, 1 })
+                yield return () =>
+                {
+                    spellClick.GetSpells(1).GetAwaiter().GetResult();
+                    return spellClick.Add(0xFFFFFF - 1, 46598, NpcSpellClickFlags.CasterClicker, quest, "it's");
+                };
         foreach (var questSpell in questSpells)
             yield return () =>
             {
