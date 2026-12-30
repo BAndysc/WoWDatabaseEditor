@@ -78,7 +78,7 @@ public sealed class SniffEvent
     /// <summary>true = the player who controls the creature cast it, e.g. who drives the vehicle.</summary>
     public bool? ByPlayer { get; set; }
     /// <summary>true = another player than the one of the sniff cast it.</summary>
-    public bool IsOfStranger { get; set; }
+    public bool? IsOfStranger { get; set; }
     /// <summary>true = the player controls the creature, but did not ask for the cast: a script makes it.</summary>
     public bool? WhileControlled { get; set; }
     /// <summary>Of the beginning and the end of a fight and of changes of its fields: how far away the player was, null = not known.</summary>

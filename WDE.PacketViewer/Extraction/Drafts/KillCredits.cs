@@ -77,7 +77,8 @@ public static class KillCredits
                 continue;
             var time = e.TimeMs - sceneStart;
             var hit = FindHitCreature(FindSpellOfPlayer(e, events), actors, objects);
-            if (e.Packet < fromPacket && !hit.IsActor && sceneStart - e.TimeMs > SceneBuilder.SameMomentMs)
+            // (the credit for a talk to an actor comes before its first line)
+            if (e.Packet < fromPacket && !hit.IsActor && sceneStart - e.TimeMs > SceneBuilder.SameMomentMs && !(steps.Exists(s => s.Entry == credit) && FindTalk(e, events, SniffEventType.GossipSelect) != null))
                 continue;
             if (hit is { Entry: { } hitEntry, Guid: { } hitGuid })
             {
@@ -140,12 +141,12 @@ public static class KillCredits
     /// <summary>The server answers when it gets the packet, but the sniff has the time of the client.</summary>
     private const int TalkBeforeMs = 1000;
 
-    /// <summary>The player begins to talk to the creature of the credit right before it, null = no.</summary>
-    private static SniffEvent? FindTalk(SniffEvent credit, IReadOnlyList<SniffEvent> events)
+    /// <summary>The player begins to talk to the creature of the credit right before it, or selects an option of it. null = no.</summary>
+    private static SniffEvent? FindTalk(SniffEvent credit, IReadOnlyList<SniffEvent> events, SniffEventType type = SniffEventType.GossipHello)
     {
         SniffEvent? found = null;
         for (int i = events.FirstAt(credit.TimeMs - TalkBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
-            if (events[i] is { Type: SniffEventType.GossipHello } talk && talk.Entry == credit.Id)
+            if (events[i] is var talk && talk.Type == type && talk.Entry == credit.Id)
                 found = talk;
         return found;
     }

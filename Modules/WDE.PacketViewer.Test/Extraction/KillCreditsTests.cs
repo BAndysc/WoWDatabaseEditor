@@ -97,6 +97,14 @@ public class KillCreditsTests
     }
 
     [Test]
+    public void ACreditForATalkToAnActorComesBeforeItsFirstLine()
+    {
+        var credit = new SniffEvent { Type = SniffEventType.QuestKillCredit, Packet = 0, TimeMs = Start - 190, Id = Speaker, Quest = 24768 };
+        var option = new SniffEvent { Type = SniffEventType.GossipSelect, TimeMs = Start - 250, Entry = Speaker, Guid = ActorOf(Speaker) };
+        Assert.That(Add(option, credit)[0], Has.Property(nameof(SceneStep.Kind)).EqualTo(SceneStepKind.KillCredit).And.Property(nameof(SceneStep.Entry)).EqualTo(Speaker));
+    }
+
+    [Test]
     public void TheSameMomentHasOneTime() => Assert.That(Add(Credit(9050)).Last(), Has.Property(nameof(SceneStep.Time)).EqualTo(9000L).And.Property(nameof(SceneStep.Entry)).EqualTo(Speaker));
 
     [Test]

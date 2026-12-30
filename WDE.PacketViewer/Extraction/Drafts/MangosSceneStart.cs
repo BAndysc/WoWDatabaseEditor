@@ -60,7 +60,7 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
             case SceneTriggerKind.TextEmote when trigger.Entry == mainEntry:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.ReceiveEmote, EventAiEventFlags.Repeatable, [trigger.Id, 0], EventAiTarget.Invoker)];
             default:
-                return await OfCause(trigger, null, [StartRelay(trigger, false)]);
+                return await OfCause(trigger, null, [StartRelay(trigger, false, trigger.SearchDistance)]);
         }
     }
 

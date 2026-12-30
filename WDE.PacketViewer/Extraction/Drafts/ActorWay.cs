@@ -18,6 +18,19 @@ internal readonly record struct ActorWay(long TimeMs, long ArrivesMs, IReadOnlyL
         : e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.Teleported ? new ActorWay(e.TimeMs, e.TimeMs, [to])
         : new ActorWay(e.TimeMs, e.TimeMs + (e.DurationMs ?? 0), PlacesOf(e, to));
 
+    /// <summary>Where somebody is who is no actor of a scene.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="guid">of anything</param>
+    /// <param name="timeMs">of the sniff</param>
+    /// <returns>null = it was not seen yet</returns>
+    public static ScenePosition? PlaceOf(IReadOnlyList<SniffEvent> events, string guid, long timeMs)
+    {
+        for (int i = events.FirstAt(timeMs + 1) - 1; i >= 0; --i)
+            if (events[i].Guid == guid && Of(events[i]) is { } way)
+                return way.PlaceAt(timeMs);
+        return null;
+    }
+
     public ScenePosition PlaceAt(long timeMs)
     {
         var left = ArrivesMs <= TimeMs ? 1 : Math.Min(1, (float)(timeMs - TimeMs) / (ArrivesMs - TimeMs));

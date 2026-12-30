@@ -54,7 +54,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
 
         // the one who starts the main actor, when it is an actor of the scene, too
         var starter = IsStartedByAnother && trigger is { IsGameObject: false, Entry: { } triggered } ? others.Find(o => o.Entry == triggered) : null;
-        var startsMain = IsStartedByAnother ? triggerEvent! with { Actions = AnswerTo(trigger!, [SetData(mainEntry, lastSignal + 1, yards: starter?.SearchDistance ?? SceneStep.UsualSearch)]) } : null;
+        var startsMain = IsStartedByAnother ? triggerEvent! with { Actions = AnswerTo(trigger!, [SetData(mainEntry, lastSignal + 1, yards: starter?.SearchDistance ?? trigger!.SearchDistance)]) } : null;
         var isStartedInScene = starter != null;
         TellStart(lastSignal);
         var summonsMain = trigger?.Summon is { } summon ? SummonBy(summon) : null;

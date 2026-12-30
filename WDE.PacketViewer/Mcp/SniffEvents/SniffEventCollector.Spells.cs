@@ -89,7 +89,7 @@ public unsafe partial class SniffEventCollector
     {
         var caster = data->Caster;
         if (caster.Type == UniversalHighGuid.Player)
-            e.IsOfStranger = PlayerGuid is { } recorder && !caster.Equals(recorder);
+            e.IsOfStranger = PlayerGuid is { } recorder && !caster.Equals(recorder) ? true : null;
         if (caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
             return;
         e.InCombat = IsInCombat(caster);

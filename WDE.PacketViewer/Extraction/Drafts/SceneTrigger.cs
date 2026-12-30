@@ -58,6 +58,12 @@ public sealed record SceneTrigger
     /// <summary>The quest giver, the creature of the gossip, what was clicked or spawned. Null = unknown.</summary>
     public uint? Entry { get; init; }
     public bool IsGameObject { get; init; }
+    /// <summary>The one of <see cref="Entry"/>, null = the packet has none.</summary>
+    public string? Guid { get; init; }
+    /// <summary>How far away from the main actor it happens, in yards. null = not known.</summary>
+    public float? FromMain { get; init; }
+    /// <summary>In which the script of the trigger has to look for the main actor.</summary>
+    public int SearchDistance => SceneStep.SearchFor(FromMain);
     /// <summary>The window of the gossip closes when the option is selected.</summary>
     public bool ClosesGossip { get; init; }
     public required long TimeMs { get; init; }
@@ -236,7 +242,7 @@ public sealed record SceneTrigger
             && (later.IsGameObject || later.Entry != mainEntry) ? atFirstStep : later;
 
     private static SceneTrigger OfDeath(SniffEvent death) =>
-        new() { Kind = SceneTriggerKind.Death, Id = 0, Entry = death.Entry, TimeMs = death.TimeMs, Description = $"{death.Entry} dies" };
+        new() { Kind = SceneTriggerKind.Death, Id = 0, Entry = death.Entry, Guid = death.Guid, TimeMs = death.TimeMs, Description = $"{death.Entry} dies" };
 
     /// <summary>The client is told about a new creature with the next update of the map, but its first line comes at once.</summary>
     private const int LateSpawnMs = 500;
@@ -401,7 +407,7 @@ public sealed record SceneTrigger
     public static bool IsSpellOfPlayer(SniffEvent e) => e is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player, Spell: > 0 };
 
     /// <summary>What happens to the player of the sniff has nothing to do with the spells of the others around.</summary>
-    public static bool IsSpellOfOwnPlayer(SniffEvent e) => !e.IsOfStranger && IsSpellOfPlayer(e);
+    public static bool IsSpellOfOwnPlayer(SniffEvent e) => e.IsOfStranger != true && IsSpellOfPlayer(e);
 
     /// <summary>The main actor belongs to the player, or comes from a spell which a player cast right before.</summary>
     public static bool IsSummonOfPlayer(SniffObjectInfo actor, IReadOnlyList<SniffEvent> events, long spawnTime)
@@ -435,7 +441,7 @@ public sealed record SceneTrigger
             return null;
         return new SceneTrigger
         {
-            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, ClosesGossip = e.ClosesWindow == true,
+            Kind = f.kind, Id = f.id, Option = e.OptionId ?? 0, Entry = e.Entry is > 0 ? e.Entry : null, Guid = e.Guid, ClosesGossip = e.ClosesWindow == true,
             IsGameObject = e.ObjectType == UniversalHighGuid.GameObject, TimeMs = e.TimeMs, Description = f.text
         };
     }
