@@ -124,6 +124,9 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         if (record.QuietDeaths is { Timer: { } dies } deaths)
             notes.Add(DraftQuestion.Of($"It dies by itself {dies} after its spawn ({deaths.Count} times, first in packet {deaths.FirstPacket}), nobody fought it. The draft does not do that: " +
                 "a timer from its spawn on has to kill it, unless a spell or the script which is there does it already"));
+        if (record.TimedStates.Find().ToList() is { Count: > 0 } states)
+            notes.Add($"Something changes always the same time after its spawn, before anybody fights it: {string.Join(", ", states.Select(s => $"{s.What} after {s.After} ({s.Count} times, first in packet {s.FirstPacket})"))}. " +
+                "The draft does not do that: a list which starts with the spawn, or the end of its way, has to, unless the script which is there does it already. sniff_scene_draft from its spawn on drafts it");
         if (record.Enablers.Describe(record.SpawnFaction?.Faction) is { } enabled)
             notes.Add(enabled);
         foreach (var (spell, times, packet) in record.AurasUntilFight.Find())

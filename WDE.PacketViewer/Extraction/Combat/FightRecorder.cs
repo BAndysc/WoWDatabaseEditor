@@ -78,6 +78,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
                 RecordOf(entry).Enablers.Add(unit.Changes, e);
             if (e.Type is SniffEventType.AuraApplied or SniffEventType.AuraRemoved or SniffEventType.AiReaction or SniffEventType.CombatEnter)
                 RecordOf(entry).AurasUntilFight.Add(unit.Auras, e, spells);
+            if (TimedStates.IsState(e.Type) && !unit.HasFought && unit.SpawnedAt is { } spawned)
+                RecordOf(entry).TimedStates.Add(e, e.TimeMs - spawned);
             // (what fails in the moment in which it starts has begun, too)
             if (e is { Type: SniffEventType.SpellCastStart or SniffEventType.SpellCastFailed, Spell: { } begun and not CombatObserver.SpellDazed } && e.ByPlayer != true)
                 RecordOf(entry).BegunCasts.Add(begun, e.Packet);

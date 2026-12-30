@@ -64,6 +64,8 @@ internal sealed class SmartCreatureTexts
     public static SniffScriptDraft Insert(List<CreatureTextRow> texts, List<string> notes)
     {
         notes.Add("Add the new texts before the scripts, the scripts use their groups. Drafts of several scenes would take the same free groups and signals: apply one before you draft the next one");
+        if (texts.TrueForAll(t => t.BroadcastTextId == 0))
+            notes.Add("BroadcastTextId is 0: none of the new lines was found in broadcast_text. Some cores have that table in the hotfix database, then the editor needs the connection to it (see the settings) and the draft has to be made again");
         return SniffScriptDraft.Insert(CreatureTextRow.Table, texts);
     }
 }

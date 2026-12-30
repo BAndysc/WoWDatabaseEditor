@@ -287,6 +287,24 @@ public class CombatObserverTests
         Assert.That(Observe().QuietDeaths.Timer != null, Is.EqualTo(isTimer));
     }
 
+    [TestCase(3, 51000, false, true)]
+    [TestCase(3, 60000, false, false, Description = "no timer")]
+    [TestCase(2, 51000, false, false, Description = "two can meet")]
+    [TestCase(3, 51000, true, false, Description = "a fight can be the reason")]
+    public void AStateWhichComesAlwaysSoLongAfterTheSpawnIsTold(int creatures, long last, bool hasFought, bool isTold)
+    {
+        for (int i = 0; i < creatures; ++i)
+        {
+            Add(SniffEventType.Spawn, i * 100_000, guid: $"c{i}");
+            if (hasFought)
+                Add(SniffEventType.CombatEnter, i * 100_000 + 20_000, guid: $"c{i}");
+            Add(SniffEventType.StandState, i * 100_000 + (i == creatures - 1 ? last : 50_000), guid: $"c{i}");
+            sniff.Events[^1].Id = 8;
+        }
+        var states = Observe().TimedStates.Find().ToList();
+        Assert.That(states.Select(s => (s.What, s.Count)), isTold ? Is.EqualTo(new[] { ("its stand state from 0 to 8", 3) }) : Is.Empty);
+    }
+
     /// <summary>The other fight has a timer: it saw a new enemy in the moment of the cast.</summary>
     [Test]
     public void ACastInTheMomentOfALateReactionCanBeOfATimer()
