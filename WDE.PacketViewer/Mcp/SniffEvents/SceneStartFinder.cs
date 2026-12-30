@@ -44,8 +44,13 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             notes.Add($"Nothing in the sniff links '{trigger.Description}' with the scene, it can be a coincidence: check that the scene has something to do with it before you use this start");
         var delay = scene.StartMs - trigger.TimeMs;
         // what the actors did before it has another reason
-        if (delay < -SceneBuilder.SameMomentMs && steps.RemoveAll(s => s.Time < -delay) is > 0 and var before)
-            notes.Add($"The first {before} steps of the timeline happened before {trigger.Description} (packet range from {input.FromPacket}): the draft starts with the first one after it");
+        if (delay < -SceneBuilder.SameMomentMs && steps.Where(s => s.Time < -delay).ToList() is { Count: > 0 } before)
+        {
+            scene.Earlier = EarlierAnswer.Find(events, scene.MainActor, scene.StartMs, before);
+            steps.RemoveAll(s => s.Time < -delay);
+            notes.Add($"The first {(before.Count == 1 ? "step" : $"{before.Count} steps")} of the timeline happened before {trigger.Description} (packet range from {input.FromPacket}): " +
+                      (scene.Earlier is { } earlier ? $"that answers something else, {earlier.Trigger.Description}, so the draft has another event for it" : "the draft starts with the first one after it"));
+        }
         if (trigger.Kind == SceneTriggerKind.Spawn && trigger.Entry == scene.MainEntry && SceneSpawns.Count(events, scene.MainEntry, steps) is { Silent: > 0 and var silent } spawns)
         {
             if (spawns.IsOnlyOfSome)

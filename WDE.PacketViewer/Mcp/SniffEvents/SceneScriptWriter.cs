@@ -47,6 +47,9 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
     private async Task<WrittenScene> WriteSteps(DraftedScene scene, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger)
     {
         var drafts = await writer.Scene(scene.MainEntry, SceneTimes.Round(steps, -(trigger?.DelayMs ?? 0)), repeat, SceneTimes.Round(trigger), scene.Notes);
+        // (its notes are about the start, and the one of the scene has them already)
+        if (composer != null && scene.Earlier is { } earlier)
+            drafts = composer.Join([.. drafts, .. await writer.Scene(scene.MainEntry, SceneTimes.Round(earlier.Steps, -earlier.Trigger.DelayMs), null, earlier.Trigger, [])]);
         if (!scene.Input.IgnoreExisting)
             drafts = await KeepExisting(drafts, scene);
         return new WrittenScene(drafts, await Verify(scene, drafts));

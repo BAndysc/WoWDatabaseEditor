@@ -8,6 +8,7 @@ using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -62,6 +63,7 @@ public class SceneExtractor : ISniffCandidateExtractor
 
         var known = await scriptedLines.Find(scenes.SelectMany(s => s.Lines).Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).ToHashSet());
         var orders = new Dictionary<(int Sniff, uint Entry), RandomOrder?>();
+        OldQuestEvents? oldQuests = null;
         var suggested = new HashSet<RandomOrder>(ReferenceEqualityComparer.Instance);
         foreach (var plays in ByScene(scenes))
         {
@@ -72,11 +74,15 @@ public class SceneExtractor : ISniffCandidateExtractor
                 continue;
 
             var lines = scene.Lines.Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).Distinct().ToList();
-            var missing = lines.Where(l => !known.Contains(l)).Select(l => $"\"{SceneText.Shorten(l.Text)}\"").ToList();
+            var ofOldQuest = await OldQuestOf(scene);
+            var missing = lines.Where(l => ofOldQuest?.Entry == l.Entry || !known.Contains(l)).Select(l => $"\"{SceneText.Shorten(l.Text)}\"").ToList();
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
             var notes = new List<string>();
+            if (ofOldQuest is { } speaker)
+                notes.Add($"{database.GetCachedCreatureTemplate(speaker.Entry)?.Name} ({speaker.Entry}) has a script, but that one waits until a player {speaker.Event.Moment}, and {speaker.Event.Why}: it never runs. " +
+                          "The draft keeps the old events, remove them");
             if (lines.Count - missing.Count is > 0 and var scripted)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
             var start = starts.Of(context, plays, scenes);
@@ -111,6 +117,15 @@ public class SceneExtractor : ISniffCandidateExtractor
         result.AddRange(departures.Find(context, scenes, token));
         result.AddRange(await hits.Find(context, token));
 
+        // the script which seems to say the lines waits for another quest than the one of the player
+        async Task<SpeakerOfOldQuest?> OldQuestOf(SeenScene scene)
+        {
+            if (scene.Trigger is not { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward, Entry: { } entry, IsGameObject: false } trigger || (oldQuests ??= await OldQuestEvents.Load(database)) is not { } quests)
+                return null;
+            var type = trigger.Kind == SceneTriggerKind.QuestAccept ? SmartEventType.AcceptedQuest : SmartEventType.RewardQuest;
+            return (await quests.Of(entry)) is { Count: > 0 } old && !await quests.WaitsFor(entry, type, trigger.Id) ? new SpeakerOfOldQuest(entry, old[0]) : null;
+        }
+
         RandomOrder? OrderOf(SeenScene scene, uint entry)
         {
             if (!orders.TryGetValue((scene.Sniff, entry), out var order))
@@ -118,6 +133,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             return order?.IsIn(scene.Lines.Where(l => l.Entry == entry).Select(l => l.Text)) == true ? order : null;
         }
     }
+
+    private readonly record struct SpeakerOfOldQuest(uint Entry, OldQuestEvent Event);
 
     private readonly record struct RandomSpeaker(uint Entry, RandomOrder Order);
 

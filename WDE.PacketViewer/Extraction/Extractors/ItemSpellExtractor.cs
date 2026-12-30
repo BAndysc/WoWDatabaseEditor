@@ -54,6 +54,8 @@ public class ItemSpellExtractor : ISniffCandidateExtractor
             foreach (var one in results)
                 notes.Add($"In {one.Count} of {item.Uses} uses: {await Describe(one)}");
             var hasChoice = results.SelectMany(r => r.Targets).GroupBy(t => t).Any(t => t.Count() > 1);
+            if (targets.Where(t => context.HitScenes.Of(t)?.Lines.To == item.Spell).ToList() is [var actor, ..])
+                notes.Add($"The suggestion {HitSceneReader.IdOf(actor, item.Spell)} has all what {actor} does then, also the credit: begin with the draft of that scene");
             notes.Add(DraftQuestion.Of((awaiting.Count > 0 ? "Only scripts of other creatures answer it" : "Neither a script of the spell nor one of who is hit answers it")
                 + ", a script written in the code of the server isn't seen here" + (hasChoice ? ". Its script has to choose between the results: two scripts for the same hit would do both" : "")));
             result.Add(new SniffCandidate

@@ -46,6 +46,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("combat", "Combat scripts", "document_fight"),
         (ScriptSuggestions.NewScript, "New scripts", "document_creature_ai"),
         (ScriptSuggestions.Correction, "Scripts to improve", "document_fight"),
+        (OldQuestExtractor.CandidateKind, "Scripts of old quests", "document_quest"),
         ("coverage", "Without a script", "document_code")
     };
 

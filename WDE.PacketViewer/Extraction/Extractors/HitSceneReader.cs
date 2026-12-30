@@ -18,6 +18,9 @@ internal sealed class HitSceneReader(ICachedDatabaseProvider database, IDbcSpell
     /// <summary>In the details.</summary>
     private const int ShownPlays = 10;
 
+    /// <summary>Of the suggestion.</summary>
+    public static string IdOf(uint entry, uint spell) => $"{SceneExtractor.KindName}:{entry}:hit:{spell}";
+
     public async Task<List<SniffCandidate>> Find(SniffExtractionContext context, CancellationToken token)
     {
         var result = new List<SniffCandidate>();
@@ -48,7 +51,7 @@ internal sealed class HitSceneReader(ICachedDatabaseProvider database, IDbcSpell
             notes.Add(await Describe(thing));
         return new SniffCandidate
         {
-            Id = $"{SceneExtractor.KindName}:{template.Entry}:hit:{lines.To}", Kind = SceneExtractor.KindName, Entry = template.Entry, Notes = notes,
+            Id = IdOf(template.Entry, lines.To), Kind = SceneExtractor.KindName, Entry = template.Entry, Notes = notes,
             SniffGuids = [.. scene.Plays.Select(p => p.Guid).Distinct().Take(SniffCandidate.MaxGuids)], Packets = [best.FromPacket, best.ToPacket],
             Scene = new SniffSceneRange(best.Sniff, best.FromPacket, best.ToPacket, [best.Guid]),
             Confidence = lines.IsSure && best.IsWhole ? ExtractionConfidence.High : ExtractionConfidence.Medium,
