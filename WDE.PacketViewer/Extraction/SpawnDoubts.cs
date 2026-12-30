@@ -95,6 +95,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var hasPool = pool != null;
         var item = place.Units[0];
         var nearest = Free.Of(place);
+        if (item.Moves == 0 && context.Arrivals.CountFrom(item) is > 0 and var others)
+            verdict.HasNoHome(new NoNewSpawn(NoSpawnReason.OnTheWay), $"{others} other{(others == 1 ? "" : "s")} of the entry appeared here and went away to {(others == 1 ? "its place" : "their places")}: this one was only not seen leaving");
         var isNode = item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type is GameobjectType.GatheringNode or GameobjectType.FishingHole;
         if (item.Moves > 0)
         {

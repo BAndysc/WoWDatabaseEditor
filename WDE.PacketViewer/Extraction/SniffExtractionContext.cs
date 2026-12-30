@@ -41,6 +41,8 @@ public sealed class SniffedObject
     /// <summary>The object in each sniff it was seen in: the index of the sniff and what is known about it there.</summary>
     public List<Sighting> Sightings { get; } = new();
     public List<MovementTrack> Tracks { get; } = new();
+    /// <summary>It appeared somewhere above or beside its place and jumped there at once.</summary>
+    public bool JumpsAtSpawn { get; set; }
     public int Moves { get; set; }
     /// <summary>The ones which are for a fight: to somebody, and the way back.</summary>
     public int FightMoves { get; set; }
@@ -153,6 +155,9 @@ public sealed class SniffExtractionContext
 
     /// <summary>Creatures which went a long way because the player took their quest or selected their gossip: they do that with other players, too.</summary>
     public IReadOnlySet<uint> EscortedEntries => field ??= Sniffs.SelectMany(s => SceneEscort.Of(s.Events)).Select(e => e.Entry).ToHashSet();
+
+    /// <summary>The creatures of these entries appear somewhere else and come to their places from there.</summary>
+    internal Arrivals Arrivals => field ??= new Arrivals(Creatures);
 
     private readonly Dictionary<uint, IReadOnlyList<StopHabit>> stopHabits = new();
 
@@ -335,6 +340,7 @@ public sealed class SniffExtractionContext
                 track.Points[^1] = track.Points[^1] with { AtLeastMs = stood };
             item.Tracks.Add(track);
         }
+        item.JumpsAtSpawn |= movement.Paths[0] is { IsFirstPathAfterSpawn: true, Segments: [{ JumpGravity: not null }, ..] };
         var moves = movement.Paths.Count;
         var ratio = Math.Clamp(sniff.RandomMovement.RandomMovementPacketRatio(item.Guid), 0, 1);
         // (the server told its whole way)

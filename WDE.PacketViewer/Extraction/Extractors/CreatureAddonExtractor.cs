@@ -55,7 +55,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             var first = result.Count;
             var template = await database.GetCreatureTemplateAddon(ofEntry.Key);
-            var looks = await lookReader.LooksOf(ofEntry.Where(c => !c.IsSummon && !c.IsPassenger), template, context.SwitchedAuras);
+            var looks = await lookReader.LooksOf(ofEntry.Where(c => !c.IsSummon && !c.IsPassenger && !context.Arrivals.Contains(c)), template, context.SwitchedAuras);
             var spawns = context.CreatureSpawns[ofEntry.Key];
             var spawnCount = spawns.Count;
             var common = lookReader.CommonOfEntry(looks, spawns);
