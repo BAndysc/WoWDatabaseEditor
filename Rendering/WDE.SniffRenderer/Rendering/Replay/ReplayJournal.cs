@@ -139,7 +139,7 @@ public sealed class ReplayJournal
     private string DescribeMenu(long time, UniversalGuid npc, SniffGossipMenu menu)
     {
         var text = new StringBuilder($"Menu {menu.Menu}, text {menu.Text}");
-        if (replay.NpcTexts.TryGetValue(menu.Text, out var says))
+        if (replay.NpcTexts.TryGetValue(menu.Text, out var says) && says.Length > 0)
         {
             says = Fill(says, npc, time).ReplaceLineEndings(" ");
             text.Append(": ").Append(says.Length > LongestNpcText ? says.AsSpan(0, LongestNpcText) : says);
