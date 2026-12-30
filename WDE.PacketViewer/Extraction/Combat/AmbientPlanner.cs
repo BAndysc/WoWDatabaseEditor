@@ -13,6 +13,8 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <summary>Names the repeated things for people.</summary>
 internal sealed class AmbientNamer(IDbcSpellService spells, EmoteNames emotes)
 {
+    public string NameOf(uint emote) => emotes.Of([emote]);
+
     public string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {
         AmbientKind.Spell => spells.Named(key.Spell),
@@ -160,7 +162,7 @@ internal sealed class AmbientPlanner
     {
         plan.Notes.Add($"{namer.NameOf(AmbientKey.Emotes, answer.Seen)}: played at once when {spells.Named(answer.To)} of another creature hits it " +
                        $"({answer.Count} of {answer.Hits} hits, first in packet {answer.Seen.Packets[0]}): the draft has an event of that hit");
-        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequentEmotes(answer.Seen), EmoteTimes = answer.Seen.Emotes, Sound = answer.Seen.Sound, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
+        plan.Actions.Add(new AmbientAction { Kind = AmbientKind.Emotes, Emotes = MostFrequent(answer.Seen.Emotes), EmoteTimes = answer.Seen.Emotes, Sound = answer.Seen.Sound, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(answer.To, default) });
     }
 
     private void AddAnswer(HitLines lines)
@@ -242,7 +244,7 @@ internal sealed class AmbientPlanner
         });
     }
 
-    private static List<uint> MostFrequentEmotes(AmbientObservation seen) => [.. seen.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key)];
+    private static List<uint> MostFrequent(IReadOnlyDictionary<uint, int> emotes) => [.. emotes.OrderByDescending(e => e.Value).Select(e => e.Key)];
 
     private void AddBuff(AmbientKey key, AmbientObservation seen, int duration)
     {
@@ -385,11 +387,12 @@ internal sealed class AmbientPlanner
         var takesAny = key.Kind == AmbientKind.Spell && choice == null && seen.TakesAnyTarget(unit => creatures.Any(c => c.GuidString == unit && c.Moves == 0));
         if (takesAny)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: the same creature cast it on one {CreatureNamed(seen.MostFrequentTarget!.Value)} and then on another, though it stood: a random one of them and not the closest");
+        var emotes = seen.FindOneGesture() is { } gesture ? gesture.EmotesOfOthers : seen.Emotes;
         plan.Actions.Add(new AmbientAction
         {
             Together = together, TakesAnyTarget = takesAny,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
-            Emotes = MostFrequentEmotes(seen), EmoteTimes = seen.Emotes, Sound = seen.Sound,
+            Emotes = MostFrequent(emotes), EmoteTimes = emotes, Sound = seen.Sound,
             TargetEntry = key.Kind == AmbientKind.Spell ? AimOf(key.Spell, seen) : seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)) { TargetYards = YardsOf(s) })],
             // (when it is later than the pauses, something else held it up)
@@ -427,6 +430,9 @@ internal sealed class AmbientPlanner
             plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
                                             ScriptOwners.Of(creatures, seen.DoingTheSame.ToHashSet()).Describe()));
         }
+        if (seen.FindOneGesture() is { } gesture)
+            plan.Notes.Add(DraftQuestion.Of($"{gesture.Units.Count} of the {seen.Units.Count} creatures play only {namer.NameOf(gesture.Emote)} again and again, and the draft is for the others. They need a script of their own" +
+                                            ScriptOwners.Of(creatures, gesture.Units).Describe()));
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count.Creatures()}, every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
         if (seen.TimesOfAll is { } always)
             plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min().Seconds()}. " +

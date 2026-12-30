@@ -23,6 +23,11 @@ public readonly record struct AmbientKey(AmbientKind Kind, uint Spell = 0)
     public static AmbientKey Of(uint spell) => new(AmbientKind.Spell, spell);
 }
 
+/// <param name="Emote">the only one which some creatures play</param>
+/// <param name="Units">their guids</param>
+/// <param name="EmotesOfOthers">how often the others play each of theirs</param>
+internal readonly record struct OneGesture(uint Emote, IReadOnlySet<string> Units, IReadOnlyDictionary<uint, int> EmotesOfOthers);
+
 /// <param name="Unit">the guid of the creature</param>
 /// <param name="Usual">the middle half of its pauses</param>
 public readonly record struct UnitTimer(string Unit, TimeRange Usual);
@@ -123,6 +128,26 @@ public sealed class AmbientObservation
         }
     }
     public int UnitsAlike => DoingTheSame.Count();
+
+    /// <summary>With fewer emotes of a creature it can be chance.</summary>
+    private const int EnoughOwnEmotes = 12;
+    /// <summary>In percent: one which plays only one emote can have an answer, too.</summary>
+    private const int OnlyOnePct = 98;
+    /// <summary>A choice of several emotes: so many of them, each more than once.</summary>
+    private const int FewestInChoice = 3;
+
+    /// <summary>Some creatures play only one of the emotes, e.g. they drink, while others of the entry play many: two scripts. null = all are alike</summary>
+    internal OneGesture? FindOneGesture()
+    {
+        var often = emotesOf.Where(own => own.Value.Values.Sum() >= EnoughOwnEmotes).ToList();
+        var single = often.Where(own => Amounts.IsAtLeast(own.Value.Values.Max(), own.Value.Values.Sum(), OnlyOnePct))
+            .GroupBy(own => own.Value.MaxBy(e => e.Value).Key, own => own.Key).MaxBy(units => units.Count());
+        if (single == null || !often.Exists(own => own.Value.Values.Count(times => times > 1) >= FewestInChoice))
+            return null;
+        var units = single.ToHashSet();
+        var others = emotesOf.Where(own => !units.Contains(own.Key)).SelectMany(own => own.Value).GroupBy(e => e.Key, e => e.Value).ToDictionary(e => e.Key, e => e.Sum());
+        return new OneGesture(single.Key, units, others);
+    }
     /// <summary>What was heard in the same moment.</summary>
     internal Dictionary<uint, int> Sounds { get; } = [];
     /// <summary>In percent.</summary>

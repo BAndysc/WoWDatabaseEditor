@@ -276,6 +276,25 @@ public class AmbientObservationTests
         Assert.That(seen.FindDifferentTimers() != null, Is.EqualTo(areDifferent));
     }
 
+    [TestCase(60, 92u)]
+    [TestCase(5, null, Description = "too few to tell")]
+    public void WhoOnlyDrinksHasAScriptOfItsOwn(int times, uint? drinks)
+    {
+        var seen = new AmbientObservation();
+        for (int i = 0; i < times; ++i)
+        {
+            seen.AddEmote("drinker", 92);
+            seen.AddEmote("talker", (uint)(i % 4 == 0 ? 92 : 5 + i % 4));
+        }
+        var found = seen.FindOneGesture();
+        Assert.That(found?.Emote, Is.EqualTo(drinks));
+        if (found is { } gesture)
+        {
+            Assert.That(gesture.Units, Is.EqualTo(new[] { "drinker" }));
+            Assert.That(gesture.EmotesOfOthers[92], Is.EqualTo(times / 4));
+        }
+    }
+
     [TestCase(1, false, Description = "a random choice")]
     [TestCase(15, true)]
     public void TheSameEmoteManyTimesInARowIsNoRandomChoice(int inARow, bool isRun)
