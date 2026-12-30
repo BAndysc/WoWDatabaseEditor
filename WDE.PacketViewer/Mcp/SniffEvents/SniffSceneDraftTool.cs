@@ -163,6 +163,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     {
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
         notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs).Select(own => own.Describe(trigger!.Id)));
+        notes.AddRange(SceneNotes.OfAreaTriggers(events, steps, scene.StartMs).Select(DraftQuestion.Of));
         notes.AddRange(SceneSteering.NotesOf(events, scene.Content.Objects, steps, scene.StartMs));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneDeaths.DescribeTimed(steps, events, scene.Actors, scene.StartMs));

@@ -273,6 +273,32 @@ public static class SceneNotes
         }
     }
 
+    /// <summary>So long nobody does anything when the actors wait for the player.</summary>
+    private const int WaitForPlayerMs = 20_000;
+
+    /// <summary>The player comes to a place, and only then the actors go on after a long time: the place starts the rest, and not a timer.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene, in their order</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    public static IEnumerable<string> OfAreaTriggers(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, long startMs)
+    {
+        // (creatures can move their hands all the time)
+        var known = steps.Where(s => s.Kind is not (SceneStepKind.Emote or SceneStepKind.Turn)).ToList();
+        for (int i = 1; i < known.Count; ++i)
+        {
+            var (last, next) = (known[i - 1], known[i]);
+            if (next.Time - last.Time < WaitForPlayerMs)
+                continue;
+            for (int k = events.FirstAt(startMs + next.Time - SceneTrigger.MaxDelay); k < events.Count && events[k].TimeMs <= startMs + next.Time; ++k)
+                if (events[k] is { Type: SniffEventType.PlayerEnterAreatrigger, Id: { } id } e)
+                {
+                    yield return $"The actors do nothing for {(next.Time - last.Time).Seconds()}, then the player enters the area trigger {id} (packet {e.Packet}, {e.TimeMs - startMs} ms), and {next.Entry} goes on {(startMs + next.Time - e.TimeMs).Seconds()} later: " +
+                                 $"probably the area trigger starts the rest, and the draft plays it at a fixed time. Draft the scene up to packet {e.Packet - 1}, and what comes then from packet {e.Packet} on";
+                    break;
+                }
+        }
+    }
+
     /// <summary>An actor which the player hits with the spell of the start, too.</summary>
     /// <param name="Actor">the guid</param>
     /// <param name="Entry">of the actor</param>

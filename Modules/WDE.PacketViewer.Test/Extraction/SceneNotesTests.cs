@@ -182,6 +182,21 @@ public class SceneNotesTests
         Assert.That(NotesOf([.. events]), Has.Count.EqualTo(notes));
     }
 
+    [TestCase(60_000, 1)]
+    [TestCase(8000, 0, Description = "nobody waits so shortly")]
+    [TestCase(70_000, 0, Description = "too long after it")]
+    public void AnAreaTriggerAfterALongWaitStartsTheRest(long goesOnAt, int notes)
+    {
+        List<SceneStep> steps =
+        [
+            new() { Kind = SceneStepKind.Cast, Entry = 7, Actor = "a", Time = 0 }, new() { Kind = SceneStepKind.Emote, Entry = 7, Actor = "a", Time = goesOnAt - 5000 },
+            new() { Kind = SceneStepKind.Talk, Entry = 8, Actor = "b", Time = goesOnAt }
+        ];
+        var enters = Of(1, goesOnAt == 70_000 ? 40_000 : goesOnAt - 3000, SniffEventType.PlayerEnterAreatrigger);
+        enters.Id = 9095;
+        Assert.That(SceneNotes.OfAreaTriggers([enters], steps, 0).Count(), Is.EqualTo(notes));
+    }
+
     [TestCase(6000, 1)]
     [TestCase(20000, 0, Description = "too late for an answer")]
     public void WhoIsHitByTheSameSpellHasItsOwnScene(long answersAt, int notes)
