@@ -227,11 +227,14 @@ public sealed class SniffExtractionContext
     /// <summary>Read once for all extractors.</summary>
     public Task<SpawnEvents> SpawnEventsOf(IDatabaseProvider database) => spawnEvents ??= SpawnEvents.Load(database);
 
+    /// <summary>The entries whose own script has nothing in it.</summary>
+    public IReadOnlySet<uint> EntriesWithEmptyScript { get; init; } = new HashSet<uint>();
+
     /// <summary>The scripts which make the creature act, null = none.</summary>
     public string? ScriptsOf(ICreatureTemplate template)
     {
         var other = string.Join(", ", OtherScripts.Of(template.Entry));
-        var own = string.Join(" ", new[] { template.AIName, template.ScriptName }.Where(n => !string.IsNullOrEmpty(n)));
+        var own = EntriesWithEmptyScript.Contains(template.Entry) ? "" : string.Join(" ", new[] { template.AIName, template.ScriptName }.Where(n => !string.IsNullOrEmpty(n)));
         return own.Length + other.Length == 0 ? null : own.Length > 0 && other.Length > 0 ? $"{own}, {other}" : own + other;
     }
 
@@ -254,8 +257,15 @@ public sealed class SniffExtractionContext
         Match(gameObjects, gameObjectSpawns.Of, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
             s => s.PhaseId, (o, s) => o.DatabaseGameObject = s, _ => 0, _ => 0);
 
+        var emptyScripts = await EmptyScripts.Load(database);
+        var withEmptyScript = new HashSet<uint>();
+        foreach (var entry in creatureSpawns.Keys)
+            if (database.GetCachedCreatureTemplate(entry) is { } template && await emptyScripts.Has(template))
+                withEmptyScript.Add(entry);
+
         return new SniffExtractionContext
         {
+            EntriesWithEmptyScript = withEmptyScript,
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Spells = spells, CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry, MissingMaps = missingMaps

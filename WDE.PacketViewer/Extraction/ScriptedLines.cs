@@ -28,13 +28,14 @@ internal sealed class ScriptedLines(ICachedDatabaseProvider database, ISniffScri
             scripted.UnionWith(lines.Where(l => usages.Of(l.Text) is { Scripts.Count: > 0 }));
             return scripted;
         }
+        var emptyScripts = await EmptyScripts.Load(database);
         foreach (var ofEntry in lines.GroupBy(l => l.Entry))
         {
             var texts = await database.GetCreatureTextsByEntryAsync(ofEntry.Key);
             var known = ofEntry.Select(line => (Line: line, Groups: texts.Where(t => SceneText.IsSameLine(t.Text, line.Text)).Select(t => (long)t.GroupId).ToHashSet())).Where(l => l.Groups.Count > 0).ToList();
             if (known.Count == 0)
                 continue;
-            if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && (!string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName)))
+            if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && (!string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName)) && !await emptyScripts.Has(template))
                 scripted.UnionWith(known.Select(l => l.Line));
             else if (linesOfOthers != null && await linesOfOthers.Of(ofEntry.Key) is { Count: > 0 } others)
                 scripted.UnionWith(known.Where(l => others.Any(other => l.Groups.Contains(other.Group))).Select(l => l.Line));

@@ -81,7 +81,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             var moments = await MomentsOf(record, precedents);
             if (record.Spells.Count == 0 && moments.IsEmpty && record.Lines.Count == 0 || database.GetCachedCreatureTemplate(record.Entry) is not { } template)
                 continue;
-            bool hasScript = !string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName);
+            bool hasScript = !context.EntriesWithEmptyScript.Contains(record.Entry) && (!string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName));
             if (hasScript && !context.IncludeExisting)
                 continue;
             result.Add(await Suggest(context, record, template, moments, precedents, others, hasScript));
