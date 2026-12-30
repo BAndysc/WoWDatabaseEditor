@@ -10,6 +10,8 @@ public readonly record struct LineMoment(int? AfterMs, float? HealthPct)
 {
     /// <summary>It lost no health in the fight: some creatures never have all of it.</summary>
     public bool IsUnhurt { get; init; }
+    /// <summary>The entry of the creature to which it is said, 0 = a player, or nobody.</summary>
+    public uint Listener { get; init; }
 
     public override string ToString() => (AfterMs, HealthPct) switch
     {
@@ -35,6 +37,8 @@ public sealed record UnexplainedLine(string Text, IReadOnlyList<LineMoment> Mome
 
     private string Guess()
     {
+        if (Moments.All(m => m.Listener != 0))
+            return $": said to creature {string.Join(", ", Moments.Select(m => m.Listener).Distinct())}, rather an answer to what that one does";
         if (Moments.Count < EnoughMoments)
             return "";
         if (Moments.All(m => m is { HealthPct: <= HealthyPct, IsUnhurt: false }) && Moments.Max(m => m.HealthPct) - Moments.Min(m => m.HealthPct) <= SameHealthPct)

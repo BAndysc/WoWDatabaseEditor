@@ -290,8 +290,11 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
             case SniffEventType.Chat when !string.IsNullOrEmpty(e.Text):
                 var said = RecordOf(entry).Said;
                 said[e.Text] = said.GetValueOrDefault(e.Text) + 1;
-                if (SpellLines.IsForAll(e) && e.Text != CombatTalk.FleeText && !talk.IsAnswer(e))
-                    fight?.Lines.Add(e);
+                if (fight == null || !SpellLines.IsForAll(e) || e.Text == CombatTalk.FleeText || talk.IsAnswer(e))
+                    break;
+                fight.Lines.Add(e);
+                if (e.Target is { } target && target != e.Guid && entryOf.GetValueOrDefault(target) is > 0 and var listener)
+                    fight.Listeners[e.Packet] = listener;
                 break;
             case SniffEventType.Emote when e.Emote is > 0 and var emote:
                 fight?.Emotes.Add(new FightEmote((uint)emote, e.TimeMs, e.Packet));
