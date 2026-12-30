@@ -77,6 +77,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         starts.CompareWithOtherPlays(scene, trigger);
         scene.QuestsOfOthers = await starts.FindQuestsOfOthers(scene);
         var toPacket = CutAtNextStart(scene, trigger, seen);
+        toPacket = CutAtLooseLine(scene, toPacket);
         ShortenBarrages(scene, seen);
         var repeat = SceneStartFinder.FindRepeat(scene, trigger);
         await AddNotesOfSteps(scene, trigger, toPacket);
@@ -153,6 +154,25 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         scene.Notes.Insert(0, $"{next.What} at packet {next.Packet}, and only then {string.Join(", ", next.Actors)} acts: that is another start, so the draft ends there. " +
                               $"Draft what comes then from packet {next.Packet} on, with its own actors");
         return next.Packet - 1;
+    }
+
+    /// <summary>The other plays show that a line does not belong to what comes before it. The timeline keeps it.</summary>
+    /// <returns>the last packet of the scene</returns>
+    private static int CutAtLooseLine(DraftedScene scene, int toPacket)
+    {
+        foreach (var loose in new LooseLineFinder(scene.Sniff.Events, scene.Sniff.EventsByGuid).Find([.. scene.Steps]))
+        {
+            if (!loose.IsSeldom)
+            {
+                scene.Notes.Insert(0, DraftQuestion.Of($"{loose.Describe()}. The draft has the pause of this play"));
+                continue;
+            }
+            var rest = LooseLineFinder.CutAt(scene.Steps, loose);
+            var first = rest.Where(s => s.Packet > 0).Select(s => s.Packet).DefaultIfEmpty(loose.Line.Packet).Min();
+            scene.Notes.Insert(0, DraftQuestion.Of($"{loose.Describe()}. The draft ends before it, at packet {first} of the timeline ({rest.Count} steps are left out): find out what starts them, and draft them from there"));
+            return Math.Min(toPacket, first - 1);
+        }
+        return toPacket;
     }
 
     private void ShortenBarrages(DraftedScene scene, List<SceneStep> seen)
