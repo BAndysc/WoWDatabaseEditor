@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction;
 
@@ -31,8 +32,10 @@ public static class VehicleRiders
 
     /// <summary>A rider which is there already when the vehicle spawns sits on it at once.</summary>
     private const int LaterMs = 1000;
+    /// <summary>What comes in sight closer than that was not there before. Farther away, a big vehicle can be seen before its riders.</summary>
+    private const float NearYards = 60;
 
-    /// <summary>The creature came to the vehicle by a script: it called the vehicle itself, or it was there before and got on later.</summary>
+    /// <summary>The creature came to the vehicle by a script: it called the vehicle itself, or it got on later.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff, by their guids</param>
     /// <returns>the entries of the vehicles, each with the one of who got on</returns>
@@ -48,6 +51,10 @@ public static class VehicleRiders
             {
                 case { Type: SniffEventType.Spawn or SniffEventType.InRange, Guid: { } guid }:
                     since[guid] = e.TimeMs;
+                    // (it appeared on a vehicle which was there without it: somebody who gets on at a stop)
+                    if (objects.TryGetValue(guid, out var appeared) && appeared is { IsCreature: true, RidesOn: { } on } && e.Packet == appeared.FirstPacket && objects.TryGetValue(on.ToHexString(), out var carrier)
+                        && (e.Type == SniffEventType.Spawn || appeared.SeenFrom is [{ Distance: < NearYards }, ..]) && since.TryGetValue(carrier.Guid, out var carrierThere) && e.TimeMs - carrierThere >= LaterMs)
+                        result.Add((carrier.Entry, appeared.Entry));
                     break;
                 // (who had been on it before only comes back)
                 case { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Guid: { } rider, Entry: { } entry, Target: { } vehicle }:
