@@ -116,6 +116,23 @@ public class CreatureDrafter
         return new ScriptsBeside(scripts, scripts.Describe(spawns.Count, spells));
     }
 
+    /// <summary>A line of creature_text plays its emote as well: when only the emote is in the sniff, it can be the trace of the line.</summary>
+    /// <param name="entry">of the creature</param>
+    /// <param name="existing">the script which says the lines</param>
+    /// <param name="final">with the new emotes</param>
+    /// <returns>null = no line which it says again and again has such an emote</returns>
+    private async Task<string?> EmotesOfLines(uint entry, ScriptedCreature existing, ScriptedCreature final)
+    {
+        var played = existing.Ambient.SelectMany(a => a.Action.Emotes).ToHashSet();
+        var added = final.Ambient.SelectMany(a => a.Action.Emotes).Where(e => !played.Contains(e)).ToHashSet();
+        var spoken = existing.Ambient.Where(a => a.Action is { Kind: AmbientKind.Lines, Line: not null }).ToList();
+        if (added.Count == 0 || spoken.Count == 0)
+            return null;
+        var texts = (await database.GetCreatureTextsByEntryAsync(entry)).Where(t => added.Contains(t.Emote)).ToList();
+        return spoken.Find(a => a.Action.Line!.Texts.Any(line => texts.Exists(t => SceneText.IsSameLine(t.Text, line)))) is { } speaker
+            ? DraftQuestion.Of($"{NameOf(speaker.Place)} says lines which play {emotes.Of([.. added])} as well: probably the emotes are the trace of these lines. Then correct the times of that event, and add no second one") : null;
+    }
+
     /// <summary>It only adds casts to the script which is there.</summary>
     private static bool OnlyAddsCasts(ScriptedCreature before, ScriptedCreature after, bool corrects) =>
         !corrects && after.Lines.Count == before.Lines.Count && !after.Ambient.Exists(a => a.Action.Kind != AmbientKind.Spell && !before.Ambient.Contains(a));
@@ -181,7 +198,8 @@ public class CreatureDrafter
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
         var saidTwice = linesOfOthers == null ? null : LineOfOther.NoteOf(ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Where(d => d.EntryOrGuid == entry && d.ScriptType == SmartScriptType.Creature)
             .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), await linesOfOthers.Of(entry));
-        IReadOnlyList<string> notes = [.. others.Text is { } beside && !ignoreExisting ? [others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(beside) : beside] : Array.Empty<string>(), .. saidTwice != null ? [saidTwice] : Array.Empty<string>(), .. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
+        var ofLines = ignoreExisting ? null : await EmotesOfLines(entry, existing, final);
+        IReadOnlyList<string> notes = [.. ofLines != null ? [ofLines] : Array.Empty<string>(), .. others.Text is { } beside && !ignoreExisting ? [others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(beside) : beside] : Array.Empty<string>(), .. saidTwice != null ? [saidTwice] : Array.Empty<string>(), .. swapped != null ? [swapped] : Array.Empty<string>(), .. serverScript != null ? [serverScript] : Array.Empty<string>(), .. planNotes, .. native.Notes,
             .. targetNotes, .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
         var verification = checker.Verify(entry, final);
         IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
