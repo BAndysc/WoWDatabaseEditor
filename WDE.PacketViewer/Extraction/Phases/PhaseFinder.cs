@@ -148,18 +148,23 @@ public static class PhaseFinder
             // (it was there before the quest could switch it, and mostly it changes on its own: the quest did something in that moment by chance)
             if (phase.Contradictions > 0 && phase.Unexplained > phase.Explained)
                 phase.ForgetQuests();
-            else
-                FindMissing(phase, shifts, steps, areas);
         }
+        var ofQuests = found.Values.Where(p => p.Conditions.Count > 0).Select(p => p.Phase).ToHashSet();
+        foreach (var phase in found.Values)
+            FindMissing(phase, shifts, steps, ofQuests);
         return found.Values.OrderBy(p => p.Phase).ToList();
     }
 
     /// <summary>Where it should have been, but was not: so it needs something else, too.</summary>
-    private static void FindMissing(FoundPhase phase, List<SniffEvent> shifts, List<TimedStep> steps, IReadOnlyList<AreaChange> areas)
+    /// <param name="phase">gets how often</param>
+    /// <param name="shifts">all changes of the phases</param>
+    /// <param name="steps">of the quests</param>
+    /// <param name="ofQuests">the phases with conditions: they tell nothing about the place</param>
+    private static void FindMissing(FoundPhase phase, List<SniffEvent> shifts, List<TimedStep> steps, HashSet<uint> ofQuests)
     {
         if (phase.Conditions.Count == 0)
             return;
-        // (the phases of the same area: without them the player was only somewhere else in the zone)
+        // (the phases of the area: without them the player was only somewhere else in the zone. The sniff tells the area itself too seldom)
         HashSet<uint>? together = null;
         foreach (var shift in shifts)
             if (shift.Phases!.Contains(phase.Phase))
@@ -169,9 +174,11 @@ public static class PhaseFinder
                 else
                     together.IntersectWith(shift.Phases!);
             }
-        if (together == null || !together.Remove(phase.Phase) || together.Count == 0)
+        together?.ExceptWith(ofQuests);
+        // (phases which are everywhere tell no place)
+        if (together == null || !together.Any(p => shifts.Exists(s => !s.Phases!.Contains(p))))
             return;
-        var missing = shifts.Where(s => !s.Phases!.Contains(phase.Phase) && together.IsSubsetOf(s.Phases!) && areas.LastOrDefault(a => a.Packet <= s.Packet).Zone == phase.Zone
+        var missing = shifts.Where(s => !s.Phases!.Contains(phase.Phase) && together.IsSubsetOf(s.Phases!)
             && phase.Conditions.All(c => IsMet(c, steps, s.TimeMs - AnswerMs) && IsMet(c, steps, s.TimeMs + AnswerMs))).ToList();
         if (phase.OnlySeenWithQuest is { } quest && missing.Count > 0 && steps.Find(s => s.Step.Quest == quest && s.Step.Kind == PhaseStepKind.Accept) is { TimeMs: var taken } && missing.Exists(s => s.TimeMs < taken))
         {

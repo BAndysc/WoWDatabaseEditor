@@ -94,7 +94,7 @@ public class PhaseFinderTests
     [Test]
     public void WhoWasThereBeforeTheQuestWithoutItNeedsTheQuest()
     {
-        var phase = Find(5, Phases(1000, 1), Quest(20000, SniffEventType.QuestAccept, 100), Phases(40000, 1, 5), Quest(60000, SniffEventType.QuestObjectivesComplete, 100), Phases(60100, 1));
+        var phase = Find(5, Phases(1000, 1), Phases(10000, 3), Quest(20000, SniffEventType.QuestAccept, 100), Phases(40000, 1, 5), Quest(60000, SniffEventType.QuestObjectivesComplete, 100), Phases(60100, 1));
         Assert.That(phase.IsBeginDeduced, Is.True);
         Assert.That(phase.Conditions, Is.EqualTo(new[] { new FoundPhaseCondition(100, PhaseQuestStates.Taken, 0, false) }));
         Assert.That(phase.Missing, Is.Zero);
