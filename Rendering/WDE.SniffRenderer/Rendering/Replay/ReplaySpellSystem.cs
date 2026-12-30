@@ -338,8 +338,7 @@ public sealed class ReplaySpellSystem : IDisposable
     {
         foreach (var chain in kit.Chains)
         {
-            visuals.DrawChain(chain.Chain, from, to, chain.From >= 0 ? chain.From : visual.MissileAttachment,
-                chain.To >= 0 ? chain.To : visual.MissileDestinationAttachment, alpha, time / 1000.0);
+            visuals.DrawChain(chain.Chain, from, to, new SpellVisualPoint(chain.From).Or(visual.MissileFrom), new SpellVisualPoint(chain.To).Or(visual.MissileTo), alpha, time / 1000.0);
         }
     }
 

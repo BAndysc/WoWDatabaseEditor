@@ -45,6 +45,17 @@ public sealed class SpellVisualKit
     public float AreaModelRate;
 }
 
+/// <summary>The place on a model where something begins or ends</summary>
+/// <param name="Attachment">M2 attachment id, -1 = none is told</param>
+/// <param name="Offset">how far from there, in the space of the attachment</param>
+public readonly record struct SpellVisualPoint(int Attachment, Vector3 Offset = default)
+{
+    public static readonly SpellVisualPoint None = new(-1);
+
+    /// <summary>This one, or what the other tells when this one tells nothing</summary>
+    public SpellVisualPoint Or(SpellVisualPoint other) => Attachment != -1 ? this : Offset == default ? other : this with { Attachment = other.Attachment };
+}
+
 public sealed class SpellVisual
 {
     public uint PrecastKit;
@@ -54,8 +65,9 @@ public sealed class SpellVisual
     public uint StateDoneKit;
     public uint ChannelKit;
     public uint MissileModel;
-    public int MissileAttachment = -1;
-    public int MissileDestinationAttachment = -1;
+    /// <summary>Where the missile starts on the one who casts and where it hits the target. Chains are tied there too.</summary>
+    public SpellVisualPoint MissileFrom = SpellVisualPoint.None;
+    public SpellVisualPoint MissileTo = SpellVisualPoint.None;
     /// <summary>More missiles which fly at the same time, e.g. from the other hand: they have nothing but the missile.</summary>
     public SpellVisual[] MoreMissiles = Array.Empty<SpellVisual>();
     public uint CasterImpactKit;
@@ -192,8 +204,34 @@ public sealed class SpellVisualData
 
     // the kit procedure which drops models on an area
     private const uint AreaModelProcedure = 9;
+    // SpellVisual.Flags of 3.x and 4.x: the points of the missile are M2 attachments, else numbers of this list
+    private const uint VisualFlagAttachmentIds = 0x200;
+    private const int VisualFlagsColumn = 13;
+    private static readonly M2AttachmentType[] MissilePoints =
+    {
+        M2AttachmentType.Head, M2AttachmentType.Chest, M2AttachmentType.Base, M2AttachmentType.SpellLeftHand,
+        M2AttachmentType.SpellRightHand, M2AttachmentType.Breath, M2AttachmentType.Special1, M2AttachmentType.Special2,
+        M2AttachmentType.Special3, M2AttachmentType.ChestBloodFront, M2AttachmentType.ChestBloodBack, M2AttachmentType.SpellHandOmni,
+        M2AttachmentType.SpellHandDirected, M2AttachmentType.SpellRightHand, M2AttachmentType.LeftFoot, M2AttachmentType.RightFoot
+    };
+
+    private static SpellVisualPoint ReadPoint(RawDbc visuals, int row, int attachmentColumn, int offsetColumn)
+    {
+        int attachment = visuals.GetInt(row, attachmentColumn);
+        if ((visuals.GetUInt(row, VisualFlagsColumn) & VisualFlagAttachmentIds) == 0 && attachment >= 0 && attachment < MissilePoints.Length)
+            attachment = (int)MissilePoints[attachment];
+        return new SpellVisualPoint(attachment, MissileOffset(visuals.GetFloat(row, offsetColumn), visuals.GetFloat(row, offsetColumn + 1), visuals.GetFloat(row, offsetColumn + 2)));
+    }
+
+    private static SpellVisualPoint ReadPoint(IWdcIterator row, string attachment, string offset) =>
+        new(row.GetSByte(attachment), MissileOffset(row.GetFloat(offset, 0), row.GetFloat(offset, 1), row.GetFloat(offset, 2)));
+
+    // the tables count to the right, the models to the left
+    private static Vector3 MissileOffset(float x, float y, float z) => new(x, -y, z);
     // the one which draws a chain between two units, its first parameter is a row of SpellChainEffects
-    private const uint ChainProcedure = 0;
+    private const byte ChainProcedure = 0;
+    // the same since Legion, a few are still of the old kind
+    private const byte LegionChainProcedure = 26;
     // a chain of the newer clients can have others with it
     private const int LinkedChainsCount = 11;
     private const int KitProcedures = 4;
@@ -321,7 +359,7 @@ public sealed class SpellVisualData
         var procedures = new Dictionary<int, uint>();
         foreach (var row in open("SpellProceduralEffect") ?? [])
         {
-            if (row.GetByte("Type") == ChainProcedure)
+            if (row.GetByte("Type") is ChainProcedure or LegionChainProcedure)
                 procedures[row.Id] = (uint)Math.Max(0, row.GetFloat("Value", 0));
         }
 
@@ -378,17 +416,21 @@ public sealed class SpellVisualData
                 continue;
             if (!missiles.TryGetValue(row.GetUInt("SpellVisualMissileSetID"), out var set))
                 set = missiles[row.GetUInt("SpellVisualMissileSetID")] = new();
-            set.Add(new SpellVisual { MissileModel = model, MissileAttachment = row.GetSByte("Attachment"), MissileDestinationAttachment = row.GetSByte("DestinationAttachment") });
+            set.Add(new SpellVisual { MissileModel = model, MissileFrom = ReadPoint(row, "Attachment", "CastOffset"), MissileTo = ReadPoint(row, "DestinationAttachment", "ImpactOffset") });
         }
 
         foreach (var row in open("SpellVisual") ?? [])
         {
-            var visual = data.visuals[(uint)row.Id] = new SpellVisual();
+            var visual = data.visuals[(uint)row.Id] = new SpellVisual
+            {
+                MissileFrom = ReadPoint(row, "MissileAttachment", "MissileCastOffset"),
+                MissileTo = ReadPoint(row, "MissileDestinationAttachment", "MissileImpactOffset")
+            };
             if (missiles.TryGetValue(row.GetUInt("SpellVisualMissileSetID"), out var missile))
             {
                 visual.MissileModel = missile[0].MissileModel;
-                visual.MissileAttachment = missile[0].MissileAttachment;
-                visual.MissileDestinationAttachment = missile[0].MissileDestinationAttachment;
+                visual.MissileFrom = missile[0].MissileFrom.Or(visual.MissileFrom);
+                visual.MissileTo = missile[0].MissileTo.Or(visual.MissileTo);
                 if (missile.Count > 1)
                     visual.MoreMissiles = missile.Skip(1).ToArray();
             }
@@ -653,10 +695,10 @@ public sealed class SpellVisualData
                     StateDoneKit = visualRows.GetUInt(i, 5),
                     ChannelKit = visualRows.GetUInt(i, 6),
                     MissileModel = visualRows.GetInt(i, 7) != 0 ? visualRows.GetUInt(i, 8) : 0,
-                    MissileDestinationAttachment = visualRows.GetInt(i, 10),
+                    MissileFrom = ReadPoint(visualRows, i, 16, 26),
+                    MissileTo = ReadPoint(visualRows, i, 10, 29),
                     CasterImpactKit = visualRows.GetUInt(i, 14),
                     TargetImpactKit = visualRows.GetUInt(i, 15),
-                    MissileAttachment = visualRows.GetInt(i, 16),
                     InstantAreaKit = visualRows.GetUInt(i, 23),
                     ImpactAreaKit = visualRows.GetUInt(i, 24),
                     PersistentAreaKit = visualRows.GetUInt(i, 25),

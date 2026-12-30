@@ -45,6 +45,8 @@ public sealed class SpellVisualManager : System.IDisposable
         public bool InTree;
         public WorldObjectInstance? Host;
         public int Attachment;
+        /// <summary>Of a missile: where it hits its target</summary>
+        public SpellVisualPoint TargetPoint;
         public Vector3 Offset;
         public float Yaw;
         public float Scale;
@@ -256,7 +258,7 @@ public sealed class SpellVisualManager : System.IDisposable
             return;
         foreach (var more in visual.MoreMissiles)
             LaunchMissile(more, speed, caster, target, destination, travelTime, pitch);
-        Launch(tables, visual, speed, AttachmentPoint(caster, visual.MissileAttachment), target, destination, travelTime, pitch, false);
+        Launch(tables, visual, speed, AttachmentPoint(caster, visual.MissileFrom), target, destination, travelTime, pitch, false);
     }
 
     /// <summary>The same from a place, without anybody who casts it. With a time to travel the model is shown for
@@ -276,7 +278,7 @@ public sealed class SpellVisualManager : System.IDisposable
     {
         Vector3 to;
         if (target != null && target.WorldObjectEntity != Entity.Empty)
-            to = AttachmentPoint(target, visual.MissileDestinationAttachment);
+            to = AttachmentPoint(target, visual.MissileTo);
         else if (destination.HasValue)
         {
             to = destination.Value;
@@ -300,7 +302,7 @@ public sealed class SpellVisualManager : System.IDisposable
         if (record == null)
             return;
         record.IsMissile = true;
-        record.Attachment = visual.MissileDestinationAttachment;
+        record.TargetPoint = visual.MissileTo;
         record.From = from;
         record.To = to;
         record.Target = target;
@@ -361,7 +363,7 @@ public sealed class SpellVisualManager : System.IDisposable
             {
                 record.ElapsedMs += deltaMs;
                 if (record.Target != null && record.Target.WorldObjectEntity != Entity.Empty)
-                    record.To = AttachmentPoint(record.Target, record.Attachment);
+                    record.To = AttachmentPoint(record.Target, record.TargetPoint);
                 if (record.ElapsedMs >= record.TravelMs)
                 {
                     if (record.Target != null && record.Target.WorldObjectEntity != Entity.Empty)
@@ -658,7 +660,7 @@ public sealed class SpellVisualManager : System.IDisposable
 
     /// <summary>Draws a chain (a row of SpellChainEffects) between two units in this frame, between the given
     /// points of their models (-1 = the chest).</summary>
-    public void DrawChain(uint chainId, WorldObjectInstance from, WorldObjectInstance to, int fromAttachment, int toAttachment, float alpha, double seconds)
+    public void DrawChain(uint chainId, WorldObjectInstance from, WorldObjectInstance to, SpellVisualPoint fromPoint, SpellVisualPoint toPoint, float alpha, double seconds)
     {
         if (Data is not { } tables || !tables.TryGetChain(chainId, out var chain))
             return;
@@ -672,7 +674,7 @@ public sealed class SpellVisualManager : System.IDisposable
         }
         if (texture.Index < 0)
             return;
-        gameContext.EffectsManager.DrawBeam(AttachmentPoint(from, fromAttachment), AttachmentPoint(to, toAttachment), in chain, texture.Index, alpha, seconds);
+        gameContext.EffectsManager.DrawBeam(AttachmentPoint(from, fromPoint), AttachmentPoint(to, toPoint), in chain, texture.Index, alpha, seconds);
     }
 
     private async Task LoadChainTexture(uint chainId, FileId file)
@@ -684,15 +686,15 @@ public sealed class SpellVisualManager : System.IDisposable
             M2Texture.Flags.TextureWrapX | M2Texture.Flags.TextureWrapY));
     }
 
-    private Vector3 AttachmentPoint(WorldObjectInstance unit, int attachmentId)
+    private Vector3 AttachmentPoint(WorldObjectInstance unit, SpellVisualPoint point)
     {
         if (unit is CreatureInstance creature && creature.masterAnimation is { } animation)
         {
-            if (TryGetAttachmentMatrix(animation, attachmentId < 0 ? (int)M2AttachmentType.Chest : attachmentId, out var place))
-                return Vector3.Transform(place.Translation, unit.LocalToWorld);
+            if (TryGetAttachmentMatrix(animation, point.Attachment < 0 ? (int)M2AttachmentType.Chest : point.Attachment, out var place))
+                return Vector3.Transform(Vector3.Transform(point.Offset, place), unit.LocalToWorld);
             // no such point on the model: the middle of its body
             var box = animation.Model.bounding_box;
-            return Vector3.Transform(new Vector3(0, 0, (box.min.Z + box.max.Z) * 0.5f), unit.LocalToWorld);
+            return Vector3.Transform(new Vector3(0, 0, (box.min.Z + box.max.Z) * 0.5f) + point.Offset, unit.LocalToWorld);
         }
         return unit.Position;
     }

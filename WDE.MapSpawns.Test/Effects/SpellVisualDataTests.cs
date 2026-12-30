@@ -74,7 +74,8 @@ public class SpellVisualDataTests
         var files = new Dictionary<string, byte[]>
         {
             ["Spell"] = Dbc(cata ? 48 : 234, Row(cata ? 48 : 234, (0, 133), (cata ? 16 : 47, 24f), (cata ? 17 : 131, 67))),
-            ["SpellVisual"] = Dbc(cata ? 33 : 32, Row(cata ? 33 : 32, (0, 67), (1, 30), (2, 38), (3, 286), (4, 11), (7, 1), (8, 365), (10, 1), (16, 22), (25, 9350))),
+            ["SpellVisual"] = Dbc(cata ? 33 : 32, Row(cata ? 33 : 32, (0, 67), (1, 30), (2, 38), (3, 286), (4, 11), (7, 1), (8, 365), (10, 1), (16, 4), (25, 9350)),
+                Row(cata ? 33 : 32, (0, 68), (10, 17), (13, 0x201), (16, 4), (26, 1f), (27, 2f), (28, 3f), (29, -3f), (30, -0.5f), (31, 4f))),
             ["SpellVisualKit"] = Dbc(kitFields,
                 Row(kitFields, (0, 30), (1, -1), (2, 51), (rightHandColumn, 287)),
                 // the last column: flags, 0x20 = the standing goes round for as long as an aura has the kit
@@ -105,8 +106,13 @@ public class SpellVisualDataTests
         Assert.AreEqual(286, visual.ImpactKit);
         Assert.AreEqual(11, visual.StateKit);
         Assert.AreEqual(365, visual.MissileModel);
-        Assert.AreEqual(1, visual.MissileDestinationAttachment);
-        Assert.AreEqual(22, visual.MissileAttachment);
+        // numbers of the list of points: the chest and the right hand
+        Assert.AreEqual(new SpellVisualPoint(34), visual.MissileTo);
+        Assert.AreEqual(new SpellVisualPoint(22), visual.MissileFrom);
+        // with a flag they are attachments of the model
+        Assert.IsTrue(data.TryGetVisual(68, out var raw));
+        Assert.AreEqual(new SpellVisualPoint(4, new Vector3(1, -2, 3)), raw.MissileFrom);
+        Assert.AreEqual(new SpellVisualPoint(17, new Vector3(-3, 0.5f, 4)), raw.MissileTo);
 
         Assert.IsTrue(data.TryGetKit(30, out var precast));
         Assert.AreEqual(51, precast.Animation);
@@ -305,7 +311,7 @@ public class SpellVisualDataTests
             ],
             ["SpellVisualMissile"] = [new LegionRow(1, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 11), ("Attachment", -1), ("DestinationAttachment", 34)),
                 new LegionRow(2, ("SpellVisualMissileSetID", 7), ("SpellVisualEffectNameID", 12), ("Attachment", 2), ("DestinationAttachment", 34))],
-            ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7)), new LegionRow(401), new LegionRow(402)],
+            ["SpellVisual"] = [new LegionRow(400, ("SpellVisualMissileSetID", 7), ("MissileAttachment", 21), ("MissileCastOffset", new[] { 1f, 2f, 3f })), new LegionRow(401), new LegionRow(402)],
             ["SpellVisualKit"] = [new LegionRow(300, ("Flags", 0x20)), new LegionRow(301, ("Flags", 0x4))],
             ["SpellVisualEvent"] =
             [
@@ -327,7 +333,7 @@ public class SpellVisualDataTests
                     ("Flags", 0x108), ("TextureRepeatLengthU", new[] { 2f, 0f, 0f }), ("SpellChainEffectID", new[] { 701, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 })),
                 new LegionRow(701, ("TextureFileDataID", new[] { 9001, 0, 0 }), ("StartWidth", 1f), ("SpellChainEffectID", new int[11]))],
             ["BeamEffect"] = [new LegionRow(500, ("BeamID", 700), ("SourceAttachID", 22), ("DestAttachID", 34))],
-            ["SpellProceduralEffect"] = [new LegionRow(600, ("Type", 0), ("Value", new[] { 700f, 0f, 0f, 0f }))],
+            ["SpellProceduralEffect"] = [new LegionRow(600, ("Type", 26), ("Value", new[] { 700f, 0f, 0f, 0f }))],
             ["SpellMisc"] = [new LegionRow(1, ("SpellID", 133), ("Speed", 45f)), new LegionRow(2, ("SpellID", 133), ("Speed", 1f), ("DifficultyID", 14))],
             ["SpellXSpellVisual"] =
             [
@@ -352,9 +358,11 @@ public class SpellVisualDataTests
         Assert.AreEqual(301u, visual.ImpactKit);
         Assert.AreEqual(303u, visual.StateKit);
         Assert.AreEqual(11u, visual.MissileModel);
-        Assert.AreEqual(34, visual.MissileDestinationAttachment);
+        Assert.AreEqual(34, visual.MissileTo.Attachment);
+        // the missile doesn't tell where it starts, the visual does
+        Assert.AreEqual(new SpellVisualPoint(21, new Vector3(1, -2, 3)), visual.MissileFrom);
         Assert.AreEqual(1, visual.MoreMissiles.Length);
-        Assert.AreEqual((12u, 2), (visual.MoreMissiles[0].MissileModel, visual.MoreMissiles[0].MissileAttachment));
+        Assert.AreEqual((12u, 2), (visual.MoreMissiles[0].MissileModel, visual.MoreMissiles[0].MissileFrom.Attachment));
     }
 
     [Test]
