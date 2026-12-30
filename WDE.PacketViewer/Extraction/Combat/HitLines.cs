@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -23,13 +24,16 @@ public sealed record HitLines(uint To, IReadOnlyList<uint> AllBefore, int Count,
     /// <summary>The hit starts a fight, too: they are no lines of all other fights.</summary>
     public bool StartsFight { get; init; }
 
+    /// <summary>Others answer the same spell, too: their answers make it sure, and it can have other lines of its own.</summary>
+    public bool IsOfGroup { get; init; }
+
     /// <summary>What comes after the line each time, null = nothing.</summary>
     public Aftermath? Then { get; init; }
 
     /// <summary>The time from the hit to the line, zero = at once.</summary>
     public TimeRange After { get; init; }
 
-    public bool IsSure => Count >= ManyLines && IsMostlyAnswered;
+    public bool IsSure => (Count >= ManyLines || IsOfGroup) && IsMostlyAnswered;
     /// <summary>Otherwise it is said only sometimes.</summary>
     public bool IsMostlyAnswered => Amounts.IsAtLeast(Count, Hits, MostlyAnswered);
 }
@@ -67,7 +71,13 @@ internal sealed class HitLineFinder
 
     /// <param name="entry">of the creatures</param>
     /// <returns>null = not all of their lines come after the same spell</returns>
-    public HitLines? Find(uint entry) => FindOutsideOfTurns(entry) ?? FindAtAggro(entry);
+    public HitLines? Find(uint entry) => FindOutsideOfTurns(entry) ?? FindAtAggro(entry) ?? OfGroups.GetValueOrDefault(entry);
+
+    private Dictionary<uint, HitLines> OfGroups => field ??= FindOfGroups();
+
+    /// <summary>The entries of a group whose members speak when the spell hits them.</summary>
+    /// <param name="spell">of their leader</param>
+    public IReadOnlyList<uint> GroupAnswering(uint spell) => [.. OfGroups.Where(g => g.Value.To == spell).Select(g => g.Key).Order()];
 
     /// <summary>The spells which end the creatures.</summary>
     /// <param name="entry">of the creatures</param>
@@ -97,6 +107,42 @@ internal sealed class HitLineFinder
             if (deeds.Sum(d => hits.CountOf(d, spell)) is var count && Amounts.IsAtLeast(lines.Times, count, LaterAnswered))
                 return new HitLines(spell, before, Math.Min(lines.Times, count), count, StepOf(entry, lines), packets) { StartsFight = true };
         return null;
+    }
+
+    /// <summary>In percent of the hits, whomever they reach.</summary>
+    private const int GroupAnswered = 80;
+
+    /// <summary>A leader makes one of its group speak with a spell, each time another one: nobody says enough to tell it from its own lines alone.</summary>
+    /// <returns>by the entry of who speaks</returns>
+    private Dictionary<uint, HitLines> FindOfGroups()
+    {
+        var hitsOf = new Dictionary<uint, List<(uint Entry, SniffEvent? Line)>>();
+        foreach (var sniff in sniffs)
+        {
+            var lines = sniff.Events.Where(e => e.IsOfCreature && e.Guid != null && IsLine(e)).ToLookup(e => e.Guid!);
+            if (lines.Count == 0)
+                continue;
+            var objects = sniff.ObjectsByGuid();
+            foreach (var cast in sniff.Events)
+                if (cast is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } spell, Targets: [var target] } && target != cast.Guid && objects.TryGetValue(target, out var hit) && hit.IsCreature)
+                    (CollectionsMarshal.GetValueRefOrAddDefault(hitsOf, spell, out _) ??= []).Add((hit.Entry, lines[target].FirstOrDefault(l => l.TimeMs - cast.TimeMs is >= 0 and <= SeenHits.AtOnceMs)));
+        }
+
+        var found = new Dictionary<uint, HitLines>();
+        foreach (var (spell, all) in hitsOf)
+        {
+            var answered = all.Where(h => h.Line != null).ToLookup(h => h.Entry, h => h.Line!);
+            if (answered.Count < 2 || !Amounts.IsAtLeast(answered.Sum(a => a.Count()), all.Count, GroupAnswered) || answered.Sum(a => a.Count()) < MinLines)
+                continue;
+            foreach (var ofEntry in answered)
+            {
+                var said = new SeenLines();
+                foreach (var line in ofEntry)
+                    said.Add(line);
+                found.TryAdd(ofEntry.Key, new HitLines(spell, [spell], ofEntry.Count(), all.Count(h => h.Entry == ofEntry.Key), StepOf(ofEntry.Key, said), [.. ofEntry.Select(l => l.Packet)]) { IsOfGroup = true });
+            }
+        }
+        return found;
     }
 
     private HitLines? FindOutsideOfTurns(uint entry)

@@ -190,7 +190,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 && repeated.TrueForAll(r => r.Key.Kind == AmbientKind.Spell && r.Value.OnSelf == r.Value.Count && spells.IsOnlyEndlessAura(r.Key.Spell)))
                 continue;
             AddNotes(context, record, actions, talk, causes, notes);
-            if (await withoutScript.NoteOf(actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell)) is { } idle)
+            if (await withoutScript.NoteOf(actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell), context.HitLines) is { } idle)
                 notes.Add(idle);
             if (existing != null)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");

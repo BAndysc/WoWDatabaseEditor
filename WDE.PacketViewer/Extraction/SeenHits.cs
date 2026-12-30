@@ -30,7 +30,7 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
     /// <summary>The same for a whole series: something can come before it, e.g. a creature falls first.</summary>
     private const int SeriesAnswerMs = 3500;
     /// <summary>The same, when it was only seen a few times.</summary>
-    private const int AtOnceMs = 500;
+    internal const int AtOnceMs = 500;
     /// <summary>One spell of an enemy, and the same one of its neighbours.</summary>
     private const int MostSpells = 2;
     /// <summary>With fewer it can be chance.</summary>

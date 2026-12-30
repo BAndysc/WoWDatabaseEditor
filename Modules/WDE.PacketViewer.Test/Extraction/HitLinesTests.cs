@@ -22,11 +22,13 @@ public class HitLinesTests
 
     private static HitLines? Find(IEnumerable<SniffEvent> hits, IEnumerable<SniffEvent> events) => FinderOf(hits, events).Find(Entry);
 
-    private static HitLineFinder FinderOf(IEnumerable<SniffEvent> hits, IEnumerable<SniffEvent> events)
+    private static HitLineFinder FinderOf(IEnumerable<SniffEvent> hits, IEnumerable<SniffEvent> events, params (string Guid, uint Entry)[] objects)
     {
         var sniff = new SniffEventCollector(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
             Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
             Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
+        foreach (var (guid, entry) in objects)
+            sniff.Objects[new UniversalGuid { Entry = entry }] = new SniffObjectInfo { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature };
         sniff.Events.AddRange(hits.Concat(events).OrderBy(e => e.TimeMs));
         return new HitLineFinder([sniff]);
     }
@@ -73,6 +75,24 @@ public class HitLinesTests
         var found = Find([.. Enumerable.Range(0, 3 + silentHits).Select(i => Hit(i * Minute))], [.. Enumerable.Range(0, 3 + silentFights).Select(i => Event(SniffEventType.CombatEnter, i * Minute + 50)),
             .. Enumerable.Range(0, 3).Select(i => Line(i * Minute + 200))]);
         Assert.That((found?.To, found?.StartsFight ?? false), Is.EqualTo((isFound ? Whip : (uint?)null, isFound)));
+    }
+
+    [TestCase(0, true)]
+    [TestCase(3, false, Description = "often nobody answers")]
+    public void EachOneOfAGroupAnswersTheSpellOfTheLeader(int silentHits, bool isFound)
+    {
+        const uint call = 88388, sniper = 47614;
+        SniffEvent Call(long time, string on) => new() { Packet = (int)time, TimeMs = time, Type = SniffEventType.SpellCast, Guid = "leader", Entry = 47611, ObjectType = UniversalHighGuid.Creature, Spell = call, Targets = [on] };
+        SniffEvent OfSniper(long time) => new() { Packet = (int)time, TimeMs = time, Type = SniffEventType.Chat, Guid = "b", Entry = sniper, ObjectType = UniversalHighGuid.Creature, Text = "12 o'clock." };
+        SniffEvent[] events =
+        [
+            Call(0, "a"), Line(200, "Hostile ahead."), Event(SniffEventType.CombatEnter, 300), Call(Minute, "b"), OfSniper(Minute + 200),
+            Call(2 * Minute, "a"), Line(2 * Minute + 200, "Enemy here."), Line(3 * Minute, "Right away."), .. Enumerable.Range(4, silentHits).Select(i => Call(i * Minute, "a"))
+        ];
+        var finder = FinderOf([], events, ("a", Entry), ("b", sniper));
+        var found = finder.Find(Entry);
+        Assert.That(finder.GroupAnswering(call), Is.EqualTo(isFound ? [Entry, sniper] : System.Array.Empty<uint>()));
+        Assert.That((found?.To, found?.Count ?? 0, found?.IsSure ?? false), Is.EqualTo((isFound ? call : (uint?)null, isFound ? 2 : 0, isFound)));
     }
 
     [Test]

@@ -109,7 +109,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         AddNotes(record, combat, notes);
         AddNotes(record, moments, notes);
         await AddQuestsOfDeaths(context, record, notes);
-        if (await withoutScript.NoteOf(combat.Select(s => s.Spell)) is { } idle)
+        if (await withoutScript.NoteOf(combat.Select(s => s.Spell), context.HitLines) is { } idle)
             notes.Add(idle);
         // (when something changes the creature right before its fights, the notes tell that already)
         if (casts.Count > 0 && record.Enablers.Describe(record.SpawnFaction?.Faction) == null && fightStarts.NoteOf(template, record.TargetEntries.Values.SelectMany(creatures => creatures)) is { } starts)
@@ -270,7 +270,8 @@ public class CombatExtractor : ISniffCandidateExtractor
         notes.AddRange(record.LineNotes);
         if (record.SurrenderNote is { } surrender)
             notes.Add(surrender);
-        var told = record.Lines.Select(l => l.Line).Concat(record.SpellLines.OfSpells.SelectMany(l => l)).SelectMany(l => l.Texts).Concat(record.SpellLines.Others.Select(l => l.Text)).ToHashSet();
+        var told = record.Lines.Select(l => l.Line).Concat(record.SpellLines.OfSpells.SelectMany(l => l)).SelectMany(l => l.Texts).Concat(record.SpellLines.Others.Select(l => l.Text))
+            .Concat(record.LinesOfHits?.Line.Texts ?? []).ToHashSet();
         if (record.Said.Keys.Where(text => !told.Contains(text) && text != CombatTalk.FleeText).ToList() is { Count: > 0 } others)
             notes.Add($"Left out, said outside of fights: {string.Join(", ", others.Take(ShownLines).Select(t => $"'{t}'"))}" +
                       $"{(others.Count > ShownLines ? $" and {others.Count - ShownLines} more" : "")}. A scene of its own (sniff_extract_candidates), or before the fight");

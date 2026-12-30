@@ -174,6 +174,7 @@ internal sealed class AmbientPlanner
         var answer = new SpellAnswer(lines.To, new TimeRange(TimeRounding.Down(lines.After.Min), TimeRounding.Up(lines.After.Max)));
         plan.Notes.Add($"It speaks {(answer.IsAtOnce ? "at once" : lines.After)} {(answer.IsAtOnce ? "when" : "after")} {spells.Named(lines.To)} hits it ({lines.Count} of {lines.Hits} hits, first in packet {lines.Packets[0]}): the draft has an event of that hit" +
                        (lines.StartsFight ? ". It attacks then as well, and in the fights which begin without that spell it says nothing: the event of the hit has to start the fight, too" : "") +
+                       (lines.IsOfGroup ? ". Others answer the same spell with lines of their own" : "") +
                        (lines.IsMostlyAnswered ? "" : ". The other hits had no line: give the event a chance, or look if only the first hit of a creature makes it speak"));
         if (lines.Then is { } seen)
             plan.Notes.Add($"After the line it {string.Join(", ", Describe(seen))}, each time ({seen.Times} creatures). " +

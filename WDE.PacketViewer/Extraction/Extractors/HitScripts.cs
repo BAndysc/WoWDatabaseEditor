@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -67,14 +68,18 @@ public class SpellsWithoutScript(IDatabaseProvider database, IDbcSpellService sp
     public async Task<IReadOnlySet<uint>> WaitingFor(uint spell) => hitScripts == null ? new HashSet<uint>() : await hitScripts.WaitingFor(spell);
 
     /// <param name="casts">new ones</param>
+    /// <param name="answers">of the creatures in the sniffs</param>
     /// <returns>null = all of them do something</returns>
-    public async Task<string?> NoteOf(IEnumerable<uint> casts)
+    internal async Task<string?> NoteOf(IEnumerable<uint> casts, HitLineFinder answers)
     {
         var idle = new List<uint>();
         foreach (var spell in casts.Distinct().Where(s => spells.IsOnlyForScripts(s)))
             if (hitScripts != null && !await HasScript(spell) && (await WaitingFor(spell)).Count == 0)
                 idle.Add(spell);
-        return idle.Count == 0 ? null
+        if (idle.Count == 0)
+            return null;
+        var answering = idle.SelectMany(answers.GroupAnswering).Distinct().ToList();
+        return answering.Count > 0 ? $"{spells.Named(idle)}: the database has no script which answers the hit, but in the sniff {string.Join(", ", answering)} speak when it hits them: they need the event for that hit (sniff_creature_draft of each of them)"
             : $"{spells.Named(idle)}: the spell itself only shows something, and the database has no script for it, nor a creature which answers the hit. The cast is right as it is: only when more should happen a script of the server is missing";
     }
 }
