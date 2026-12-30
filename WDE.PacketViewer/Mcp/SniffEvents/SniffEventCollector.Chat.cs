@@ -12,6 +12,9 @@ public unsafe partial class SniffEventCollector
     {
         if (packet.IsAddonMessage())
             return false;
+        // the client knows many from before and doesn't ask: who speaks is named, too
+        if (packet.Sender.Entry != 0 && packet.Sender.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle && packet.SenderName.ToString() is { Length: > 0 } speaker)
+            CreatureNames.TryAdd(packet.Sender.Entry, speaker);
         var e = Add(basePacket, SniffEventType.Chat, packet.Sender);
         var text = chatProcessor.GetTextForChar(basePacket);
         var language = (SpokenLanguage)packet.Language;

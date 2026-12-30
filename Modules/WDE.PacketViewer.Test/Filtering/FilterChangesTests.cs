@@ -1,3 +1,4 @@
+using WDE.Common.Database;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -106,9 +107,10 @@ public class FilterChangesTests
         var store = Substitute.For<IPacketViewModelStore>();
         unsafe
         {
+            var names = new PacketObjectNames(Substitute.For<ICachedDatabaseProvider>());
             for (int i = 0; i < Known.Length; ++i)
             {
-                var packet = new PacketViewModel(null, i, Known[i].Entry, Known[i], null);
+                var packet = new PacketViewModel(null, i, Known[i].Entry, Known[i], names, null, null);
                 store.GetText(packet).Returns("Guid: " + Known[i].ToHexString());
                 packets.Add(packet);
             }

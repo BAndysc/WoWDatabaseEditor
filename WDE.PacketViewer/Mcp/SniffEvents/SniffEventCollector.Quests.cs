@@ -65,6 +65,8 @@ public unsafe partial class SniffEventCollector
         foreach (ref readonly var option in packet.Options.AsSpan())
             options[option.OptionIndex] = option.Text.ToString() ?? "";
         gossipOptions[packet.MenuId] = options;
+        foreach (ref readonly var quest in packet.Quests.AsSpan())
+            AddQuestName(quest.QuestId, quest.Title.ToString());
         var windowOptions = new List<GossipWindowOption>();
         foreach (ref readonly var option in packet.Options.AsSpan())
             windowOptions.Add(new GossipWindowOption(option.OptionIndex, option.OptionNpc, option.Text.ToString() ?? "", option.BoxCoded, option.BoxCost,
@@ -173,7 +175,20 @@ public unsafe partial class SniffEventCollector
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverRequestItems packet)
     {
         AddQuestEnder(packet.QuestId, packet.QuestGiver);
+        AddQuestName(packet.QuestId, packet.QuestTitle.ToString());
         return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQueryQuestResponse packet)
+    {
+        AddQuestName(packet.QuestId, packet.Title.ToString());
+        return base.Process(in basePacket, in packet);
+    }
+
+    private void AddQuestName(uint quest, string? title)
+    {
+        if (!string.IsNullOrEmpty(title))
+            QuestNames.TryAdd(quest, title);
     }
 
     /// <summary>What vendors showed to the player.</summary>

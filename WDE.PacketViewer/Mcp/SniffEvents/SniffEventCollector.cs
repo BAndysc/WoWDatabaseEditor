@@ -78,6 +78,7 @@ IDespawnDetector, ISpellCastProcessor>
     /// <summary>The names which the server told in the sniff, for entries the database doesn't have.</summary>
     public Dictionary<uint, string> CreatureNames { get; } = new();
     public Dictionary<uint, string> GameObjectNames { get; } = new();
+    public Dictionary<uint, string> QuestNames { get; } = new();
     public IWaypointProcessor Waypoints => waypointProcessor;
     public IRandomMovementDetector RandomMovement => randomMovementDetector;
 

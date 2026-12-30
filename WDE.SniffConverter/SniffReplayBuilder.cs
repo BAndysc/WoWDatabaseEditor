@@ -1515,7 +1515,11 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             options[i] = new SniffGossipOption(packet.Options[i].OptionIndex, packet.Options[i].Text.ToString() ?? "");
         var quests = new uint[packet.Quests.Count];
         for (int i = 0; i < quests.Length; ++i)
+        {
             quests[i] = packet.Quests[i].QuestId;
+            if (packet.Quests[i].Title.ToString() is { Length: > 0 } title)
+                reply.QuestNames.TryAdd(quests[i], title);
+        }
         var menu = new SniffGossipMenu(packet.MenuId, packet.TextId, options, quests);
 
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
