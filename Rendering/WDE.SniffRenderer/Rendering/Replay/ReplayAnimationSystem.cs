@@ -20,6 +20,8 @@ public struct ReplayAnimation : IComponentData
     public bool WasDead;
     /// <summary>The last of the things which are played once, -1 = none was looked at yet</summary>
     public int LastSwing, LastHit, LastEmote, LastAnimKit;
+    /// <summary>The last window of the npc which was looked at, and the last of its emotes</summary>
+    public int LastWindow, LastWindowEmote;
     /// <summary>Whether the mount was high above the ground where that was looked at last: it is asked again only
     /// after it went on a bit, to look costs a ray through the world</summary>
     public bool Airborne, AirborneLooked;
@@ -153,6 +155,7 @@ public sealed unsafe class ReplayAnimationSystem
             if (ride.HasChange)
                 PlayRideChange(obj, unit, ref ride, in clock);
             PlayEmote(obj, unit, ref animation, in clock);
+            PlayWindowEmotes(obj, unit, ref animation, in clock);
             PlayMelee(obj, unit, ref animation, in clock, !dead && seat == null);
 
             var current = (M2AnimationType)loop;
@@ -373,6 +376,33 @@ public sealed unsafe class ReplayAnimationSystem
         if (TryGetNew(obj.OneShotAnimKits, ref animation.LastAnimKit, in clock, out var kit) && !kit.IsEmpty &&
             animKits.TryGetAnimation(kit.AnimKit, out var kitAnimation) && kitAnimation > 0)
             unit.OneShotAnimation = (M2AnimationType)kitAnimation;
+    }
+
+    // the client leaves a moment between them
+    private const long WindowEmotePauseMs = 500;
+
+    /// <summary>One after another, each when the one before it is over.</summary>
+    private void PlayWindowEmotes(SniffObject obj, CreatureInstance unit, ref ReplayAnimation animation, in ReplayClock clock)
+    {
+        int window = obj.WindowEmotes.GetIndexAt(clock.Time), due = -1;
+        if (window < 0 || obj.WindowEmotes.GetEntry(window) is not (var next, { } shown))
+            return;
+        M2AnimationType dueAnimation = default;
+        long dueAt = next;
+        for (int i = 0; i < shown.Emotes.Count; ++i)
+        {
+            next += shown.Emotes[i].DelayMs;
+            if (clock.Time < next)
+                break;
+            (due, dueAt) = (i, next);
+            dueAnimation = emoteStore.TryGetValue((uint)shown.Emotes[i].Emote, out var definition) ? (M2AnimationType)definition->AnimId : M2AnimationType.Stand;
+            next += (long)unit.GetDuration(dueAnimation) + WindowEmotePauseMs;
+        }
+        if (animation.LastWindow == window && animation.LastWindowEmote == due)
+            return;
+        (animation.LastWindow, animation.LastWindowEmote) = (window, due);
+        if (due >= 0 && dueAnimation != M2AnimationType.Stand && clock.Steady && clock.Time - dueAt <= MaxEventAgeMs)
+            unit.OneShotAnimation = dueAnimation;
     }
 
     private static void PlayMelee(SniffObject obj, CreatureInstance unit, ref ReplayAnimation animation, in ReplayClock clock, bool canFight)

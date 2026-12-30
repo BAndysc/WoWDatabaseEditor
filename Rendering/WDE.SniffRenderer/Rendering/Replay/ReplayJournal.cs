@@ -139,18 +139,22 @@ public sealed class ReplayJournal
     private string DescribeMenu(long time, UniversalGuid npc, SniffGossipMenu menu)
     {
         var text = new StringBuilder($"Menu {menu.Menu}, text {menu.Text}");
-        if (replay.NpcTexts.TryGetValue(menu.Text, out var says) && says.Length > 0)
-        {
-            says = Fill(says, npc, time).ReplaceLineEndings(" ");
-            text.Append(": ").Append(says.Length > LongestNpcText ? says.AsSpan(0, LongestNpcText) : says);
-            if (says.Length > LongestNpcText)
-                text.Append("...");
-        }
+        if (replay.NpcTexts.TryGetValue(menu.Text, out var says))
+            text.Append(DescribeSaid(time, npc, says));
         foreach (var option in menu.Options)
             text.Append($"\n   {option.Index}: {option.Text}");
         foreach (var quest in menu.Quests)
             text.Append($"\n   Quest {names.OfQuest(quest)} ({quest})");
         return text.ToString();
+    }
+
+    /// <summary>The beginning of a long text, for the end of a line</summary>
+    private string DescribeSaid(long time, UniversalGuid npc, string? says)
+    {
+        if (string.IsNullOrEmpty(says))
+            return "";
+        says = Fill(says, npc, time).ReplaceLineEndings(" ");
+        return says.Length > LongestNpcText ? $": {says.AsSpan(0, LongestNpcText)}..." : $": {says}";
     }
 
     /// <summary>What was said, with the names in it</summary>
@@ -205,6 +209,10 @@ public sealed class ReplayJournal
         PlayerUpdateKind.QuestRewarded => $"Quest {names.OfQuest(update.QuestId)} ({update.QuestId}) rewarded",
         PlayerUpdateKind.GossipSelected => $"Selected gossip: {update.Text ?? $"option {update.OptionId}"}",
         PlayerUpdateKind.GossipShown => DescribeMenu(time, update.GameObject, update.Menu!),
+        PlayerUpdateKind.QuestOffered => $"Offered quest {names.OfQuest(update.QuestId)} ({update.QuestId})",
+        PlayerUpdateKind.QuestAskedFor => $"Asked for quest {names.OfQuest(update.QuestId)} ({update.QuestId}){DescribeSaid(time, update.GameObject, update.Text)}",
+        PlayerUpdateKind.QuestRewardOffered => $"Reward of quest {names.OfQuest(update.QuestId)} ({update.QuestId}){DescribeSaid(time, update.GameObject, update.Text)}",
+        PlayerUpdateKind.PlaceShown => $"Shown on the map: {update.Text}",
         PlayerUpdateKind.UseItem => $"Used item and cast spell: {names.OfSpell(update.SpellId)} ({update.SpellId})",
         PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",
         PlayerUpdateKind.SpellClicked => $"Clicked {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",

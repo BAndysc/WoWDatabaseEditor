@@ -100,7 +100,7 @@ public class ReplayJournalTests
             .Add(1100, p => p.GossipMessage = Menu(8))
             .Add(1200, p => p.GossipMessage = Menu(8)) // the answer of a second click
             .Add(1300, p => p.NpcText = text)
-            .Add(1400, p => p.DbReply = new Written.PacketDbReply { BroadcastText = new Written.PacketDbReplyBroadcastText { Id = 900, Text0 = "Greetings!$BSit down." } })
+            .Add(1400, p => p.DbReply = new Written.PacketDbReply { BroadcastText = new Written.PacketDbReplyBroadcastText { Id = 900, Text0 = "Greetings!$BSit down.", Emotes = { new Written.BroadcastTextEmote { EmoteId = 3 } } } })
             .Add(2000, p => p.GossipSelect = new Written.PacketGossipSelect { GossipUnit = npc, MenuId = 8, OptionId = 1 })
             .Add(3000, p => p.GossipSelect = new Written.PacketGossipSelect { GossipUnit = npc, MenuId = 9, OptionId = 1 })
             .Build();
@@ -112,6 +112,35 @@ public class ReplayJournalTests
             "Talked to unknown (299)", "Menu 8, text 70: Greetings! Sit down.\n   1: Who are you?\n   Quest Wolves (12)",
             "Selected gossip: Who are you?", "Selected gossip: option 1"
         }));
+        Assert.That(replay.AllObjects.Single(o => o.Key.Entry == 299).Value.WindowEmotes.GetValueAt(1400)!.Emotes, Is.EqualTo(new[] { new WindowEmote(3, 0) }), "the text came with the first window");
+    }
+
+    [Test]
+    public void TheWindowsOfAQuestAreToldAndTheNpcActsInThem()
+    {
+        var npc = SniffPackets.Creature(299, 5);
+        var offer = new Written.PacketQuestGiverQuestDetails { QuestId = 12, QuestGiver = npc };
+        offer.Emotes.Add(new Written.QuestEmote { Emote = 1 });
+        offer.Emotes.Add(new Written.QuestEmote()); // unused
+        offer.Emotes.Add(new Written.QuestEmote { Emote = 25, Delay = 300 });
+        var reward = new Written.PacketQuestGiverOfferReward { QuestId = 12, QuestGiver = npc, RewardText = "Well\ndone." };
+        var replay = new SniffPackets()
+            .Create(0, npc, 100, 100, 10)
+            .Add(1000, p => p.QuestGiverQuestDetails = offer)
+            .Add(1200, p => p.QuestGiverQuestDetails = offer) // the answer of a second click
+            .Add(5000, p => p.QuestGiverRequestItems = new Written.PacketQuestGiverRequestItems { QuestId = 12, QuestGiver = npc, QuestTitle = "Wolves", CompletionText = "Are they dead?", EmoteType = 6 })
+            .Add(8000, p => p.QuestGiverOfferReward = reward)
+            .Build();
+        var journal = Journal(replay);
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
+        {
+            "Offered quest Wolves (12)", "Asked for quest Wolves (12): Are they dead?", "Reward of quest Wolves (12): Well done."
+        }));
+        var emotes = replay.AllObjects.Single(o => o.Key.Entry == 299).Value.WindowEmotes;
+        Assert.That(emotes.Count, Is.EqualTo(3), "none, two at the offer, one at the question");
+        Assert.That(emotes.GetValueAt(1000)!.Emotes, Is.EqualTo(new[] { new WindowEmote(1, 0), new WindowEmote(25, 300) }));
+        Assert.That(emotes.GetValueAt(5000)!.Emotes, Is.EqualTo(new[] { new WindowEmote(6, 0) }));
     }
 
     [Test]

@@ -164,6 +164,8 @@ public class SniffObject
     /// <summary>What the player had above the head of the quest giver, empty when the server never said it</summary>
     public TimedValue<QuestGiverMark> QuestMark { get; } = new();
     public TimedValue<OneShotEmote> OneShotEmotes { get; } = new();
+    /// <summary>Since the player opened a window of it, the first one is null</summary>
+    public TimedValue<SniffWindowEmotes?> WindowEmotes { get; } = new();
     // animation kits (since Cataclysm): the one which the unit keeps playing (0 = none) and the ones played once
     public TimedValue<uint> AiAnimKit { get; } = new();
     public TimedValue<OneShotAnimKit> OneShotAnimKits { get; } = new();
@@ -245,6 +247,7 @@ public class SniffObject
         IsRunning.Add(0, false);
         StandState.Add(0, 0);
         OneShotEmotes.Add(0, default);
+        WindowEmotes.Add(0, null);
         AiAnimKit.Add(0, 0);
         OneShotAnimKits.Add(0, default);
         Swings.Add(0, default);

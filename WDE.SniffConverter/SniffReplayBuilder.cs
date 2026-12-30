@@ -225,6 +225,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.AttackerStateUpdate or
         PacketHolder.KindOneofCase.GossipHello or
         PacketHolder.KindOneofCase.GossipSelect or
+        PacketHolder.KindOneofCase.GossipPoi or
         PacketHolder.KindOneofCase.SpellClick or
         PacketHolder.KindOneofCase.LootResponse or
         PacketHolder.KindOneofCase.ClientUseItem or
@@ -703,6 +704,55 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         if (packet.QuestTitle.ToString() is { Length: > 0 } title)
             reply.QuestNames.TryAdd(packet.QuestId, title);
+        ShowQuest(in basePacket, PlayerUpdateKind.QuestAskedFor, packet.QuestId, packet.CompletionText.ToString(), packet.QuestGiver,
+            packet.EmoteType > 0 ? [new WindowEmote(packet.EmoteType, (uint)Math.Max(0, packet.EmoteDelay))] : []);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverQuestDetails packet)
+    {
+        ShowQuest(in basePacket, PlayerUpdateKind.QuestOffered, packet.QuestId, null, packet.QuestGiver, EmotesOf(packet.Emotes.AsSpan()));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestGiverOfferReward packet)
+    {
+        ShowQuest(in basePacket, PlayerUpdateKind.QuestRewardOffered, packet.QuestId, packet.RewardText.ToString(), packet.QuestGiver, EmotesOf(packet.Emotes.AsSpan()));
+        return base.Process(in basePacket, in packet);
+    }
+
+    private static WindowEmote[] EmotesOf(ReadOnlySpan<QuestEmote> emotes)
+    {
+        var played = new List<WindowEmote>(emotes.Length);
+        foreach (ref readonly var emote in emotes)
+            if (emote.Emote > 0)
+                played.Add(new WindowEmote(emote.Emote, emote.Delay));
+        return [.. played];
+    }
+
+    private (PlayerUpdateKind Window, uint Quest, long Time) questWindow;
+
+    private void ShowQuest(ref readonly PacketBase basePacket, PlayerUpdateKind window, uint quest, string? text, UniversalGuid questGiver, WindowEmote[] emotes)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        bool isAgain = questWindow.Window == window && questWindow.Quest == quest && time - questWindow.Time < SameGossipMs;
+        questWindow = (window, quest, time);
+        if (!isInReplay || isAgain)
+            return;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestWindow(basePacket.Number, window, quest, string.IsNullOrEmpty(text) ? null : text, questGiver));
+        AddWindowEmotes(basePacket.Number, time, questGiver, emotes);
+    }
+
+    private void AddWindowEmotes(int packet, long time, UniversalGuid npc, WindowEmote[] emotes)
+    {
+        if (emotes.Length > 0 && TryGetObject(npc, out var obj))
+            obj.WindowEmotes.Add(time, new SniffWindowEmotes(packet, emotes));
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipPoi packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.PlaceShown(basePacket.Number, packet.Name.ToString() ?? ""));
         return base.Process(in basePacket, in packet);
     }
 
@@ -1425,7 +1475,12 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool isAgain = time - gossipShownAt < SameGossipMs && gossipSource.Equals(packet.GossipSource) && gossipMenu?.IsSameAs(menu) == true;
         (gossipMenu, gossipSource, gossipShownAt) = (menu, packet.GossipSource, time);
         if (isInReplay && !isAgain)
+        {
             reply.PlayerUpdates.AddEvent(time, PlayerUpdate.GossipShown(basePacket.Number, menu, packet.GossipSource));
+            if (npcTextEmotes.TryGetValue(menu.Text, out var emotes))
+                AddWindowEmotes(basePacket.Number, time, packet.GossipSource, emotes);
+            awaitsNpcText = emotes == null;
+        }
         return base.Process(in basePacket, in packet);
     }
 
@@ -1440,13 +1495,27 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcTextOld packet)
     {
         foreach (ref readonly var text in packet.Texts.AsSpan())
-            AddNpcText(packet.Entry, text.Text0.ToString(), text.Text1.ToString());
+            AddNpcText(in basePacket, packet.Entry, new SaidText(text.Text0.ToString(), text.Text1.ToString(), EmotesOf(text.Emotes.AsSpan())));
         return base.Process(in basePacket, in packet);
     }
 
     // newer clients: a text is made of broadcast texts, which come in packets of their own, before it or after it
     private readonly Dictionary<uint, List<uint>> npcTextsOfBroadcasts = new();
-    private readonly Dictionary<uint, (string? Male, string? Female)> broadcastTexts = new();
+    private readonly Dictionary<uint, SaidText> broadcastTexts = new();
+    private readonly Dictionary<uint, WindowEmote[]> npcTextEmotes = new();
+    // the client asks for a text when it is shown the first time
+    private bool awaitsNpcText;
+
+    private readonly record struct SaidText(string? Male, string? Female, WindowEmote[] Emotes);
+
+    private static WindowEmote[] EmotesOf(ReadOnlySpan<BroadcastTextEmote> emotes)
+    {
+        var played = new List<WindowEmote>(emotes.Length);
+        foreach (ref readonly var emote in emotes)
+            if (emote.EmoteId > 0)
+                played.Add(new WindowEmote((int)emote.EmoteId, emote.Delay));
+        return [.. played];
+    }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketNpcText packet)
     {
@@ -1455,7 +1524,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
             if (text.BroadcastTextId == 0)
                 continue;
             if (broadcastTexts.TryGetValue(text.BroadcastTextId, out var known))
-                AddNpcText(packet.Entry, known.Male, known.Female);
+                AddNpcText(in basePacket, packet.Entry, known);
             else if (npcTextsOfBroadcasts.TryGetValue(text.BroadcastTextId, out var waiting))
                 waiting.Add(packet.Entry);
             else
@@ -1468,20 +1537,27 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         if (packet.KindCase == PacketDbReply.KindOneofCase.BroadcastText)
         {
-            var (male, female) = (packet.BroadcastText.Text0.ToString(), packet.BroadcastText.Text1.ToString());
-            broadcastTexts[packet.BroadcastText.Id] = (male, female);
+            var text = new SaidText(packet.BroadcastText.Text0.ToString(), packet.BroadcastText.Text1.ToString(), EmotesOf(packet.BroadcastText.Emotes.AsSpan()));
+            broadcastTexts[packet.BroadcastText.Id] = text;
             if (npcTextsOfBroadcasts.Remove(packet.BroadcastText.Id, out var waiting))
                 foreach (var npcText in waiting)
-                    AddNpcText(npcText, male, female);
+                    AddNpcText(in basePacket, npcText, text);
         }
         return base.Process(in basePacket, in packet);
     }
 
     // (of more texts to choose from the first one is enough)
-    private void AddNpcText(uint npcText, string? male, string? female)
+    private void AddNpcText(ref readonly PacketBase basePacket, uint npcText, in SaidText said)
     {
-        if ((string.IsNullOrEmpty(male) ? female : male) is { Length: > 0 } text)
-            reply.NpcTexts.TryAdd(npcText, text);
+        if ((string.IsNullOrEmpty(said.Male) ? said.Female : said.Male) is not { Length: > 0 } text || !reply.NpcTexts.TryAdd(npcText, text))
+            return;
+        npcTextEmotes[npcText] = said.Emotes;
+        if (!awaitsNpcText || gossipMenu?.Text != npcText)
+            return;
+        awaitsNpcText = false;
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (isInReplay && time - gossipShownAt < SameGossipMs)
+            AddWindowEmotes(basePacket.Number, time, gossipSource, said.Emotes);
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipHello packet)

@@ -24,6 +24,13 @@ public readonly record struct PlayerUpdate
     /// <param name="source">whose menu it is</param>
     public static PlayerUpdate GossipSelected(int packetId, uint option, string? text, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipSelected, option, text, source);
     public static PlayerUpdate GossipShown(int packetId, SniffGossipMenu menu, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipShown, guid: source) { Menu = menu };
+    /// <param name="packetId">which tells it</param>
+    /// <param name="window">the kind of the window</param>
+    /// <param name="questId">which it is about</param>
+    /// <param name="text">what the npc says there, null when the sniff doesn't have it</param>
+    /// <param name="source">who has the quest</param>
+    public static PlayerUpdate QuestWindow(int packetId, PlayerUpdateKind window, uint questId, string? text, UniversalGuid source) => new(packetId, window, questId, text, source);
+    public static PlayerUpdate PlaceShown(int packetId, string name) => new(packetId, PlayerUpdateKind.PlaceShown, text: name);
     public static PlayerUpdate UseItem(int packetId, uint spellId) => new(packetId, PlayerUpdateKind.UseItem, spellId);
     public static PlayerUpdate UseGameObject(int packetId, UniversalGuid gameObject) => new(packetId, PlayerUpdateKind.UseGameObject, 0, null, gameObject);
 

@@ -45,6 +45,10 @@ public partial class AnimationSystem
         animation.UpperBodyAnimation = type.HasValue ? Resolve(animation.Model, type.Value).animId : -1;
     }
 
+    /// <summary>In milliseconds, 0 = the model has nothing like it.</summary>
+    public float GetDuration(M2 model, M2AnimationType type) =>
+        model.GetAnimationIndexByAnimationId(Resolve(model, type).animId) is { } index ? model.sequences[index].duration : 0;
+
     /// <summary>World speed (yards per second) the given movement animation is made for; 0 = unknown.
     /// Movement speed divided by this is the playback rate at which the feet don't slide.</summary>
     public float GetMoveSpeed(M2 model, M2AnimationType type)

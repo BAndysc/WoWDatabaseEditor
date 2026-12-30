@@ -171,6 +171,9 @@ public class CreatureInstance : WorldObjectInstance
         set => gameContext.AnimationSystem.PlayOnce(masterAnimation, value);
     }
 
+    /// <summary>How long the animation takes, in milliseconds, 0 = the model has none.</summary>
+    public float GetDuration(M2AnimationType type) => Model is { } model ? gameContext.AnimationSystem.GetDuration(model, type) : 0;
+
     /// <summary>Has it a back or a head which can look aside from where the legs go?</summary>
     public bool CanTwist => Model is { } model && (model.SpineBone >= 0 || model.HeadBone >= 0);
 

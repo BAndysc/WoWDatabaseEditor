@@ -18,5 +18,13 @@ public enum PlayerUpdateKind
     TextEmote,
     SpellClicked,
     GossipOpened,
-    GossipShown
+    GossipShown,
+    /// <summary>The player can accept it</summary>
+    QuestOffered,
+    /// <summary>The npc asks whether it is done</summary>
+    QuestAskedFor,
+    /// <summary>The player can take the reward</summary>
+    QuestRewardOffered,
+    /// <summary>The npc puts a mark on the map</summary>
+    PlaceShown
 }
