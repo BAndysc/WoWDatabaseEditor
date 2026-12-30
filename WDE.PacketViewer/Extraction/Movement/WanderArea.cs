@@ -32,7 +32,7 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
     /// closest to the middle, because the middle itself can be in the ground.</summary>
     public static WanderArea? Of(IReadOnlyList<SniffedObject> units)
     {
-        if (units.Sum(u => u.Moves) < MinMoves || units.Any(u => u.Moves > 0 && !Wanders(u)))
+        if (units.Sum(u => u.OwnMoves) < MinMoves || units.Any(u => u.Moves > 0 && !Wanders(u)))
             return null;
         var points = WithoutOutside(Points(units));
         if (points.Count == 0)

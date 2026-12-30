@@ -51,7 +51,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
             var all = group.ToList();
             var units = all.Where(WanderArea.Wanders).ToList();
             var spawn = all[0].DatabaseCreature!;
-            var moves = units.Sum(u => u.Moves);
+            var moves = units.Sum(u => u.OwnMoves);
             // (the formation leads it: alone it would leave the others)
             if (walkTogether.IsLed(spawn.Guid))
                 continue;
@@ -59,8 +59,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                 continue;
             if (moves < WanderArea.MinMoves)
             {
-                var allMoves = all.Sum(u => u.Moves);
-                if (allMoves < WanderArea.MinMoves && !WanderArea.ComesBackToPlaces(all, PositionOf(spawn)) && context.WanderDistances.Explains(all))
+                var allMoves = all.Sum(u => u.OwnMoves);
+                if (allMoves is > 0 and < WanderArea.MinMoves && !WanderArea.ComesBackToPlaces(all, PositionOf(spawn)) && context.WanderDistances.Explains(all))
                     result.Add(OfFewMoves(all, allMoves, context.WanderDistances.Of(all[0])!.Value));
                 continue;
             }
@@ -120,7 +120,7 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
     private SniffCandidate CandidateOf(List<SniffedObject> units, float distance, List<string> notes, Vector3? home = null, bool isSure = true)
     {
         var spawn = units[0].DatabaseCreature!;
-        var moves = units.Sum(u => u.Moves);
+        var moves = units.Sum(u => u.OwnMoves);
         if (spawn.MovementType != MovementType.Idle)
             notes.Add($"The database has movement {spawn.MovementType}, distance {spawn.WanderDistance}");
         return new SniffCandidate

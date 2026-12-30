@@ -48,6 +48,15 @@ public class WanderAreaTests
     [Test]
     public void FewMovesAreNoArea() => Assert.That(WanderArea.Of([Creature(1, (0, 0), (3, 3))]), Is.Null);
 
+    [TestCase(0, true)]
+    [TestCase(3, false, Description = "it ran to enemies and back")]
+    public void MovesOfAFightAreNoRandomOnes(int fightMoves, bool isArea)
+    {
+        var creature = Creature(1, (0, 0), (10, 0), (0, 0), (0, 10), (0, 0));
+        creature.FightMoves = fightMoves;
+        Assert.That(WanderArea.Of([creature]) != null, Is.EqualTo(isArea));
+    }
+
     [TestCase(100, false, Description = "a flying one")]
     [TestCase(200, true)]
     public void WhoRoamsVeryFarIsTold(float yards, bool isTooWide)

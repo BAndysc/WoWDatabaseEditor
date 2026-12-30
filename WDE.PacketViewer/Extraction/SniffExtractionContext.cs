@@ -42,6 +42,9 @@ public sealed class SniffedObject
     public List<Sighting> Sightings { get; } = new();
     public List<MovementTrack> Tracks { get; } = new();
     public int Moves { get; set; }
+    /// <summary>The ones which are for a fight: to somebody, and the way back.</summary>
+    public int FightMoves { get; set; }
+    public int OwnMoves => Moves - FightMoves;
     /// <summary>The server sent it on a round without an end, and it flies.</summary>
     public bool CirclesInTheAir => Tracks.Exists(t => t is { IsCyclic: true, Flies: true });
     /// <summary>1 = moves randomly for sure, 0 = follows a path.</summary>
@@ -320,6 +323,7 @@ public sealed class SniffExtractionContext
         // (the server told its whole way)
         item.RandomRatio = item.Tracks.Exists(t => t.IsCyclic) ? 0 : (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
         item.Moves += moves;
+        item.FightMoves += movement.Paths.Count(p => p.IsFirstPathAfterCombat || p.Segments.Exists(s => s.FinalTarget != null));
     }
 
     private static async Task<Dictionary<uint, IReadOnlyList<ICreature>>> LoadCreatureSpawns(ICachedDatabaseProvider database, List<SniffedObject> creatures, CancellationToken token)
