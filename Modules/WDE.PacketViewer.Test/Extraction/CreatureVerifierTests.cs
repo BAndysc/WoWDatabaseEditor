@@ -645,6 +645,18 @@ public class CreatureVerifierTests
         Assert.That(check.Why, Does.Contain("never hit it"));
     }
 
+    [TestCase(10, 0, Description = "a rare one of many")]
+    [TestCase(60, 1)]
+    public void ManyEmotesWhichTheScriptLacksAreMissing(int others, int missing)
+    {
+        var seen = new AmbientObservation { Count = 100 };
+        (seen.Emotes[1], seen.Emotes[5]) = (100 - others, others);
+        seen.Intervals.AddRange([5000, 5200, 5400, 5600, 5800, 6000]);
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [1], RepeatMin = 5000, RepeatMax = 6000 }, true));
+        var result = CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Emotes] = seen } }, spells, emotes);
+        Assert.That(result.Missing.Count, Is.EqualTo(missing));
+    }
+
     [Test]
     public void EmotesWhichTheScriptLacksAreNamed()
     {

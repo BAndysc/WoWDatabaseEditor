@@ -259,6 +259,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                 What = $"{Describe(AmbientKey.Emotes, emotes.Seen)} at once when {spells.Named(emotes.To)} of another creature hits it", Seen = new SeenTimes { Count = emotes.Count }
             }, emotes.Seen.Packets);
 
+        AddMissingEmotes(record);
+
         foreach (var channel in record.EndlessChannels)
             if (!channel.IsOfMost || IsCast(channel.Spell))
                 continue;
@@ -298,6 +300,26 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                 IsOfLines = key.Kind == AmbientKind.Lines
             }, seen.Packets);
         }
+    }
+
+    /// <summary>In percent of all emotes: a random one of many can be left out.</summary>
+    private const int ManyEmotes = 25;
+
+    /// <summary>The script plays only some of the emotes. When it plays none of them, all are missing.</summary>
+    private void AddMissingEmotes(AmbientRecord record)
+    {
+        if (!record.Actions.TryGetValue(AmbientKey.Emotes, out var seen) || seen.IsNoTimerOfEmotes || seen.Intervals.Count < RegularIntervals || !record.IsOfEntry(AmbientKey.Emotes, seen))
+            return;
+        // (when some creatures play only one of them, that one is for a script of theirs)
+        var all = seen.FindOneGesture() is { } gesture ? gesture.EmotesOfOthers : seen.Emotes;
+        var missing = all.Where(e => !IsPlayed(e.Key)).OrderByDescending(e => e.Value).ToList();
+        var (count, times) = (missing.Sum(e => e.Value), all.Values.Sum());
+        if (missing.Count == all.Count || !Amounts.IsAtLeast(count, times, ManyEmotes))
+            return;
+        comparison.AddMissing(new MissingInScript
+        {
+            What = $"outside of fights plays the emotes {comparison.Emotes.Of(missing.Select(e => e.Key))}, too: {count} of the {times} emotes", Seen = new SeenTimes { Count = count }
+        }, seen.Packets);
     }
 
     private bool IsCast(uint spell) => script.AllCasts.Contains(spell);
