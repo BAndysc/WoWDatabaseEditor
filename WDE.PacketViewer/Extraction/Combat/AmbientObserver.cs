@@ -24,6 +24,8 @@ public sealed class AmbientObserver
     private const int BeforeAggro = 1500;
     /// <summary>The events of a script which are due run in one update of the creature.</summary>
     private const int SameUpdateMs = 10;
+    /// <summary>In milliseconds: who holds something for longer does not hold it for an emote.</summary>
+    private const int MaxHeldMs = 15_000;
     /// <summary>A script waits rarely longer than that for its next step.</summary>
     private const int MaxFollow = 10000;
 
@@ -124,6 +126,8 @@ public sealed class AmbientObserver
         private readonly List<SniffEvent> spoken;
         private readonly ILookup<string, long> fightsOf, deathsOf, ridesOf;
         private readonly ILookup<string, SniffEvent> soundsOf;
+        /// <summary>The changes of the equipment.</summary>
+        private readonly ILookup<string, SniffEvent> equipmentOf;
         private readonly SpellHitObserver hits;
         private readonly ChannelledTargets targets;
         private readonly Dictionary<string, Unit> units = new();
@@ -149,6 +153,7 @@ public sealed class AmbientObserver
             deathsOf = events.Where(e => e is { Type: SniffEventType.Death, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
             ridesOf = events.Where(e => e is { Type: SniffEventType.VehicleEnter or SniffEventType.VehicleExit, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
             soundsOf = events.Where(e => e is { Type: SniffEventType.Sound or SniffEventType.ObjectSound, Guid: not null, Sound: > 0 }).ToLookup(e => e.Guid!);
+            equipmentOf = events.Where(e => e is { Type: SniffEventType.EquipmentChanged, Guid: not null, Equipment: not null }).ToLookup(e => e.Guid!);
             var objects = sniff.ObjectsByGuid();
             targets = new ChannelledTargets(objects);
             hits = new SpellHitObserver(objects, entry => IsLeftOut(entry) ? null : RecordOf(entry).Hits, spells, withPlayers: true);
@@ -299,6 +304,7 @@ public sealed class AmbientObserver
                         break;
                     seen.AddEmote(unit.Guid, (uint)emote);
                     AddSound(e, seen);
+                    AddHeld(e, (uint)emote, seen);
                     AddPauses(e, AmbientKey.Emotes, unit);
                     foreach (var hit in unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs).Concat(unit.Record.Hits.HitsOfPlayersAt(unit.Guid, e.TimeMs)))
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
@@ -332,6 +338,21 @@ public sealed class AmbientObserver
             foreach (var sound in soundsOf[e.Guid!])
                 if (Math.Abs(sound.TimeMs - e.TimeMs) <= SameUpdateMs)
                     seen.Sounds[sound.Sound!.Value] = seen.Sounds.GetValueOrDefault(sound.Sound.Value) + 1;
+        }
+
+        /// <summary>What it takes into its hands in that moment.</summary>
+        private void AddHeld(SniffEvent e, uint emote, AmbientObservation seen)
+        {
+            SniffEvent? taken = null;
+            foreach (var change in equipmentOf[e.Guid!])
+                if (taken != null)
+                {
+                    if (change.TimeMs - taken.TimeMs is > SameUpdateMs and <= MaxHeldMs and var kept)
+                        seen.Held.Add(emote, taken.Equipment!.Value, (int)kept);
+                    return;
+                }
+                else if (Math.Abs(change.TimeMs - e.TimeMs) <= SameUpdateMs)
+                    taken = change;
         }
 
         /// <summary>The packet with the combat flag can be after the cast. (a hit makes some creatures cast, and hostile)</summary>

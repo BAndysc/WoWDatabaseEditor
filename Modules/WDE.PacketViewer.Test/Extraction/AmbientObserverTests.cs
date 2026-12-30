@@ -10,6 +10,7 @@ using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors;
 using WDE.PacketViewer.Processing.Processors.Utils;
+using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -46,6 +47,25 @@ public class AmbientObserverTests
         Add(SniffEventType.SpellCast, 20000, spell: Butchering);
         Add(SniffEventType.CombatEnter, fight);
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Of(Butchering))?.Count ?? 0, Is.EqualTo(casts));
+    }
+
+    [TestCase(2400, 1)]
+    [TestCase(60000, 0, Description = "it holds that for something else")]
+    public void WhoDrinksTakesAMug(int kept, int found)
+    {
+        const uint Eat = 92, Mug = 2202;
+        Add(SniffEventType.InRange, 0);
+        for (int i = 1; i < 6; ++i)
+        {
+            Add(SniffEventType.EquipmentChanged, i * 200_000);
+            sniff.Events[^1].Equipment = new EquipmentItems(Mug, 0, 0);
+            Add(SniffEventType.Emote, i * 200_000);
+            sniff.Events[^1].Emote = (int)Eat;
+            Add(SniffEventType.EquipmentChanged, i * 200_000 + kept);
+            sniff.Events[^1].Equipment = new EquipmentItems(1, 0, 0);
+        }
+        var seen = Observe().Actions[AmbientKey.Emotes];
+        Assert.That(seen.Held.Find(seen.Emotes).Count(h => h.Items.MainHand == Mug && h.KeptMs == kept), Is.EqualTo(found));
     }
 
     [TestCase(0, false)]

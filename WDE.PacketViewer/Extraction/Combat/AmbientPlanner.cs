@@ -436,6 +436,9 @@ internal sealed class AmbientPlanner
         });
         if (seen.Sound is { } sound)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: the sound {sound} comes with it ({seen.Sounds[sound]} of {seen.Count} times), the same event plays it");
+        foreach (var held in seen.Held.Find(emotes))
+            plan.Notes.Add(DraftQuestion.Of($"For the emote {namer.NameOf(held.Emote)} it takes {held.DescribeItems()} into its hands and puts it away after {((long)held.KeptMs).Seconds()} " +
+                                            $"({held.Times} of {held.Of} times). The draft plays only the emote: a timed list which changes the equipment, plays it and changes the equipment back does all"));
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
                            $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");

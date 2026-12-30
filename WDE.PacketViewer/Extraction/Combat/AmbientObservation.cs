@@ -150,6 +150,8 @@ public sealed class AmbientObservation
         var others = emotesOf.Where(own => !units.Contains(own.Key)).SelectMany(own => own.Value).GroupBy(e => e.Key, e => e.Value).ToDictionary(e => e.Key, e => e.Sum());
         return new OneGesture(single.Key, units, others);
     }
+    /// <summary>What it takes into its hands for the emotes.</summary>
+    internal HeldForEmotes Held { get; } = new();
     /// <summary>What was heard in the same moment.</summary>
     internal Dictionary<uint, int> Sounds { get; } = [];
     /// <summary>In percent.</summary>
