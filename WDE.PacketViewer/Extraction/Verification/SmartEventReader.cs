@@ -106,7 +106,7 @@ internal sealed class SmartEventReader
                 foreach (var list in action.RandomLists())
                     await AddList(list);
                 break;
-            case SmartActionType.After:
+            case SmartActionType.After or SmartActionType.Wait:
                 listTime = listTime.Later(new TimeRange((int)action.Params[0], (int)action.Params[1]));
                 break;
             default:

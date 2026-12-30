@@ -31,6 +31,8 @@ public enum SmartEventType
     QuestRewarded = 50,
     /// <summary>The time of a line is over.</summary>
     TextOver = 52,
+    /// <summary>A movement is over: its type and the id of the point.</summary>
+    MovementInform = 34,
     TimedEventTriggered = 59,
     /// <summary>A timer in and out of combat.</summary>
     Update = 60,
@@ -125,10 +127,14 @@ public enum SmartActionType
     SetUninteractible = 146,
     /// <summary>Only AzerothCore: the path is one which creatures walk without a script, too.</summary>
     MovementPathStart = 232,
+    /// <summary>Only in the editor: the actions after it come when the path or the move before it is over.</summary>
+    AfterMovement = 9995,
     /// <summary>Only in the editor: a pause in an inline list.</summary>
     After = 9996,
     /// <summary>Only in the editor: the actions after it are a timed action list.</summary>
-    BeginInlineActionList = 9997
+    BeginInlineActionList = 9997,
+    /// <summary>Only in the editor: a pause between the actions of an event, without a list.</summary>
+    Wait = 9999
 }
 
 [JsonConverter(typeof(JsonNumberEnumConverter<SmartTargetType>))]

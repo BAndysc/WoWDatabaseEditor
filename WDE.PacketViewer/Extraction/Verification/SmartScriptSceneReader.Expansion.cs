@@ -29,6 +29,8 @@ public partial class SmartScriptSceneReader
             public required bool Runs { get; set; }
             /// <summary>When it goes on: a script can make a pause.</summary>
             public TimeRange GoesAt { get; set; }
+            /// <summary>What the script does when it is at the end, null = nothing.</summary>
+            public Func<TimeRange, Task>? AtEnd { get; set; }
         }
 
         private readonly Dictionary<SmartActor, bool> runs = new();
@@ -41,9 +43,13 @@ public partial class SmartScriptSceneReader
         private readonly Dictionary<(SmartActor Of, long Id), SmartTarget> stored = new();
         /// <summary>The one whose points are visited now.</summary>
         private Walk? current;
+        /// <summary>When each one is where its last move goes.</summary>
+        private readonly Dictionary<SmartActor, TimeRange> arrivals = new();
         /// <summary>When the last timed list of each creature ends.</summary>
         private readonly Dictionary<SmartActor, TimeRange> busyUntil = new();
         private LostReason lost;
+        /// <summary>The movement type of a creature which goes to a point.</summary>
+        private const int PointMotionType = 8;
 
         /// <summary>A player who does not fight starts it.</summary>
         public bool IsInPeace { get; init; }
@@ -94,7 +100,11 @@ public partial class SmartScriptSceneReader
                 bool IsHere(SmartEvent e) => (e.Params[0] == 0 || e.Params[0] == point.Id) && (e.Params[1] == 0 || e.Params[1] == walk.Path);
                 await StartOfPath(walk, reached, IsHere, time);
                 if (i == points.Count - 1)
+                {
                     await StartOfPath(walk, ended, IsHere, time);
+                    if (walk.AtEnd is { } atEnd)
+                        await atEnd(time);
+                }
                 var goes = walk.GoesAt.Later(point.WaitMs);
                 // it goes without a stop to where it stops
                 if (goes != time || i == points.Count - 1)
@@ -135,18 +145,33 @@ public partial class SmartScriptSceneReader
         public async Task<TimeRange> Add(SmartEvent e, string script, int row, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
             var before = lost;
-            isOptional |= e.Chance is < Always;
-            var actions = e.Actions ?? [];
-            for (int i = 0; i < actions.Count; ++i)
+            time = await AddFrom(0, e.Actions ?? [], new ScriptRow(script, row), self, time, isOptional || e.Chance is < Always, depth);
+            lost = before;
+            return time;
+        }
+
+        /// <returns>when the last action is done, as far as nothing has to wait for a path</returns>
+        private async Task<TimeRange> AddFrom(int first, IReadOnlyList<SmartAction> actions, ScriptRow place, SmartActor self, TimeRange time, bool isOptional, int depth)
+        {
+            for (int i = first; i < actions.Count; ++i)
             {
-                if (actions[i].Id == SmartActionType.After)
+                if (actions[i].Id is SmartActionType.After or SmartActionType.Wait)
                     time = time.Later(new TimeRange((int)actions[i].Params[0], (int)actions[i].Params[1]));
+                else if (actions[i].Id == SmartActionType.AfterMovement)
+                {
+                    if (i > first && actions[i - 1].Id == SmartActionType.WaypointStart && walks.TryGetValue(self, out var walk))
+                    {
+                        var next = i + 1;
+                        walk.AtEnd = end => AddFrom(next, actions, place, self, end, isOptional, depth);
+                        return time;
+                    }
+                    time = arrivals.GetValueOrDefault(self, time);
+                }
                 else if (actions[i].Id != SmartActionType.BeginInlineActionList)
-                    await Add(actions[i], new ScriptRow(script, row, i), self, time, isOptional, depth);
+                    await Add(actions[i], place with { Action = i }, self, time, isOptional, depth);
                 else if (IsInPeace && (SmartActionListTimer)actions[i].Params[0] == SmartActionListTimer.InCombat)
                     lost = LostReason.OnlyInFight;
             }
-            lost = before;
             return time;
         }
 
@@ -281,6 +306,8 @@ public partial class SmartScriptSceneReader
                 scene.Notes.Add($"Not compared: {action.Name ?? action.Id.ToString()}");
                 return;
             }
+            if (step is { Kind: SceneStepKind.Move, Position: { } goal })
+                arrivals[actor] = await ArrivalOf(actor, goal, time);
             if (step is { Kind: SceneStepKind.Move or SceneStepKind.Jump, Position: { } position })
                 places[actor] = position;
             if (step.Kind == SceneStepKind.Despawn)
@@ -298,12 +325,28 @@ public partial class SmartScriptSceneReader
             await StartFollowing(action, step, self, actor, time, isOptional, depth);
         }
 
-        /// <summary>The events which the step causes: the end of a line, the summoned one appears, the spell hits.</summary>
+        /// <summary>It goes straight to the place, so it can be late when something is in the way.</summary>
+        private async Task<TimeRange> ArrivalOf(SmartActor actor, ScenePosition goal, TimeRange time)
+        {
+            var start = places.TryGetValue(actor, out var place) ? place : await library.StartOf(actor.Entry, goal);
+            if (start is not { } from)
+                return time;
+            var travel = PathTravel.TimeOf(from.DistanceTo(goal), PathTravel.SpeedOf(runs.GetValueOrDefault(actor), await library.TemplateOf(actor.Entry)));
+            var arrival = time.Later(travel);
+            scene.Travels.Add(new EstimatedTravel(arrival, travel.Length));
+            return arrival;
+        }
+
+        private static bool IsArrival(SmartEvent e, SmartAction move) => (e.Params[0] is 0 or PointMotionType) && (e.Params[1] == 0 || e.Params[1] == move.Params[0]);
+
+        /// <summary>The events which the step causes: the end of a line, the summoned one appears, the spell hits, it arrives.</summary>
         private async Task StartFollowing(SmartAction action, ScriptedStep step, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)
         {
             if (action.Id == SmartActionType.Talk && !isOptional)
                 await Start(self, SmartEventType.TextOver, e => e.Params[0] == action.Params[0] && (e.Params[1] == 0 || e.Params[1] == actor.Entry),
                     time.Later((int)action.Params[1]), isOptional, depth);
+            if (action.Id == SmartActionType.MoveToPosition)
+                await Start(actor, SmartEventType.MovementInform, e => IsArrival(e, action), arrivals.GetValueOrDefault(actor, time), isOptional, depth);
             if (step is { Kind: SceneStepKind.Summon, Position: { } spawnedAt })
                 places[new SmartActor(step.Ids[0])] = spawnedAt;
             if (step.Kind == SceneStepKind.Summon)

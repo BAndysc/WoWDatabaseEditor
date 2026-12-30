@@ -146,6 +146,44 @@ public class SmartScriptSceneReaderTests
     }
 
     [Test]
+    public async Task APauseWithoutAListCounts()
+    {
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1],
+            Do(SmartActionType.Wait, 2000), Do(SmartActionType.Emote, 5), Do(SmartActionType.Wait, 3000), Do(SmartActionType.Emote, 6))));
+
+        Assert.That(scene.Steps.Select(s => s.Time), Is.EqualTo(new[] { new TimeRange(2000, 2000), new TimeRange(5000, 5000) }));
+    }
+
+    [Test]
+    public async Task WhatComesAfterTheMovementWaitsForTheEndOfThePath()
+    {
+        var dialect = Substitute.For<ISmartScriptDialect>();
+        dialect.PathOf(Arg.Any<IDatabaseProvider>(), Path).Returns([new(1, new(0, 0, 0), 0), new(2, new(50, 0, 0), 0)]);
+        var drafts = ScriptDrafts.Of([Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1],
+            Do(SmartActionType.WaypointStart, 0, Path), Do(SmartActionType.AfterMovement), Do(SmartActionType.After, 1000), Do(SmartActionType.Emote, 5)))]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect)
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Emote).Time, Is.EqualTo(new TimeRange(18000, 24000)));
+    }
+
+    /// <summary>It walks 25 yards, 10 s, between the two moves.</summary>
+    [TestCase(8, 2, true)]
+    [TestCase(0, 0, true)]
+    [TestCase(8, 3, false)]
+    [TestCase(2, 2, false)]
+    public async Task TheEventOfAnArrivalComesWhenItIsThere(int movement, int point, bool comes)
+    {
+        var scene = await ReadFirst(Draft(Entry, SmartScriptType.Creature,
+            On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.MoveToPosition, 1) with { Target = SmartTarget.At(0, 0, 0, 0) },
+                Do(SmartActionType.MoveToPosition, 2) with { Target = SmartTarget.At(25, 0, 0, 0) }),
+            On(SmartEventType.MovementInform, [movement, point], Do(SmartActionType.Emote, 5))));
+
+        Assert.That(scene.Steps.Any(s => s.Kind == SceneStepKind.Emote && s.Time == new TimeRange(8500, 11500)), Is.EqualTo(comes));
+    }
+
+    [Test]
     public async Task APathOfTheMovementHasItsOwnEventsAndSpeed()
     {
         var script = new SmartScript([
