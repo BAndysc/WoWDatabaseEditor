@@ -37,9 +37,14 @@ public static class CombatPlanner
     internal const int MeleeRange = 5;
     private const int BowRange = 30;
 
-    /// <returns>one event, or two for a heal of itself and of friends</returns>
+    /// <returns>one event, two for a heal of itself and of friends, or one for each step of the health</returns>
     public static IEnumerable<CombatSpell> PlanAll(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
     {
+        if (HealthSteps.Find(seen) is { } steps)
+        {
+            notes.Add($"{name}: in every fight it comes at about the same health, {string.Join(", ", steps)}%: an event of the health for each");
+            return steps.Select(step => new CombatSpell { Spell = seen.Spell, Cast = CombatCast.LowHealth, HealthPct = step, Target = TargetOf(seen, CombatCast.LowHealth, null) });
+        }
         if (seen.Sides is not { } sides)
             return [Plan(seen, precedents, notes, name)];
         notes.Add($"{name}: {sides.OnItself.OnSelf} casts on itself, never above {sides.OnItself.Health.Max():0}% health, and {sides.OnFriends.OnOthers} on others: the draft has an event for each");
