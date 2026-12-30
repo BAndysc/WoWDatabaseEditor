@@ -106,6 +106,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         }
         var written = ScriptDrafts.Of(drafts);
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
+        var questions = DraftQuestion.In(scene.Notes);
         return new SniffSceneDraftOutput
         {
             DoNotApply = doNotApply,
@@ -113,7 +114,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             Existing = existing,
             Timeline = [.. seen.Select(s => s.Describe(severalActors.Contains(s.Entry), spells.Value))],
             Drafts = drafts,
-            Notes = [.. scene.Notes.Distinct().OrderByDescending(DraftQuestion.Is)],
+            OpenQuestions = questions.Count > 0 ? questions : null,
+            Notes = [.. scene.Notes.Where(n => !DraftQuestion.Is(n)).Distinct()],
             Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyDoubts(),
             DraftProblems = problems.Count > 0 ? problems : null
         };

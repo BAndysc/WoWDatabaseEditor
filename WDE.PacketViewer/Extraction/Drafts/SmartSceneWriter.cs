@@ -124,15 +124,15 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         if (trigger != null)
         {
             var hasEvent = IsStartedByTrigger || IsStartedByAnother;
-            notes.Add($"Right before the scene: {trigger.Description}" + (hasEvent ? ". The draft starts with it, check that it is the real trigger"
-                : $". The draft can't start with it, it starts with {signal}: set it from the real trigger"));
+            var before = $"Right before the scene: {trigger.Description}. ";
+            notes.Add(hasEvent ? before + "The draft starts with it, check that it is the real trigger" : DraftQuestion.Of($"{before}The draft can't start with it, it starts with {signal}: set it from the real trigger"));
             if ((trigger.Summon?.Cause ?? trigger) is { Quest: { } quest } start && EventOf(start)?.Conditions != null)
                 notes.Add($"The player gets something for the quest {quest} in the scene: the draft starts only for a player who has it and has not finished it");
             if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false } && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
         }
         else if (repeat == null)
-            notes.Add($"The scene starts with {signal}: set it from the real trigger, or replace the event");
+            notes.Add(DraftQuestion.Of($"what starts the scene? Nothing in the sniff tells it. The draft starts with {signal}, which nobody sends: set it from the real trigger, or replace the event"));
     }
 
     private async Task AddActor(List<SmartEvent> events, SmartSceneContext scene, SmartCreatureTexts texts, uint entry, IGrouping<int, SceneStep> actor)

@@ -171,9 +171,10 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
         var start = trigger != null ? await new MangosSceneStart(mainEntry, trigger, relay, database, executor, freeIds, notes) { Credit = credit?.Id }.Write()
             : repeat == null ? []
             : [EventStartsRelay(mainEntry, relay, EventAiEventType.TimerOutOfCombat, EventAiEventFlags.Repeatable, [repeat.Min, repeat.Max, repeat.Min, repeat.Max])];
-        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted). " +
-                  (start.Count == 0 ? "Start the relay from the real trigger"
-                      : trigger != null ? "The trigger starts the relay, check that it is the real one" : "The timer of the creature starts the relay"));
+        if (start.Count == 0)
+            notes.Add(DraftQuestion.Of($"what starts the scene? Nothing starts the relay {relay} in the draft: do it from the real trigger"));
+        notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted)" +
+                  (start.Count == 0 ? "" : trigger != null ? ". The trigger starts the relay, check that it is the real one" : ". The timer of the creature starts the relay"));
         var texts = await SceneBroadcastTexts.Find(database, steps);
         var scene = await new MangosSceneWriter(mainEntry, trigger, texts, freeIds, notes).Write(SceneActivity.Keep(steps, canSummonActive: true), relay);
         return MangosDrafts.OneEventAiOfEach([.. scene, .. start]);

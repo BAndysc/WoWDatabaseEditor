@@ -104,7 +104,7 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
             scene.Notes.Add($"Several actors have the entry {actors.Key}, each has its own part: " +
                       string.Join(", ", actors.Select(a => $"#{a.Number} = {(a.SpawnGuid is { } guid ? $"spawn {guid}" : a.Actor)}")));
             if (actors.Any(a => a.SpawnGuid == null && (a.Entry != scene.MainEntry || a.Number != 1)))
-                scene.Notes.Add($"Some of the actors {actors.Key} are not spawns of the database (summons?): the draft takes the closest creature of the entry for them, fix the targets");
+                scene.Notes.Add(DraftQuestion.Of($"some of the actors {actors.Key} are not spawns of the database (summons?). The draft takes the closest creature of the entry for each of them, so one gets the parts of all: give each its own target, or one script to all"));
             if (actors.Key == scene.MainEntry)
                 scene.Notes.Add($"Every creature {scene.MainEntry} would start the scene: give the script to the guid of the main actor, or add a condition");
         }

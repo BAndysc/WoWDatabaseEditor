@@ -50,6 +50,8 @@ public sealed class SniffSceneDraftOutput
 {
     [Description("Why the drafts must not be applied as they are: a script plays the scene already, with the drafts it would run twice. The answer has no drafts then, see draftsAnyway. Omitted = no such script was found")]
     public string? DoNotApply { get; init; }
+    [Description("The draft is not ready before these are answered: what starts it is not known, a target is not clear, or the sniff speaks against the way in which it is built. The score does not know them. Omitted = none")]
+    public IReadOnlyList<string>? OpenQuestions { get; init; }
     [Description("The script of the editor which is the most like this scene: when it does most of the steps change it, don't add the draft. Omitted = there is none")]
     public ExistingSceneScript? Existing { get; init; }
     [Description("The lines come in another order every time: the groups of lines of which one is said at a time, what comes with each and what the player does then, the rounds and the endings, " +
@@ -60,10 +62,9 @@ public sealed class SniffSceneDraftOutput
     [Description("Inputs for the named script tools. They are drafts: set the trigger, check the targets and add safety nets")]
     public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
     [Description("The drafts, compared with the scene like sniff_verify_scene does it: only the steps with a problem. A score of 100 only says that the draft plays the timeline again: whether something else belongs to the scene (another actor, " +
-                 "what the player does) is told by the notes and sniff_events. Verify again after your changes")]
+                 "what the player does) is told by the open questions, the notes and sniff_events. Verify again after your changes")]
     public SceneVerification? Verification { get; init; }
     [Description("What the script editor finds wrong in the drafts. Omitted = nothing")]
     public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
-    [Description("The ones which begin with 'Decide first' speak against the way in which the draft is built, whatever its score is")]
     public required List<string> Notes { get; init; }
 }
