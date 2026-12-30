@@ -45,6 +45,12 @@ public sealed record SceneVerification
     public required ScriptOrigin Origin { get; init; }
     [Description("How much of the script and the scene is the same, in percent. 0 = also when nothing starts the script. Omitted = nothing could be compared")]
     public int? Score => NeverStarts != null ? 0 : Amounts.Percent(Confirmed, Compared);
+    [Description("Steps of the script which the sniff can't tell (CantTell): the score says nothing about them, check them on your own. Omitted = none")]
+    public int? NotCompared
+    {
+        get => field ?? (Steps.Count(s => s.Result == VerificationResult.CantTell) is > 0 and var count ? count : null);
+        init;
+    }
     [JsonIgnore]
     public int Compared { get; init; }
     [JsonIgnore]
@@ -64,7 +70,7 @@ public sealed record SceneVerification
     };
 
     /// <summary>Without what is right.</summary>
-    public SceneVerification OnlyProblems() => this with { Steps = [.. Steps.Where(s => s.Result is VerificationResult.Differs or VerificationResult.NotSeen
+    public SceneVerification OnlyProblems() => this with { NotCompared = NotCompared, Steps = [.. Steps.Where(s => s.Result is VerificationResult.Differs or VerificationResult.NotSeen
         || s is { Result: VerificationResult.Confirmed, Why: not null })] };
 
     /// <summary>What is wrong, what nobody knows, and what is right with a reservation.</summary>

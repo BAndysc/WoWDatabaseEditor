@@ -231,7 +231,7 @@ public class SceneVerifierTests
         script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["a"] });
         seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 0, Text = "a" });
         var result = Verify();
-        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Contain("\"Score\":100").And.Not.Contain("Compared"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Contain("\"Score\":100").And.Not.Contain("\"Compared\""));
         var trigger = new TriggerCheck { Script = "x", Result = VerificationResult.Differs };
         Assert.That(result.With(trigger).Score, Is.EqualTo(50));
         Assert.That(result.With(trigger with { Result = VerificationResult.CantTell }).Score, Is.EqualTo(100));

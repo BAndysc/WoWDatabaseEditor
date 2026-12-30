@@ -266,6 +266,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             notes.Add($"Left out: {spells.Named(death.Spell)} comes with {death.Deaths} of {record.Deaths} deaths, " +
                 "and kills the creature or belongs to what does. See what happens before it with sniff_events (packets " +
                 $"{death.Packets.First(ShownItems.InNote)}) and make an event of it");
+        notes.AddRange(CombatNotes.DescribeUnfinished(record, spells));
         notes.AddRange(record.LineNotes);
         if (record.SurrenderNote is { } surrender)
             notes.Add(surrender);

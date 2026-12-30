@@ -23,18 +23,17 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         AddSteps();
         AddStates();
         AddEffects();
-        AddUnfinished();
         notes.AddRange(FightEmotes.Describe(record.Fights, spells));
         AddDeaths();
         return notes;
     }
 
     /// <summary>The casts which were interrupted, or ended out of sight: the creature has the spell, but nothing tells its times.</summary>
-    private void AddUnfinished()
+    public static IEnumerable<string> DescribeUnfinished(CombatRecord record, IDbcSpellService spells)
     {
         foreach (var spell in record.UnfinishedSpells)
-            notes.Add($"Not in the draft: {spells.Named(spell)}. It began to cast it {record.BegunCasts.Of(spell)!.Count.Times()} (first in packet {record.BegunCasts.Of(spell)![0]}), but the end of the cast was never seen: " +
-                "it was interrupted, or out of sight. The creature has the spell, look when it begins");
+            yield return $"Not in the draft: {spells.Named(spell)}. It began to cast it {record.BegunCasts.Of(spell)!.Count.Times()} (first in packet {record.BegunCasts.Of(spell)![0]}), but the end of the cast was never seen: " +
+                "it was interrupted, or out of sight. The creature has the spell, look when it begins";
     }
 
     /// <summary>What it says in fights.</summary>
