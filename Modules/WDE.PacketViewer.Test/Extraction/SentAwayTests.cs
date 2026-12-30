@@ -31,4 +31,17 @@ public class SentAwayTests
         ];
         Assert.That(SentAway.IsSent(events, [10_000]), Is.False);
     }
+
+    [TestCase(10_000, 21_000, true)]
+    [TestCase(10_000, 60_000, false, Description = "it vanishes much later")]
+    [TestCase(1000, 21_000, false, Description = "the credit was long before")]
+    public void WhoIsFreedLeavesAndVanishes(long credit, long vanishes, bool isSent)
+    {
+        SniffEvent[] events =
+        [
+            new() { Type = SniffEventType.InRange, TimeMs = 0 }, new() { Type = SniffEventType.Move, TimeMs = 12_000, DurationMs = 800 },
+            new() { Type = SniffEventType.Move, TimeMs = 15_000, DurationMs = 5000 }, new() { Type = SniffEventType.Despawn, TimeMs = vanishes }
+        ];
+        Assert.That(SentAway.IsSent(events, [credit]), Is.EqualTo(isSent));
+    }
 }
