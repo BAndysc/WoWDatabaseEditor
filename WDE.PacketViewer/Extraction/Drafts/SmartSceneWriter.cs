@@ -85,7 +85,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         if (summonsMain is { } ofCause)
             await AddScript(ofCause);
         if (newTexts.Count > 0)
-            scripts.Insert(0, SmartCreatureTexts.Insert(newTexts, notes));
+            scripts.Insert(0, await SmartCreatureTexts.Insert(database, newTexts, notes));
         return [.. scene.Paths.Drafts, .. scripts];
 
         async Task AddScript(OwnedEvent owned)

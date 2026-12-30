@@ -442,6 +442,8 @@ public class QueryGeneratorTester
             }
         foreach (var texts in creatureTexts)
             yield return () => texts.Change([new CreatureTextChange(UnusedEntry, 0, 0, 1, 2, "it's"), new CreatureTextChange(UnusedEntry, 0, 1, 1, null, null), new CreatureTextChange(UnusedEntry, 0, 2, null, 2, null)]);
+        foreach (var texts in creatureTexts)
+            yield return () => texts.Correct([new CreatureTextCorrection(UnusedEntry, 0, 0, "it's", 1, "it was"), new CreatureTextCorrection(UnusedEntry, 0, 1, "it", 0, null)]);
         foreach (var held in equipment)
         {
             yield return () => held.Change(new EquipmentChange(UnusedEntry, "it's")

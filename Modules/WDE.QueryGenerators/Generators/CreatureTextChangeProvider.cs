@@ -33,6 +33,20 @@ internal class CreatureTextChangeProvider : ICreatureTextChangeProvider
         }
         return transaction.Close();
     }
+
+    public IQuery Correct(IReadOnlyList<CreatureTextCorrection> lines)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        var table = transaction.Table(DatabaseTable.WorldTable("creature_text"));
+        foreach (var line in lines)
+        {
+            if (line.Wrong != null)
+                transaction.Comment(line.Wrong);
+            table.Where(r => r.Column<uint>("CreatureID") == line.Entry && r.Column<uint>("GroupID") == line.Group && r.Column<uint>("ID") == line.Id)
+                .Set("Text", line.Text).Set("BroadcastTextId", line.BroadcastText).Update();
+        }
+        return transaction.Close();
+    }
 }
 
 [AutoRegister]

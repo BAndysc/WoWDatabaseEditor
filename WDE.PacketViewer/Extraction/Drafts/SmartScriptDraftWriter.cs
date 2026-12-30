@@ -93,7 +93,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                         : s.Target == CombatTarget.Self ? Self : new SmartTarget(SmartTargetType.Invoker),
                     [s.Spell, (long)SmartCastFlags.Triggered]))]
             });
-        return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
+        return newTexts.Count > 0 ? [await SmartCreatureTexts.Insert(database, newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
 
     /// <summary>The core sends a whisper only to the one who caused the event, and takes the name in a text from there. Nobody caused a respawn, a summon has its summoner.</summary>
@@ -154,7 +154,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                 await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), newTexts, GroupsOfCombat)
             : null;
         var script = await new SmartAmbientWriter(entry, database, texts).Write(actions);
-        return newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), .. script] : script;
+        return newTexts.Count > 0 ? [await SmartCreatureTexts.Insert(database, newTexts, notes), .. script] : script;
     }
 
     public async Task<IReadOnlyList<SniffScriptDraft>> AtStops(uint entry, IReadOnlyList<PathWithStops> paths, List<string> notes)
@@ -176,7 +176,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
                             Id = dialect.PathPointReached, Params = [point, path.Path.Id],
                             Actions = await new SmartActorWriter(scene, texts, ClosestPlayer, 0, []).Write(stop.Stop.Steps)
                         });
-        return events.Count == 0 ? [] : newTexts.Count > 0 ? [SmartCreatureTexts.Insert(newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
+        return events.Count == 0 ? [] : newTexts.Count > 0 ? [await SmartCreatureTexts.Insert(database, newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];
     }
 
     public SniffScriptDraft ChangePoint(SpawnPath path, uint point, PathPointChange change) => SniffScriptDraft.ChangePoint(dialect.PointColumns, [path.Id, point], change);

@@ -31,6 +31,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("questgiver", "Quest givers", "document_queststarter"),
         ("questtext", "Quest texts", "document_quest"),
         (CreatureTextExtractor.CandidateKind, "Emotes of lines", "chat"),
+        (MissingLineExtractor.CandidateKind, "Missing lines", "document_npc_text"),
         ("questspell", "Quest spells", "document_spell_special"),
         (ItemSpellExtractor.CandidateKind, "Quest items", "document_spell_special"),
         ("gossip", "Gossip", "document_gossip"),

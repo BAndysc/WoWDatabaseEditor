@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
+using WDE.PacketViewer.Extraction.Extractors;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -61,11 +63,24 @@ internal sealed class SmartCreatureTexts
         Sound = line.Voice, BroadcastTextId = broadcastTexts.Of(line.Text)?.Id ?? 0
     };
 
-    public static SniffScriptDraft Insert(List<CreatureTextRow> texts, List<string> notes)
+    /// <param name="database">which gets them</param>
+    /// <param name="texts">the new ones</param>
+    /// <param name="notes">for the reader of the draft</param>
+    public static async Task<SniffScriptDraft> Insert(IDatabaseProvider database, List<CreatureTextRow> texts, List<string> notes)
     {
+        await TellTranslated(database, texts, notes);
         notes.Add("Add the new texts before the scripts, the scripts use their groups. Drafts of several scenes would take the same free groups and signals: apply one before you draft the next one");
         if (texts.TrueForAll(t => t.BroadcastTextId == 0))
             notes.Add("BroadcastTextId is 0: none of the new lines was found in broadcast_text. Some cores have that table in the hotfix database, then the editor needs the connection to it (see the settings) and the draft has to be made again");
         return SniffScriptDraft.Insert(CreatureTextRow.Table, texts);
+    }
+
+    private static async Task TellTranslated(IDatabaseProvider database, List<CreatureTextRow> texts, List<string> notes)
+    {
+        foreach (var ofEntry in texts.Where(t => t.BroadcastTextId != 0).GroupBy(t => t.Entry))
+            foreach (var known in await database.GetCreatureTextsByEntryAsync(ofEntry.Key))
+                if (ofEntry.FirstOrDefault(t => MissingLines.CanBeTranslationOf(known, t.Text, (CreatureTextType)t.Type)) is { } right && (await database.GetBroadcastTextsByTextAsync(known.Text!)).Count == 0)
+                    notes.Add(DraftQuestion.Of($"creature_text {ofEntry.Key} group {known.GroupId} has the line \"{SceneText.Shorten(right.Text)}\" already, but in other words: \"{SceneText.Shorten(known.Text!)}\". " +
+                                               $"Apply the suggestion {MissingLineExtractor.CandidateKind}:{ofEntry.Key} first and make the draft again, else it has the line twice"));
     }
 }
