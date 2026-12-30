@@ -24,6 +24,7 @@ public readonly record struct PlayerUpdate
     /// <param name="source">whose menu it is</param>
     public static PlayerUpdate GossipSelected(int packetId, uint option, string? text, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipSelected, option, text, source);
     public static PlayerUpdate GossipShown(int packetId, SniffGossipMenu menu, UniversalGuid source) => new(packetId, PlayerUpdateKind.GossipShown, guid: source) { Menu = menu };
+    public static PlayerUpdate VendorShown(int packetId, SniffVendorList list, UniversalGuid source) => new(packetId, PlayerUpdateKind.VendorShown, guid: source) { VendorList = list };
     /// <param name="packetId">which tells it</param>
     /// <param name="window">the kind of the window</param>
     /// <param name="questId">which it is about</param>
@@ -69,5 +70,6 @@ public readonly record struct PlayerUpdate
     public SniffLoot? Loot { get; private init; }
     public SniffQuestCredit? Credit { get; private init; }
     public SniffGossipMenu? Menu { get; private init; }
+    public SniffVendorList? VendorList { get; private init; }
     public SniffItemGain? Gain { get; private init; }
 }

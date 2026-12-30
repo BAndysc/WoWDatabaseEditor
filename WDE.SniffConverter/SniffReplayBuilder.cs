@@ -275,6 +275,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.GossipHello or
         PacketHolder.KindOneofCase.GossipSelect or
         PacketHolder.KindOneofCase.GossipPoi or
+        PacketHolder.KindOneofCase.VendorInventory or
         PacketHolder.KindOneofCase.SpellClick or
         PacketHolder.KindOneofCase.LootResponse or
         PacketHolder.KindOneofCase.ClientUseItem or
@@ -1633,6 +1634,36 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         if (isInReplay && time - gossipShownAt < SameGossipMs)
             AddWindowEmotes(basePacket.Number, time, gossipSource, said.Emotes);
+    }
+
+    private const uint VendorSellsCurrency = 2;
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketVendorInventory packet)
+    {
+        var items = new SniffVendorItem[packet.Items.Count];
+        for (int i = 0; i < items.Length; ++i)
+            items[i] = new SniffVendorItem(new SniffLootItem(packet.Items[i].Item, packet.Items[i].Type == VendorSellsCurrency, 1), packet.Items[i].MaxCount);
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.VendorShown(basePacket.Number, new SniffVendorList(packet.Entry, items), FindVendor(packet.Entry)));
+        return base.Process(in basePacket, in packet);
+    }
+
+    /// <summary>The packet tells only the entry.</summary>
+    /// <returns>empty = it can be one of several</returns>
+    private UniversalGuid FindVendor(uint entry)
+    {
+        if (gossipSource.Entry == entry)
+            return gossipSource;
+        UniversalGuid found = default;
+        foreach (var guid in reply.AllObjects.Keys)
+        {
+            if (guid.Entry != entry || guid.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
+                continue;
+            if (!found.IsEmpty())
+                return default;
+            found = guid;
+        }
+        return found;
     }
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGossipHello packet)

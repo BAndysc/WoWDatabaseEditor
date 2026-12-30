@@ -62,6 +62,26 @@ public class ReplayJournalTests
     }
 
     [Test]
+    public void WhatAVendorSellsIsTold()
+    {
+        var vendor = SniffPackets.Creature(66, 5);
+        var replay = new SniffPackets()
+            .Create(0, vendor, 100, 100, 10)
+            .Add(1000, p =>
+            {
+                p.VendorInventory = new Written.PacketVendorInventory { Entry = 66 };
+                p.VendorInventory.Items.Add(new Written.VendorItem { Item = 50, Type = 1 });
+                p.VendorInventory.Items.Add(new Written.VendorItem { Item = 51, Type = 1, MaxCount = 3 });
+                p.VendorInventory.Items.Add(new Written.VendorItem { Item = 390, Type = 2, MaxCount = 100 });
+            })
+            .Build();
+        var journal = Journal(replay);
+
+        Assert.That(journal[0].Actor.Entry, Is.EqualTo(66));
+        Assert.That(journal.GetText(0), Is.EqualTo("Creature 66 (66) sells: item (50), item (51), only 3, currency (390) x100"));
+    }
+
+    [Test]
     public void NewAreasAndSpellsAreTold()
     {
         var learned = new Written.PacketLearnedSpells { Spells = { 133, 134 } };

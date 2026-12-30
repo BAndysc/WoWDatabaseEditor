@@ -211,6 +211,7 @@ public sealed class ReplayJournal
         PlayerUpdateKind.QuestRewarded => $"Quest {names.OfQuest(update.QuestId)} ({update.QuestId}) rewarded",
         PlayerUpdateKind.GossipSelected => $"Selected gossip: {update.Text ?? $"option {update.OptionId}"}",
         PlayerUpdateKind.GossipShown => DescribeMenu(time, update.GameObject, update.Menu!),
+        PlayerUpdateKind.VendorShown => DescribeVendor(update.VendorList!),
         PlayerUpdateKind.QuestOffered => $"Offered quest {names.OfQuest(update.QuestId)} ({update.QuestId})",
         PlayerUpdateKind.QuestAskedFor => $"Asked for quest {names.OfQuest(update.QuestId)} ({update.QuestId}){DescribeSaid(time, update.GameObject, update.Text)}",
         PlayerUpdateKind.QuestRewardOffered => $"Reward of quest {names.OfQuest(update.QuestId)} ({update.QuestId}){DescribeSaid(time, update.GameObject, update.Text)}",
@@ -245,6 +246,26 @@ public sealed class ReplayJournal
         SniffWorldEventKind.Cinematic => $"Cinematic {worldEvent.Id}",
         _ => ""
     };
+
+    // a vendor can have more than a hundred
+    private const int MostVendorItems = 15;
+
+    private string DescribeVendor(SniffVendorList list)
+    {
+        if (list.Items.Count == 0)
+            return $"{names.OfCreature(list.Entry)} ({list.Entry}) sells nothing to the player";
+        var text = new StringBuilder($"{names.OfCreature(list.Entry)} ({list.Entry}) sells: ");
+        for (int i = 0; i < Math.Min(list.Items.Count, MostVendorItems); ++i)
+        {
+            var (item, limit) = list.Items[i];
+            text.Append(i == 0 ? "" : ", ").Append(names.OfLoot(item)).Append(" (").Append(item.Item).Append(')');
+            if (limit > 0)
+                text.Append(item.IsCurrency ? " x" : ", only ").Append(limit);
+        }
+        if (list.Items.Count > MostVendorItems)
+            text.Append(" and ").Append(list.Items.Count - MostVendorItems).Append(" more");
+        return text.ToString();
+    }
 
     private string DescribeLoot(SniffLoot loot)
     {

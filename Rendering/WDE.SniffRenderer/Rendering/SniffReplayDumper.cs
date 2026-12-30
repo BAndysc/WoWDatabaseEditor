@@ -48,6 +48,9 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
                     FindLootName(replay, item.Item, item.IsCurrency);
             if (update.Gain is { } gain)
                 FindLootName(replay, gain.Item.Item, gain.Item.IsCurrency);
+            if (update.VendorList is { } vendor)
+                foreach (var (item, _) in vendor.Items)
+                    FindLootName(replay, item.Item, item.IsCurrency);
             if (update.Credit is { Type: QuestObjectiveType.Item or QuestObjectiveType.Currency } credit)
                 FindLootName(replay, (int)credit.ObjectId, credit.Type == QuestObjectiveType.Currency);
             if (update.UpdateKind == PlayerUpdateKind.TextEmote && FindName("TextEmoteParameter", update.TextEmoteId) is { } emote)

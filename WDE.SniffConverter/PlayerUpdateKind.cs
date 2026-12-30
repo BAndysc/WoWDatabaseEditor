@@ -22,6 +22,8 @@ public enum PlayerUpdateKind
     SpellClicked,
     GossipOpened,
     GossipShown,
+    /// <summary>A vendor shows what they sell</summary>
+    VendorShown,
     /// <summary>The player can accept it</summary>
     QuestOffered,
     /// <summary>The npc asks whether it is done</summary>
