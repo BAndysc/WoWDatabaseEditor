@@ -10,6 +10,7 @@ public sealed record PathStay(Vector3 Position, IReadOnlyList<long> Ms)
 {
     /// <summary>One visit can have been disturbed.</summary>
     private const int FewestVisits = 2;
+    private const int FewestDifferentVisits = 3, MostDifference = 2;
     /// <summary>The server looks at its creatures only now and then, and a packet can be late.</summary>
     private const long SameMs = 1500;
     /// <summary>One of so many parts: long stays differ more.</summary>
@@ -22,7 +23,10 @@ public sealed record PathStay(Vector3 Position, IReadOnlyList<long> Ms)
     /// <param name="known">the time of the point in the database</param>
     /// <returns>the time which it should have, null = it is right, or the stays differ too much to tell</returns>
     public uint? WaitInsteadOf(uint known) =>
-        Ms.Count >= FewestVisits && IsSame(Ms[0], Ms[^1]) && !IsSame(Usual, known) ? (uint)TimeRounding.Nearest(Usual) : null;
+        (Ms.Count >= FewestVisits && IsSame(Ms[0], Ms[^1]) || IsNeverThatShort(known)) && !IsSame(Usual, known) ? (uint)TimeRounding.Nearest(Usual) : null;
+
+    /// <summary>The stays differ, but each of them is much longer. (shorter ones can be ended by something)</summary>
+    private bool IsNeverThatShort(uint known) => Ms.Count >= FewestDifferentVisits && Ms[0] > known && !IsSame(Ms[0], known) && Ms[^1] <= MostDifference * Ms[0];
 
     private static bool IsSame(long one, long other) => Math.Abs(one - other) <= Math.Max(SameMs, Math.Max(one, other) / SamePart);
 }

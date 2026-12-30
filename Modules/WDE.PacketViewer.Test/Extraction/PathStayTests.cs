@@ -29,4 +29,13 @@ public class PathStayTests
         Assert.That(Wait(6000, 15_000), Is.Null);
         Assert.That(Wait(6000, 9_000, 15_000), Is.Null);
     }
+
+    [Test]
+    public void AStayWhichIsNeverThatShortIsCorrected()
+    {
+        Assert.That(Wait(5000, 10_500, 13_000, 15_000), Is.EqualTo(13_000));
+        Assert.That(Wait(5000, 5_800, 13_000, 15_000), Is.Null, "one is about right");
+        Assert.That(Wait(5000, 10_500, 13_000, 60_000), Is.Null, "something held it");
+        Assert.That(Wait(20_000, 10_500, 13_000, 15_000), Is.Null, "something sent it on");
+    }
 }
