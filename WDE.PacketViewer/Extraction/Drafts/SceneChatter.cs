@@ -35,10 +35,14 @@ public static class SceneChatter
         // (all before anything is removed: the steps tell about each other)
         var chatter = suspects.Where(s => IsHabit(s, 1)).ToHashSet();
         var casts = suspects.Where(s => IsHabit(s, ManyCasts)).ToHashSet();
+        var ownChats = new OwnChats(events);
+        var chats = steps.Find(s => s.Actor == mainActor) is not { Entry: var main } ? [] : suspects.Where(s => s is { Kind: SceneStepKind.Talk, TargetsPlayer: false } && s.Entry != main && s.TargetEntry != main
+            && ownChats.ChatsWithout(s.Entry, [main])).ToHashSet();
         return
         [
             .. constant,
             .. LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Talk && chatter.Contains(s), "it says the same at other times, too, without this scene: a timer of its own does it", "lines"),
+            .. LeftOutSteps.Remove(steps, chats.Contains, "it chats all the time, also when nobody of this scene says anything: a timer of its own does it", "lines"),
             .. LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Cast && casts.Contains(s), "it casts the same again and again without this scene: a timer of its own does it", "casts")
         ];
 

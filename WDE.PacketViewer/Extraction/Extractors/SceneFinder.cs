@@ -36,7 +36,8 @@ public static class SceneFinder
         related ??= new RelatedSceneFinder(events, all, null);
         var result = new List<SeenScene>();
         var atPlaces = LinesAtPlaces(events);
-        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(talk => SplitAnswers(talk, creatures)).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).SelectMany(talk => SplitAtPlaces(talk, events)).ToList();
+        var chats = new OwnChats(events);
+        var talks = TalksOf(events, all).SelectMany(SplitTalks).SelectMany(talk => chats.Split(talk, creatures.ContainsKey)).SelectMany(talk => SplitAnswers(talk, creatures)).SelectMany(SplitPlays).SelectMany(talk => SplitAtQuests(talk, events)).SelectMany(talk => SplitAtPlaces(talk, events)).ToList();
         // (a companion of the player goes with it all the time)
         var escorts = SceneEscort.Of(events).Where(e => creatures.TryGetValue(e.Guid, out var walker) && !walker.SummonedByPlayer).ToList();
         foreach (var (lines, escort) in WithEscorts(talks, escorts))
