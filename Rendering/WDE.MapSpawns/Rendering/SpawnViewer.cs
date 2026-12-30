@@ -37,6 +37,8 @@ public partial class SpawnViewer : IGameModule
     private readonly IGamePhaseService gamePhaseService;
     private readonly Models.Phases.ISpawnPhaseService phases;
     private int lastPhaseViewRevision;
+    private readonly ReplacedSpawns replacedSpawns;
+    private int lastReplacedRevision;
     private readonly IInputManager inputManager;
     private readonly ISpawnSelectionService spawnSelectionService;
     private readonly IWorldInteractionService worldInteraction;
@@ -171,8 +173,10 @@ public partial class SpawnViewer : IGameModule
         Models.Pools.IPoolEditorService poolEditorService,
         SpawnEditorKeymap keymap,
         Models.Phases.ISpawnPhaseService phases,
-        WorldDataChanges worldData)
+        WorldDataChanges worldData,
+        ReplacedSpawns replacedSpawns)
     {
+        this.replacedSpawns = replacedSpawns;
         this.worldData = worldData;
         // what was changed before the view was opened is read with the map
         shownSpawnsRevision = seenSpawnsRevision = worldData.Spawns;
@@ -371,8 +375,9 @@ public partial class SpawnViewer : IGameModule
             RefreshPendingEditVisuals();
         }
 
-        if (phases.ViewRevision != lastPhaseViewRevision)
+        if (phases.ViewRevision != lastPhaseViewRevision || replacedSpawns.Revision != lastReplacedRevision)
         {
+            lastReplacedRevision = replacedSpawns.Revision;
             lastPhaseViewRevision = phases.ViewRevision;
             RefreshVisibility();
         }
@@ -854,7 +859,8 @@ public partial class SpawnViewer : IGameModule
     private bool IsGhost(SpawnInstance spawn) => phases.GhostOthers && !spawn.IsVisibleInPhase(gamePhaseService);
 
     private bool IsShown(SpawnInstance spawn) =>
-        (phases.GhostOthers || spawn.IsVisibleInPhase(gamePhaseService)) && spawn.IsVisibleInEvents(gameEventService);
+        (phases.GhostOthers || spawn.IsVisibleInPhase(gamePhaseService)) && spawn.IsVisibleInEvents(gameEventService) &&
+        !replacedSpawns.Contains(new SpawnRef(spawn is CreatureSpawnInstance, spawn.Guid));
 
     // mirror editService.NewSpawns -> live world instances: placing spawns them immediately,
     // undo (or delete) of a pending spawn removes it again, moves follow the bridge state.

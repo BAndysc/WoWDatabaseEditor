@@ -22,7 +22,7 @@ public sealed class SniffReplayControlRequest
     public bool GoToSelected { get; init; }
     public bool? SniffDayTime { get; init; }
     public bool? NamesOfUnseen { get; init; }
-    public bool? DatabaseSpawns { get; init; }
+    public DatabaseSpawnsShown? DatabaseSpawns { get; init; }
     public bool? VisibilityRing { get; init; }
     public bool? FightTexts { get; init; }
     public int Nearby { get; init; }
@@ -127,8 +127,8 @@ public sealed class SniffReplayControlInput
     [Description("false = no names above units which have nothing to draw (triggers and other helpers of scripts), true = they are shown again")]
     public bool? NamesOfUnseen { get; init; }
 
-    [Description("false = the spawns of the database are hidden while the replay is open, so that only what the sniff has is seen; true = they are shown again")]
-    public bool? DatabaseSpawns { get; init; }
+    [Description("Which spawns of the database are drawn while the replay is open: missing = only those which the sniff doesn't have (at first), all, none")]
+    public DatabaseSpawnsShown? DatabaseSpawns { get; init; }
 
     [Description("true = a circle around the player shows how far it sees others, as the sniff tells it (visibilityRange of the answer); false = no circle")]
     public bool? VisibilityRing { get; init; }

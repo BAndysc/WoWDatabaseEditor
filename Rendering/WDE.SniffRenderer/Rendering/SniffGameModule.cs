@@ -52,6 +52,8 @@ public class SniffGameModule : IGameModule
     private ReplayQuestMarkSystem questMarks = null!;
     private ReplayStatusSystem status = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
+    private readonly ISpawnsContainer spawnsContainer;
+    private readonly ReplacedSpawns replacedSpawns;
     private readonly Prism.Events.IEventAggregator eventAggregator;
     private ReplayTimeline timeline = null!;
     private ReplaySelection selection = null!;
@@ -73,8 +75,12 @@ public class SniffGameModule : IGameModule
         IWaypointEditorService waypointEditorService,
         SniffReplayMcpBroker mcpBroker,
         WDE.MapRenderer.Modules.WorldMapLayers worldMapLayers,
-        Prism.Events.IEventAggregator eventAggregator)
+        Prism.Events.IEventAggregator eventAggregator,
+        ISpawnsContainer spawnsContainer,
+        ReplacedSpawns replacedSpawns)
     {
+        this.spawnsContainer = spawnsContainer;
+        this.replacedSpawns = replacedSpawns;
         this.eventAggregator = eventAggregator;
         this.sniffDocument = sniffDocument;
         this.gameContext = gameContext;
@@ -111,7 +117,7 @@ public class SniffGameModule : IGameModule
         speech = new ReplaySpeechSystem(scene, chat, databaseProvider, spellService);
         spells = new ReplaySpellSystem(scene, gameContext, chat, databaseProvider, spellService);
         status = new ReplayStatusSystem(scene, gameContext, spellService);
-        databaseSpawns = new ReplayDatabaseSpawns(gameContext.Engine.RenderManager);
+        databaseSpawns = new ReplayDatabaseSpawns(scene, gameContext.Engine.RenderManager, spawnsContainer, replacedSpawns);
         camera = new ReplayCamera(scene, gameContext);
         selectedPath = new ReplaySelectedPath(scene, waypointEditorService);
         visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext);
@@ -141,6 +147,7 @@ public class SniffGameModule : IGameModule
         visibilityRing.Update();
         dayTime.Update();
         weather.Update();
+        databaseSpawns.Update();
         // models load asynchronously: while paused nothing else would place them once they are ready
         if (scene.Clock.TimeChanged || scene.Clock.Refresh || scene.IsLoading || spells.HasTables != hadSpellTables || shownMap != gameContext.CurrentMapId)
             UpdateObjects();

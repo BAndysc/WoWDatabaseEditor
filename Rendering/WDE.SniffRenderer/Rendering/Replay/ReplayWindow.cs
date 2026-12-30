@@ -36,6 +36,8 @@ public sealed class ReplayWindow
     public ReplayVisibilityRing? VisibilityRing;
     public ReplayQuestMarkSystem? QuestMarks { get; set; }
     private readonly ReplayDatabaseSpawns databaseSpawns;
+    // in the order of DatabaseSpawnsShown
+    private static ReadOnlySpan<byte> DatabaseSpawnsNames => "Those the sniff doesn't have\0All\0None\0"u8;
     private readonly ReplayTimeline timeline;
     private readonly IGameContext gameContext;
     private readonly ICachedDatabaseProvider databaseProvider;
@@ -219,9 +221,10 @@ public sealed class ReplayWindow
                 ImGui.Checkbox("The way of the one who is selected"u8, ref SelectedPath.Enabled);
             if (VisibilityRing != null)
                 ImGui.Checkbox("How far the player sees"u8, ref VisibilityRing.Enabled);
-            bool showSpawns = databaseSpawns.Shown;
-            if (ImGui.Checkbox("Spawns of the database"u8, ref showSpawns))
-                databaseSpawns.Shown = showSpawns;
+            int shownSpawns = (int)databaseSpawns.Shown;
+            ImGui.SetNextItemWidth(ImGui.GetFontSize() * 14);
+            if (ImGui.Combo("Spawns of the database"u8, ref shownSpawns, DatabaseSpawnsNames))
+                databaseSpawns.Shown = (DatabaseSpawnsShown)shownSpawns;
             if (dayTime.IsKnown)
             {
                 ImGui.Checkbox("Time of the day from the sniff"u8, ref dayTime.Enabled);
