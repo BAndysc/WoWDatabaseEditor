@@ -8,6 +8,7 @@ using WDE.PacketViewer.Extraction.GameEvents;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
+using WDE.QueryGenerators.Models;
 using WDE.SqlQueryGenerator;
 using WowPacketParser.Proto;
 
@@ -20,9 +21,11 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
 {
     private readonly ICachedDatabaseProvider database;
     private readonly IQuestRelationProvider? relations;
+    private readonly IQueryGenerator<CreatureTemplateUpdate> templates;
 
-    public QuestGiverExtractor(ICachedDatabaseProvider database, IEnumerable<IQuestRelationProvider> relations)
+    public QuestGiverExtractor(ICachedDatabaseProvider database, IEnumerable<IQuestRelationProvider> relations, IQueryGenerator<CreatureTemplateUpdate> templates)
     {
+        this.templates = templates;
         this.database = database;
         this.relations = relations.FirstOrDefault();
     }
@@ -84,15 +87,25 @@ public class QuestGiverExtractor : ISniffCandidateExtractor
             var gameEvent = relation.Starts && !exists ? eventQuests.Find(relation.Quest, quest.QuestSortId, EventsOf(relation)) : null;
             if (gameEvent is { } holiday)
                 notes.Add($"It is offered only during {spawnEvents.Name(holiday)}");
+            var withoutFlag = relation.IsGameObject || database.GetCachedCreatureTemplate(relation.Entry) is not { } template || (template.NpcFlags & GameDefines.NpcFlags.QuestGiver) != 0 ? null : template;
+            if (withoutFlag != null && !exists)
+                notes.Add("The creature has no quest giver npc flag in the database: it gets it as well, without it nobody sees the quest");
             result.Add(new SniffCandidate
             {
                 Id = $"questgiver:{verb}:{type}:{relation.Entry}:{relation.Quest}", Kind = Kind, Entry = relation.Entry, Packets = packets.Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
                 Confidence = known.Count == 0 || exists ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = $"{name} ({relation.Entry}) {verb} \"{quest.Name}\" ({relation.Quest})",
                 Details = new { quest = relation.Quest, relation.Starts, inDatabase = known.Select(k => new { type = k.Type.ToString(), entry = k.Entry }).ToList() },
-                CreateQuery = exists ? null : _ => Task.FromResult<IQuery?>(gameEvent is { } id
-                    ? relations.InsertStarter(id, type, relation.Entry, relation.Quest)
-                    : relations.Insert(relation.Starts, type, relation.Entry, relation.Quest))
+                CreateQuery = exists ? null : _ =>
+                {
+                    var insert = gameEvent is { } id ? relations.InsertStarter(id, type, relation.Entry, relation.Quest) : relations.Insert(relation.Starts, type, relation.Entry, relation.Quest);
+                    if (withoutFlag == null)
+                        return Task.FromResult<IQuery?>(insert);
+                    var both = Queries.BeginTransaction(DataDatabaseType.World);
+                    both.Add(templates.Update(new CreatureTemplateUpdate { Entry = relation.Entry, AddNpcFlags = (uint)GameDefines.NpcFlags.QuestGiver, Comment = name }));
+                    both.Add(insert);
+                    return Task.FromResult<IQuery?>(both.Close());
+                }
             });
         }
 
