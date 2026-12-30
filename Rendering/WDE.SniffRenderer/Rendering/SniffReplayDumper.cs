@@ -6,6 +6,7 @@ using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Processing;
 using WDE.PacketViewer.Processing.Processors;
+using WDE.PacketViewer.Services;
 using WDE.PacketViewer.ViewModels;
 using WowPacketParser.Proto;
 
@@ -68,7 +69,8 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
     public Task<IDocument> Generate(PacketDocumentViewModel? packetDocumentViewModel)
     {
         var filter = packetDocumentViewModel is { DisableFilters: false } ? packetDocumentViewModel.FilterData : null;
-        var reply = BuildReplay(guid => filter?.ExcludedEntries?.Contains(guid.Entry) == true || filter?.ExcludedGuids?.Contains(guid) == true);
+        var reply = BuildReplay(guid => filter?.ExcludedEntries?.Contains(guid.Entry) == true || filter?.ExcludedGuids?.Contains(guid) == true,
+            filter?.ShowsOnlySome() == true ? guid => filter.IncludedEntries?.Contains(guid.Entry) == true || filter.IncludedGuids?.Contains(guid) == true : null);
         FindNames(reply);
         return Task.FromResult<IDocument>(containerProvider.Resolve<FakeSniffDocumentViewModel>((typeof(SniffReplay), reply), (typeof(PacketDocumentViewModel), packetDocumentViewModel)));
     }

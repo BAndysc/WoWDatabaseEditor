@@ -7,9 +7,11 @@ using TheEngine.Interfaces;
 using TheEngine.Structures;
 using TheMaths;
 using WDE.Common.Database;
+using WDE.Common.Utils;
 using WDE.MapRenderer.Managers;
 using WDE.MapRenderer.Utils;
 using WDE.MapSpawns.Models;
+using WDE.PacketViewer.Services;
 using WowPacketParser.Proto;
 
 namespace WDE.SniffRenderer.Rendering;
@@ -17,9 +19,11 @@ namespace WDE.SniffRenderer.Rendering;
 /// <summary>Which object is under the mouse, which one is selected and what can be done with it.</summary>
 public sealed class ReplaySelection : IDisposable
 {
-    private sealed record MenuTarget(int Index, UniversalGuid Guid, int MapId, Vector4 Place, Vector3 FirstSeenPosition, float FirstSeenOrientation);
+    private sealed record MenuTarget(int Index, UniversalGuid Guid, long Time, int MapId, Vector4 Place, Vector3 FirstSeenPosition, float FirstSeenOrientation);
 
     private readonly ReplayScene scene;
+    private readonly FakeSniffDocumentViewModel sniffDocument;
+    private readonly ReplayNames names;
     private readonly IGameContext gameContext;
     private readonly IEntityManager entityManager;
     private readonly IRenderManager renderManager;
@@ -36,6 +40,8 @@ public sealed class ReplaySelection : IDisposable
     private readonly ICommand importAtCurrentPositionCommand;
     private readonly ICommand importAtFirstSeenPositionCommand;
     private readonly ICommand showSniffedPathsCommand;
+    private readonly ICommand changeFilterCommand;
+    private readonly ICommand findRelatedCommand;
     // set on the UI thread (menu command), consumed by Update on the engine thread
     private volatile MenuTarget? pathsRequested;
 
@@ -44,8 +50,11 @@ public sealed class ReplaySelection : IDisposable
     public int Selected { get; private set; } = -1;
 
     public ReplaySelection(ReplayScene scene, IGameContext gameContext, IInputManager inputManager, IWorldInteractionService interaction,
-        IWorldSpawnEditService spawnEditService, ICachedDatabaseProvider databaseProvider)
+        IWorldSpawnEditService spawnEditService, ICachedDatabaseProvider databaseProvider,
+        FakeSniffDocumentViewModel sniffDocument, ReplayNames names)
     {
+        this.sniffDocument = sniffDocument;
+        this.names = names;
         this.scene = scene;
         this.gameContext = gameContext;
         this.inputManager = inputManager;
@@ -70,6 +79,16 @@ public sealed class ReplaySelection : IDisposable
                 spawnEditService.CreateSpawn(true, target.Guid.Entry, target.MapId, target.FirstSeenPosition, target.FirstSeenOrientation);
         }, () => spawnEditService.IsAvailable);
         showSniffedPathsCommand = new DelegateCommand(() => pathsRequested = menuTarget);
+        changeFilterCommand = new DelegateCommand<object>(change =>
+        {
+            if (menuTarget is { } target && change is FilterChange filterChange)
+                sniffDocument.ChangeFilter(filterChange, target.Guid);
+        });
+        findRelatedCommand = new DelegateCommand(() =>
+        {
+            if (menuTarget is { } target)
+                sniffDocument.FindRelated(target.Guid, target.Time);
+        });
     }
 
     /// <summary>-1 = nothing</summary>
@@ -114,7 +133,7 @@ public sealed class ReplaySelection : IDisposable
     {
         var obj = scene.GetObject(index);
         var firstSeen = obj.Exists.FirstTimestamp ?? 0; // usually the true spawn point of a pathing npc
-        return new MenuTarget(index, scene.GetGuid(index), scene.MapId,
+        return new MenuTarget(index, scene.GetGuid(index), scene.Clock.Time, scene.MapId,
             scene.GetPlaceAt(obj, scene.Clock.Time), // what the user sees (vehicle offsets included)
             obj.Position.GetValueAt(firstSeen), obj.Orientation.GetValueAt(firstSeen));
     }
@@ -138,19 +157,48 @@ public sealed class ReplaySelection : IDisposable
     /// spawn via the spawn editor (dithered ghost, undo, one Save, session-tracked).</summary>
     public IEnumerable<(string, ICommand, object?)>? GenerateContextMenu()
     {
-        if (menuTarget is not { Guid: { Type: UniversalHighGuid.Creature or UniversalHighGuid.Vehicle } guid })
+        if (menuTarget is not { } target)
             return null;
 
-        var name = databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? "creature";
-        var items = new List<(string, ICommand, object?)>
+        var guid = target.Guid;
+        var items = new List<(string, ICommand, object?)>();
+        if (guid.Type is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)
         {
-            ($"Import spawn {name} (current position)", importAtCurrentPositionCommand, null),
-            ($"Import spawn {name} (first seen position)", importAtFirstSeenPositionCommand, null),
-        };
-        if (scene.Replay.Movements.TryGetValue(guid, out var movement) && SniffPathsWindow.HasUsablePath(movement))
-            items.Add(($"Sniffed paths of {name}...", showSniffedPathsCommand, null));
-        return items;
+            var name = databaseProvider.GetCachedCreatureTemplate(guid.Entry)?.Name ?? "creature";
+            items.Add(($"Import spawn {name} (current position)", importAtCurrentPositionCommand, null));
+            items.Add(($"Import spawn {name} (first seen position)", importAtFirstSeenPositionCommand, null));
+            if (scene.Replay.Movements.TryGetValue(guid, out var movement) && SniffPathsWindow.HasUsablePath(movement))
+                items.Add(($"Sniffed paths of {name}...", showSniffedPathsCommand, null));
+        }
+        if (sniffDocument.HasPacketDocument)
+            AddFilterItems(items, guid);
+        return items.Count == 0 ? null : items;
     }
+
+    private void AddFilterItems(List<(string, ICommand, object?)> items, UniversalGuid guid)
+    {
+        var name = names.Of(guid);
+        if (items.Count > 0)
+            items.Add(Separator);
+        // the filter of the sniff: "add" is the same as "only" when nobody was chosen yet
+        if (sniffDocument.FilterShowsOnlySome)
+        {
+            items.Add(($"Add this {name} to the filter", changeFilterCommand, FilterChange.AddThis));
+            if (guid.Entry != 0)
+                items.Add(($"Add every {name} ({guid.Entry}) to the filter", changeFilterCommand, FilterChange.AddEntry));
+        }
+        items.Add(($"Filter: only this {name}", changeFilterCommand, FilterChange.OnlyThis));
+        if (guid.Entry != 0)
+            items.Add(($"Filter: only every {name} ({guid.Entry})", changeFilterCommand, FilterChange.OnlyEntry));
+        items.Add(($"Filter: without this {name}", changeFilterCommand, FilterChange.HideThis));
+        if (guid.Entry != 0)
+            items.Add(($"Filter: without any {name} ({guid.Entry})", changeFilterCommand, FilterChange.HideEntry));
+        items.Add(Separator);
+        items.Add(("Find related packets from here", findRelatedCommand, null));
+    }
+
+    // how the view knows a line between items
+    private static readonly (string, ICommand, object?) Separator = ("-", AlwaysDisabledCommand.Command, null);
 
     public void Dispose()
     {

@@ -18,95 +18,70 @@ namespace WDE.PacketViewer.Filtering
     [SingleInstance]
     public class ParallelPacketFilteringService : IPacketFilteringService
     {
-        private bool AcceptFilterData(IPacketViewModelStore store, PacketViewModel packet, IReadOnlyFilterData filterData)
+        /// <summary>The objects of a filter, to look for all of them in a text at once</summary>
+        private readonly struct ObjectSearch
         {
-            if (filterData.ForceIncludePacketNumbers != null)
+            private readonly SearchValues<string>? included;
+            private readonly SearchValues<string>? excluded;
+
+            public ObjectSearch(IReadOnlyFilterData? filterData)
             {
-                if (filterData.ForceIncludePacketNumbers.Contains(packet.Id))
-                    return true;
+                included = Create(filterData?.IncludedGuids);
+                excluded = Create(filterData?.ExcludedGuids);
             }
-            
+
+            private static SearchValues<string>? Create(IReadOnlySet<UniversalGuid>? guids) => guids is { Count: > 0 }
+                ? SearchValues.Create(guids.Select(guid => guid.ToHexString()).ToArray(), StringComparison.Ordinal)
+                : null;
+
+            public bool Accepts(IPacketViewModelStore store, PacketViewModel packet, IReadOnlyFilterData filterData)
+            {
+                if (included != null)
+                    return packet.MainActor is { } actor && filterData.IncludedGuids!.Contains(actor) || store.GetText(packet).AsSpan().ContainsAny(included);
+                return excluded == null || !store.GetText(packet).AsSpan().ContainsAny(excluded);
+            }
+        }
+
+        // (a set which got empty, because the last one of it was hidden, asks for nobody: it isn't a filter any more)
+        private static bool AcceptFilterData(IPacketViewModelStore store, PacketViewModel packet, IReadOnlyFilterData filterData, in ObjectSearch objects)
+        {
+            if (filterData.ForceIncludePacketNumbers != null && filterData.ForceIncludePacketNumbers.Contains(packet.Id))
+                return true;
+
             if (filterData.MinPacketNumber.HasValue && packet.Id < filterData.MinPacketNumber.Value)
                 return false;
             if (filterData.MaxPacketNumber.HasValue && packet.Id > filterData.MaxPacketNumber.Value)
                 return false;
-            
-            if (filterData.IncludedEntries != null)
+
+            if (filterData.IncludedEntries is { Count: > 0 } includedEntries)
             {
-                if (!filterData.IncludedEntries.Contains(packet.Entry))
+                if (!includedEntries.Contains(packet.Entry))
                     return false;
             }
-            else if (filterData.ExcludedEntries != null)
-            {
-                if (filterData.ExcludedEntries.Contains(packet.Entry))
-                    return false;
-            }
-            
-            if (filterData.IncludedOpcodes != null || filterData.IncludedOpcodesWildcards != null)
-            {
-                bool any = false;
-                if (filterData.IncludedOpcodes != null)
-                {
-                    foreach (var opcode in filterData.IncludedOpcodes)
-                        if (opcode == packet.Opcode)
-                        {
-                            any = true;
-                            break;
-                        }
-                }
-                
-                if (filterData.IncludedOpcodesWildcards != null)
-                {
-                    foreach (var prefix in filterData.IncludedOpcodesWildcards)
-                    {
-                        if (packet.Opcode.StartsWith(prefix))
-                        {
-                            any = true;
-                            break;
-                        }
-                    }
-
-                    if (!any)
-                        return false;
-                }
-            }
-            else if (filterData.ExcludedOpcodes != null)
-            {
-                if (filterData.ExcludedOpcodes.Contains(packet.Opcode))
-                    return false;
-            }
-
-            if (filterData.ExcludedOpcodesWildcards != null)
-            {
-                foreach (var prefix in filterData.ExcludedOpcodesWildcards)
-                {
-                    if (packet.Opcode.StartsWith(prefix))
-                        return false;
-                }
-            }
-            
-            if (filterData.IncludedGuids != null)
-            {
-                foreach (var guid in filterData.IncludedGuids)
-                {
-                    if ((packet.MainActor?.Equals(guid) ?? false) || store.GetText(packet).Contains(guid.ToHexString()))
-                        return true;
-                }
-
+            else if (filterData.ExcludedEntries != null && filterData.ExcludedEntries.Contains(packet.Entry))
                 return false;
-            }
-            else if (filterData.ExcludedGuids != null)
+
+            if (filterData.IncludedOpcodes is { Count: > 0 } includedOpcodes)
             {
-                foreach (var guid in filterData.ExcludedGuids)
-                {
-                    if (store.GetText(packet).Contains(guid.ToHexString()))
-                        return false;
-                }
-
-                return true;
+                if (!includedOpcodes.Contains(packet.Opcode) && !StartsWithAny(packet, filterData.IncludedOpcodesWildcards))
+                    return false;
             }
+            else if (filterData.ExcludedOpcodes != null && filterData.ExcludedOpcodes.Contains(packet.Opcode))
+                return false;
 
-            return true;
+            if (StartsWithAny(packet, filterData.ExcludedOpcodesWildcards))
+                return false;
+
+            return objects.Accepts(store, packet, filterData);
+        }
+
+        private static bool StartsWithAny(PacketViewModel packet, IEnumerable<string>? prefixes)
+        {
+            if (prefixes != null)
+                foreach (var prefix in prefixes)
+                    if (packet.Opcode.StartsWith(prefix, StringComparison.Ordinal))
+                        return true;
+            return false;
         }
 
         public bool IsMatched(PacketViewModel packet, IPacketViewModelStore store, string filter, IReadOnlyFilterData? filterData)
@@ -119,13 +94,13 @@ namespace WDE.PacketViewer.Filtering
                 }
                 else
                 {
-                    return AcceptFilterData(store, packet, filterData);
+                    return AcceptFilterData(store, packet, filterData, new ObjectSearch(filterData));
                 }
             }
             else
             {
                 var playerGuid = new UniversalGuid(); // playerLogin?.PlayerGuid ?? new UniversalGuid()
-                if (filterData == null || AcceptFilterData(store, packet, filterData))
+                if (filterData == null || AcceptFilterData(store, packet, filterData, new ObjectSearch(filterData)))
                 {
                     try
                     {
@@ -151,9 +126,13 @@ namespace WDE.PacketViewer.Filtering
             IProgress<float> progress)
         {
             int count = all.Count;
+            // done at once: a sniff is filtered before it is loaded, and the loading doesn't wait
+            if (count == 0)
+                return all;
             int threads = Environment.ProcessorCount;
             int packetsPerThread = count / threads;
             progress.Report(0);
+            var objects = new ObjectSearch(filterData);
 
             if (string.IsNullOrEmpty(filter))
             {
@@ -164,14 +143,19 @@ namespace WDE.PacketViewer.Filtering
                 }
                 else
                 {
-                    var filtered = new List<PacketViewModel>(all.Count);
-                    foreach (var packet in all)
+                    // the texts of the packets can have to be read
+                    return await Task.Run(() =>
                     {
-                        if (AcceptFilterData(store, packet, filterData))
-                            filtered.Add(packet);
-                    }
-
-                    return filtered;
+                        var accepted = new List<PacketViewModel>();
+                        foreach (var packet in all)
+                        {
+                            if (cancellationToken.IsCancellationRequested)
+                                return null;
+                            if (AcceptFilterData(store, packet, filterData, in objects))
+                                accepted.Add(packet);
+                        }
+                        return accepted;
+                    }).ConfigureAwait(true);
                 }
             }
             else
@@ -194,7 +178,7 @@ namespace WDE.PacketViewer.Filtering
                     
                         for (int index = CPU * packetsPerThread; index < upTo; ++index)
                         {
-                            if (filterData == null || AcceptFilterData(store, all[index], filterData))
+                            if (filterData == null || AcceptFilterData(store, all[index], filterData, in objects))
                             {
                                 if (evaluator.Evaluate(all[index]).Boolean is true)
                                     partialResult[partialResultIndex++] = all[index];

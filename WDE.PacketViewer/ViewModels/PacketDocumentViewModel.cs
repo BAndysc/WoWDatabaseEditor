@@ -439,8 +439,7 @@ namespace WDE.PacketViewer.ViewModels
                 if (vm == null || vm.Entry == 0)
                     return;
                 
-                FilterData.ExcludeEntry(vm.Entry);
-                await ApplyFilterCommand.ExecuteAsync();
+                await ChangeFilter(FilterChange.HideEntry, [vm.MainActor ?? new UniversalGuid { Entry = vm.Entry }]);
             }, vm => vm is { } pvm && pvm.Entry != 0);
 
             IncludeEntryCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
@@ -450,8 +449,7 @@ namespace WDE.PacketViewer.ViewModels
                 if (vm == null || vm.Entry == 0)
                     return;
                 
-                FilterData.IncludeEntry(vm.Entry);
-                await ApplyFilterCommand.ExecuteAsync();
+                await ChangeFilter(FilterChange.AddEntry, [vm.MainActor ?? new UniversalGuid { Entry = vm.Entry }]);
             }, vm => vm is { } pvm && pvm.Entry != 0);
             
             ExcludeGuidCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
@@ -461,8 +459,7 @@ namespace WDE.PacketViewer.ViewModels
                 if (vm == null || vm.MainActor == null)
                     return;
                 
-                FilterData.ExcludeGuid(vm.MainActor.Value);
-                await ApplyFilterCommand.ExecuteAsync();
+                await ChangeFilter(FilterChange.HideThis, [vm.MainActor.Value]);
             }, vm => vm is { } pvm && pvm.MainActor != null);
             
             IncludeGuidCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
@@ -472,8 +469,7 @@ namespace WDE.PacketViewer.ViewModels
                 if (vm == null || vm.MainActor == null)
                     return;
                 
-                FilterData.IncludeGuid(vm.MainActor.Value);
-                await ApplyFilterCommand.ExecuteAsync();
+                await ChangeFilter(FilterChange.AddThis, [vm.MainActor.Value]);
             }, vm => vm is { } pvm && pvm.MainActor != null);
             
             ExcludeOpcodeCommand = new AsyncAutoCommand<PacketViewModel?>(async vm =>
@@ -1280,15 +1276,64 @@ namespace WDE.PacketViewer.ViewModels
         }
         
         private const string FindRelatedName = "Find related packets";
+        private const string ChangeFilterName = "Change the filter";
 
         /// <summary>Leaves only what the filter lets through, whatever was typed. Can be undone.</summary>
-        public Task ShowOnly(IFilterData filterData, string actionName)
+        public Task ShowOnly(IFilterData filterData, string actionName) => SetFilter(filterData, "", actionName);
+
+        private Task SetFilter(IFilterData filterData, string text, string actionName)
         {
             var (previous, previousText) = (FilterData, FilterText.ToString());
             FilterData = filterData;
-            FilterText.FromString("");
-            filterHistory.PushAction(new AnonymousHistoryAction(actionName, () => RestoreFilter(previous, previousText), () => RestoreFilter(filterData, "")));
+            FilterText.FromString(text);
+            filterHistory.PushAction(new AnonymousHistoryAction(actionName, () => RestoreFilter(previous, previousText), () => RestoreFilter(filterData, text)));
             return ApplyFilterCommand.ExecuteAsync();
+        }
+
+        /// <summary>False while something else runs (the sniff is loaded, a dump is made...)</summary>
+        public bool CanChangeFilter => currentActionToken == filteringToken && !LoadingInProgress;
+
+        /// <summary>Shows only some objects of the sniff, or hides them. What was typed stays, unless only they are wanted. Can be undone.</summary>
+        public Task ChangeFilter(FilterChange change, IReadOnlyCollection<UniversalGuid> objects)
+        {
+            if (!CanChangeFilter)
+                return Task.CompletedTask;
+            var text = change is FilterChange.OnlyThis or FilterChange.OnlyEntry ? "" : FilterText.ToString();
+            var known = CurrentPackets.Where(p => p.MainActor.HasValue).Select(p => p.MainActor!.Value);
+            return SetFilter(FilterData.With(change, objects, known), text, ChangeFilterName);
+        }
+
+        /// <summary>Finds what belongs to what an object does at a time, as "Find related packets" does for the selected packet.</summary>
+        public Task FindRelatedTo(UniversalGuid guid, DateTime time)
+        {
+            if (!CanChangeFilter)
+                return Task.CompletedTask;
+            PacketViewModel? found = null;
+            foreach (var packet in CurrentPackets)
+            {
+                if (packet.MainActor is not { } actor || !actor.Equals(guid))
+                    continue;
+                if (found != null && packet.Time > time)
+                    break;
+                found = packet; // the last one until the time, or the first one there is
+            }
+            if (found == null)
+                return Task.CompletedTask;
+            SelectedPacket = found;
+            return FindRelatedPacketsCommands.ExecuteAsync();
+        }
+
+        /// <summary>Plays what the filter lets through now, in place of the replay which is open. It goes on at the time where it was.</summary>
+        public async Task ReplayAgain(DateTime time)
+        {
+            if (!CanChangeFilter || Processors.FirstOrDefault(p => p.IsReplay) is not { } replayProcessor)
+                return;
+            var old = OpenReplay;
+            await QuickRunProcessor.ExecuteAsync(replayProcessor);
+            if (OpenReplay is not { } replay || replay == old)
+                return;
+            old?.Dispose();
+            replay.ShowMoment(time, null);
         }
 
         /// <summary>"Find related packets" without any question: the filter which is there is replaced.</summary>

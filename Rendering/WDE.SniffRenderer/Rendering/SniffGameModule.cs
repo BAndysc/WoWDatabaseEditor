@@ -136,7 +136,7 @@ public class SniffGameModule : IGameModule
         visibilityRing = new ReplayVisibilityRing(scene, camera, gameContext);
         dayTime = new ReplayDayTime(scene, gameContext.TimeManager);
         weather = new ReplayWeather(scene, gameContext.Weather, gameContext.DbcManager.WeatherStore);
-        selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider);
+        selection = new ReplaySelection(scene, gameContext, inputManager, interaction, spawnEditService, databaseProvider, sniffDocument, names);
         timeline = new ReplayTimeline(scene.Replay);
         window = new ReplayWindow(sniffDocument, scene, camera, dayTime, status, databaseSpawns, timeline, gameContext, databaseProvider, names);
         window.SelectedPath = selectedPath;
@@ -379,6 +379,10 @@ public class SniffGameModule : IGameModule
                 camera.GoTo(selected.Value);
             var selectedGuid = selected.HasValue ? scene.GetGuid(selection.Selected) : default;
             var selectedObject = selected.HasValue ? scene.GetObject(selection.Selected) : null;
+            if (request.ChangeFilter is { } filterChange && selected.HasValue)
+                sniffDocument.RequestFilterChange(filterChange, selectedGuid);
+            if (request.PlayFiltered)
+                sniffDocument.PlayAgain(clock.Time);
             var selectedTarget = selectedObject?.Target.GetValueAt(clock.Time) ?? default;
             long selectedMaxHealth = selectedObject?.MaxHealth.GetValueAt(clock.Time) ?? 0;
 
@@ -412,6 +416,7 @@ public class SniffGameModule : IGameModule
                 SelectedMoving = shownSelected != null ? scene.Get<ReplayPlacement>(selection.Selected).Moving : null,
                 SelectedSpeed = shownSelected != null ? scene.Get<ReplayPlacement>(selection.Selected).Speed : null,
                 SniffDayTime = dayTime.Enabled && dayTime.IsKnown,
+                FilterChanged = sniffDocument.FilterChanged,
                 Nearby = request.Nearby > 0 ? ListNearby(Math.Min(request.Nearby, MaxNearbyInAnswer), clock.Time, player?.XYZ() ?? gameContext.CameraManager.Position) : null
             });
         }

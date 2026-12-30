@@ -146,6 +146,13 @@ public sealed class ReplayWindow
                 sniffDocument.ShowPacket(packetId);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Show this packet in the packet list"u8);
+            if (sniffDocument.FilterChanged)
+            {
+                ImGui.TextColored(new System.Numerics.Vector4(1, 0.75f, 0.3f, 1), "The filter of the sniff has changed"u8);
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Play what it shows"u8))
+                    sniffDocument.PlayAgain(clock.Time);
+            }
         }
 
         // speed presets (negative plays backwards)

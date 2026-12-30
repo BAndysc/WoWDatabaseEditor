@@ -57,6 +57,19 @@ internal sealed unsafe class SniffPackets
         p.UpdateObject = update;
     });
 
+    /// <summary>One packet with several who are created</summary>
+    public SniffPackets CreateTogether(long time, params Written.UniversalGuid[] who) => Add(time, p =>
+    {
+        p.UpdateObject = new Written.PacketUpdateObject();
+        foreach (var guid in who)
+            p.UpdateObject.Created.Add(new Written.CreateObject
+            {
+                Guid = guid, CreateType = Written.CreateObjectType.InRange,
+                Values = new Written.UpdateValues { Legacy = new Written.UpdateValuesLegacy() },
+                Movement = new Written.MovementUpdate { Mover = guid, Position = Point(1, 2, 3) }
+            });
+    });
+
     public static Written.Vec4 Place(float x, float y, float z, float o = 0) => new() { X = x, Y = y, Z = z, O = o };
 
     /// <summary>A packet at the time, in milliseconds since the sniff began</summary>
@@ -100,7 +113,7 @@ internal sealed unsafe class SniffPackets
     public SniffReplay Build() => Build(static _ => true);
 
     /// <summary>The replay of the packets of these numbers, as when the others are filtered out</summary>
-    public SniffReplay Build(Func<int, bool> isInReplay, Func<UniversalGuid, bool>? isHidden = null)
+    public SniffReplay Build(Func<int, bool> isInReplay, Func<UniversalGuid, bool>? isHidden = null, Func<UniversalGuid, bool>? isNamed = null)
     {
         var read = Read();
         var paths = Substitute.For<IWaypointProcessor>();
@@ -115,6 +128,6 @@ internal sealed unsafe class SniffPackets
             else
                 builder.ProcessOther(in packet);
         }
-        return builder.BuildReplay(isHidden);
+        return builder.BuildReplay(isHidden, isNamed);
     }
 }

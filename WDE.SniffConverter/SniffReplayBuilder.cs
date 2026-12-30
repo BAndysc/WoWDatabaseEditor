@@ -33,6 +33,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private readonly SniffReplayActors actors = new();
     private bool hasOtherPackets;
     private bool isInReplay;
+    // the packet updates more than one object, which have nothing to do with each other
+    private bool isOfMany;
 
     public SniffReplayBuilder(IAuraSlotTracker auraSlotTracker,
         IDbcSpellService spellService,
@@ -50,7 +52,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     /// returns the built model. Call once after all packets have been processed.
     /// </summary>
     /// <param name="isHidden">Of the replay of a part: whom it leaves out on purpose, even when others deal with them</param>
-    public SniffReplay BuildReplay(Func<UniversalGuid, bool>? isHidden = null)
+    /// <param name="isNamed">Whom the replayed part wants, null = it doesn't name anybody</param>
+    public SniffReplay BuildReplay(Func<UniversalGuid, bool>? isHidden = null, Func<UniversalGuid, bool>? isNamed = null)
     {
         // who still goes round when the sniff ends
         while (rounds.Count > 0)
@@ -61,7 +64,7 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         }
         FindUnknownLooks();
         if (hasOtherPackets)
-            actors.RemoveOthers(reply, isHidden);
+            actors.RemoveOthers(reply, isHidden, isNamed);
         reply.Movements = waypointProcessor.State;
         reply.SpellCasts = spellCasts.Casts; // starts come in packet order, so already sorted
         FindChannelTargets();
@@ -81,17 +84,25 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private bool TryGetObject(UniversalGuid guid, [NotNullWhen(true)] out SniffObject? sniffObject)
     {
         if (isInReplay)
-            actors.Add(guid); // known or not: they can be shown later
+            AddActor(guid); // known or not: they can be shown later
         if (reply.AllObjects.TryGetValue(guid, out sniffObject))
             return true;
         sniffObject = null;
         return false;
     }
 
+    private void AddActor(UniversalGuid guid)
+    {
+        if (isOfMany)
+            actors.AddOneOfMany(guid);
+        else
+            actors.Add(guid);
+    }
+
     private SniffObject GetOrCreateObject(UniversalGuid guid)
     {
         if (isInReplay)
-            actors.Add(guid);
+            AddActor(guid);
         if (!reply.AllObjects.TryGetValue(guid, out var sniffObject))
         {
             sniffObject = new SniffObject();
@@ -158,6 +169,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     private bool Read(ref readonly PacketHolder packet, bool inReplay)
     {
         isInReplay = inReplay;
+        isOfMany = packet.KindCase == PacketHolder.KindOneofCase.UpdateObject && packet.UpdateObject is var update &&
+                   update.Created.Count + update.Updated.Count + update.Destroyed.Count + update.OutOfRange.Count > 1;
         auraSlotTracker.Process(in packet);
         waypointProcessor.Process(in packet);
         if (startTime == default)

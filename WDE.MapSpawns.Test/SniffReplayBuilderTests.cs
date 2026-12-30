@@ -757,4 +757,17 @@ public class SniffReplayBuilderTests
         var obj = replay.AllObjects.Single(o => o.Key.Entry == 416).Value;
         Assert.That(obj.Position.GetValueAt(1000).X, Is.EqualTo(105));
     }
+
+    [Test]
+    public void OnlyWhoIsWantedStaysOfAPacketWithMany()
+    {
+        SniffPackets Sniff() => new SniffPackets()
+            .CreateTogether(0, SniffPackets.Creature(100, 1), SniffPackets.Creature(200, 2))
+            .Create(100, SniffPackets.Creature(300, 3), 0, 0, 0)
+            .Create(200, SniffPackets.Creature(400, 4), 0, 0, 0);
+
+        // the third one isn't named, but its packet is there because of it alone
+        Assert.That(Sniff().Build(number => number < 2, isNamed: guid => guid.Entry == 100).AllObjects.Keys.Select(guid => guid.Entry), Is.EquivalentTo(new[] { 100u, 300u }));
+        Assert.That(Sniff().Build(number => number == 0).AllObjects.Keys.Select(guid => guid.Entry), Is.SupersetOf(new[] { 100u, 200u }));
+    }
 }

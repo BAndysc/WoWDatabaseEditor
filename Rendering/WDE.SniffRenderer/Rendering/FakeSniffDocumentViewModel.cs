@@ -7,6 +7,8 @@ using WDE.Common.Utils;
 using WDE.MapRenderer;
 using WDE.Module.Attributes;
 using WDE.MVVM;
+using WDE.MVVM.Observable;
+using WDE.PacketViewer.Services;
 using WDE.PacketViewer.ViewModels;
 
 namespace WDE.SniffRenderer.Rendering;
@@ -20,6 +22,8 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
     private readonly WDE.Common.Tasks.IMainThread mainThread;
     private readonly IDocumentManager documentManager;
     private Moment? askedMoment;
+    private readonly int[] playedPackets;
+    private volatile bool filterChanged;
 
     /// <summary>A time of the replay to go to, and who to look at there</summary>
     public sealed record Moment(long Time, WowPacketParser.Proto.UniversalGuid? Actor);
@@ -53,6 +57,9 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
         this.mainThread = mainThread;
         this.documentManager = documentManager;
         document = packetDocument == null ? null : new WeakReference<PacketDocumentViewModel>(packetDocument);
+        playedPackets = packetDocument?.FilteredPackets.Select(p => p.Id).ToArray() ?? [];
+        if (packetDocument != null)
+            AutoDispose(packetDocument.ToObservable(p => p.FilteringInProgress).SubscribeAction(_ => OnPacketsFiltered()));
         Replay = replay;
         Title = packetDocument == null ? "Sniff reply" : $"{packetDocument.Title} Replay";
         SniffName = packetDocument == null ? "Sniff" : packetDocument.Title;
@@ -80,11 +87,68 @@ public class FakeSniffDocumentViewModel : ObservableBase, IDocument, WDE.PacketV
     /// <summary>From the game thread: shows a packet in the packet list of the sniff.</summary>
     public void ShowPacket(int packetNumber) => mainThread.Dispatch(() =>
     {
-        if (document == null || !document.TryGetTarget(out var packets) || !documentManager.OpenedDocuments.Contains(packets))
+        if (!TryGetPackets(out var packets))
             return;
         packets.SelectPacketOrPrevious(packetNumber);
         documentManager.ActiveDocument = packets;
     });
+
+    /// <summary>From the UI thread: does the filter of the sniff name whom to show?</summary>
+    public bool FilterShowsOnlySome => TryGetPackets(out var packets) && packets.FilterData.ShowsOnlySome();
+
+    /// <summary>From the UI thread: changes who the filter of the sniff lets through. The replay stays as it is until it
+    /// is asked to play again.</summary>
+    public void ChangeFilter(FilterChange change, WowPacketParser.Proto.UniversalGuid guid)
+    {
+        if (TryGetPackets(out var packets))
+            packets.ChangeFilter(change, [guid]).ListenErrors();
+    }
+
+    /// <summary>The same from the game thread</summary>
+    public void RequestFilterChange(FilterChange change, WowPacketParser.Proto.UniversalGuid guid) => mainThread.Dispatch(() => ChangeFilter(change, guid));
+
+    /// <summary>From the UI thread: shows the sniff with what belongs to what an object does at a time of the replay</summary>
+    public void FindRelated(WowPacketParser.Proto.UniversalGuid guid, long time)
+    {
+        if (!TryGetPackets(out var packets))
+            return;
+        documentManager.ActiveDocument = packets;
+        packets.FindRelatedTo(guid, Replay.StartTime.AddMilliseconds(time)).ListenErrors();
+    }
+
+    /// <summary>For the game thread: the filter of the sniff lets something else through than what is played</summary>
+    public bool FilterChanged => filterChanged;
+
+    /// <summary>From the game thread: plays what the filter lets through now, from the same time on.</summary>
+    public void PlayAgain(long time) => mainThread.Dispatch(() =>
+    {
+        if (TryGetPackets(out var packets))
+            packets.ReplayAgain(Replay.StartTime.AddMilliseconds(time)).ListenErrors();
+    });
+
+    private bool TryGetPackets([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out PacketDocumentViewModel? packets)
+    {
+        packets = null;
+        return document != null && document.TryGetTarget(out packets) && documentManager.OpenedDocuments.Contains(packets);
+    }
+
+    // the packets are put in again after each filtering
+    private void OnPacketsFiltered()
+    {
+        if (document != null && document.TryGetTarget(out var packets) && !packets.LoadingInProgress)
+            filterChanged = !IsPlayed(packets);
+    }
+
+    private bool IsPlayed(PacketDocumentViewModel packets)
+    {
+        var now = packets.FilteredPackets;
+        if (now.Count != playedPackets.Length)
+            return false;
+        for (int i = 0; i < playedPackets.Length; ++i)
+            if (now[i].Id != playedPackets[i])
+                return false;
+        return true;
+    }
 
     /// <summary>From the game thread (the replay window's close button): unregisters on the UI thread, not inside
     /// the module's own frame.</summary>

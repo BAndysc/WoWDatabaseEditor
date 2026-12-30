@@ -8,6 +8,7 @@ namespace WDE.SniffRenderer.Rendering;
 internal sealed class SniffReplayActors
 {
     private readonly HashSet<UniversalGuid> actors = new();
+    private readonly HashSet<UniversalGuid> oneOfMany = new();
 
     public void Add(UniversalGuid guid)
     {
@@ -21,11 +22,21 @@ internal sealed class SniffReplayActors
             Add(guid);
     }
 
+    /// <summary>Somebody whom a packet updates together with others: when the part names whom it wants, the packet can be
+    /// there because of the others.</summary>
+    public void AddOneOfMany(UniversalGuid guid)
+    {
+        if (!guid.IsEmpty())
+            oneOfMany.Add(guid);
+    }
+
     /// <summary>Leaves only those who belong to the part.</summary>
     /// <param name="replay">The replay of all packets</param>
     /// <param name="isHidden">Whom the part leaves out on purpose</param>
-    public void RemoveOthers(SniffReplay replay, Func<UniversalGuid, bool>? isHidden)
+    /// <param name="isNamed">Whom the part wants, null = it doesn't name anybody</param>
+    public void RemoveOthers(SniffReplay replay, Func<UniversalGuid, bool>? isHidden, Func<UniversalGuid, bool>? isNamed)
     {
+        actors.UnionWith(isNamed == null ? oneOfMany : oneOfMany.Where(isNamed));
         Add(replay.PlayerGuid); // from whose eyes it is seen
         if (isHidden != null)
             actors.RemoveWhere(guid => isHidden(guid));

@@ -110,6 +110,9 @@ namespace WDE.PacketViewer.Services
             includedEntries.Add(entry);
         }
 
+        /// <summary>The entry isn't hidden any more</summary>
+        public void ShowEntry(uint entry) => excludedEntries?.Remove(entry);
+
         public void ExcludeOpcode(string opcode)
         {
             includedOpcodes?.Remove(opcode);
