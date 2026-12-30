@@ -24,6 +24,18 @@ public class SpellServiceExtensionsTests
         Assert.That(spells.IsAroundCaster(Spell), Is.EqualTo(findsIt));
     }
 
+    [TestCase(SpellEffectType.TeleportUnits)]
+    [TestCase(SpellEffectType.TeleportUnitsNew)]
+    public void WhoAppearsBehindSomebodyNeedsThatOne(SpellEffectType teleport)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Spell).Returns(true);
+        spells.GetSpellEffectsCount(Spell).Returns(1);
+        spells.GetSpellEffectType(Spell, 0).Returns(teleport);
+        spells.GetSpellEffectTargetType(Spell, 0).Returns((SpellTarget.UnitCaster, SpellTarget.DestTargetBack));
+        Assert.That((spells.IsAroundCaster(Spell), spells.NeedsEnemy(Spell)), Is.EqualTo((false, true)));
+    }
+
     [TestCase(SpellAuraType.PeriodicTriggerSpell, false)]
     [TestCase(SpellAuraType.ProcTriggerSpell, true, Description = "only after a hit")]
     public void WhatAnAuraCastsAgainAndAgainNeedsNoScript(SpellAuraType type, bool stays)

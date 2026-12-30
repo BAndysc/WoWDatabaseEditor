@@ -133,7 +133,7 @@ internal static class SpellServiceExtensions
 
     /// <summary>The caster goes to a place of the database: in a fight that is a phase of a boss, or the step of a scene.</summary>
     public static bool IsTravel(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
-        spells.HasEffect(spell, e => e == SpellEffectType.TeleportUnits) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster) && spells.HasTarget(spell, t => t == SpellTarget.DestDb);
+        spells.HasEffect(spell, e => e.IsTeleport()) && spells.HasTarget(spell, t => t == SpellTarget.UnitCaster) && spells.HasTarget(spell, t => t == SpellTarget.DestDb);
 
     /// <summary>The caster jumps or runs to where the spell goes.</summary>
     public static bool MovesCaster(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
@@ -289,14 +289,14 @@ internal static class SpellServiceExtensions
 
     /// <summary>The caster appears next to its target, e.g. behind it: cast on itself it goes nowhere.</summary>
     private static bool JumpsToTarget(this IDbcSpellService spells, uint spell) =>
-        spells.HasEffect(spell, e => e == SpellEffectType.TeleportUnits) && spells.HasTarget(spell, t => t is >= SpellTarget.DestTargetFront and <= SpellTarget.DestTargetFrontLeft);
+        spells.HasEffect(spell, e => e.IsTeleport()) && spells.HasTarget(spell, t => t is >= SpellTarget.DestTargetFront and <= SpellTarget.DestTargetFrontLeft);
 
     /// <summary>It goes to where the channel of the caster is: without one the server casts nothing.</summary>
     public static bool NeedsChannel(this IDbcSpellService spells, uint spell) =>
         spells.AllPlaces(spell, t => t is SpellTarget.DestChannelTarget or SpellTarget.UnitChannelTarget or SpellTarget.DestChannelCaster);
 
     /// <summary>The spell has no target to choose: the creature itself, or everything around it.</summary>
-    public static bool IsAroundCaster(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsCasterOrAround);
+    public static bool IsAroundCaster(this IDbcSpellService spells, uint spell) => spells.AllPlaces(spell, IsCasterOrAround) && !spells.JumpsToTarget(spell);
 
     /// <summary>Where each effect of the spell goes, false = it goes nowhere.</summary>
     private static bool AllPlaces(this IDbcSpellService spells, uint spell, Func<SpellTarget, bool> isIt)

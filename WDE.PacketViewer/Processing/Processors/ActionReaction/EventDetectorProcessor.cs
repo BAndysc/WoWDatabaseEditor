@@ -377,7 +377,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                         .RestrictAction(ActionType.GameObjectActivated)
                         .Push();
                 }
-                else if (effectType == SpellEffectType.TeleportUnits)
+                else if (effectType.IsTeleport())
                 {
                     Event(basePacket, EventType.TeleportUnit)
                         .SetDescription("On effect TeleportUnits of spell " + packet.Data->Spell + " casted by " + packet.Data->Caster.ToWowParserString())

@@ -875,6 +875,14 @@ namespace WDE.Common.Services
         TalentSpecCount                  = 161,
         TalentSpecSelect                 = 162,
         RemoveAura                        = 164,
+        /// <summary>What newer clients have instead of <see cref="TeleportUnits"/>.</summary>
+        TeleportUnitsNew                  = 252,
+    }
+
+    public static class SpellEffectTypeExtensions
+    {
+        /// <summary>The target is at another place at once, on every client.</summary>
+        public static bool IsTeleport(this SpellEffectType effect) => effect is SpellEffectType.TeleportUnits or SpellEffectType.TeleportUnitsNew;
     }
 
     public interface ISpellService
