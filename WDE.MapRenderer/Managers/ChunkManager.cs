@@ -410,16 +410,15 @@ namespace WDE.MapRenderer.Managers
             this.engine = engine;
 
             shader = engine.ShaderManager.LoadShader("data/lit.json");
-            pipeline = CreateTerrainPipeline();
-            pipelineWithoutHoles = CreateTerrainPipeline();
-            pipelineWithoutHoles.Solid = true;
+            pipeline = CreateTerrainPipeline(solid: false);
+            pipelineWithoutHoles = CreateTerrainPipeline(solid: true);
 
-            Pipeline CreateTerrainPipeline() => engine.PipelineManager.CreatePipeline(shader, PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
+            Pipeline CreateTerrainPipeline(bool solid) => engine.PipelineManager.CreatePipeline(shader, PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
             {
                 BlendState = BlendStateDescription.SingleDisabled,
                 DepthStencilState = DepthStencilStateDescription.DepthOnlyLessEqual,
                 RasterizerState = RasterizerStateDescription.Front
-            }, false);
+            }, false, solid: solid);
 
             // TerrainLoadRadius gives a (2r+1)^2 = 49-tile window; size the slab for that plus a little
             // slack so the common case never reallocs (it still grows on demand if exceeded).

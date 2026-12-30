@@ -84,7 +84,6 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
         var m2ReplacementShader = engine.ShaderManager.LoadShader("data/unlit_flat_m2.json");
         var wmoReplacementShader = engine.ShaderManager.LoadShader("data/unlit_flat_wmo.json");
         var outlineShader = engine.ShaderManager.LoadShader("data/outline.json");
-        var blitDownscaleShader = engine.ShaderManager.LoadShader("internalShaders/blit.json");
 
         foreach (var cullMode in new[] { FaceCullMode.Back, FaceCullMode.Front, FaceCullMode.None })
         {
@@ -118,13 +117,6 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
         {
             BlendState = BlendStateDescription.SingleDisabled,
             DepthStencilState = DepthStencilStateDescription.Disabled, // DepthCompare.Always;
-            RasterizerState = RasterizerStateDescription.CullNone,
-        }, false);
-
-        var blitDownscaledPipeline = this.engine.PipelineManager.CreatePipeline(blitDownscaleShader, PrimitiveTopology.TriangleList, new GraphicsPipelineDescription()
-        {
-            BlendState = BlendStateDescription.SingleDisabled,
-            DepthStencilState = DepthStencilStateDescription.Disabled,
             RasterizerState = RasterizerStateDescription.CullNone,
         }, false);
 

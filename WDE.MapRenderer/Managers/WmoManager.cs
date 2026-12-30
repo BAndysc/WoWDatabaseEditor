@@ -200,9 +200,7 @@ namespace WDE.MapRenderer.Managers
                         blending
                     }
                 }
-            }, false);
-            // (these have no alpha test, see CreateMaterial)
-            pipelines[(blendMode, unculled)].Solid = blendMode == GxBlendMode.GxBlend_Opaque;
+            }, false, solid: blendMode == GxBlendMode.GxBlend_Opaque); // (these have no alpha test, see CreateMaterial)
         }
 
         private Pipeline GetPipeline(GxBlendMode blendMode, bool unculled)

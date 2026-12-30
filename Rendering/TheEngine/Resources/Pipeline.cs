@@ -16,7 +16,7 @@ public class Pipeline : System.IDisposable
 
     /// <summary>Promises that the shader discards nothing of what is drawn with this pipeline: the depth of it is then
     /// written without a fragment shader (see <see cref="IShader.SolidDepthPass"/>).</summary>
-    public bool Solid { get; set; }
+    public bool Solid { get; }
 
     /// <summary>The per-type MaterialData SSBO (set 1 binding 0) shared by every material drawn with
     /// this pipeline, or null if the shader has no MaterialDataArray. A pipeline's shader has exactly
@@ -24,10 +24,11 @@ public class Pipeline : System.IDisposable
     /// the set-1 bind reads it directly instead of a per-material field or a per-draw dictionary.</summary>
     internal INativeBuffer? MaterialArrayBuffer;
 
-    internal Pipeline(PipelineHandle pipelineHandle, OutputDescription output, ShaderHandle handle, IShader shader, PrimitiveTopology topology, GraphicsPipelineDescription description, bool smallLayout)
+    internal Pipeline(PipelineHandle pipelineHandle, OutputDescription output, ShaderHandle handle, IShader shader, PrimitiveTopology topology, GraphicsPipelineDescription description, bool smallLayout, bool solid)
     {
         this.Handle = pipelineHandle;
         this.handle = handle;
+        Solid = solid;
         Shader = shader;
 
         description.PrimitiveTopology = topology;

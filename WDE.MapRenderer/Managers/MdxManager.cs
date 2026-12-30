@@ -430,10 +430,7 @@ namespace WDE.MapRenderer.Managers
         private Pipeline GetSolidPipeline(bool twoSided)
         {
             if (!solidPipelines.TryGetValue(twoSided, out var pipeline))
-            {
-                solidPipelines[twoSided] = pipeline = CreatePipeline(M2Blend.M2BlendOpaque, twoSided, true);
-                pipeline.Solid = true;
-            }
+                solidPipelines[twoSided] = pipeline = CreatePipeline(M2Blend.M2BlendOpaque, twoSided, true, solid: true);
             return pipeline;
         }
 
@@ -453,7 +450,7 @@ namespace WDE.MapRenderer.Managers
             return pipelines[(blend, twoSided)];
         }
 
-        private Pipeline CreatePipeline(M2Blend blend, bool twoSided, bool skinned)
+        private Pipeline CreatePipeline(M2Blend blend, bool twoSided, bool skinned, bool solid = false)
         {
             var blending = new BlendAttachmentDescription() { };
 
@@ -520,7 +517,7 @@ namespace WDE.MapRenderer.Managers
                 BlendState = new BlendStateDescription(){AttachmentStates = new BlendAttachmentDescription[]{blending}},
                 DepthStencilState = DepthStencilStateDescription.DepthOnlyLessEqual with { DepthWriteEnabled = !blending.BlendEnabled },
                 RasterizerState = RasterizerStateDescription.Front with {CullMode = twoSided ? FaceCullMode.None : FaceCullMode.Front},
-            }, false);
+            }, false, solid: solid);
         }
 
         // Sources : wowdev.wiki/DB/ItemDisplayInfo#Geoset_Group_Field_Meaning and wowdev.wiki/Character_Customization#Geosets
