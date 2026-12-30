@@ -172,7 +172,7 @@ public sealed class SniffObjectInfo
     public int LastAlivePacket => DeathPacket ?? DespawnPacket ?? LastPacket;
     /// <summary>true = created by a spawn (summon, respawn) while in sight, false = was already there (came in range)</summary>
     public bool Spawned { get; set; }
-    /// <summary>It fought already when it came into sight the first time: it can be far from its home.</summary>
+    /// <summary>It fought already when it came into sight the first time, or was hurt and went on soon: it can be far from its home.</summary>
     public bool FoughtAtFirst { get; set; }
     /// <summary>It was a corpse when it came into sight the first time: it can have died far from its home.</summary>
     public bool WasDeadAtFirst { get; set; }

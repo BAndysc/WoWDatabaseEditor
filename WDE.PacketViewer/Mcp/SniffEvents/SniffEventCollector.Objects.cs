@@ -158,6 +158,8 @@ public unsafe partial class SniffEventCollector
                 channelled.Remove(created.Guid);
             info.ToldVisibility ??= VisibilityOf(created.Values.GetIntOrDefault(UpdateFields.UnitFlags2));
             info.WasDeadAtFirst |= !spawned && info.TimesInRange == 1 && created.Values.GetIntOrDefault(UpdateFields.UnitMaxHealth) > 0 && created.Values.GetIntOrDefault(UpdateFields.UnitHealth) <= 0;
+            if (!spawned && info.TimesInRange == 1 && created.Values.GetIntOrDefault(UpdateFields.UnitHealth) is > 0 and var health && health < created.Values.GetIntOrDefault(UpdateFields.UnitMaxHealth))
+                hurtAtFirst[created.Guid] = basePacket.Time.ToDateTime();
             if ((created.Values.GetIntOrDefault(UpdateFields.UnitFlags) & (long)GameDefines.UnitFlags.InCombat) != 0)
             {
                 info.FoughtAtFirst |= !spawned && info.TimesInRange == 1;
@@ -181,6 +183,11 @@ public unsafe partial class SniffEventCollector
     }
 
     private readonly List<UniversalGuid> channelTargets = [];
+
+    /// <summary>When it came into sight for the first time.</summary>
+    private readonly Dictionary<UniversalGuid, DateTime> hurtAtFirst = [];
+    /// <summary>Who is hurt and fights so soon is between two enemies. (some are always hurt, and stand at home)</summary>
+    private static readonly TimeSpan BetweenFights = TimeSpan.FromSeconds(10);
 
     private SniffChannelling? ChannelOf(ref readonly CreateObject created) => !created.Values.TryGetChannelSpell(out var spell) || spell == 0 ? null
         : created.Values.TryGetChannelTargets(channelTargets) && channelTargets[0] is var target && !target.IsEmpty() && !target.Equals(created.Guid) ? new SniffChannelling(spell, target.Entry, target.Entry > 0 ? target.ToHexString() : null)
@@ -281,6 +288,8 @@ public unsafe partial class SniffEventCollector
             updateObjectFollower.TryGetIntOrDefault(guid, UpdateFields.UnitFlags, out long old);
             var inCombat = (flags & (long)GameDefines.UnitFlags.InCombat) > 0;
             var wasInCombat = (old & (long)GameDefines.UnitFlags.InCombat) > 0;
+            if (inCombat && hurtAtFirst.Remove(guid, out var seen) && basePacket.Time.ToDateTime() - seen <= BetweenFights)
+                GetObject(guid, basePacket).FoughtAtFirst = true;
             if (wasInCombat != inCombat)
                 Add(basePacket, inCombat ? SniffEventType.CombatEnter : SniffEventType.CombatExit, guid);
             var (scripted, before) = (flags & (long)ScriptedUnitFlags, old & (long)ScriptedUnitFlags);
