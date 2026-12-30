@@ -956,6 +956,8 @@ message PacketUnitMove {
   // not set = the flags are not known
   optional bool flying = 5;
   optional bool swimming = 6;
+  // they did not go there
+  bool teleported = 7;
 }
 
 message PacketClientUseGameObject {

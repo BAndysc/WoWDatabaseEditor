@@ -99,6 +99,21 @@ public class ReplayJournalTests
         Assert.That((places.GetValueAt(999).X, places.GetValueAt(1000).X), Is.EqualTo((100f, 500.25f)), "nobody goes there");
     }
 
+    [TestCase(false, 110f)]
+    [TestCase(true, 100f)]
+    public void OthersDontWalkToWhereTheyAreTeleported(bool teleported, float halfway)
+    {
+        var mage = SniffPackets.Player(2);
+        var replay = new SniffPackets()
+            .Create(0, mage, 100, 100, 10)
+            .Add(1000, p => p.UnitMove = new Written.PacketUnitMove { Mover = mage, Position = new Written.Vec4 { X = 100, Y = 100, Z = 10 } })
+            .Add(2000, p => p.UnitMove = new Written.PacketUnitMove { Mover = mage, Position = new Written.Vec4 { X = 120, Y = 100, Z = 10 }, Teleported = teleported })
+            .Build();
+        var places = replay.AllObjects[replay.AllObjects.Keys.Single()].Position;
+        Assert.That(places.GetValueAt(1500).X, Is.EqualTo(halfway).Within(0.5));
+        Assert.That(places.GetValueAt(2000).X, Is.EqualTo(120));
+    }
+
     [Test]
     public void NewAreasAndSpellsAreTold()
     {

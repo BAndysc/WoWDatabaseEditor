@@ -57,7 +57,7 @@ public class SniffObject
     }
 
     /// <summary>Somebody is set to another place at once: they don't go there</summary>
-    public void Teleport(long time, Vector3 position, float facing)
+    public void Teleport(long time, Vector3 position, float? facing)
     {
         if (Position.LastTimestamp < time - 1)
         {

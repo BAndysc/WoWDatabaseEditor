@@ -390,7 +390,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         bool silent = obj.Position.LastTimestamp is { } last && time - last > MaxUnitMoveGapMs;
         if (silent)
             obj.BreakPlacement(time);
-        obj.AddMove(time, newPos, GetFacing(place), !changedTransport && !silent);
+        if (packet.Teleported && !silent)
+            obj.Teleport(time, newPos, GetFacing(place));
+        else
+            obj.AddMove(time, newPos, GetFacing(place), !changedTransport && !silent);
         if (packet.Flying.HasValue)
             obj.IsFlying.Add(time, packet.Flying.Value);
         if (packet.Swimming.HasValue)
