@@ -181,7 +181,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             verdict.OnlyTell("No path is written: it appeared, went this way once and never back, like others of the entry. An event of the spawn sends it there, a path would bring it back again and again");
         if (await OtherWithPath(context, walker, walkTogether) is { } other)
         {
-            var note = $"The spawn {other.Guid} at the same place has a path already: probably that one was seen";
+            var note = $"The spawn {other.Guid} {(other.IsNear ? "at the same place" : "of the entry")} has a path already: probably that one was seen";
             if (other.IsSamePath)
                 verdict.OnlyTell($"{note}. Its path goes the same way, so nothing is written: two would walk on it");
             else
@@ -220,16 +220,25 @@ public class PatrolExtractor : ISniffCandidateExtractor
 
     /// <param name="Guid">of the spawn</param>
     /// <param name="IsSamePath">the creature never left that path, and nobody else was seen on it at the same time</param>
-    private readonly record struct SpawnWithPath(uint Guid, bool IsSamePath);
+    /// <param name="IsNear">the creature was seen at the spawn, otherwise only the path tells</param>
+    private readonly record struct SpawnWithPath(uint Guid, bool IsSamePath, bool IsNear = true);
 
     /// <summary>Another spawn which the creature can be as well, and which walks. null = there is none.</summary>
     private async Task<SpawnWithPath?> OtherWithPath(SniffExtractionContext context, Walker walker, SpawnFormations walkTogether)
     {
         foreach (var guid in walker.Unit.AlternativeSpawns)
             if (context.CreatureSpawns[walker.Unit.Entry].FirstOrDefault(s => s.Guid == guid) is { } spawn && await paths.Of(spawn, walkTogether) is { Points.Count: > 1 } path)
-                return new SpawnWithPath(guid, PathOwner.IsOn(walker.Path, [.. path.Points.Select(p => p.Position)])
-                    && !context.Creatures.Exists(c => c.DatabaseGuid == guid && walker.Units.Exists(u => u != c && SniffExtractionContext.Overlap(u, c))));
+                return new SpawnWithPath(guid, IsSamePath(guid, path));
+        // (one on a big circle can be seen far away from its spawn; a part of a path is on others by chance)
+        if (walker.Path.Shape != PatrolShape.Partial)
+            foreach (var spawn in context.CreatureSpawns[walker.Unit.Entry].Where(s => s.Guid != walker.Unit.DatabaseGuid && s.Map == walker.Unit.Map && s.MovementType == MovementType.Waypoint && walker.Unit.CanBeIn(s.PhaseId)
+                         && PathOwner.YardsBeside(walker.Path, new Vector3(s.X, s.Y, s.Z)) == null))
+                if (await paths.Of(spawn, walkTogether) is { Points.Count: > 1 } path && IsSamePath(spawn.Guid, path))
+                    return new SpawnWithPath(spawn.Guid, true, false);
         return null;
+
+        bool IsSamePath(uint guid, SpawnPath path) => PathOwner.IsOn(walker.Path, [.. path.Points.Select(p => p.Position)])
+            && !context.Creatures.Exists(c => c.DatabaseGuid == guid && walker.Units.Exists(u => u != c && SniffExtractionContext.Overlap(u, c)));
     }
 
     /// <summary>What was seen fits as well to one which only wanders, or which was sent somewhere once.</summary>
