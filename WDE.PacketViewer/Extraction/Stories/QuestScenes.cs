@@ -176,7 +176,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         var (_, to) = TimeOf(scene, action);
         uint? credited = null;
         for (int i = events.FirstAt(action.TimeMs); i < events.Count && events[i].TimeMs <= to + CreditAfterMs; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene))
             {
                 // two quests at once: it can be for either
                 if (credited is { } other && other != quest)
@@ -190,6 +190,25 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         if (quests.Where(q => IsOn(q.Value, action.TimeMs)).Select(q => q.Key).Take(2).ToList() is [var only])
             return (only, "the only quest which the player had then");
         return null;
+    }
+
+    /// <summary>The credit of a kill comes that soon.</summary>
+    private const int AfterDeathMs = 100;
+
+    /// <summary>Somebody who has nothing to do with the scene dies in the moment of the credit.</summary>
+    /// <param name="credit">the index of its event</param>
+    /// <param name="scene">of what the player did</param>
+    private bool IsOfAnotherKill(int credit, RelatedScene scene)
+    {
+        var isOfOther = false;
+        for (int i = events.FirstAt(events[credit].TimeMs - AfterDeathMs); i < events.Count && events[i].TimeMs <= events[credit].TimeMs; ++i)
+            if (events[i] is { Type: SniffEventType.Death, IsOfCreature: true, Guid: { } dead })
+            {
+                if (scene.Actors.Contains(dead))
+                    return false;
+                isOfOther = true;
+            }
+        return isOfOther;
     }
 
     private (long From, long To) TimeOf(RelatedScene scene, SniffEvent trigger)

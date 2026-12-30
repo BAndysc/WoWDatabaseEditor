@@ -105,6 +105,18 @@ public class StoryBuilderTests
     }
 
     [Test]
+    public void TheCreditOfAKillElsewhereIsNotForTheAction()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(0, SniffEventType.QuestAccept, Giver, OtherQuest);
+        Scene(Add(5000, SniffEventType.PlayerSpellClick, Wagon), 3, Wagon);
+        Add(6000, SniffEventType.Death, Wolf);
+        Add(6000, SniffEventType.QuestKillCredit, quest: OtherQuest);
+
+        Assert.That(Build(Suggest("vehicle", Wagon)).Single().Kind, Is.EqualTo(StoryKind.Creature));
+    }
+
+    [Test]
     public void WithTwoQuestsAndNoCreditItIsOfNone()
     {
         Add(0, SniffEventType.QuestAccept, Giver, Quest);
