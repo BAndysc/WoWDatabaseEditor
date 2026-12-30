@@ -27,7 +27,7 @@ public static class SceneTeleports
     private static bool IsBySpell(IReadOnlyList<SniffEvent> events, int teleport, IDbcSpellService spells)
     {
         for (int i = events.FirstAt(events[teleport].TimeMs - SameMomentMs); i < events.Count && events[i].TimeMs <= events[teleport].TimeMs + SameMomentMs; ++i)
-            if (events[i] is { Type: SniffEventType.SpellCast, Spell: { } spell } && spells.TeleportsSomebody(spell))
+            if (events[i] is { Type: SniffEventType.SpellCast, Spell: { } spell } && (spells.TeleportsSomebody(spell) || spells.MovesCaster(spell)))
                 return true;
         return false;
     }

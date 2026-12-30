@@ -12,6 +12,7 @@ public class SceneTeleportsTests
     private const uint Spell = 5;
 
     [TestCase(SpellEffectType.TeleportUnits, 1000, false)]
+    [TestCase(SpellEffectType.Leap, 1000, false, Description = "a blink")]
     [TestCase(SpellEffectType.Summon, 1000, true)]
     [TestCase(SpellEffectType.TeleportUnits, 200, true, Description = "too long ago")]
     public void ATeleportWithoutASpellIsTold(SpellEffectType effect, long castAt, bool isTold)

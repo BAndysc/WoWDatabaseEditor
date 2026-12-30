@@ -144,6 +144,8 @@ public static class SceneNotes
         bool IsNear(SniffObjectInfo o) => o.FirstPosition != null && PositionOf(o) is var at && places.Any(p => p.Map == o.Map && Vector3.DistanceSquared(p.At, at) < NearActors * NearActors);
         // (the pets of players are not meant, but a scene can be only for the player who summons it)
         var isOfPlayer = actors.Any(a => objects.TryGetValue(a, out var actor) && actor.SummonedByPlayer);
+        // (of several who are summoned together only one is drafted)
+        var summons = actors.Select(a => objects.GetValueOrDefault(a)).Where(o => o?.CreatedBySpell is > 0).Select(o => (o!.Entry, o.CreatedBySpell)).ToHashSet();
         var others = new Dictionary<ActorHabit<string>, SniffEvent>();
         var fighters = new HashSet<string>();
         foreach (var e in events)
@@ -154,7 +156,7 @@ public static class SceneNotes
                 continue;
             if (e.InCombat == true || e.Type is SniffEventType.CombatEnter or SniffEventType.Death)
                 fighters.Add(guid);
-            else if (IsUnusual(e.Type) && objects.TryGetValue(guid, out var info) && (isOfPlayer || !info.SummonedByPlayer) && IsNear(info))
+            else if (IsUnusual(e.Type) && objects.TryGetValue(guid, out var info) && (isOfPlayer || !info.SummonedByPlayer) && !summons.Contains((info.Entry, info.CreatedBySpell)) && IsNear(info))
                 others.TryAdd(ActorHabit.Of(guid, e), e);
         }
         if (others.Count == 0)
@@ -188,21 +190,30 @@ public static class SceneNotes
     {
         for (int i = spawn; i >= 0 && events[spawn].TimeMs - events[i].TimeMs <= SceneTrigger.MaxDelay; --i)
             if (events[i] is { Type: SniffEventType.SpellCast } cast && cast.Spell == spell)
-                return $", cast by {(cast.IsOfCreature ? cast.Entry : "the player")} (packet {cast.Packet})";
+                return $", cast by {(cast.IsOfCreature ? cast.Entry : cast.ObjectType == UniversalHighGuid.GameObject ? $"the object {cast.Entry}" : "the player")} (packet {cast.Packet})";
         return "";
     }
 
     /// <summary>Actors which come later, and which no step of the draft summons.</summary>
+    /// <param name="events">of the sniff</param>
     /// <param name="steps">of the scene</param>
     /// <param name="objects">all objects of the sniff by the guid</param>
     /// <param name="spells">for the names</param>
-    public static List<string> OfLateActors(IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
+    public static List<string> OfLateActors(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
     {
         var late = steps.Where(s => s is { AppearedAt: > SceneBuilder.SameMomentMs, Actor: not null }).DistinctBy(s => s.Actor).ToList();
         var summoned = SummonedBy(steps, late.Select(s => s.Actor!), objects, spells);
         return [.. late.Where(s => !summoned.Contains(s.Actor!) && !IsSummonedByEffect(s)).Select(s =>
-            $"{s.Entry} is spawned at {s.AppearedAt} ms, {(objects.GetValueOrDefault(s.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}" : "nothing tells by whom")}: " +
+            $"{s.Entry} is spawned at {s.AppearedAt} ms, {(objects.GetValueOrDefault(s.Actor!)?.CreatedBySpell is > 0 and var spell ? $"by {spells.Named(spell)}{CasterOf(events, FindSpawn(s.Actor!), spell)}" : "nothing tells by whom")}: " +
             "no step of the draft summons it. Without it, its steps don't happen")];
+
+        int FindSpawn(string guid)
+        {
+            for (int i = events.FirstOfPacket(objects[guid].FirstPacket); i < events.Count; ++i)
+                if (events[i].Type == SniffEventType.Spawn && events[i].Guid == guid)
+                    return i;
+            return -1;
+        }
 
         // (a cast can trigger the spell which summons)
         bool IsSummonedByEffect(SceneStep actor) => steps.Any(s => s.Kind is SceneStepKind.Cast or SceneStepKind.PlayerCast && s.Time <= actor.AppearedAt && spells.SummonedBy(s.Id).Contains(actor.Entry));

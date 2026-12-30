@@ -32,6 +32,20 @@ public class SceneNotesTests
         Assert.That(SceneNotes.OfRepeats(steps).Any(), Is.EqualTo(isTold));
     }
 
+    [Test]
+    public void TheObjectWhichSummonsALateActorIsTold()
+    {
+        const uint egg = 206848;
+        SniffEvent[] events =
+        [
+            new() { Packet = 3, TimeMs = 300, Type = SniffEventType.SpellCast, Guid = "egg", Entry = egg, ObjectType = UniversalHighGuid.GameObject, Spell = Spell },
+            Of(4, 400, SniffEventType.Spawn)
+        ];
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = 7, FirstPacket = 4, CreatedBySpell = Spell } };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Talk, Entry = 7, Actor = "a", Time = 400, AppearedAt = 400 }];
+        Assert.That(SceneNotes.OfLateActors(events, steps, objects, Substitute.For<IDbcSpellService>()).Single(), Does.Contain($"cast by the object {egg} (packet 3)"));
+    }
+
     [TestCase(10f, 0, true)]
     [TestCase(10f, 5, false, Description = "it jumps all the time")]
     [TestCase(90f, 0, false, Description = "far away")]
