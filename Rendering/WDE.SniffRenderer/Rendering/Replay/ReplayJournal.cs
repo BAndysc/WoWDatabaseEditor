@@ -199,7 +199,7 @@ public sealed class ReplayJournal
     {
         PlayerUpdateKind.QuestAccepted or PlayerUpdateKind.QuestCompleted or PlayerUpdateKind.QuestRewarded or PlayerUpdateKind.QuestFailed or PlayerUpdateKind.QuestCredit => QuestColor,
         PlayerUpdateKind.Looted or PlayerUpdateKind.ItemGained => LootColor,
-        PlayerUpdateKind.ExperienceGained or PlayerUpdateKind.LevelGained => ExperienceColor,
+        PlayerUpdateKind.ExperienceGained or PlayerUpdateKind.LevelGained or PlayerUpdateKind.AreaExplored or PlayerUpdateKind.SpellLearned => ExperienceColor,
         _ => PlayerColor
     };
 
@@ -224,6 +224,8 @@ public sealed class ReplayJournal
         PlayerUpdateKind.ItemGained => $"Got {names.OfLoot(update.Gain!.Item)} ({update.Gain.Item.Item}){(update.Gain.Item.Count > 1 ? " x" + update.Gain.Item.Count : "")}",
         PlayerUpdateKind.ExperienceGained => update.GameObject.IsEmpty() ? $"{update.Amount} experience" : $"{update.Amount} experience for {names.WithEntry(update.GameObject)}",
         PlayerUpdateKind.LevelGained => $"Reached level {update.Amount}",
+        PlayerUpdateKind.AreaExplored => $"Discovered {names.OfArea(update.AreaId)} ({update.AreaId})",
+        PlayerUpdateKind.SpellLearned => $"Learned {names.OfSpell(update.SpellId)} ({update.SpellId})",
         PlayerUpdateKind.TextEmote => update.GameObject.IsEmpty() ? $"Emote: {names.OfTextEmote(update.TextEmoteId)}" : $"Emote: {names.OfTextEmote(update.TextEmoteId)} at {names.WithEntry(update.GameObject)}",
         _ => ""
     };

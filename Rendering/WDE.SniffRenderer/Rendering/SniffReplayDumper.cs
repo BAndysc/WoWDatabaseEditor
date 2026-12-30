@@ -52,6 +52,8 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
                 FindLootName(replay, (int)credit.ObjectId, credit.Type == QuestObjectiveType.Currency);
             if (update.UpdateKind == PlayerUpdateKind.TextEmote && FindName("TextEmoteParameter", update.TextEmoteId) is { } emote)
                 replay.TextEmoteNames[update.TextEmoteId] = emote;
+            if (update.UpdateKind == PlayerUpdateKind.AreaExplored && FindName("ZoneAreaParameter", update.AreaId) is { } area)
+                replay.AreaNames[update.AreaId] = area;
         }
     }
 

@@ -64,6 +64,9 @@ public sealed class ReplayQuestMessages
                 case PlayerUpdateKind.LevelGained:
                     messages.Add(new QuestMessage(time, $"Level {update.Amount} reached", true));
                     break;
+                case PlayerUpdateKind.AreaExplored:
+                    messages.Add(new QuestMessage(time, $"Discovered: {names.OfArea(update.AreaId)}", false));
+                    break;
                 case PlayerUpdateKind.QuestCredit when update.Credit is { } credit:
                     messages.Add(new QuestMessage(time, names.OfCredit(update.QuestId, credit), credit.Required > 0 && credit.Count >= credit.Required));
                     break;

@@ -374,6 +374,22 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketExploration packet)
+    {
+        var e = Add(basePacket, SniffEventType.AreaExplored, null);
+        e.Id = packet.Area;
+        e.Count = packet.Experience;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLearnedSpells packet)
+    {
+        if (!packet.IsSilent)
+            foreach (var spell in packet.Spells.AsSpan())
+                Add(basePacket, SniffEventType.SpellLearned, null).Spell = spell;
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientAreaTrigger packet)
     {
         var e = Add(basePacket, packet.Enter ? SniffEventType.PlayerEnterAreatrigger : SniffEventType.PlayerLeaveAreatrigger, null);

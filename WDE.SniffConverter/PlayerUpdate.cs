@@ -40,6 +40,8 @@ public readonly record struct PlayerUpdate
     public static PlayerUpdate ItemGained(int packetId, SniffItemGain gain) => new(packetId, PlayerUpdateKind.ItemGained) { Gain = gain };
     public static PlayerUpdate ExperienceGained(int packetId, uint amount, UniversalGuid victim) => new(packetId, PlayerUpdateKind.ExperienceGained, amount, guid: victim);
     public static PlayerUpdate LevelGained(int packetId, uint level) => new(packetId, PlayerUpdateKind.LevelGained, level);
+    public static PlayerUpdate AreaExplored(int packetId, uint area) => new(packetId, PlayerUpdateKind.AreaExplored, area);
+    public static PlayerUpdate SpellLearned(int packetId, uint spell) => new(packetId, PlayerUpdateKind.SpellLearned, spell);
     public static PlayerUpdate TextEmote(int packetId, uint textEmote, UniversalGuid target) => new(packetId, PlayerUpdateKind.TextEmote, textEmote, guid: target);
 
     public static PlayerUpdate SpellClicked(int packetId, UniversalGuid creature) => new(packetId, PlayerUpdateKind.SpellClicked, guid: creature);
@@ -51,6 +53,7 @@ public readonly record struct PlayerUpdate
     public PlayerUpdateKind UpdateKind { get; }
     public uint QuestId => number;
     public uint SpellId => number;
+    public uint AreaId => number;
     /// <summary>How much experience, or which level</summary>
     public uint Amount => number;
     /// <summary>Which of the options of a menu was chosen</summary>

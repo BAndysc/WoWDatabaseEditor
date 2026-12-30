@@ -287,6 +287,8 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.ItemPushResult or
         PacketHolder.KindOneofCase.ExperienceGain or
         PacketHolder.KindOneofCase.LevelUp or
+        PacketHolder.KindOneofCase.Exploration or
+        PacketHolder.KindOneofCase.LearnedSpells or
         PacketHolder.KindOneofCase.ClientTextEmote or
         PacketHolder.KindOneofCase.PlaySound or
         PacketHolder.KindOneofCase.PlayObjectSound or
@@ -1764,6 +1766,22 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PlayerUpdates.AddEvent(time, PlayerUpdate.LevelGained(basePacket.Number, packet.Level));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketExploration packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.PlayerUpdates.AddEvent(time, PlayerUpdate.AreaExplored(basePacket.Number, packet.Area));
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLearnedSpells packet)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        if (!packet.IsSilent)
+            foreach (var spell in packet.Spells.AsSpan())
+                reply.PlayerUpdates.AddEvent(time, PlayerUpdate.SpellLearned(basePacket.Number, spell));
         return base.Process(in basePacket, in packet);
     }
 

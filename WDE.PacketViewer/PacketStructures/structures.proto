@@ -111,6 +111,8 @@ message PacketHolder {
     PacketExperienceGain experienceGain = 71;
     PacketLevelUp levelUp = 72;
     PacketClientTextEmote clientTextEmote = 73;
+    PacketExploration exploration = 74;
+    PacketLearnedSpells learnedSpells = 75;
   }
 }
 
@@ -1276,4 +1278,16 @@ message PacketClientTextEmote {
   UniversalGuid target = 1;
   // a row of EmotesText.dbc
   int32 textEmote = 2;
+}
+
+// The player comes to an area for the first time
+message PacketExploration {
+  uint32 area = 1;
+  uint32 experience = 2;
+}
+
+message PacketLearnedSpells {
+  repeated uint32 spells = 1;
+  // the client writes no line about it
+  bool isSilent = 2;
 }

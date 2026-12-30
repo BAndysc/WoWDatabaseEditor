@@ -52,6 +52,9 @@ public enum SniffEventType
     ItemReceived,
     ExperienceGained,
     LevelUp,
+    /// <summary>The player comes to an area for the first time: <see cref="SniffEvent.Id"/>.</summary>
+    AreaExplored,
+    SpellLearned,
     PlayerEnterAreatrigger,
     PlayerLeaveAreatrigger,
     PhaseShift,

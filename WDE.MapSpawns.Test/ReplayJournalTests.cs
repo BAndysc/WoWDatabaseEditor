@@ -61,6 +61,26 @@ public class ReplayJournalTests
         }));
     }
 
+    [Test]
+    public void NewAreasAndSpellsAreTold()
+    {
+        var learned = new Written.PacketLearnedSpells { Spells = { 133, 134 } };
+        var silent = new Written.PacketLearnedSpells { Spells = { 135 }, IsSilent = true };
+        var replay = new SniffPackets()
+            .Create(0, SniffPackets.Creature(299, 5), 100, 100, 10)
+            .Add(1000, p => p.Exploration = new Written.PacketExploration { Area = 12, Experience = 40 })
+            .Add(2000, p => p.LearnedSpells = learned)
+            .Add(3000, p => p.LearnedSpells = silent)
+            .Build();
+        replay.AreaNames[12] = "Elwynn Forest";
+        var journal = Journal(replay);
+
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
+        {
+            "Discovered Elwynn Forest (12)", "Learned Spell 133 (133)", "Learned Spell 134 (134)"
+        }));
+    }
+
     // two lines at once, each with what was sent before it, and a sound of nobody who speaks
     private static SniffPackets TwoLinesAtOnce(Written.UniversalGuid wolf) => new SniffPackets()
         .Create(0, wolf, 100, 100, 10)

@@ -15,6 +15,9 @@ public enum PlayerUpdateKind
     ItemGained,
     ExperienceGained,
     LevelGained,
+    /// <summary>For the first time</summary>
+    AreaExplored,
+    SpellLearned,
     TextEmote,
     SpellClicked,
     GossipOpened,

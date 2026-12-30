@@ -100,6 +100,7 @@ public class SniffReplay
     public Dictionary<(int Item, bool IsCurrency), string> LootNames { get; } = new();
     /// <summary>Names of what the player did with a text emote (wave, bow...). Filled as the ones of the loot</summary>
     public Dictionary<uint, string> TextEmoteNames { get; } = new();
+    public Dictionary<uint, string> AreaNames { get; } = new();
     /// <summary>Names of the sounds which were played. Filled as the ones of the loot</summary>
     public Dictionary<uint, string> SoundNames { get; } = new();
 

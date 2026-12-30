@@ -29,7 +29,7 @@ public sealed class SniffEventsInput
                  "Spells: spell_cast_start, spell_cast, spell_cast_failed, channel_end (a creature stops channelling the spell), aura_applied, aura_removed, spell_visual_kit, spell_visual (of a spell without its cast, position = where it goes). " +
                  "Quests: quest_details (the window which offers a quest), quest_accept, quest_kill_credit, quest_objectives_complete, quest_offer_reward (the window of the reward, with its text), quest_reward, quest_failed, quest_mark (the ! or ? above a quest giver changed). " +
                  "What the player does: gossip_hello, gossip_select, player_use_gameobject, player_spell_click, player_use_item, player_text_emote, player_enter_areatrigger, player_leave_areatrigger. " +
-                 "What the player gets: gossip_menu, vendor_list (count = items), loot (id = 1 corpse, 2 pickpocketing, 3 fishing, 6 skinning, value = copper, options = items), item_received, experience_gained, level_up. " +
+                 "What the player gets: gossip_menu, vendor_list (count = items), loot (id = 1 corpse, 2 pickpocketing, 3 fishing, 6 skinning, value = copper, options = items), item_received, experience_gained, level_up, spell_learned (from a quest, a trainer...), area_explored (id = area, count = experience). " +
                  "Movement: move, move_random, turn (only the facing changes), jump, vehicle_enter, vehicle_exit. " +
                  "Coming and going: spawn, in_range, despawn, out_of_range, death, phase_shift (the phases of the player). " +
                  "Fights: combat_enter, combat_exit, ai_reaction (Hostile = the moment of aggro), faction_changed, npc_flags_changed, unit_flags_changed. " +

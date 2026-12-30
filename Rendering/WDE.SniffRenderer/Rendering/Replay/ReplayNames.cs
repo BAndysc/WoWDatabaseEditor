@@ -116,6 +116,8 @@ public sealed class ReplayNames
 
     public string OfTextEmote(uint textEmote) => replay.TextEmoteNames.GetValueOrDefault(textEmote) ?? "Emote " + textEmote;
 
+    public string OfArea(uint area) => replay.AreaNames.GetValueOrDefault(area) ?? "area " + area;
+
     /// <summary>With its number</summary>
     public string OfSound(uint sound) => replay.SoundNames.TryGetValue(sound, out var name) ? $"{name} ({sound})" : sound.ToString();
 
