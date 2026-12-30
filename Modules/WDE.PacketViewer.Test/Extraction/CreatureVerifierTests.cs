@@ -590,6 +590,20 @@ public class CreatureVerifierTests
     }
 
     [Test]
+    public void AnAuraOfTheScriptCastsAgainAndAgain()
+    {
+        var seen = new AmbientObservation { Count = 5 };
+        seen.Intervals.AddRange([5000, 6000, 5500, 5500]);
+        script.Auras.Add(Shield);
+        spells.Exists(Bolt).Returns(true);
+        spells.Exists(Shield).Returns(true);
+        spells.GetSpellEffectsCount(Shield).Returns(1);
+        spells.GetSpellEffectTriggerSpell(Shield, 0).Returns(Bolt);
+        spells.GetSpellAuraType(Shield, 0).Returns(SpellAuraType.PeriodicTriggerSpell);
+        Assert.That(CreatureVerifier.Verify(script, fights, new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } }, spells, emotes).Missing, Is.Empty);
+    }
+
+    [Test]
     public void ATimerOfFightsDoesNotCastOutsideOfThem()
     {
         var seen = new AmbientObservation { Count = 5 };

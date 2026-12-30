@@ -317,6 +317,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         {
             AmbientKind.Lines => seen.IsScene || seen.Lines.Keys.All(script.LinesOfOthers.ContainsKey),
             AmbientKind.Emotes => seen.IsNoTimerOfEmotes || seen.Emotes.Keys.Any(script.EmotesElsewhere.Contains),
-            _ => !spells.Exists(key.Spell) || script.CastsOfOthers.ContainsKey(key.Spell) || script.CastsElsewhere.Contains(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null })
+            // (an aura of the script can cast it)
+            _ => !spells.Exists(key.Spell) || script.AllCasts.Any(aura => spells.CastsAgainAndAgain(aura, key.Spell)) || script.CastsOfOthers.ContainsKey(key.Spell) || script.CastsElsewhere.Contains(key.Spell) || script.Casts.Any(c => c.Spell == key.Spell && c is { How: null, InPhase: null })
         };
 }
