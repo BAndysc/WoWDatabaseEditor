@@ -15,6 +15,8 @@ public static class SceneFinder
     private const int MaxPause = 20000;
     /// <summary>What the actors do that long before the first line and after the last one belongs to the scene.</summary>
     private const int Margin = 8000;
+    /// <summary>The last line is often a long one: they wait until everybody has read it.</summary>
+    private const int LastLineMs = 12000;
     /// <summary>The scene goes on after the last line as long as the actors do something new, but no longer than that.</summary>
     private const int LongestEnding = 30000;
     /// <summary>What an actor did that long before the scene it does anyway.</summary>
@@ -275,7 +277,7 @@ public static class SceneFinder
                 habits.Add(ActorHabit.Of(guid, before));
 
         var (last, packet) = (lastLine, 0);
-        for (i = events.FirstAt(lastLine); i < events.Count && events[i].TimeMs <= Math.Min(last + Margin, lastLine + LongestEnding); ++i)
+        for (i = events.FirstAt(lastLine); i < events.Count && events[i].TimeMs <= Math.Min(last + (last == lastLine ? LastLineMs : Margin), lastLine + LongestEnding); ++i)
         {
             if (events[i] is not { Guid: { } guid } e || !actors.Contains(guid))
                 continue;

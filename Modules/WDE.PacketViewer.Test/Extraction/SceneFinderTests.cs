@@ -155,6 +155,14 @@ public class SceneFinderTests
         Assert.That(SceneFinder.Find(events, [At("a", 0)], 0).Single().ToPacket, Is.EqualTo(lastPacket));
     }
 
+    [TestCase(11000, 2, Description = "the last line had to be read first")]
+    [TestCase(13000, 1)]
+    public void AfterTheLastLineThePauseCanBeLonger(int pauseMs, int lastPacket)
+    {
+        List<SniffEvent> events = [Event(0, 0, SniffEventType.Chat, "a", "Hello"), Event(1, 2000, SniffEventType.Chat, "a", "A long line"), Event(2, 2000 + pauseMs, SniffEventType.Jump, "a")];
+        Assert.That(SceneFinder.Find(events, [At("a", 0)], 0).Single().ToPacket, Is.EqualTo(lastPacket));
+    }
+
     [TestCase(SniffEventType.Jump, new[] { "a", "b" })]
     [TestCase(SniffEventType.Move, new[] { "a" }, Description = "it only walks by")]
     [TestCase(SniffEventType.Death, new[] { "a" })]
