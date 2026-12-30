@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using WDE.Module.Attributes;
 using WDE.SqlQueryGenerator;
@@ -12,5 +13,7 @@ public interface IQuestSpellProvider
     Task<uint> GetAcceptSpell(uint quest);
     /// <summary>A script waits for the accept of the quest and casts the spell.</summary>
     Task<bool> IsCastByScript(uint quest, uint spell);
+    /// <summary>What the core casts when the quest is rewarded.</summary>
+    Task<IReadOnlyCollection<uint>> GetRewardSpells(uint quest);
     IQuery SetAcceptSpell(uint quest, uint spell, string? comment);
 }

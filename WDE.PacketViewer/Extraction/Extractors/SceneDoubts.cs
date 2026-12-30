@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -38,11 +39,51 @@ internal static class SceneDoubts
             return $"{speakers} creatures say {scene.Lines.Count} lines, and {repeats} of them are repeats of others: rather each one speaks at times of its own";
         if (isOfOneEntry && plays.Skip(1).Any(p => IsAnother(scene, p)))
             return $"{speakers} creatures of the same entry say the lines, and other times they say others: rather each one speaks on its own";
+        if (speakers == 1 && plays.Skip(1).Any(p => IsAnother(scene, p)))
+            return "Other times it says something else after the same line: rather each line has a reason of its own";
+
+        if (LooseLineOf(plays) is { } loose)
+            return $"\"{SceneText.Shorten(loose.Line.Text!)}\" comes {loose.ShortestMs.Seconds()} - {loose.LongestMs.Seconds()} after the line before it: a script waits the same time in every play, so rather it has a reason of its own";
 
         var first = scene.Lines[0];
         var starts = sniffs.SelectMany(s => s.Events).Count(e => e.Type == SniffEventType.Chat && e.Entry == first.Entry && e.Text == first.Text);
         return scene.Lines.TrueForAll(l => l.Guid == first.Guid) && starts >= EnoughAlone && starts > plays.Count * OftenAlone
             ? $"The first line is said {starts} times, and only {plays.Count} times something follows: rather what follows has a reason of its own" : null;
+    }
+
+    /// <summary>In percent, and at least the time: a pause which differs more is none of a script.</summary>
+    private const int OtherPausePct = 200, OtherPauseMs = 2000;
+
+    /// <param name="Line">which comes sooner or later after the one before</param>
+    /// <param name="ShortestMs">in one play</param>
+    /// <param name="LongestMs">in another one</param>
+    private readonly record struct LooseLine(SniffEvent Line, long ShortestMs, long LongestMs);
+
+    /// <summary>The first line whose pause is another one in every play.</summary>
+    private static LooseLine? LooseLineOf(IReadOnlyList<SeenScene> plays)
+    {
+        var lines = plays[0].Lines;
+        for (int i = 1; i < lines.Count; ++i)
+        {
+            var (before, line) = (lines[i - 1], lines[i]);
+            var pauses = plays.Select(p => PauseIn(p, before, line)).OfType<long>().ToList();
+            if (pauses.Count >= FewestPauses && pauses.Max() - pauses.Min() >= OtherPauseMs && Amounts.IsAtLeast(pauses.Max(), pauses.Min(), OtherPausePct))
+                return new LooseLine(line, pauses.Min(), pauses.Max());
+        }
+        return null;
+    }
+
+    private const int FewestPauses = 3;
+
+    /// <returns>null = the two lines do not follow each other in the play</returns>
+    private static long? PauseIn(SeenScene play, SniffEvent before, SniffEvent line)
+    {
+        for (int i = 1; i < play.Lines.Count; ++i)
+            if (IsSame(play.Lines[i - 1], before) && IsSame(play.Lines[i], line))
+                return play.Lines[i].TimeMs - play.Lines[i - 1].TimeMs;
+        return null;
+
+        static bool IsSame(SniffEvent a, SniffEvent b) => a.Entry == b.Entry && a.Text == b.Text;
     }
 
     /// <summary>Several creatures of one entry, and each one speaks because a spell hit it: nobody talks to the others.</summary>

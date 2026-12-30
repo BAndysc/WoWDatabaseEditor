@@ -451,6 +451,7 @@ public class QueryGeneratorTester
             {
                 questSpell.GetAcceptSpell(1).GetAwaiter().GetResult();
                 questSpell.IsCastByScript(1, 2).GetAwaiter().GetResult();
+                questSpell.GetRewardSpells(1).GetAwaiter().GetResult();
                 return questSpell.SetAcceptSpell(0xFFFFFF - 1, 46598, "it's");
             };
         foreach (var modelSize in modelSizes)

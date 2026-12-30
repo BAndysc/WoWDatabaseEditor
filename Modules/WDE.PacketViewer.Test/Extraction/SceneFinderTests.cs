@@ -421,6 +421,15 @@ public class SceneFinderTests
         Assert.That(StartLines.Find(events, "p1", 5)?.Lines.Count, Is.EqualTo(others));
     }
 
+    [TestCase(SniffEventType.GossipSelect, SniffEventType.Death, 1, Description = "the option kills it")]
+    [TestCase(SniffEventType.GossipSelect, SniffEventType.CombatEnter, 1, Description = "the option makes it angry")]
+    [TestCase(SniffEventType.GossipHello, SniffEventType.Death, 0)]
+    public void TheAnswerToAnOptionIsNoLineOfTheFightAfterIt(SniffEventType deed, SniffEventType then, int scenes)
+    {
+        List<SniffEvent> events = [Event(1, 1000, deed, "a"), Event(2, 1300, SniffEventType.Chat, "a", "Paratroopers?!"), Event(3, 3000, then, "a")];
+        Assert.That(SceneFinder.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
+    }
+
     [Test]
     public void LinesOfAFightAreNoScene()
     {

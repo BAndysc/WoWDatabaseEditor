@@ -53,4 +53,22 @@ public class SceneDoubtsTests
 
     private static SniffEvent Of(SniffEventType type, int kobold, long time) =>
         new() { Type = type, Guid = $"kobold{kobold}", Entry = 42024, ObjectType = UniversalHighGuid.Creature, Text = $"line {kobold}", TimeMs = time };
+
+    [TestCase(13_300, 4_900, 2_400, true, Description = "the thanks for a rescue, after any call for help")]
+    [TestCase(4_900, 5_000, 6_100, false)]
+    [TestCase(300, 900, 1_500, false, Description = "too short to tell")]
+    public void AScriptWaitsTheSameTimeInEveryPlay(long first, long second, long third, bool isDoubt)
+    {
+        Assert.That(SceneDoubts.Find([Play(first), Play(second), Play(third)], []), isDoubt ? Is.Not.Null : Is.Null);
+        Assert.That(SceneDoubts.Find([Play(first), Play(second)], []), Is.Null);
+    }
+
+    [Test]
+    public void WhatFollowsIsTheSameInEveryPlay() => Assert.That(SceneDoubts.Find([Play(2000), Play(2000, "I'll be out of here!")], []), Is.Not.Null);
+
+    private static SeenScene Play(long pause, string then = "I'm grateful.") =>
+        new() { Sniff = 0, Lines = [LineOf(1, 0, "Get me out of here!"), LineOf(2, pause, then)], FromPacket = 1, ToPacket = 2, StartMs = 0 };
+
+    private static SniffEvent LineOf(int packet, long time, string text) =>
+        new() { Packet = packet, TimeMs = time, Type = SniffEventType.Chat, Guid = "prisoner", Entry = 47621, ObjectType = UniversalHighGuid.Creature, Text = text };
 }

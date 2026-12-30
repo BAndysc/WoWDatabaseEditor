@@ -159,8 +159,10 @@ public static class SceneFinder
         done.AddRange(open.Select(o => o.Lines));
         return done;
 
+        // (what the player has selected can also begin the fight, or kill it)
         bool IsOfFight(SniffEvent line) => fights.TryGetValue(line.Guid!, out var ofActor) &&
-                                           ofActor.Any(f => f.Has(line.TimeMs) && !(f.EndMs <= line.TimeMs && !f.IsDeath && IsInTalk(line)));
+                                           ofActor.Any(f => f.Has(line.TimeMs) && !(f.EndMs <= line.TimeMs && !f.IsDeath && IsInTalk(line))) &&
+                                           !IsAnswer(line, events, OfGossip);
 
         // it spoke before the fight, or during it to others, and goes on now
         bool IsInTalk(SniffEvent line) => open.Any(o => o.Lines[^1].Guid == line.Guid && o.IsRecent(line.TimeMs));
@@ -415,7 +417,8 @@ public static class SceneFinder
         events.All(e => e.Type != SniffEventType.Chat || e.Text != line.Text || e.Entry == line.Entry && (e.Target != line.Target || IsAnswer(e, events, OfQuestOrGossip)));
 
     private static readonly SniffEventType[] OfQuest = [SniffEventType.QuestAccept, SniffEventType.QuestReward];
-    private static readonly SniffEventType[] OfQuestOrGossip = [.. OfQuest, SniffEventType.GossipSelect];
+    private static readonly SniffEventType[] OfGossip = [SniffEventType.GossipSelect];
+    private static readonly SniffEventType[] OfQuestOrGossip = [.. OfQuest, .. OfGossip];
 
     /// <param name="line">of a creature</param>
     /// <param name="events">of the sniff</param>

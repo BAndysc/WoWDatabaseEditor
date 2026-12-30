@@ -50,6 +50,9 @@ internal static class SpellServiceExtensions
         return false;
     }
 
+    /// <summary>The innkeeper makes the inn the home of the player.</summary>
+    public static bool SetsHome(this IDbcSpellService spells, uint spell) => spells.HasEffect(spell, e => e == SpellEffectType.Bind);
+
     /// <summary>All of its effects are dummies: what it does only a script of the server knows.</summary>
     public static bool IsOnlyDummy(this IDbcSpellService spells, uint spell) =>
         spells.HasEffect(spell, e => e is SpellEffectType.Dummy) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy));

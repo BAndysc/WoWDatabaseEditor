@@ -12,6 +12,7 @@ using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
 using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
@@ -28,19 +29,22 @@ public class SceneExtractor : ISniffCandidateExtractor
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ILinesOfOthersProvider? linesOfOthers;
     private readonly SceneStartReader starts;
+    private readonly SilentAnswerReader silentAnswers;
 
-    public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers)
+    public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers,
+        IEnumerable<IQuestSpellProvider> questSpells)
     {
         this.spells = spells;
         this.database = database;
         starts = new SceneStartReader(database, spells);
+        silentAnswers = new SilentAnswerReader(database, spells, questSpells.FirstOrDefault());
         this.scriptUsage = scriptUsage.FirstOrDefault();
         this.linesOfOthers = linesOfOthers.FirstOrDefault();
     }
 
     public const string KindName = "scene";
     public string Kind => KindName;
-    public string Description => "Talks of creatures outside of combat: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
+    public string Description => "Talks of creatures outside of combat, and what they cast without a word when the player does something: the packet range, the actors, what starts them and how often they are repeated, for sniff_scene_draft";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
@@ -97,6 +101,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                 suggestion.Confidence = ExtractionConfidence.Low;
             result.Add(suggestion);
         }
+        result.AddRange(await silentAnswers.Find(context, token));
 
         RandomOrder? OrderOf(SeenScene scene, uint entry)
         {
