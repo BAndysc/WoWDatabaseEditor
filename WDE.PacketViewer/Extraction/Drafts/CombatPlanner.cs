@@ -90,6 +90,8 @@ public static class CombatPlanner
             notes.Add($"{name}: cast like in the scripts of {groups[0].Select(p => p.Entry).Distinct().Count()} other creature(s)");
         else if (cast == CombatCast.LowHealth && !seen.IsHeal && seen.Health.Count < CombatTimes.EnoughSamples)
             notes.Add($"{name}: a guess, it was seen only {seen.Health.Count.Times()} with a known health, at {seen.Health.Max():0}%: a timer which came late looks the same");
+        if (seen.IsSuicide)
+            notes.Add(DraftQuestion.Of($"{name}: the creature kills itself with it. See with sniff_events what it says and casts before: all of that is rather one sequence"));
         if (cast == CombatCast.LowHealth && seen.FightsWithLessHealthBefore(healthPct) is > 0 and var waited)
             notes.Add(DraftQuestion.Of($"{name}: in {waited} fights it had down to {seen.HealthBefore.Min():0}% health for a while and did not cast yet. " +
                 "So the health alone does not start it: rather it is a step which comes some time after (the creature is defeated, then it heals), " +
@@ -221,7 +223,7 @@ public static class CombatPlanner
     private static bool NeedsDistance(CombatObservation seen) => seen.Range?.Min >= MeleeRange && seen.OnOthers > seen.OnSelf;
 
     /// <summary>A timer casts at any health.</summary>
-    private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || IsLastPhase(seen) || seen.Health.Count >= CombatTimes.EnoughSamples && seen.Health.Max() <= LowHealthPct
+    private static bool IsOfLowHealth(CombatObservation seen) => IsNearDeath(seen) || IsLastDeed(seen) || IsLastPhase(seen) || seen.Health.Count >= CombatTimes.EnoughSamples && seen.Health.Max() <= LowHealthPct
         && !IsAtOneTime(seen) && (seen.OnSelf > seen.OnOthers || IsAtOneHealth(seen) || IsMissedByLongFight(seen));
 
     private const int LastPhasePct = 35, LastPhaseMs = 45000;
@@ -234,11 +236,26 @@ public static class CombatPlanner
     private const int SameTime = 1500;
 
     /// <summary>Always about so long after the beginning of the fight, no matter how much health it has then: a timer.</summary>
-    internal static bool IsAtOneTime(CombatObservation seen) => !seen.IsHeal && seen.First.Count >= CombatTimes.ManySamples && seen.First.Max() - seen.First.Min() <= SameTime
-        && seen.Health.Max() - seen.Health.Min() > SameHealth;
+    internal static bool IsAtOneTime(CombatObservation seen)
+    {
+        if (seen.IsHeal || seen.First.Count < CombatTimes.EnoughSamples || seen.Health.Count == 0)
+            return false;
+        var (time, health) = (seen.First.Max() - seen.First.Min(), seen.Health.Max() - seen.Health.Min());
+        return seen.First.Count >= CombatTimes.ManySamples && time <= SameTime && health > SameHealth
+            // (few of them, or a timer with a range: then the health has to be very different)
+            || health > VeryOtherHealth && time <= seen.First.Min() / SimilarTimeOf;
+    }
+
+    /// <summary>In percent of its health: who waits for it casts soon after it is below.</summary>
+    private const int VeryOtherHealth = 20;
+    /// <summary>The latest one comes later than the first one by at most one in so many.</summary>
+    private const int SimilarTimeOf = 3;
 
     /// <summary>(without health it lives on for a scene, or it is shielded and goes on fighting: that tells nothing)</summary>
     private static bool IsNearDeath(CombatObservation seen) => seen.Repeat.Count == 0 && seen.Health.Count > 0 && seen.Health.Max() is > 0 and <= NearDeathPct;
+
+    /// <summary>It kills itself when it is about to lose: a timer would do it in the middle of the fight.</summary>
+    private static bool IsLastDeed(CombatObservation seen) => seen is { IsSuicide: true, Health.Count: > 0 } && seen.Health.Max() <= LowHealthPct;
 
     /// <summary>One fight went on so much longer without the cast that a timer had to make it.</summary>
     private const int MuchLonger = 4;

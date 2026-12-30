@@ -88,6 +88,22 @@ public class CombatPlannerTests
         Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
     }
 
+    [TestCase(22.4f, 47.9f, CombatCast.Timed, Description = "two of them began together and cast together with very different health")]
+    [TestCase(40f, 49f, CombatCast.LowHealth)]
+    public void ItselfAfterTheSameTimeIsATimer(float lowest, float highest, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, First = { 6109, 6265, 7016, 7531 }, Health = { lowest, lowest, highest, highest }, OnSelf = 4, FightsWith = 4 };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
+    [TestCase(6.2f, CombatCast.LowHealth)]
+    [TestCase(90f, CombatCast.Timed)]
+    public void WhoKillsItselfWaitsForItsHealth(float health, CombatCast expected)
+    {
+        var seen = new CombatObservation { Spell = 1, IsSuicide = true, Health = { health }, OnSelf = 1, FightsWith = 1 };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(expected));
+    }
+
     [TestCase(2, CombatCast.LowHealth)]
     [TestCase(20, CombatCast.Timed)]
     [TestCase(0, CombatCast.Timed, Description = "it is shielded and goes on fighting")]

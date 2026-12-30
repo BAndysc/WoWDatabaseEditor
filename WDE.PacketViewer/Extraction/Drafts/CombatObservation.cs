@@ -128,6 +128,8 @@ public sealed class CombatObservation
     public int WithBar { get; set; }
 
     public bool IsHeal { get; init; }
+    /// <summary>The caster dies of it.</summary>
+    public bool IsSuicide { get; init; }
     /// <summary>It can be cast on friends only.</summary>
     public bool IsForFriends { get; init; }
     /// <summary>It can't be cast on anybody but an enemy, though the packets tell only of the creature itself when nobody else was hit.</summary>
