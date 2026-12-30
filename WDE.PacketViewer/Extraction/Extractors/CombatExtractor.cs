@@ -101,7 +101,9 @@ public class CombatExtractor : ISniffCandidateExtractor
         ILookup<uint, CombatPrecedent>? precedents, ScriptsOfOthers others, bool hasScript)
     {
         var (entry, casts) = (record.Entry, record.Spells);
-        var notes = new List<string> { $"{record.Fights.Count} fights of {record.Units.Count} creatures" };
+        var notes = new List<string>();
+        if (record.Fights.Count > 0)
+            notes.Add($"{record.Fights.Count} fights of {record.Units.Count} creatures");
         var combat = PlanFights(record, precedents, notes).Concat(moments.Deaths.Select(d => OfDeath(record, d)))
             .Concat(moments.Spawns.Select(s => new CombatSpell { Spell = s, Cast = CombatCast.Spawn, Target = CombatTarget.Self })).ToList();
         AddNotes(record, combat, notes);

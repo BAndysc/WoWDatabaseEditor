@@ -25,6 +25,22 @@ public class SuggestedScriptsTests
         Assert.That(candidates.Count(c => c.Kind == CoverageExtractor.CoverageKind), Is.EqualTo(left));
     }
 
+    [TestCase(true, 2)]
+    [TestCase(false, 1, Description = "nobody can write the script from it: it is only one more note")]
+    public void WhatHasNoDraftIsANoteOfTheWorkToDo(bool hasDraft, int left)
+    {
+        SniffCandidate toDo = new() { Id = "b", Kind = CoverageExtractor.CoverageKind, Title = "", Entry = Speaker, Confidence = ExtractionConfidence.Medium };
+        List<SniffCandidate> candidates =
+        [
+            new() { Id = "a", Kind = AmbientExtractor.KindName, Title = "", Entry = Speaker, Confidence = ExtractionConfidence.Medium, Notes = ["gestures of a talk"],
+                Drafts = hasDraft ? [new SniffScriptDraft { Tool = "", Arguments = "" }] : [] },
+            toDo
+        ];
+        SniffExtractionService.DoubtSuggestedScripts(candidates);
+        Assert.That(candidates, Has.Count.EqualTo(left));
+        Assert.That(toDo.Notes.Contains("gestures of a talk"), Is.EqualTo(!hasDraft));
+    }
+
     [TestCase("a", ExtractionConfidence.Medium, 1)]
     [TestCase("other", ExtractionConfidence.High, 0, Description = "somebody else plays the scene")]
     public void WhoPlaysInASuggestedScenePointsToIt(string actor, ExtractionConfidence confidence, int notes)

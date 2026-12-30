@@ -98,9 +98,23 @@ public class SniffExtractionService
             candidate.Confidence = ExtractionConfidence.Low;
             candidate.Notes.Add("Another suggestion has a script for it, look if it does all of this");
         }
+        JoinWithoutDraft(candidates);
         PointToScenes(candidates);
 
         bool IsScripted(SniffCandidate candidate) => candidate.Kind == CoverageExtractor.CoverageKind && candidate.Entry != null && scripted.Contains(candidate.Entry);
+    }
+
+    /// <summary>What a creature does again and again, but no draft can do, is a part of the work which there is to do for it.</summary>
+    private static void JoinWithoutDraft(List<SniffCandidate> candidates)
+    {
+        var toDo = candidates.Where(c => c is { Kind: CoverageExtractor.CoverageKind, Entry: not null }).ToLookup(c => c.Entry);
+        candidates.RemoveAll(candidate =>
+        {
+            if (candidate is not { Kind: AmbientExtractor.KindName, Drafts.Count: 0, CreateQuery: null } || toDo[candidate.Entry].FirstOrDefault() is not { } ofCreature)
+                return false;
+            ofCreature.Notes.AddRange(candidate.Notes.Except(ofCreature.Notes).ToList());
+            return true;
+        });
     }
 
     /// <summary>The lines of a creature without a script are the ones of a scene which is suggested as well.</summary>
