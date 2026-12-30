@@ -91,7 +91,7 @@ public sealed class ReplayGameObjectSystem
                 shown.Animation = animation;
                 var played = obj.GameObjectAnimations.GetEntry(animation).Value;
                 if (animate && played.IsDespawn)
-                    gameObject.PlayAnimation(M2AnimationType.Despawn, true);
+                    gameObject.PlayDespawn();
                 else if (animate && played.AnimKit != 0)
                 {
                     if (animKits.TryGetAnimation(played.AnimKit, out var ofKit) && ofKit > 0)

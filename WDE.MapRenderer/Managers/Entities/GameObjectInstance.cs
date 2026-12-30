@@ -151,6 +151,15 @@ public class GameObjectInstance : WorldObjectInstance
     public bool PlayAnimation(M2AnimationType animation, bool stay) =>
         objectEntity != Entity.Empty && gameContext.GameObjects.PlayAnimation(objectEntity, animation, stay);
 
+    /// <inheritdoc cref="GameObjectSystem.PlayDespawn"/>
+    public bool PlayDespawn() => objectEntity != Entity.Empty && gameContext.GameObjects.PlayDespawn(objectEntity);
+
+    /// <inheritdoc cref="GameObjectSystem.GetDespawnTime"/>
+    public uint DespawnTime => objectEntity != Entity.Empty ? gameContext.GameObjects.GetDespawnTime(objectEntity) : 0;
+
+    /// <inheritdoc cref="GameObjectSystem.GetTransitionTime"/>
+    public uint GetTransitionTime(int state) => objectEntity != Entity.Empty ? gameContext.GameObjects.GetTransitionTime(objectEntity, state) : 0;
+
     public Quaternion Rotation
     {
         get => Transform.Rotation;

@@ -79,13 +79,8 @@ namespace WDE.MpqReader.Structures
 
         public int? GetAnimationIndexByAnimationId(int anim_id)
         {
-            if (sequenceIdToAnimationId.Length == 0 && anim_id == 0 && sequences.Length >= 1)
-                return 0;
-            
-            if (anim_id == -1 || sequenceIdToAnimationId.Length == 0)
-                return null;
-
-            if (anim_id >= sequenceIdToAnimationLookup.Length)
+            // (many small models come without the lookup of the file, but not without animations)
+            if (anim_id < 0 || anim_id >= sequenceIdToAnimationLookup.Length)
                 return null;
 
             var sequenceId = sequenceIdToAnimationLookup[anim_id];

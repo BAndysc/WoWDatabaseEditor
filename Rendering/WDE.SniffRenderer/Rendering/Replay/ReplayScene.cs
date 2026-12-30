@@ -32,8 +32,8 @@ public struct ReplayObject : IComponentData
     public float Opacity;
     /// <summary>It was there already, with another model or other clothes</summary>
     public bool ReplacesModel;
-    /// <summary>How long it takes to go</summary>
-    public float LeavesInMs;
+    /// <summary>How long it is still seen before it goes out, once it left</summary>
+    public float StaysMs;
 }
 
 /// <summary>On the entity of the model: which object of the sniff it shows</summary>
@@ -52,8 +52,8 @@ public sealed class ReplayScene : IDisposable
     // who comes and who goes is not there or away from one frame to the next
     private const float FadeInMs = 500;
     private const float FadeOutMs = 400;
-    // with an animation of going away there is something to look at
-    private const float DespawnMs = 1200;
+    // an object which is still moving (it falls apart, or was just opened) stays until that is over
+    private const float MaxStayMs = 10000;
     // the object is taken away right after it was said that it goes
     private const long DespawnToldMs = 2000;
 
@@ -323,7 +323,7 @@ public sealed class ReplayScene : IDisposable
             Leaving?.Invoke(index);
             if (Clock.Steady && state.Shown)
             {
-                state.LeavesInMs = PlayDespawn(index) ? DespawnMs : FadeOutMs;
+                state.StaysMs = Math.Clamp(PlayLeaving(index) - FadeOutMs, 0, MaxStayMs);
                 StartFade(index);
             }
             else
@@ -348,14 +348,28 @@ public sealed class ReplayScene : IDisposable
         StartFade(index);
     }
 
-    private bool PlayDespawn(int index)
+    // how much longer (ms) there is something to see of a gameobject which is taken away
+    private float PlayLeaving(int index)
     {
         if (slots[index].Instance is not GameObjectInstance gameObject)
-            return false;
-        var played = slots[index].Object.GameObjectAnimations;
-        int last = played.GetIndexAt(Clock.Time);
-        return last >= 0 && played.GetEntry(last) is var (time, animation) && animation.IsDespawn && Clock.Time - time <= DespawnToldMs &&
-               gameObject.PlayAnimation(M2AnimationType.Despawn, true);
+            return 0;
+        var obj = slots[index].Object;
+        long now = Clock.Time;
+        if (obj.GameObjectAnimations.GetIndexAt(now) is >= 0 and var last && obj.GameObjectAnimations.GetEntry(last) is var (told, animation) &&
+            animation.IsDespawn && now - told <= DespawnToldMs && gameObject.DespawnTime is > 0 and var time)
+        {
+            // it plays already when it was told a while ago
+            if (Get<ReplayGameObject>(index).Animation != last)
+                gameObject.PlayDespawn();
+            return time - (now - told);
+        }
+        if (obj.GameObjectState.GetIndexAt(now) is > 0 and var change && obj.GameObjectState.GetEntry(change) is var (changed, state))
+        {
+            if (Get<ReplayGameObject>(index).State != state)
+                gameObject.SetState(state, true);
+            return gameObject.GetTransitionTime(state) - (now - changed);
+        }
+        return 0;
     }
 
     private void StartFade(int index)
@@ -375,8 +389,13 @@ public sealed class ReplayScene : IDisposable
             {
                 ref var state = ref Get<ReplayObject>(index);
                 bool leaves = state.GoneSince != 0;
+                if (leaves && state.Shown && state.StaysMs > 0)
+                {
+                    state.StaysMs -= delta;
+                    continue;
+                }
                 if (leaves)
-                    state.Opacity = state.Shown ? Math.Max(0, state.Opacity - delta / state.LeavesInMs) : 0;
+                    state.Opacity = state.Shown ? Math.Max(0, state.Opacity - delta / FadeOutMs) : 0;
                 else if (state.Shown)
                     state.Opacity = Math.Min(1, state.Opacity + delta / FadeInMs);
                 slots[index].Instance!.SetOpacity(state.Opacity);
