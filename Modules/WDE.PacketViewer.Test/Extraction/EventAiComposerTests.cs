@@ -44,7 +44,7 @@ public class EventAiComposerTests
             Arguments = new DbScriptDraft(DbScriptTable.Relay, Relay, [Row(DbScriptCommand.Face), Row(DbScriptCommand.KillCredit, (DbScriptParameters.Creature, Creature)), Row(DbScriptCommand.Despawn)])
         };
 
-        var (drafts, events) = await Composer(tools).KeepExisting([scene, starts]);
+        var (drafts, events, _) = await Composer(tools).KeepExisting([scene, starts]);
 
         Assert.That(events, Is.EqualTo(new[] { new KeptEvents(Creature, kept, 1 - kept) }));
         Assert.That(drafts[1].ToJson()["script"]!["events"]!.AsArray(), Has.Count.EqualTo(1 + kept));

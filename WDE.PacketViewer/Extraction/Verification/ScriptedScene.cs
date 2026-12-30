@@ -158,6 +158,8 @@ public sealed class ScriptedScene
 
     /// <summary>The name of the scene which the events of a creature play.</summary>
     public static string NameOfCreature(long entryOrGuid) => $"{SmartScriptType.Creature} {entryOrGuid}";
+    /// <summary>When every event is a scene of its own.</summary>
+    public static string NameOfEvent(long entryOrGuid, int index) => $"{NameOfCreature(entryOrGuid)} event {index}";
 
     /// <summary>The events of a creature have a timer each. All other scripts are lists: a random wait moves everything after it.</summary>
     public static bool IsList(string script) => !script.StartsWith($"{SmartScriptType.Creature} ", StringComparison.Ordinal);

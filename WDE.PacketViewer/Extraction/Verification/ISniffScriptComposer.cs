@@ -8,7 +8,12 @@ namespace WDE.PacketViewer.Extraction.Verification;
 /// <summary>Drafts which have the events of the scripts that exist already.</summary>
 /// <param name="Drafts">all of them</param>
 /// <param name="Kept">of the creatures which had events</param>
-public readonly record struct ExtendedDrafts(IReadOnlyList<SniffScriptDraft> Drafts, IReadOnlyList<KeptEvents> Kept);
+/// <param name="Replaced">the events which are not in the drafts, because those do the same</param>
+public readonly record struct ExtendedDrafts(IReadOnlyList<SniffScriptDraft> Drafts, IReadOnlyList<KeptEvents> Kept, IReadOnlyList<ReplacedEvent> Replaced);
+
+/// <param name="EntryOrGuid">the creature</param>
+/// <param name="Event">its place in the script now</param>
+public readonly record struct ReplacedEvent(long EntryOrGuid, int Event);
 
 /// <param name="Entry">of the creature</param>
 /// <param name="HasScript">the creature has a script already, which the draft replaces</param>

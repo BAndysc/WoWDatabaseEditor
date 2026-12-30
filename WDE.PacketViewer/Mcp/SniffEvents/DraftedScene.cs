@@ -15,6 +15,8 @@ internal sealed record DraftedScene(SniffSceneDraftInput Input, SniffEventCollec
     public List<SceneStep> Steps => Content.Steps;
     /// <summary>The script of the editor which does most of it, null = none.</summary>
     public string? AlreadyPlayedBy { get; set; }
+    /// <summary>The events of the database which the draft does not keep, as it does the same. By the names of their scripts</summary>
+    public HashSet<string> Replaced { get; } = [];
     /// <summary>The player takes or finishes them during the scene, but no actor has them.</summary>
     public IReadOnlySet<uint> QuestsOfOthers { get; set; } = new HashSet<uint>();
     public string MainActor => Content.Actors[0];

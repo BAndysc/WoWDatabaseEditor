@@ -47,7 +47,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
     {
         var drafts = await writer.Scene(scene.MainEntry, SceneTimes.Round(steps, -(trigger?.DelayMs ?? 0)), repeat, SceneTimes.Round(trigger), scene.Notes);
         if (!scene.Input.IgnoreExisting)
-            drafts = await KeepExisting(drafts, scene.Notes);
+            drafts = await KeepExisting(drafts, scene);
         return new WrittenScene(drafts, await Verify(scene, drafts));
     }
 
@@ -55,11 +55,14 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
         sceneReader == null ? null : (await scene.Content.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.Of(drafts, scene.Input.IgnoreExisting)), spells)).FirstOrDefault();
 
     /// <summary>The drafts with the events which the creatures have already.</summary>
-    private async Task<IReadOnlyList<SniffScriptDraft>> KeepExisting(IReadOnlyList<SniffScriptDraft> written, List<string> notes)
+    private async Task<IReadOnlyList<SniffScriptDraft>> KeepExisting(IReadOnlyList<SniffScriptDraft> written, DraftedScene scene)
     {
         if (composer == null)
             return written;
-        var (drafts, kept) = await composer.KeepExisting(written);
+        var notes = scene.Notes;
+        var (drafts, kept, gone) = await composer.KeepExisting(written);
+        scene.Replaced.Clear();
+        scene.Replaced.UnionWith(gone.Select(e => ScriptedScene.NameOfEvent(e.EntryOrGuid, e.Event)));
         foreach (var (entry, count, replaced) in kept)
         {
             if (count > 0)

@@ -54,7 +54,8 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
         // (it does nothing of the scene itself: the lines are the ones of other scripts)
         var script = best.Matched > 0 ? best.Script
             : string.Join(", ", best.Missing.Select(m => m.DoneBy?.Script).OfType<string>().Distinct().Order());
-        if (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines)
+        // (what the draft replaces does not run twice)
+        if (!drafted.Replaced.Contains(script) && (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines))
         {
             drafted.AlreadyPlayedBy = script;
             drafted.Notes.Insert(0, $"{script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: " +

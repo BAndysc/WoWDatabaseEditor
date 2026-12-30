@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
@@ -21,11 +22,37 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
     protected override int SpeakAction => (int)SmartActionType.Talk;
     protected override object ReferenceOf(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString());
 
-    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
+    protected override async Task<IReadOnlyList<SceneDeed>?> OnlyDeedsOf(JsonNode e)
     {
-        var deeds = (DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? []).Select(DeedOf).ToList();
-        return deeds.Contains(null) ? null : [.. deeds.OfType<SceneDeed>()];
+        var deeds = new List<SceneDeed>();
+        foreach (var action in ActionsOf(e))
+            // (also what it does later)
+            if (action.Id == SmartActionType.CallTimedActionList)
+            {
+                foreach (var ofList in (await ReadEvents(new SmartScriptReference(action.Params[0], SmartScriptType.TimedActionList))).SelectMany(step => ActionsOf(step!)))
+                    if (DeedOf(ofList) is { } later)
+                        deeds.Add(later);
+                    else
+                        return null;
+            }
+            else if (DeedOf(action) is { } deed)
+                deeds.Add(deed);
+            else
+                return null;
+        return deeds;
     }
+
+    private static IReadOnlyList<SmartAction> ActionsOf(JsonNode e) => DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
+
+    /// <summary>The menu and its option.</summary>
+    private const int ParametersOfGossip = 2;
+
+    protected override int ParametersOfMoment(int eventType) => (SmartEventType)eventType switch
+    {
+        SmartEventType.AcceptedQuest or SmartEventType.RewardQuest => 1,
+        SmartEventType.GossipSelect => ParametersOfGossip,
+        _ => base.ParametersOfMoment(eventType)
+    };
 
     protected override void Limit(JsonObject e, DungeonModes modes)
     {

@@ -30,7 +30,9 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
     protected override int SpeakAction => (int)EventAiActionType.Text;
     protected override object ReferenceOf(JsonObject arguments) => new EventAiReference((long)arguments[EntryOrGuid]!);
 
-    protected override IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e)
+    protected override Task<IReadOnlyList<SceneDeed>?> OnlyDeedsOf(JsonNode e) => Task.FromResult(DeedsOfEvent(e));
+
+    private static IReadOnlyList<SceneDeed>? DeedsOfEvent(JsonNode e)
     {
         var deeds = new List<SceneDeed>();
         foreach (var action in DraftJson.Read<EventAiEvent>(e.ToJsonString()).Actions ?? [])

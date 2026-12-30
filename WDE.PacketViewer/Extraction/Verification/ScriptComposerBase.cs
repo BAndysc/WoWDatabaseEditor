@@ -26,7 +26,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <summary>Not e.g. a timed list.</summary>
     protected virtual bool CanExist(JsonObject arguments) => true;
     /// <summary>What an event does, null = also something which can't be compared.</summary>
-    protected abstract IReadOnlyList<SceneDeed>? OnlyDeedsOf(JsonNode e);
+    protected abstract Task<IReadOnlyList<SceneDeed>?> OnlyDeedsOf(JsonNode e);
     /// <summary>What the creature does in the drafts.</summary>
     protected abstract IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid);
     /// <summary>In the answer of the get tool.</summary>
@@ -62,6 +62,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     {
         var result = new List<SniffScriptDraft>();
         var kept = new List<KeptEvents>();
+        var allReplaced = new List<ReplacedEvent>();
         foreach (var draft in drafts)
         {
             var arguments = draft.ToJson();
@@ -74,37 +75,50 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             var entryOrGuid = (long)arguments[EntryOrGuid]!;
             var events = await ReadEvents(ReferenceOf(arguments));
             var drafted = arguments[Script]![Events]!.AsArray();
-            var replaced = RemoveDoneTwice(events, drafted, DeedsOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
-            if (events.Count + replaced > 0)
-                kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced));
+            var replaced = await RemoveDoneTwice(events, drafted, DeedsOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
+            allReplaced.AddRange(replaced.Select(e => new ReplacedEvent(entryOrGuid, e)));
+            if (events.Count + replaced.Count > 0)
+                kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced.Count));
             foreach (var e in drafted)
                 events.Add(e!.DeepClone());
             arguments[Script]![Events] = events;
             result.Add(new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments });
         }
-        return new ExtendedDrafts(result, kept);
+        return new ExtendedDrafts(result, kept, allReplaced);
     }
 
     private const int HitBySpell = (int)EventAiEventType.SpellHit;
 
-    /// <summary>The event, and the spell when it is one.</summary>
-    private static (int Event, long Spell) MomentOf(JsonNode e) => (int)e[Id]! is var id && id == HitBySpell ? (id, ParametersOf(e.AsObject())[0]) : (id, 0);
+    private readonly record struct Moment(int Event, long First = 0, long Second = 0);
+
+    /// <summary>How many of the first parameters tell what the event waits for, e.g. the spell.</summary>
+    protected virtual int ParametersOfMoment(int eventType) => eventType == HitBySpell ? 1 : 0;
+
+    private Moment MomentOf(JsonNode e)
+    {
+        var id = (int)e[Id]!;
+        var count = ParametersOfMoment(id);
+        var values = count == 0 ? default : ParametersOf(e.AsObject());
+        return new Moment(id, count > 0 ? values[0] : 0, count > 1 ? values[1] : 0);
+    }
 
     /// <summary>The first line of a scene is often there already, or the credit of its quest, in an event of its own.</summary>
-    private int RemoveDoneTwice(JsonArray events, JsonArray drafted, IReadOnlySet<SceneDeed> deeds)
+    /// <returns>the places of the removed events</returns>
+    private async Task<List<int>> RemoveDoneTwice(JsonArray events, JsonArray drafted, IReadOnlySet<SceneDeed> deeds)
     {
         var moments = drafted.Select(e => MomentOf(e!)).ToHashSet();
-        var removed = 0;
+        var removed = new List<int>();
         for (int i = events.Count - 1; i >= 0; --i)
-            if (moments.Contains(MomentOf(events[i]!)) && OnlyDeedsOf(events[i]!) is { Count: > 0 } done && done.All(deeds.Contains))
+            if (moments.Contains(MomentOf(events[i]!)) && await OnlyDeedsOf(events[i]!) is { Count: > 0 } done && done.All(deeds.Contains))
             {
                 events.RemoveAt(i);
-                removed++;
+                removed.Add(i);
             }
         return removed;
     }
 
-    private async Task<JsonArray> ReadEvents(object reference)
+    /// <returns>empty = there is no such script</returns>
+    protected async Task<JsonArray> ReadEvents(object reference)
     {
         JsonArray? events;
         try

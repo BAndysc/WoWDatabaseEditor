@@ -40,7 +40,7 @@ public class SmartScriptComposerTests
     [Test]
     public async Task OnlyTheScriptOfTheCreatureKeepsItsEvents()
     {
-        var (drafts, kept) = await composer.KeepExisting([Draft(SmartScriptType.Creature, NewBolt), Draft(SmartScriptType.TimedActionList, NewBolt)]);
+        var (drafts, kept, _) = await composer.KeepExisting([Draft(SmartScriptType.Creature, NewBolt), Draft(SmartScriptType.TimedActionList, NewBolt)]);
 
         Assert.That(drafts.Select(d => EventsOf(d).Count), Is.EqualTo(new[] { 2, 1 }));
         Assert.That(kept, Is.EqualTo(new[] { new KeptEvents(1, 1) }));
@@ -89,6 +89,28 @@ public class SmartScriptComposerTests
         };
 
         Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
+    }
+
+    [TestCase(27384, 1, "", 1, Description = "the list only does what the draft does")]
+    [TestCase(27385, 1, "", 2, Description = "another quest")]
+    [TestCase(27384, 2, "", 2, Description = "another line")]
+    [TestCase(27384, 1, """, {"id": 0, "actions": [{"id": 72}]}""", 2, Description = "it also closes the gossip window")]
+    public async Task AnEventWithATimedListIsReplacedWhenTheDraftHasAllOfIt(int quest, int group, string more, int events)
+    {
+        const long list = 100;
+        tools.Call(default!, default!).ReturnsForAnyArgs(call => call.Arg<object>() is SmartScriptReference { ScriptType: SmartScriptType.TimedActionList, EntryOrGuid: list }
+            ? $$"""{"events": [{"id": 0, "actions": [{"id": 1, "params": [{{group}}]}]}{{more}}]}"""
+            : $$"""{"events": [{"id": {{(int)SmartEventType.RewardQuest}}, "params": [{{quest}}], "actions": [{"id": 80, "params": [{{list}}]}]}]}""");
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate,
+            Arguments = new SmartScriptDraft(1, SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = SmartEventType.RewardQuest, Params = [27384], Actions = [new SmartAction(SmartActionType.Talk, [1])] }]))
+        };
+
+        var extended = await composer.KeepExisting([draft]);
+
+        Assert.That(EventsOf(extended.Drafts.Single()).Count, Is.EqualTo(events));
+        Assert.That(extended.Replaced, Is.EqualTo(events == 1 ? new[] { new ReplacedEvent(1, 0) } : []));
     }
 
     [TestCase(SmartEventType.Death, (int)SmartTargetType.Self)]
