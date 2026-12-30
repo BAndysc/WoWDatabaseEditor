@@ -37,6 +37,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
     private readonly Replacements replacements = new(context.Sniffs.Select(s => s.Events));
+    private readonly AttachedCreatures attached = new(context.Sniffs.SelectMany(s => s.Objects).Select(o => (o.Key, o.Value)));
     private readonly CritterSpots critters = new(context.Creatures, context.CreatureSpawns, entry => database.GetCachedCreatureTemplate(entry)?.Type == SpellTargetCheck.CritterType);
     private readonly ShortStops stops = new(context.Sniffs, context.Creatures);
     private readonly SpellObjects spellObjects = new(context.Sniffs, context.Spells);
@@ -52,9 +53,15 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var verdict = new SuggestionVerdict();
         var hasPool = pool != null;
         JudgePlace(place, area, pool, path != null, verdict);
-        if (!hasPool && replacements.Of(place.Units[0].Entry, place.Units[0].IsGameObject) is { } replaced)
-            verdict.AtMost(ExtractionConfidence.Medium, $"{replaced.Times.Times()} another one of the entry appeared elsewhere, {replaced.AfterMs.Seconds()} after one was gone ({replaced.Spawned} appeared in all): only some of the places have one at a time. " +
-                "All of them need one pool, with as many as there were at once");
+        if (attached.ObjectOf(place.Units[0]) is { } carrier)
+        {
+            verdict.AtMost(ExtractionConfidence.Medium, $"It belongs to the gameobject {database.GetCachedGameObjectTemplate(carrier.Entry)?.Name ?? "of the sniff"} ({carrier.Entry}): the server made both together on the same place. " +
+                "Add both, with the same respawn time and in the same pool, one without the other is of no use");
+            if (!hasPool && replacements.Of(carrier.Entry, true) is { } ofObject)
+                verdict.AtMost(ExtractionConfidence.Medium, DescribeReplacement(ofObject, "gameobject"));
+        }
+        else if (!hasPool && replacements.Of(place.Units[0].Entry, place.Units[0].IsGameObject) is { } replaced)
+            verdict.AtMost(ExtractionConfidence.Medium, DescribeReplacement(replaced, "one of the entry"));
         if (path != null && WalkedSpawns.Find(context, place.Units[0], path) is [var walked, ..])
             verdict.IsKnown($"The spawn {walked.Guid} of the entry stands on the path of the creature and was not seen: probably it is that one, see the suggestion of its path");
         if (!hasPool)
@@ -69,12 +76,16 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             await JudgeCreature(place, pool is { IsOfSpot: true }, path != null || area != null, verdict);
         else if (spellObjects.At(place.Units[0].Entry, place.Units[0].Map, place.Position) is { } summon)
             verdict.IsKnown($"{context.Spells.Named(summon.Spell)} summons it there (packet {summon.Packet}): nothing is written, whoever casts that spell brings it");
-        else if (visitingObjects.Of(place.Units[0].Entry) is { } visits)
+        else if (replacements.Of(place.Units[0].Entry, true) == null && visitingObjects.Of(place.Units[0].Entry) is { } visits)
             verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones vanished in sight, and nobody can take them: rather a script or an event brings them, a spawn would stay");
         if (!context.SpawnsOf(place.Units[0]).Any() && camps.OthersAround(new NewcomerPlace(place.Units[0].IsGameObject, place.Units[0].Entry, place.Units[0].Map, place.Position)) is { } others)
             verdict.AtMost(ExtractionConfidence.Medium, $"{others} other entries which the database has nowhere stand around it: they came together, with a game event, a scene or a patch. Look what brings them before they become permanent spawns");
         return verdict;
     }
+
+    private static string DescribeReplacement(Replacements.Replacement replaced, string what) =>
+        $"{replaced.Times.Times()} another {what} appeared elsewhere, {replaced.AfterMs.Seconds()} after one was gone ({replaced.Spawned} appeared in all): only some of the places have one at a time. " +
+        "All of them need one pool, with as many as there were at once";
 
     /// <summary>Who takes it makes it vanish.</summary>
     private static bool IsUsedUp(GameobjectType? type) => type is null or GameobjectType.Chest or GameobjectType.Goober or GameobjectType.GatheringNode or GameobjectType.FishingHole;
@@ -112,7 +123,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         else if (!item.IsGameObject && nearest is { } wanderer && WanderDistanceOf(item.Entry, wanderer.Guid) is > 0 and var distance && wanderer.Yards <= distance + BesideArea)
             verdict.IsKnown(new NoNewSpawn(NoSpawnReason.UnseenSpawn, wanderer.Guid), $"Probably the spawn {wanderer.Guid}, {wanderer.Yards:0} yd away, which was not seen elsewhere: in the database it wanders up to {distance:0} yd{(wanderer.Yards <= distance ? ", and gets near this place" : "")}. If it stands here, move it");
         // (an empty place of a node is nothing special)
-        else if (!isNode && pool is not { IsOfSpot: true } && nearest is { } other)
+        else if (!isNode && pool is not { IsOfSpot: true } && attached.ObjectOf(item) == null && nearest is { } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
     }
 

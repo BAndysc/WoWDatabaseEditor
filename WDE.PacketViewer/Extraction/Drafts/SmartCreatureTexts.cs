@@ -63,7 +63,7 @@ internal sealed class SmartCreatureTexts
 
     public static SniffScriptDraft Insert(List<CreatureTextRow> texts, List<string> notes)
     {
-        notes.Add("Add the new texts before the scripts, the scripts use their groups");
+        notes.Add("Add the new texts before the scripts, the scripts use their groups. Drafts of several scenes would take the same free groups and signals: apply one before you draft the next one");
         return SniffScriptDraft.Insert(CreatureTextRow.Table, texts);
     }
 }
