@@ -349,6 +349,8 @@ public sealed partial class SceneVerifier
             yield return $"In the sniff it goes to {ScenePosition.Of(match.Position)}, the script sends it back to its own place";
         if (step.Kind == SceneStepKind.Move && step.Runs is { } runs && runs != match.Runs)
             yield return match.Runs ? "It runs in the sniff" : "It walks in the sniff";
+        if (step is { Kind: SceneStepKind.Move, Speed: { } speed } && match.StraightWay is { Speed: > 0 and var seenSpeed } && IsOtherSpeed(speed, seenSpeed))
+            yield return $"It moves {seenSpeed:0.#} yd/s in the sniff, the script says {speed:0.#}";
         if (step.Kind == SceneStepKind.Move && match.Route is { } route)
             yield return $"It does not go straight in the sniff: on a path of {route.Points.Count} points, up to {route.Deviation:0} yd away from the straight line";
         if (step is { Kind: SceneStepKind.Cast, OnSelf: true } && !match.TargetsSelf)
@@ -377,6 +379,9 @@ public sealed partial class SceneVerifier
         if (step.Kind is SceneStepKind.Turn or SceneStepKind.Summon && step.Orientation is { } a && match.Orientation is { } b && MathF.Abs(MathF.IEEERemainder(a - b, MathF.Tau)) > FacingTolerance)
             yield return $"It faces {b:0.##} in the sniff";
     }
+
+    /// <summary>In yards per second.</summary>
+    internal static bool IsOtherSpeed(float scripted, float seen) => MathF.Abs(scripted - seen) > seen * SpeedTolerance;
 
     /// <summary>One of them is more, and by so much that everybody sees it.</summary>
     private static bool IsMuchMore(float one, float other) => Math.Max(one, other) > Math.Min(one, other) * JumpTolerance && MathF.Abs(one - other) > MinJumpDifference;

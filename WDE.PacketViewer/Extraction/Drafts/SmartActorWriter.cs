@@ -131,6 +131,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private async Task GoLongWay(SceneStep step, SceneRoute route)
     {
         FinishWay();
+        if (step.Route != null || !scene.Dialect.HasPathSpeeds)
+            await SetSpeed(step);
         (way, runsOnWay, runs, isAtEndOfWay) = (await scene.Paths.LongWayOf(step, route), step.Runs, step.Runs, false);
         actions.Add(scene.Dialect.StartPath((uint)way.Path, step.Runs) with { Source = Self });
     }
@@ -224,6 +226,27 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
 
     // ---- one step ----------------------------------------------------------------------------------
 
+    /// <summary>It walks or runs with a speed which the script set, null = with its usual one.</summary>
+    private (bool Runs, float Speed)? changedSpeed;
+
+    private async Task SetSpeed(SceneStep move)
+    {
+        var speed = await scene.Paths.SpeedOf(move);
+        if (speed.Own is { } own)
+        {
+            if (changedSpeed == (move.Runs, own))
+                return;
+            actions.Add(scene.Dialect.SetSpeed(move.Runs, own) with { Source = Self });
+            changedSpeed = (move.Runs, own);
+            notes.Add($"{move.Entry} goes {own:0.#} yd/s (packet {move.Packet}), and usually {speed.Usual:0.#} yd/s: the draft sets the speed. When it always moves like this, correct creature_template instead");
+        }
+        else if (changedSpeed is { } changed && changed.Runs == move.Runs)
+        {
+            actions.Add(scene.Dialect.SetSpeed(move.Runs, speed.Usual) with { Source = Self });
+            changedSpeed = null;
+        }
+    }
+
     private void Add(SmartActionType id, ScriptParameters parameters) => actions.Add(Action(id, null, parameters));
 
     private void Add(SmartActionType id, SmartTarget target, ScriptParameters parameters) => actions.Add(Action(id, target, parameters));
@@ -253,6 +276,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 actions.Add(new SmartAction(SmartActionType.CrossCast, [step.Id]) { Source = player, Target = player });
                 break;
             case SceneStepKind.Move when step.Route is { } route:
+                await SetSpeed(step);
                 actions.Add(scene.Dialect.StartPath(await scene.Paths.Of(step, route), step.Runs) with { Source = Self });
                 runs = step.Runs;
                 break;
@@ -260,6 +284,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 if (runs != step.Runs)
                     Add(SmartActionType.SetRun, [step.Runs ? 1 : 0]);
                 runs = step.Runs;
+                await SetSpeed(step);
                 if (step is { NeedsNoPlace: true, Relative: { } relative })
                 {
                     var walk = scene.Dialect.Go(relative);

@@ -34,6 +34,8 @@ public partial class SmartScriptSceneReader
         }
 
         private readonly Dictionary<SmartActor, bool> runs = new();
+        /// <summary>In yards per second, only what a script set.</summary>
+        private readonly Dictionary<(SmartActor Of, bool Runs), float> speeds = new();
         /// <summary>Where they are, as far as it is known without the walks which are not followed yet.</summary>
         private readonly Dictionary<SmartActor, ScenePosition> places = new();
         private readonly Dictionary<SmartActor, ScenePosition> endsOfWalks = new();
@@ -91,7 +93,7 @@ public partial class SmartScriptSceneReader
             {
                 var point = points[i];
                 var isRunning = point.Runs ?? walk.Runs;
-                var travel = PathTravel.TimeOf(from.DistanceTo(point.Position), point.Velocity is > 0 and var velocity ? velocity : PathTravel.SpeedOf(isRunning, template));
+                var travel = PathTravel.TimeOf(from.DistanceTo(point.Position), point.Velocity is > 0 and var velocity ? velocity : speeds.TryGetValue((walk.Actor, isRunning), out var set) ? set : PathTravel.SpeedOf(isRunning, template));
                 time = time.Later(travel);
                 scene.Travels.Add(new EstimatedTravel(time, travel.Length));
                 from = places[walk.Actor] = endsOfWalks[walk.Actor] = point.Position;
@@ -278,9 +280,15 @@ public partial class SmartScriptSceneReader
                     if (current?.Actor == actor)
                         current.Runs = runs[actor];
                     return true;
+                // (the other kinds are swimming, flying, turning...)
+                case SmartActionType.SetMovementSpeed when action.Params[0] is WalkingSpeed or RunningSpeed:
+                    speeds[(actor, action.Params[0] == RunningSpeed)] = library.SpeedOf(action);
+                    return true;
             }
             return false;
         }
+
+        private const int WalkingSpeed = 0, RunningSpeed = 1;
 
         /// <summary>The events which a new phase of the creature with the script let run, by the creature.</summary>
         public Dictionary<SmartActor, HashSet<int>> EventsOfPhases { get; } = new();
@@ -334,6 +342,8 @@ public partial class SmartScriptSceneReader
                 scene.Notes.Add($"Not compared: {action.Name ?? action.Id.ToString()}");
                 return;
             }
+            if (step.Kind == SceneStepKind.Move && speeds.TryGetValue((actor, step.Runs ?? false), out var ownSpeed))
+                step = step with { Speed = ownSpeed };
             if (step is { Kind: SceneStepKind.Move, Position: { } goal })
                 arrivals[actor] = await ArrivalOf(actor, goal, time);
             else if (step.Relative is { } relative)
@@ -381,7 +391,8 @@ public partial class SmartScriptSceneReader
 
         private async Task<TimeRange> ArrivalAfter(SmartActor actor, float yards, TimeRange time)
         {
-            var travel = PathTravel.TimeOf(yards, PathTravel.SpeedOf(runs.GetValueOrDefault(actor), await library.TemplateOf(actor.Entry)));
+            var isRunning = runs.GetValueOrDefault(actor);
+            var travel = PathTravel.TimeOf(yards, speeds.TryGetValue((actor, isRunning), out var own) ? own : PathTravel.SpeedOf(isRunning, await library.TemplateOf(actor.Entry)));
             var arrival = time.Later(travel);
             scene.Travels.Add(new EstimatedTravel(arrival, travel.Length));
             return arrival;

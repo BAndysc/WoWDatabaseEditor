@@ -101,6 +101,8 @@ public enum SmartActionType
     WaypointStart = 53,
     WaypointPause = 54,
     SetRun = 59,
+    /// <summary>The kind of the movement, and its speed.</summary>
+    SetMovementSpeed = 136,
     Teleport = 62,
     StoreTarget = 64,
     SetOrientation = 66,

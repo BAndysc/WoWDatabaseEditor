@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
@@ -26,6 +27,10 @@ public interface ISmartScriptDialect
     /// <summary>The speed of such an action, null = it doesn't tell it.</summary>
     JumpSpeed? SpeedOfJump(ScriptParameters action);
     SmartAction Go(RelativeMove move);
+    /// <summary>It walks or runs with this speed from now on, in yards per second.</summary>
+    SmartAction SetSpeed(bool runs, float speed);
+    /// <summary>What such an action says, in yards per second.</summary>
+    float SpeedOf(ScriptParameters setSpeed);
     /// <summary>The parameter for a creature which stops so many yards away from the middle of something.</summary>
     int ContactDistance(float yards);
     /// <summary>The way of such an action, null = it is another one, or it goes to the side.</summary>
@@ -174,8 +179,25 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual SmartAction Go(RelativeMove move) => new(SmartActionType.MoveOffset)
     {
+        // (the other cores have another action with this id, and the enum knows only one name)
+        Name = nameof(SmartActionType.MoveOffset),
         Source = new SmartTarget(SmartTargetType.Self) { X = 0, Y = move.Direction == RelativeDirection.Ahead ? move.Yards : 0, Z = move.Direction == RelativeDirection.Up ? move.Yards : 0 }
     };
+
+    /// <summary>What a core has to multiply with the number in the action to get yards per second.</summary>
+    /// <param name="runs">or it walks</param>
+    protected virtual float SpeedUnit(bool runs) => 1;
+
+    /// <summary>The number has two parameters: the ones before the point, and one after it.</summary>
+    public SmartAction SetSpeed(bool runs, float speed)
+    {
+        var tenths = Math.Max(1, (int)MathF.Round(speed / SpeedUnit(runs) * SpeedTenths));
+        return new SmartAction(SmartActionType.SetMovementSpeed, [runs ? 1 : 0, tenths / SpeedTenths, tenths % SpeedTenths]);
+    }
+
+    private const int SpeedTenths = 10;
+
+    public float SpeedOf(ScriptParameters setSpeed) => float.Parse($"{setSpeed[1]}.{setSpeed[2]}", CultureInfo.InvariantCulture) * SpeedUnit(setSpeed[0] != 0);
 
     public virtual RelativeMove? ReadRelativeMove(SmartAction action) => action is { Id: SmartActionType.MoveOffset, Source: { } offset }
         ? RelativeMove.Of((float)(offset.Y ?? 0), (float)(offset.X ?? 0), (float)(offset.Z ?? 0)) : null;
@@ -297,7 +319,12 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, HasPathSpeeds);
     public override SmartAction StartPath(uint path, bool runs) => new(SmartActionType.MovementPathStart, [path]);
     public override int ContactDistance(float yards) => WholeYards(yards);
-    public override SmartAction Go(RelativeMove move) => new(move.Direction == RelativeDirection.Up ? SmartActionType.RiseUp : SmartActionType.MoveForward, [(long)MathF.Round(move.Yards)]);
+    /// <summary>1 = the speed of a player.</summary>
+    protected override float SpeedUnit(bool runs) => runs ? PathTravel.RunSpeed : PathTravel.WalkSpeed;
+    public override SmartAction Go(RelativeMove move) => new(move.Direction == RelativeDirection.Up ? SmartActionType.RiseUp : SmartActionType.MoveForward, [(long)MathF.Round(move.Yards)])
+    {
+        Name = move.Direction == RelativeDirection.Up ? nameof(SmartActionType.RiseUp) : nameof(SmartActionType.MoveForward)
+    };
     public override RelativeMove? ReadRelativeMove(SmartAction action) => action.Id switch
     {
         SmartActionType.MoveForward => RelativeMove.Of(action.Params[0], 0, 0),

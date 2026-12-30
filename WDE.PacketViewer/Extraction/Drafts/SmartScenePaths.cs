@@ -11,6 +11,11 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <summary>What a creature does when it comes to a point of its path.</summary>
 internal readonly record struct SmartPathScript(List<SmartAction> Actions);
 
+/// <summary>How fast a creature moves, in yards per second.</summary>
+/// <param name="Usual">the one of the template</param>
+/// <param name="Own">of the move, null = the usual one</param>
+internal readonly record struct MoveSpeed(float Usual, float? Own);
+
 /// <summary>The new paths of a scene. Creatures can go the same way together.</summary>
 internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDialect dialect, List<string> notes)
 {
@@ -47,13 +52,24 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
         return way;
     }
 
+    /// <summary>A shorter or faster move tells no speed.</summary>
+    private const int LeastMoveMs = 1000;
+
+    /// <summary>What the script has to set before a move: a path can have its own speed.</summary>
+    /// <param name="step">the move</param>
+    public async Task<MoveSpeed> SpeedOf(SceneStep step)
+    {
+        var template = await database.GetCreatureTemplate(step.Entry);
+        var usual = PathTravel.SpeedOf(step.Runs, template);
+        return new MoveSpeed(usual, (step.Route == null || !dialect.HasPathSpeeds) && (step.Route ?? step.StraightWay) is { } way && step.MovesMs >= LeastMoveMs && way.Speed is > 0 and var own && SceneVerifier.IsOtherSpeed(usual, own) ? own : null);
+    }
+
     private async Task<SceneRoute> WithSpeed(SceneStep step, SceneRoute route)
     {
         var template = await database.GetCreatureTemplate(step.Entry);
         route = route.For(template, step.Runs);
-        if (route.HasOwnSpeed)
-            notes.Add($"{step.Entry} goes {route.Speed:0.#} yd/s (packet {step.Packet}), and usually {PathTravel.SpeedOf(step.Runs, template):0.#} yd/s: " +
-                      (dialect.HasPathSpeeds ? "its path has the speed" : "the paths of this core have no speed, so it needs another speed in its template or an aura"));
+        if (route.HasOwnSpeed && dialect.HasPathSpeeds)
+            notes.Add($"{step.Entry} goes {route.Speed:0.#} yd/s (packet {step.Packet}), and usually {PathTravel.SpeedOf(step.Runs, template):0.#} yd/s: its path has the speed");
         return route;
     }
 

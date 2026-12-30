@@ -44,7 +44,7 @@ public sealed partial class SceneVerifier
         var isSeenToTheEnd = step.Arrival.Max + offset + TimeTolerance < seen[^1].Time;
         var why = first.Route is { } sniffed && sniffed.DistanceFrom(route) is > SameMoveYards and var away ? $"It goes another way in the sniff, up to {away:0} yd from this one"
             : SceneRoute.FindDetour(route, way, isSeenToTheEnd) is { Yards: > SameMoveYards } detour ? $"It does not come to {detour.Place} in the sniff, that is {detour.Yards:0} yd off its way"
-            : step.Speed is { } speed && first.Route is { Speed: > 0 and var seenSpeed } && MathF.Abs(speed - seenSpeed) > seenSpeed * SpeedTolerance
+            : step.Speed is { } speed && first.Route is { Speed: > 0 and var seenSpeed } && IsOtherSpeed(speed, seenSpeed)
                 ? $"It moves {seenSpeed:0.#} yd/s in the sniff, the script says {speed:0.#}"
             : step is { Runs: { } runs, Speed: null } && runs != first.Runs ? first.Runs ? "It runs in the sniff" : "It walks in the sniff" : null;
         return check with

@@ -196,7 +196,7 @@ public class SmartScriptDraftWriterTests
         SceneStep way = new()
         {
             Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 20000, Runs = true, Position = [50, 50, 0],
-            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(40, 0, 0), new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(40, 0, 0), new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 7, false)
         };
         var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), dialect);
         var drafts = await writer.Scene(1, [Step(0), way, Step(4000), Step(10000), Step(20000), Step(23000)], null, null, []);
@@ -213,7 +213,7 @@ public class SmartScriptDraftWriterTests
         SceneStep way = new()
         {
             Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 20000, Runs = true, Position = [50, 50, 0],
-            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(40, 0, 0), new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(40, 0, 0), new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 7, false)
         };
         var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect());
         List<SceneStep> steps = [Step(1, 0), way, Step(1, 20000), Step(2, otherActs)];
@@ -224,6 +224,29 @@ public class SmartScriptDraftWriterTests
         Assert.That(scripts[2], Is.EqualTo(ofOther));
     }
 
+    private static IEnumerable<TestCaseData> Speeds()
+    {
+        yield return new TestCaseData(new WrathSmartScriptDialect(), 12f, "59 1; 136 1 12 0; 69 1").SetName("SpeedOnTrinity");
+        yield return new TestCaseData(new AzerothSmartScriptDialect(), 12f, "59 1; 136 1 1 7; 69 1").SetName("SpeedOnAzerothCore");
+        yield return new TestCaseData(new WrathSmartScriptDialect(), 7.3f, "59 1; 69 1").SetName("UsualSpeed");
+    }
+
+    /// <summary>The template says 7 yards per second.</summary>
+    [TestCaseSource(nameof(Speeds))]
+    public async Task AMoveWithAnotherSpeedSetsIt(ISmartScriptDialect dialect, float speed, string script)
+    {
+        SceneStep move = new()
+        {
+            Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 5000, Runs = true, Position = [50, 0, 0], Distance = 50,
+            StraightWay = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(50, 0, 0)], 0, speed, false)
+        };
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), dialect);
+        var actions = Json((await writer.Scene(1, [move], null, null, []))[^1]).SelectToken("script.events[0].actions")!;
+        Assert.That(string.Join("; ", actions.Where(a => (int)a["id"]! is 59 or 69 or 136).Select(a => $"{a["id"]} {string.Join(" ", a["params"]!.Take((int)a["id"]! == 136 ? 3 : 1))}")), Is.EqualTo(script));
+        if (speed > 10)
+            Assert.That(dialect.SpeedOf(dialect.SetSpeed(true, speed).Params), Is.EqualTo(speed).Within(0.3f));
+    }
+
     /// <summary>The events of the points have no invoker.</summary>
     [Test]
     public async Task TheStartOfAnEscortRemembersThePlayer([Values(SceneStepKind.CompleteQuest, SceneStepKind.Emote)] SceneStepKind atEnd)
@@ -231,7 +254,7 @@ public class SmartScriptDraftWriterTests
         SceneStep way = new()
         {
             Kind = SceneStepKind.Move, Entry = 1, Time = 0, MovesMs = 20000, Position = [50, 50, 0],
-            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 5, false)
+            Route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 2.5f, false)
         };
         var trigger = new SceneTrigger { Kind = SceneTriggerKind.QuestAccept, Id = 12688, Entry = 1, TimeMs = 0, Description = "" };
         var drafts = await Writer.Scene(1, [way, new SceneStep { Kind = atEnd, Entry = 1, Time = 20000, Id = 12688, TargetsPlayer = true }], null, trigger, []);
