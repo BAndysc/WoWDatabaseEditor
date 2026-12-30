@@ -186,9 +186,11 @@ public sealed class CombatObservation
     /// <summary>Never cast twice, and always when the creature sees its enemy.</summary>
     public bool BeginsFights(int withinMs) => Repeat.Count == 0 && First.Count > 0 && FirstSinceEnemy.Count(ms => ms > withinMs) * OutliersOf <= First.Count;
 
-    private const int OpeningMs = 5000, LongAfterOpening = 2;
+    private const int OpeningMs = 5000, LongAfterOpening = 2, OpeningAttackMs = 2000, LongAfterAttackMs = 10_000;
     /// <summary>It gives itself something when it begins to fight, now and then twice. It never came later though the fights went on.</summary>
-    public bool IsOnlyInOpenings => OnSelf > OnOthers && Repeat.Count > 0 && First.Count > 0 && LatestMs <= OpeningMs && LongestWithout >= LongAfterOpening * Repeat.Max();
+    public bool IsOnlyInOpenings => Repeat.Count > 0 && First.Count > 0 && LongestWithout >= LongAfterOpening * Repeat.Max() && (OnSelf > OnOthers ? LatestMs <= OpeningMs : IsOpeningAttack);
+    /// <summary>An attack of an opening needs more evidence: it could be out of range later, or out of mana.</summary>
+    private bool IsOpeningAttack => LatestMs <= OpeningAttackMs && First.Count >= CombatTimes.ManySamples && Range is not { Min: > 0 } && LongestWhileCasting >= LongAfterAttackMs;
     /// <summary>From the beginning of a fight to its last cast, the longest one.</summary>
     public int LatestMs { get; set; }
 

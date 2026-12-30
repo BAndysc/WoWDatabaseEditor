@@ -146,6 +146,15 @@ public class CombatPlannerTests
         Assert.That((plan.NeedsNoAura, plan.OnlyPlayers), Is.EqualTo((needsNoAura, onlyPlayers)));
     }
 
+    [TestCase(1000, 20000, CombatCast.Aggro)]
+    [TestCase(9000, 20000, CombatCast.Timed, Description = "it came later as well")]
+    [TestCase(1000, 5000, CombatCast.Timed, Description = "no fight was long enough")]
+    public void AnAttackOnlyAtTheBeginningIsNoTimer(int latest, int longestWithout, CombatCast cast)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = 9, First = { 0, 0, 100, 0, 800 }, Repeat = { 0, 1000, 900 }, LatestMs = latest, LongestWithout = longestWithout, LongestWhileCasting = longestWithout };
+        Assert.That(Plan(seen).Cast, Is.EqualTo(cast));
+    }
+
     [Test]
     public void ASpellOfTheOpeningIsCastOnce()
     {
