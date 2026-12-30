@@ -22,6 +22,14 @@ public class SceneVerifierTests
         Assert.That(SceneVerifier.Verify(script, [], [seen], [7], Substitute.For<IDbcSpellService>()).Notes, Has.Count.EqualTo(notes));
     }
 
+    [TestCase(4, 1, null, true)]
+    [TestCase(4, 2, null, false)]
+    [TestCase(2, 0, null, false, Description = "too few to tell")]
+    [TestCase(4, 4, "nothing starts it", true)]
+    public void ADraftWithoutMostOfTheSceneIsWrong(int compared, int confirmed, string? neverStarts, bool isWrong) =>
+        Assert.That(new SceneVerification { Script = "script", Origin = ScriptOrigin.Draft, StartsAt = 0, Steps = [], Missing = [], Notes = [], Compared = compared, Confirmed = confirmed, NeverStarts = neverStarts }
+            .IsMostlyWrong, Is.EqualTo(isWrong));
+
     private const uint Actor = 7;
     private const uint Bow = 2;
 

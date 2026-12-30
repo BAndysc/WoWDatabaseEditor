@@ -53,6 +53,10 @@ public sealed record SceneVerification
     }
     [JsonIgnore]
     public int Compared { get; init; }
+    private const int EnoughCompared = 3, HalfScore = 50;
+    /// <summary>Less than the half of a draft is what the sniff shows: it was put together wrongly.</summary>
+    [JsonIgnore]
+    public bool IsMostlyWrong => NeverStarts != null || Compared >= EnoughCompared && Score < HalfScore;
     [JsonIgnore]
     public int Confirmed { get; init; }
     [Description("When the script starts, in ms from the first step of the scene. Negative = before it, e.g. the script begins with a pause")]

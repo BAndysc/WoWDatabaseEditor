@@ -90,6 +90,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var doNotApply = scene.AlreadyPlayedBy is { } script ? $"{script} plays the scene already: change that script where it differs" : random != null ? RandomOrder.Warning : null;
         if (doNotApply != null && !input.DraftsAnyway)
             (drafts, verification) = ([], null);
+        else if (doNotApply == null && verification is { IsMostlyWrong: true })
+        {
+            doNotApply = $"The check of the draft with the sniff failed (score {verification.Score}, {verification.NeverStarts ?? "see the steps in 'verification'"}): it would not play this scene. " +
+                         "Take another packet range or other actors, or use only the texts and the times of the timeline";
+            if (!input.DraftsAnyway)
+                drafts = [];
+        }
         var written = ScriptDrafts.Of(drafts);
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, written, token), .. DraftedTexts.Check(written, scene.Sniff.Events)];
         return new SniffSceneDraftOutput
