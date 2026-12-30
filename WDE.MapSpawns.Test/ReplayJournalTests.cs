@@ -32,8 +32,8 @@ public class ReplayJournalTests
         {
             (1000L, 2, JournalLineKind.Player), (2000L, 3, JournalLineKind.Cast), (3000L, 1, JournalLineKind.Speech)
         }));
-        Assert.That(journal.GetText(1), Is.EqualTo("unknown (299) casts Spell 133 (133)"));
-        Assert.That(journal.GetText(2), Is.EqualTo("unknown (299): Woof"));
+        Assert.That(journal.GetText(1), Is.EqualTo("Creature 299 casts Spell 133 (133)"));
+        Assert.That(journal.GetText(2), Is.EqualTo("Creature 299: Woof"));
         Assert.That((journal.LastUntil(999), journal.LastUntil(2500)), Is.EqualTo((-1, 1)));
     }
 
@@ -47,6 +47,7 @@ public class ReplayJournalTests
             {
                 p.LootResponse = new Written.PacketLootResponse { Owner = wolf };
                 p.LootResponse.Items.Add(new Written.LootItem { Item = 50, Quantity = 1 });
+                p.LootResponse.Items.Add(new Written.LootItem { Item = 50, Quantity = 2, ListId = 1 });
             })
             .Add(1500, p => p.ItemPushResult = new Written.PacketItemPushResult { Item = 50, Count = 1 })
             .Add(2000, p => p.ItemPushResult = new Written.PacketItemPushResult { Item = 60, Count = 2 })
@@ -56,7 +57,7 @@ public class ReplayJournalTests
 
         Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
         {
-            "Loot of unknown (299): item (50)", "Got item (60) x2", "30 experience for unknown (299)"
+            "Loot of Creature 299: item (50) x3", "Got item (60) x2", "30 experience for Creature 299"
         }));
     }
 
@@ -77,7 +78,7 @@ public class ReplayJournalTests
 
         Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
         {
-            "unknown (299): Woof [sound 7]", "unknown (299): Grr", "Sound 8 of unknown (299)", "Entered area trigger 9", "World state 10 = 3"
+            "Creature 299: Woof [sound 7]", "Creature 299: Grr", "Sound 8 of Creature 299", "Entered area trigger 9", "World state 10 = 3"
         }));
     }
 
@@ -109,7 +110,7 @@ public class ReplayJournalTests
 
         Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
         {
-            "Talked to unknown (299)", "Menu 8, text 70: Greetings! Sit down.\n   1: Who are you?\n   Quest Wolves (12)",
+            "Talked to Creature 299", "Menu 8, text 70: Greetings! Sit down.\n   1: Who are you?\n   Quest Wolves (12)",
             "Selected gossip: Who are you?", "Selected gossip: option 1"
         }));
         Assert.That(replay.AllObjects.Single(o => o.Key.Entry == 299).Value.WindowEmotes.GetValueAt(1400)!.Emotes, Is.EqualTo(new[] { new WindowEmote(3, 0) }), "the text came with the first window");
@@ -156,7 +157,7 @@ public class ReplayJournalTests
         var replay = Sniff().Build();
         var journal = Journal(replay);
 
-        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[] { "Far one (300): Ha!", "unknown (299): Here I come" }));
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[] { "Far one (300): Ha!", "Creature 299: Here I come" }));
         Assert.That(replay.AllObjects.Single().Value.Chats.GetValueAt(2100).Text, Is.EqualTo("Here I come"));
         Assert.That(Sniff().Build(_ => true, guid => guid.Entry == 300).UnseenChats.Count, Is.EqualTo(1), "all of the sniff is replayed: nobody is left out");
         Assert.That(Sniff().Build(number => number < 3, guid => guid.Entry == 300).UnseenChats, Is.Empty);

@@ -248,8 +248,10 @@ public sealed class ReplayJournal
     {
         var text = new StringBuilder(loot.Owner.Entry == 0 ? "Loot: " : $"Loot of {names.WithEntry(loot.Owner)}: ");
         var isFirst = true;
-        foreach (var item in loot.Items)
+        // (the same can lie there in several parts)
+        foreach (var parts in loot.Items.GroupBy(item => (item.Item, item.IsCurrency)))
         {
+            var item = parts.First() with { Count = (uint)parts.Sum(part => part.Count) };
             text.Append(isFirst ? "" : ", ").Append(names.OfLoot(item)).Append(" (").Append(item.Item).Append(')');
             if (item.Count > 1)
                 text.Append(" x").Append(item.Count);

@@ -379,7 +379,7 @@ public sealed class ReplayWindow
                 var guid = scene.GetGuid(index);
                 nearbyLabels[index] = label = guid.Type is UniversalHighGuid.Player
                     ? $"{names.Of(guid)}##nearby{index}"
-                    : $"{names.Of(guid)} ({replay.GetEntry(guid)})##nearby{index}";
+                    : $"{names.WithEntry(guid)}##nearby{index}";
             }
             if (ImGui.Selectable(label, index == selected, ImGuiSelectableFlags.AllowDoubleClick))
             {
@@ -405,9 +405,9 @@ public sealed class ReplayWindow
         else if (guid.Type is UniversalHighGuid.Player)
             ImGuiEx.Text($"Player: {names.Of(guid)}");
         else if (ReplayScene.IsGameObject(guid))
-            ImGuiEx.Text($"Gameobject: {names.Of(guid)} ({replay.GetEntry(guid)})");
+            ImGuiEx.Text($"Gameobject: {names.WithEntry(guid)}");
         else
-            ImGuiEx.Text($"Unit: {names.Of(guid)} ({replay.GetEntry(guid)})");
+            ImGuiEx.Text($"Unit: {names.WithEntry(guid)}");
         var auras = scene.GetObject(index).Auras.GetValueAt(scene.Clock.Time);
         if (auras.Count > 0)
         {
@@ -497,7 +497,7 @@ public sealed class ReplayWindow
         var guid = scene.GetGuid(index);
         var obj = scene.GetObject(index);
         uint vehicleId = obj.VehicleId.GetValueAt(time);
-        string label = seat < 0 ? $"{names.Of(guid)} ({replay.GetEntry(guid)})" : $"seat {seat}: {names.Of(guid)} ({replay.GetEntry(guid)})";
+        string label = seat < 0 ? $"{names.WithEntry(guid)}" : $"seat {seat}: {names.WithEntry(guid)}";
         if (vehicleId != 0)
             label += $"  [vehicle {vehicleId}]";
         vehicleTree.Add((index, depth, seat));
@@ -551,7 +551,7 @@ public sealed class ReplayWindow
         if (guid.Type is UniversalHighGuid.Player)
             ImGui.TextUnformatted(names.Of(guid));
         else
-            ImGuiEx.Text($"{names.Of(guid)} ({replay.GetEntry(guid)})");
+            ImGuiEx.Text($"{names.WithEntry(guid)}");
         // the text of the guid is made once for an object, not every frame
         if (selectedGuidOf != index)
         {
@@ -639,7 +639,7 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Mount: display {mount.DisplayId}");
         var vehicle = obj.Vehicle.GetValueAt(time);
         if (!vehicle.Vehicle.IsEmpty())
-            ImGuiEx.Text($"Rides: {names.Of(vehicle.Vehicle)} ({vehicle.Vehicle.Entry}), seat {vehicle.Seat}");
+            ImGuiEx.Text($"Rides: {names.WithEntry(vehicle.Vehicle)}, seat {vehicle.Seat}");
         if (obj.VehicleId.GetValueAt(time) is var vehicleId && vehicleId != 0)
             ImGuiEx.Text($"Is a vehicle: {vehicleId}");
         DrawVehicleTree(index, time);

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.MapRenderer.Managers;
@@ -9,12 +10,14 @@ namespace WDE.SniffRenderer.Rendering;
 /// <summary>How the things of a sniff are called: as the database knows them, else as the server told the client.</summary>
 public sealed class ReplayNames
 {
-    public const string Unknown = "unknown";
+    private const string Unknown = "unknown";
 
     private readonly SniffReplay replay;
     private readonly ICachedDatabaseProvider databaseProvider;
     private readonly ISpellService spellService;
     private readonly DbcManager? dbc;
+    private readonly Dictionary<(uint Entry, bool IsGameObject), string> namesOfUnnamed = new();
+    private readonly Dictionary<(string Name, uint Entry), string> namesWithEntries = new();
 
     public ReplayNames(SniffReplay replay, ICachedDatabaseProvider databaseProvider, ISpellService spellService, DbcManager? dbc)
     {
@@ -29,21 +32,34 @@ public sealed class ReplayNames
         : ReplayScene.IsGameObject(guid) ? OfGameObject(replay.GetEntry(guid)) : OfCreature(replay.GetEntry(guid));
 
     /// <summary>With the entry of who has one</summary>
-    public string WithEntry(UniversalGuid guid) => guid.Type is not UniversalHighGuid.Player && replay.GetEntry(guid) is > 0 and var entry
-        ? $"{Of(guid)} ({entry})"
-        : Of(guid);
+    public string WithEntry(UniversalGuid guid)
+    {
+        var name = Of(guid);
+        if (guid.Type is UniversalHighGuid.Player || replay.GetEntry(guid) is not (> 0 and var entry) ||
+            namesOfUnnamed.TryGetValue((entry, ReplayScene.IsGameObject(guid)), out var unnamed) && ReferenceEquals(unnamed, name))
+            return name;
+        ref var withEntry = ref CollectionsMarshal.GetValueRefOrAddDefault(namesWithEntries, (name, entry), out _);
+        return withEntry ??= $"{name} ({entry})";
+    }
 
     public string OfCreature(uint entry) =>
-        First(databaseProvider.GetCachedCreatureTemplate(entry)?.Name, replay.CreatureNames.GetValueOrDefault(entry));
+        First(databaseProvider.GetCachedCreatureTemplate(entry)?.Name, replay.CreatureNames.GetValueOrDefault(entry)) ?? OfUnnamed(entry, false);
 
     public string OfGameObject(uint entry) =>
-        First(databaseProvider.GetCachedGameObjectTemplate(entry)?.Name, replay.GameObjectNames.GetValueOrDefault(entry));
+        First(databaseProvider.GetCachedGameObjectTemplate(entry)?.Name, replay.GameObjectNames.GetValueOrDefault(entry)) ?? OfUnnamed(entry, true);
+
+    // (windows ask in every frame)
+    private string OfUnnamed(uint entry, bool isGameObject)
+    {
+        ref var name = ref CollectionsMarshal.GetValueRefOrAddDefault(namesOfUnnamed, (entry, isGameObject), out _);
+        return name ??= (isGameObject ? "Gameobject " : "Creature ") + entry;
+    }
 
     public string OfQuest(uint quest) =>
-        First(databaseProvider.GetCachedQuestTemplate(quest)?.Name, replay.QuestNames.GetValueOrDefault(quest));
+        First(databaseProvider.GetCachedQuestTemplate(quest)?.Name, replay.QuestNames.GetValueOrDefault(quest)) ?? Unknown;
 
-    private static string First(string? ofDatabase, string? ofSniff) =>
-        !string.IsNullOrEmpty(ofDatabase) ? ofDatabase : !string.IsNullOrEmpty(ofSniff) ? ofSniff : Unknown;
+    private static string? First(string? ofDatabase, string? ofSniff) =>
+        !string.IsNullOrEmpty(ofDatabase) ? ofDatabase : !string.IsNullOrEmpty(ofSniff) ? ofSniff : null;
 
     /// <summary>One which the client's tables don't have (of another build, or only on the server) is told by its number</summary>
     public string OfSpell(uint spell)

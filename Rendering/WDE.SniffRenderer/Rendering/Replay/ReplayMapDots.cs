@@ -152,7 +152,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
             return description;
         (describedObject, describedAsSeen) = (index, isSeen);
         var guid = scene.GetGuid(index);
-        description = guid.Type is UniversalHighGuid.Player ? names.Of(guid) : $"{names.Of(guid)} ({scene.Replay.GetEntry(guid)})";
+        description = names.WithEntry(guid);
         if (!isSeen && scene.GetObject(index).Exists.FirstTimestamp is { } first)
             description += $"\nFirst seen at {TimeSpan.FromMilliseconds(first):h\\:mm\\:ss}, click to go there";
         return description;
