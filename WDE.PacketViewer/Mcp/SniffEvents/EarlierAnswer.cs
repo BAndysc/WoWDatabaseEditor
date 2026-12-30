@@ -9,8 +9,8 @@ namespace WDE.PacketViewer.Mcp.SniffEvents;
 /// <param name="Steps">its times are the ones of the scene</param>
 internal sealed record EarlierAnswer(SceneTrigger Trigger, IReadOnlyList<SceneStep> Steps)
 {
-    /// <summary>An answer comes sooner.</summary>
-    private const int MaxDelayMs = 1000;
+    /// <summary>An answer comes sooner, also when the creature waits a moment before it walks off.</summary>
+    private const int MaxDelayMs = 2000;
 
     /// <param name="events">of the sniff</param>
     /// <param name="mainActor">of the scene</param>

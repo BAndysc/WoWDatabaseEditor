@@ -58,6 +58,17 @@ public static class SceneFights
         return LeftOutSteps.Remove(steps, ofFights.Contains, "nobody can talk to it while it fights", "changes of the npc flags");
     }
 
+    /// <summary>The server lets it take the pose with its weapon, and leave it, while it fights. (What comes with the beginning can be the end of a pose of the scene)</summary>
+    /// <param name="steps">of the scene, without these states afterwards</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="startMs">when the scene starts in the sniff</param>
+    public static IReadOnlyList<LeftOutSteps> RemoveEmoteStates(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
+    {
+        var fights = FightsOf(steps, kind => kind == SceneStepKind.EmoteState, events);
+        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.EmoteState, Actor: { } actor } && s.Time + startMs is var at && fights[actor].Exists(f => at > f.FromMs + OpeningMs + SceneBuilder.SameMomentMs && at < f.ToMs),
+            "it only takes its weapon in a fight", "emote states");
+    }
+
     /// <summary>The script of its fights casts them, on the enemy it has then. What comes with a line, or is no attack, is a step all the same.</summary>
     /// <param name="steps">of the scene, the casts of fights get a mark</param>
     /// <param name="events">of the sniff</param>

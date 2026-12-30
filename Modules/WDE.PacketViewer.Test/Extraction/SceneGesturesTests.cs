@@ -89,6 +89,15 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [Test]
+    public void TheWeaponPoseInAFightIsNoStep()
+    {
+        static SceneStep Pose(long time, uint id) => new() { Kind = SceneStepKind.EmoteState, Entry = Entry, Actor = Goon, Time = time, Id = id };
+        List<SceneStep> steps = [Pose(1000, 27), Pose(5000, 0), Pose(9000, 27), Pose(12000, 0), Pose(40000, 10)];
+        SceneFights.RemoveEmoteStates(steps, [new() { Type = SniffEventType.CombatEnter, Guid = Goon, TimeMs = 5000 }, new() { Type = SniffEventType.CombatExit, Guid = Goon, TimeMs = 30000 }], 0);
+        Assert.That(steps.Select(s => s.Time), Is.EqualTo(new[] { 1000, 5000, 40000 }), "the first one stands until the fight begins");
+    }
+
     [TestCase(1000, 1, Description = "the fight begins")]
     [TestCase(9000, 3, Description = "nobody fights then")]
     public void TheFlagsOfAFightAreNoSteps(int fightsAt, int left)
