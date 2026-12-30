@@ -42,6 +42,8 @@ public sealed class SniffedObject
     public List<Sighting> Sightings { get; } = new();
     public List<MovementTrack> Tracks { get; } = new();
     public int Moves { get; set; }
+    /// <summary>The server sent it on a round without an end, and it flies.</summary>
+    public bool CirclesInTheAir => Tracks.Exists(t => t is { IsCyclic: true, Flies: true });
     /// <summary>1 = moves randomly for sure, 0 = follows a path.</summary>
     public float RandomRatio { get; set; }
 

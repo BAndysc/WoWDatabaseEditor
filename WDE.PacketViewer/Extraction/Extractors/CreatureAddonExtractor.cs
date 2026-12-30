@@ -163,7 +163,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             if (areRandom && ofSpawn.Take(2).Count() == 1)
                 continue;
             var difference = ofSpawn.Select(l => l.Difference).Aggregate(LookDifference.Common);
-            if (someFly)
+            // (one which circles in the air for ever is not in the middle of anything)
+            if (someFly && !ofSpawn.All(l => l.Unit.CirclesInTheAir))
                 difference = difference with { AnimTier = null };
             if (!difference.Any)
                 continue;
