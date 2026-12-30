@@ -30,15 +30,22 @@ internal class MangosSpellClickProvider : ISpellClickProvider
         return rows.Select(row => (Convert.ToUInt32(rows.Value(row, 0)), (NpcSpellClickFlags)Convert.ToInt32(rows.Value(row, 1)))).ToList();
     }
 
-    public virtual IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, string? comment)
+    public virtual IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, uint? whileOnQuest, string? comment)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         transaction.Table(Table)
             .Where(row => row.Column<uint>("npc_entry") == entry && row.Column<uint>("spell_id") == spell)
             .Delete();
-        transaction.Table(Table).Insert(new { npc_entry = entry, spell_id = spell, cast_flags = (uint)flags, __comment = comment });
+        // (the client may click it from the start of the quest to its end)
+        if (whileOnQuest is { } quest)
+            transaction.Table(Table).Insert(new { npc_entry = entry, spell_id = spell, quest_start = quest, quest_start_active = 1, quest_end = quest, cast_flags = (uint)flags, __comment = comment });
+        else
+            InsertRow(transaction, entry, spell, flags, comment);
         return transaction.Close();
     }
+
+    protected static void InsertRow(IMultiQuery query, uint entry, uint spell, NpcSpellClickFlags flags, string? comment) =>
+        query.Table(Table).Insert(new { npc_entry = entry, spell_id = spell, cast_flags = (uint)flags, __comment = comment });
 }
 
 [AutoRegister]
@@ -46,17 +53,32 @@ internal class MangosSpellClickProvider : ISpellClickProvider
 [RequiresCore("TrinityMaster", "TrinityCata", "TrinityWrath", "Azeroth")]
 internal class TrinitySpellClickProvider : MangosSpellClickProvider
 {
+    private static readonly DatabaseTable Conditions = DatabaseTable.WorldTable("conditions");
+    /// <summary>CONDITION_SOURCE_TYPE_SPELL_CLICK_EVENT and CONDITION_QUESTTAKEN</summary>
+    private const int SpellClickSource = 18, QuestTaken = 9;
+
     public TrinitySpellClickProvider(IMySqlExecutor executor) : base(executor) { }
 
-    public override IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, string? comment)
+    public override IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, uint? whileOnQuest, string? comment)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        transaction.Add(base.Add(entry, spell, flags, comment));
+        transaction.Add(base.Add(entry, spell, flags, null, comment));
         transaction.Table(DatabaseTable.WorldTable("creature_template"))
             .Where(row => row.Column<uint>("entry") == entry)
             .ToUpdateQuery()
             .SetOr("npcflag", (uint)GameDefines.NpcFlags.SpellClick)
             .Update(comment);
+        if (whileOnQuest is { } quest)
+        {
+            transaction.Table(Conditions)
+                .Where(row => row.Column<int>("SourceTypeOrReferenceId") == SpellClickSource && row.Column<uint>("SourceGroup") == entry && row.Column<uint>("SourceEntry") == spell)
+                .Delete();
+            transaction.Table(Conditions).Insert(new
+            {
+                SourceTypeOrReferenceId = SpellClickSource, SourceGroup = entry, SourceEntry = spell, SourceId = 0, ElseGroup = 0, ConditionTypeOrReference = QuestTaken,
+                ConditionTarget = 0, ConditionValue1 = quest, ConditionValue2 = 0, ConditionValue3 = 0, NegativeCondition = 0, Comment = $"{comment} - Required quest active for spellclick"
+            });
+        }
         return transaction.Close();
     }
 }

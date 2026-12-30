@@ -70,6 +70,9 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 notes.Add("Not cast between the player and the creature: it was the first spell of the one after the click, it can be of something else");
             if (best != null && !exists)
                 notes.Add("The editor does not have the spell");
+            var quest = ClickQuest.Find(context.Sniffs.Select(s => s.Events), entry);
+            if (quest is { } needed)
+                notes.Add($"Nobody can click it before the quest {parameters.Named("QuestParameter", needed)} is taken: it gets its npc flag right then, so only who is on the quest may click it");
             if (ClickAftermath.Find(LastClicks(context, entry)) is { } aftermath)
                 notes.Add(aftermath.Describe());
             result.Add(new SniffCandidate
@@ -84,7 +87,7 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                       (!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")),
                 Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees,
                     database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
-                CreateQuery = best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry, best.Key.Spell, best.Key.Flags, template.Name))
+                CreateQuery = best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry, best.Key.Spell, best.Key.Flags, quest, template.Name))
             });
         }
     }
