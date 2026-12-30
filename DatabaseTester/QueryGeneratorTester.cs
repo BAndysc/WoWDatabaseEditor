@@ -58,6 +58,7 @@ public class QueryGeneratorTester
     private readonly IEnumerable<ISpellTargetProvider> spellTargets;
     private readonly IEnumerable<ISpellPlaceProvider> spellPlaces;
     private readonly IEnumerable<IVehicleAccessoryProvider> vehicleRiders;
+    private readonly IEnumerable<IGameObjectStateProvider> gameObjectStates;
     private readonly IQueryGenerator<CreatureTemplateUpdate> creatureTemplates;
 
     public QueryGeneratorTester(IQueryGenerator<CreatureSpawnModelEssentials> creature,
@@ -102,6 +103,7 @@ public class QueryGeneratorTester
         IEnumerable<ISpellTargetProvider> spellTargets,
         IEnumerable<ISpellPlaceProvider> spellPlaces,
         IEnumerable<IVehicleAccessoryProvider> vehicleRiders,
+        IEnumerable<IGameObjectStateProvider> gameObjectStates,
         IQueryGenerator<CreatureTemplateUpdate> creatureTemplates,
         IQueryGenerator<ICreatureFormation> creatureFormation,
         IQueryGenerator<ISpawnGroupFormation> spawnGroupFormation,
@@ -127,6 +129,7 @@ public class QueryGeneratorTester
         this.spellTargets = spellTargets;
         this.spellPlaces = spellPlaces;
         this.vehicleRiders = vehicleRiders;
+        this.gameObjectStates = gameObjectStates;
         this.creatureTemplates = creatureTemplates;
         this.questRelations = questRelations;
         this.vendorItems = vendorItems;
@@ -481,6 +484,13 @@ public class QueryGeneratorTester
             {
                 spellPlace.GetPlaces(1).GetAwaiter().GetResult();
                 return spellPlace.Set(0xFFFFFF - 1, [0, 2], new SpellPlace(1, new Vector3(1, 2, 3), 1.5f), "it's");
+            };
+        foreach (var states in gameObjectStates)
+            yield return () =>
+            {
+                states.GetStates().GetAwaiter().GetResult();
+                states.GetStates(1).GetAwaiter().GetResult();
+                return Queries.Empty(DataDatabaseType.World);
             };
         foreach (var riders in vehicleRiders)
             yield return () =>

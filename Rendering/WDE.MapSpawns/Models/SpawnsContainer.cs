@@ -31,6 +31,9 @@ public interface ISpawnsContainer
     /// <summary>Reads the map again and compares it with the spawns which are shown. Changes nothing itself.</summary>
     Task<List<SpawnDifference>> FindChanges(int mapId, IReadOnlyList<SpawnInstance> shown);
 
+    /// <summary>In which state the server spawns the gameobject now.</summary>
+    Task<int> GetState(IGameObject spawn, IGameObjectTemplate template);
+
     /// <summary>Adds a spawn that doesn't come from the DB map load (e.g. one placed this session) into
     /// the tree + per-chunk lists, so it behaves like any other spawn (selection, chunk unload, tree).</summary>
     void AddExternalSpawn(SpawnInstance instance, ICreatureTemplate? creatureTemplate, IGameObjectTemplate? gameObjectTemplate);
@@ -43,6 +46,7 @@ public class SpawnsContainer : ISpawnsContainer
     private readonly ICachedDatabaseProvider databaseProvider;
     // null = the core has no vehicles
     private readonly IVehicleAccessoryProvider? vehicleAccessories;
+    private readonly IGameObjectStateProvider? gameObjectStates;
     private readonly ISpellService spells;
     public bool IsLoading { get; private set; }
     public int? LoadedMap { get; private set; }
@@ -57,8 +61,10 @@ public class SpawnsContainer : ISpawnsContainer
     public PerChunkHolder<List<SpawnInstance>> SpawnsPerChunk => spawnsPerChunk;
     public FlatTreeList<SpawnEntry, SpawnInstance> Spawns => spawns;
 
-    public SpawnsContainer(ICachedDatabaseProvider databaseProvider, IEnumerable<IVehicleAccessoryProvider> vehicleAccessories, ISpellService spells)
+    public SpawnsContainer(ICachedDatabaseProvider databaseProvider, IEnumerable<IVehicleAccessoryProvider> vehicleAccessories,
+        IEnumerable<IGameObjectStateProvider> gameObjectStates, ISpellService spells)
     {
+        this.gameObjectStates = gameObjectStates.FirstOrDefault();
         this.spells = spells;
         this.vehicleAccessories = vehicleAccessories.FirstOrDefault();
         this.databaseProvider = databaseProvider;
@@ -120,6 +126,9 @@ public class SpawnsContainer : ISpawnsContainer
         spawnsPerChunk[instance.Chunk]?.Remove(instance);
         Revision++;
     }
+
+    public async Task<int> GetState(IGameObject spawn, IGameObjectTemplate template) =>
+        (await SpawnStates.Load(gameObjectStates, spawn.Guid)).Of(spawn, template);
 
     private async Task LoadModelsTasks(int mapId)
     {
@@ -220,6 +229,7 @@ public class SpawnsContainer : ISpawnsContainer
             builtEntries.Add(entry);
         }
 
+        var states = await SpawnStates.Load(gameObjectStates);
         foreach (var gameObjectEntry in gameObjectSpawns.Select(choices.Shown).GroupBy(c => c.Entry))
         {
             var template = gameObjectTemplates == null ? await databaseProvider.GetGameObjectTemplate(gameObjectEntry.Key) : gameObjectTemplates.GetValueOrDefault(gameObjectEntry.Key);
@@ -230,7 +240,11 @@ public class SpawnsContainer : ISpawnsContainer
             var entry = new SpawnEntry(template);
             foreach (var gameobjectData in gameObjectEntry)
             {
-                var instance = new GameObjectSpawnInstance(gameobjectData, template) { Candidates = choices.CandidatesOf(gameobjectData) };
+                var instance = new GameObjectSpawnInstance(gameobjectData, template)
+                {
+                    Candidates = choices.CandidatesOf(gameobjectData),
+                    State = states.Of(gameobjectData, template)
+                };
                 if (gameObjectEvents.TryGetValue(gameobjectData.Guid, out var events))
                     instance.GameEvents = events;
 

@@ -38,7 +38,7 @@ public static class SpawnDifferences
             && AreSame(x.Equipment, y.Equipment)
             && AreSame(x.Riders, y.Riders)
             && AreSame(x.GameEvents, y.GameEvents, static (e, f) => e.ActualEventEntry == f.ActualEventEntry && e.Mode == f.Mode),
-        (GameObjectSpawnInstance x, GameObjectSpawnInstance y) => AreSame(x.Data, y.Data)
+        (GameObjectSpawnInstance x, GameObjectSpawnInstance y) => AreSame(x.Data, y.Data) && x.State == y.State
             && AreSame(x.GameObjectTemplate, y.GameObjectTemplate)
             && AreSame(x.GameEvents, y.GameEvents, static (e, f) => e.ActualEventEntry == f.ActualEventEntry && e.Mode == f.Mode),
         _ => false

@@ -551,7 +551,12 @@ public partial class SpawnViewer : IGameModule
             if (template == null)
                 return;
 
-            var instance = new GameObjectSpawnInstance(fresh, template) { Candidates = spawnsContainer.Choices?.CandidatesOf(fresh) ?? [], GameEvents = oldGameObject.GameEvents };
+            var instance = new GameObjectSpawnInstance(fresh, template)
+            {
+                Candidates = spawnsContainer.Choices?.CandidatesOf(fresh) ?? [],
+                GameEvents = oldGameObject.GameEvents,
+                State = await spawnsContainer.GetState(fresh, template)
+            };
             spawnsContainer.AddExternalSpawn(instance, null, template);
             await LoadSpawnAsync(instance, CancellationToken.None);
             if (wasSelected)
@@ -1208,6 +1213,7 @@ public partial class SpawnViewer : IGameModule
 
             gameobjectInstance.Position = gameObjectSpawnInstance.Position;
             gameobjectInstance.Rotation = gameObjectSpawnInstance.Rotation;
+            gameobjectInstance.SetState(gameObjectSpawnInstance.State, false);
 
             entityManager.AddManagedComponent(gameobjectInstance.WorldObjectEntity, spawn);
             entityManager.SetParent(gameobjectInstance.WorldObjectEntity, EnsureGameObjectEntryNode(spawn.Entry, template.Name));

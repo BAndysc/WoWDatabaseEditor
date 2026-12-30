@@ -32,6 +32,8 @@ public class GameObjectSpawnInstance : SpawnInstance
     public sealed override string Header { get; protected set; }
     public override WorldObjectInstance? WorldObject => GameObject;
     public GameObjectInstance? GameObject { get; set; }
+    /// <summary>See <see cref="GameObjectStates"/></summary>
+    public int State { get; init; } = GameObjectStates.Ready;
     public List<IGameEventGameObject>? GameEvents { get; set; }
 
     public GameObjectSpawnInstance(IGameObject data, IGameObjectTemplate gameObjectTemplate)
