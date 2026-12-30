@@ -180,9 +180,11 @@ public sealed class SceneStep
     /// <summary>A line which a creature says to all, a random one of them.</summary>
     /// <param name="entry">of the creature</param>
     /// <param name="lines">in the sniff, the most frequent one first</param>
-    public static SceneStep Saying(uint entry, IEnumerable<SniffEvent> lines)
+    public static SceneStep Saying(uint entry, IEnumerable<SniffEvent> lines) => Saying(entry, [.. lines.Select(SpokenLine.Of)]);
+
+    /// <summary>The same with lines which are known already</summary>
+    public static SceneStep Saying(uint entry, List<SpokenLine> said)
     {
-        List<SpokenLine> said = [.. lines.Select(SpokenLine.Of)];
         var first = said[0];
         return new SceneStep
         {

@@ -154,10 +154,12 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var (spell, seen) in record.Spells.OrderBy(c => c.Value.First.DefaultIfEmpty(int.MaxValue).Min()))
         {
             var ofOthers = precedents?[spell].Where(p => p.Entry != record.Entry).ToList() ?? [];
-            foreach (var plan in CombatPlanner.PlanAll(seen, ofOthers, notes, spells.Named(spell)))
+            var plans = CombatPlanner.PlanAll(seen, ofOthers, notes, spells.Named(spell)).ToList();
+            var steps = plans.Count > 1 && plans.TrueForAll(p => p.Cast == CombatCast.LowHealth) ? plans.ConvertAll(p => p.HealthPct) : null;
+            foreach (var plan in plans)
                 yield return plan with
                 {
-                    Lines = record.SpellLines.OfSpells[spell].ToList(),
+                    Lines = [.. record.SpellLines.OfSpells[spell].Select(line => steps == null ? line : HealthSteps.LineAt(line, plan.HealthPct, steps, record.SpellLines.HealthOf)).OfType<SceneStep>()],
                     Later = record.SpellLines.Before is { } before && before.Spell == spell ? new LaterLine(before.After, before.Line) : null,
                     OnlyIn = isEverywhere.Contains(spell) ? DungeonModes.None : OnlyIn(record.ModesOf(spell))
                 };

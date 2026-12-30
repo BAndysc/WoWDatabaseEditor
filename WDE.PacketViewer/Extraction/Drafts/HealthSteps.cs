@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -16,6 +17,19 @@ internal static class HealthSteps
 
     /// <returns>the steps from the highest one, null = the health does not start it</returns>
     public static IReadOnlyList<int>? Find(CombatObservation seen) => seen.HealthOfFirst.Count < FewestFights ? null : Find(seen.Health, seen.HealthOfFirst.Count);
+
+    /// <summary>What the creature says at one of the steps: it can have other words for each of them.</summary>
+    /// <param name="line">with all the texts which come with the spell</param>
+    /// <param name="step">one of the steps</param>
+    /// <param name="steps">all of them</param>
+    /// <param name="healthOf">the health of the creature each time it said a text</param>
+    /// <returns>the line with the texts of the step, null = it says nothing then</returns>
+    internal static SceneStep? LineAt(SceneStep line, int step, IReadOnlyList<int> steps, ILookup<string, float> healthOf)
+    {
+        // (without the health of a text it can be of each)
+        List<SpokenLine> said = [.. line.Lines.Where(l => !healthOf.Contains(l.Text) || healthOf[l.Text].Any(health => steps.MinBy(s => MathF.Abs(s - health)) == step))];
+        return said.Count == 0 ? null : SceneStep.Saying(line.Entry, said);
+    }
 
     /// <param name="health">of the creature at each cast</param>
     /// <param name="fights">in which it cast the spell</param>

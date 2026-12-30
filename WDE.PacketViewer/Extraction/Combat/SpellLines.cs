@@ -23,6 +23,9 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
     /// <summary>null = nothing comes always before the other lines</summary>
     public SpellBeforeLines? Before { get; init; }
 
+    /// <summary>The health of the creature each time it said a text, in percent</summary>
+    public ILookup<string, float> HealthOf { get; init; } = Array.Empty<string>().ToLookup(t => t, _ => 0f);
+
     public static readonly SpellLines None = new(Array.Empty<(uint Spell, SceneStep Line)>().ToLookup(l => l.Spell, l => l.Line), []);
 
     /// <summary>The line and the spell are done by one event.</summary>
@@ -102,7 +105,11 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
         }
         var others = fights.SelectMany(f => f.Lines.Where(l => !taken.Contains(l.Text!) && !explained.Contains(l.Text!)).Select(line => (Fight: f, Line: line))).ToList();
         return new SpellLines(ofSpells.ToLookup(l => l.Spell, l => l.Line), [.. moments.Where(m => !taken.Contains(m.Text)).GroupBy(m => m.Text, m => m.Moment)
-            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]) { Before = FindBefore(entry, others) };
+            .Select(m => new UnexplainedLine(m.Key, m.ToList())).OrderByDescending(l => l.Moments.Count)]) 
+        {
+            Before = FindBefore(entry, others),
+            HealthOf = fights.SelectMany(f => f.Lines).Where(l => l is { Text: not null, HealthPct: not null }).ToLookup(l => l.Text!, l => l.HealthPct!.Value)
+        };
     }
 
     private static SpellBeforeLines? FindBefore(uint entry, IReadOnlyList<(Fight Fight, SniffEvent Line)> lines)

@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 
@@ -12,4 +13,16 @@ public class HealthStepsTests
     [TestCase(new[] { 94.5f, 85f, 93.8f, 85f }, 2, null, Description = "too close to each other")]
     [TestCase(new[] { 48f, 47f, 20f, 20f }, 1, null, Description = "of one fight")]
     public void TheHealthStartsWhatComesAtTheSameStepsInEveryFight(float[] health, int fights, int[]? steps) => Assert.That(HealthSteps.Find(health, fights), Is.EqualTo(steps));
+
+    [Test]
+    public void EachStepHasItsOwnWords()
+    {
+        int[] steps = [75, 50, 25];
+        var line = SceneStep.Saying(1, [new SpokenLine("larger"), new SpokenLine("even larger"), new SpokenLine("ouch")]);
+        var health = new[] { ("larger", 73.9f), ("larger", 71f), ("even larger", 47f), ("ouch", 74f), ("ouch", 46f) }.ToLookup(h => h.Item1, h => h.Item2);
+
+        Assert.That(HealthSteps.LineAt(line, 75, steps, health)!.Texts, Is.EqualTo(new[] { "larger", "ouch" }));
+        Assert.That(HealthSteps.LineAt(line, 50, steps, health)!.Texts, Is.EqualTo(new[] { "even larger", "ouch" }));
+        Assert.That(HealthSteps.LineAt(line, 25, steps, health), Is.Null);
+    }
 }
