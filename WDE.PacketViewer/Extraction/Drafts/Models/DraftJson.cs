@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -26,6 +27,12 @@ public static class DraftJson
     public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("Nothing to read");
 
     public static T Read<T>(JsonElement json) => json.Deserialize<T>(Options) ?? throw new JsonException("Nothing to read");
+}
+
+public static class ScriptNames
+{
+    /// <returns>null = nothing here writes it, so it has no name</returns>
+    public static string? Of<T>(T id) where T : struct, Enum => Enum.GetName(id);
 }
 
 /// <summary>The MCP tools of the script editors.</summary>

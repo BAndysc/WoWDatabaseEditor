@@ -206,7 +206,7 @@ public class CreatureScriptMergerTests
         Assert.That(joined, Has.Count.EqualTo(1));
         var merged = await composer.Merge(Entry, joined, new MergePlan([new TakenEvent(0, 1, []), new TakenEvent(1, null, [])], []));
         Assert.That(merged.Single().ToJson()["script"]!["events"]!.ToJsonString(),
-            Is.EqualTo("""[{"id":0,"conditions":[{"type":5}],"actions":[{"id":11}]},{"id":6},{"id":2}]"""));
+            Is.EqualTo("""[{"id":0,"conditions":[{"type":5}],"actions":[{"id":11}]},{"id":6},{"id":2,"name":"Health"}]"""));
     }
 
     /// <summary>The spell of the script can be right in normal dungeons.</summary>

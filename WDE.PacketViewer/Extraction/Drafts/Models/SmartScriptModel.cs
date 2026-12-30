@@ -221,6 +221,9 @@ public enum SmartSummonType
 
 public sealed record SmartTarget(SmartTargetType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
 {
+    /// <summary>For the reader: the tools take the id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name => ScriptNames.Of(Id);
     public double? X { get; init; }
     public double? Y { get; init; }
     public double? Z { get; init; }
@@ -299,9 +302,9 @@ public readonly record struct SmartActor(uint Entry, uint? Spawn = null, bool Is
 
 public sealed record SmartAction(SmartActionType Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
 {
-    /// <summary>Only when it is read.</summary>
+    /// <summary>For the reader: the tools take the id.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Name { get; init; }
+    public string? Name { get => field ?? ScriptNames.Of(Id); init; }
     public SmartTarget? Source { get; init; }
     public SmartTarget? Target { get; init; }
 }
@@ -309,6 +312,9 @@ public sealed record SmartAction(SmartActionType Id, [property: JsonIgnore(Condi
 public sealed record SmartEvent
 {
     public required SmartEventType Id { get; init; }
+    /// <summary>For the reader: the tools take the id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name => ScriptNames.Of(Id);
     public int? Chance { get; init; }
     public SmartEventFlags? Flags { get; init; }
     public long? Phases { get; init; }

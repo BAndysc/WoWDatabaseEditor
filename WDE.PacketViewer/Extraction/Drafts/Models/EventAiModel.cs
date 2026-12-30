@@ -152,9 +152,9 @@ public sealed record EventAiReference(long EntryOrGuid);
 public sealed record EventAiAction(EventAiActionType Id, [property: JsonConverter(typeof(ScriptParametersConverter.Indexed)),
     JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] ScriptParameters Params = default)
 {
-    /// <summary>Only when it is read.</summary>
+    /// <summary>For the reader: the tools take the id.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Name { get; init; }
+    public string? Name { get => field ?? ScriptNames.Of(Id); init; }
 }
 
 public sealed record EventAiEvent
@@ -163,6 +163,9 @@ public sealed record EventAiEvent
     public const int Always = 100;
 
     public required EventAiEventType Id { get; init; }
+    /// <summary>For the reader: the tools take the id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name => ScriptNames.Of(Id);
     public int? Chance { get; init; }
     public EventAiEventFlags? Flags { get; init; }
     /// <summary>The phases it does not happen in.</summary>
