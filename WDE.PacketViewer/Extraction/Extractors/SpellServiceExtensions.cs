@@ -145,6 +145,9 @@ internal static class SpellServiceExtensions
     public static bool IsEndlessAura(this IDbcSpellService spells, uint spell) => spells.Exists(spell) &&
         spells.GetSpellDuration(spell) == TimeSpan.MaxValue && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura);
 
+    /// <summary>It gives an aura which stays, a passive one has no duration at all.</summary>
+    public static bool HasAuraWithoutEnd(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && !spells.HasEnd(spell) && spells.HasEffect(spell, e => e == SpellEffectType.ApplyAura);
+
     /// <summary>It does nothing else than that: cast again while the aura is there, nothing changes.</summary>
     public static bool IsOnlyEndlessAura(this IDbcSpellService spells, uint spell) => spells.IsEndlessAura(spell) && !spells.IsChannel(spell) &&
         !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.ApplyAura));

@@ -49,7 +49,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        var castAtSpawn = context.CombatRecordsOf(observer, token).ToDictionary(r => r.Entry, r => r.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Aura).ToList());
+        var castAtSpawn = context.CombatRecordsOf(observer, token).ToDictionary(r => r.Entry, r => r.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Aura).Concat(r.AurasOfEachSpawn(spells)).ToList());
         foreach (var ofEntry in context.Creatures.GroupBy(c => c.Entry))
         {
             token.ThrowIfCancellationRequested();
@@ -136,7 +136,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
     /// <returns>null = there are none</returns>
     private string? NoteOf(IReadOnlyList<SpawnSpell> castAlways) => castAlways.Count == 0 ? null
-        : $"Cast on itself each time when it spawned ({castAlways.Max(a => a.Times)} times), and never ends: {string.Join(", ", castAlways.Select(a => spells.Named(a.Spell)))}";
+        : $"It gets it each time when it spawns ({castAlways.Max(a => a.Times)} times), and never ends: {string.Join(", ", castAlways.Select(a => spells.Named(a.Spell)))}";
 
     /// <summary>Nothing but the auras is common to the creatures of the entry, or they were only seen when they spawned.</summary>
     private SniffCandidate OfSpawns(List<SniffedObject> units, IBaseCreatureAddon? template, IReadOnlyList<SpawnSpell> auras)

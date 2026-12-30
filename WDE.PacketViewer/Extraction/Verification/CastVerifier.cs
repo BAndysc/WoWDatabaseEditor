@@ -13,7 +13,7 @@ namespace WDE.PacketViewer.Extraction.Verification;
 internal sealed class CastVerifier(CreatureComparison comparison)
 {
     private const int Always = CombatSpell.Always;
-    internal const int EnoughSpawns = 3;
+    internal const int EnoughSpawns = CombatRecord.EnoughSpawns;
     /// <summary>With more deaths a script which always casts can't be right when only some deaths have it.</summary>
     private const int EnoughDeaths = 5;
     /// <summary>From the aggro to the death by one hit.</summary>

@@ -69,9 +69,8 @@ public static class CreatureVerifier
         known.UnionWith(script.CastsOfOthers.Keys);
 
         // the cast itself is not in the sniff when nobody saw the creature yet
-        foreach (var aura in fights.SpawnAuras.Spells.Where(s => !known.Contains(s) && !fights.AllCasts.Contains(s) && spells.Exists(s) && !spells.IsBoarding(s)))
-            if (fights.SpawnAuras.Of(aura) is { } applied && fights.Spawns >= CastVerifier.EnoughSpawns && applied.Count >= fights.Spawns)
-                comparison.AddNote($"It has {spells.Named(aura)} each time when it spawns ({fights.Spawns} times, packet {applied[0]}), and neither the script nor creature_template_addon gives it");
+        foreach (var aura in fights.AurasOfEachSpawn(spells).Where(a => !known.Contains(a.Spell)))
+            comparison.AddNote($"It has {spells.Named(aura.Spell)} each time when it spawns ({aura.Times} times, packet {fights.SpawnAuras.Of(aura.Spell)![0]}), and neither the script nor creature_template_addon gives it");
 
         var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
         // nothing of a scene: whenever it is gone they do it again

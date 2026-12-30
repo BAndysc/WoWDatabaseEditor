@@ -345,7 +345,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
         record.Auras.Add(aura);
         if (e.Target != null && e.Target != e.Guid)
             return;
-        if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs)
+        // (some come with two packets)
+        if (e.TimeMs - unit.SpawnedAt <= AtSpawnMs && unit.AurasOfSpawn.Add((aura, unit.SpawnedAt)))
             record.SpawnAuras.Add(aura, e.Packet);
         if (e.DurationMs != null)
             return;

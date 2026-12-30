@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
@@ -73,6 +74,11 @@ public sealed class CombatRecord
     public HashSet<uint> Auras { get; } = new();
     /// <summary>The ones which it got in the moment of its spawn, and of nobody else. (its cast is not in the sniff: nobody saw the creature yet)</summary>
     public SpellPackets SpawnAuras { get; } = new();
+    /// <summary>The ones without an end which it had each time when it spawned, and no cast tells it.</summary>
+    public IEnumerable<SpawnSpell> AurasOfEachSpawn(IDbcSpellService spells) => Spawns < EnoughSpawns ? [] : SpawnAuras.Spells
+        .Where(s => SpawnAuras.Of(s)!.Count >= Spawns && !AllCasts.Contains(s) && spells.HasAuraWithoutEnd(s) && !spells.IsBoarding(s)).Select(s => new SpawnSpell(s, Spawns, SpawnSpellKind.Aura));
+    /// <summary>With fewer it can be by chance.</summary>
+    internal const int EnoughSpawns = 3;
     public List<Surrender> Surrenders { get; } = new();
     /// <summary>What nothing here compares nor drafts: the scene tools do. null = it never gives up.</summary>
     public string? SurrenderNote => Surrenders is [var first, ..] && Surrenders.MinBy(s => s.Yards ?? float.MaxValue) is var closest

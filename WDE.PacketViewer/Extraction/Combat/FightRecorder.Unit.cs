@@ -43,6 +43,8 @@ internal sealed partial class FightRecorder
         public AurasUntilFight.Pending Auras { get; } = new();
         /// <summary>When it got the auras without an end in the current fight, by the spell.</summary>
         public Dictionary<uint, long> AurasOfFight { get; } = new();
+        /// <summary>The ones which came with a spawn, and the time of that.</summary>
+        public HashSet<(uint Aura, long? SpawnedAt)> AurasOfSpawn { get; } = new();
         /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
         /// <summary>When something else made it cast in the current fight the last time, by the spell.</summary>

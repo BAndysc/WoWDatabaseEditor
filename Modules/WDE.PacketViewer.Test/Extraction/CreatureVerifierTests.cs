@@ -365,6 +365,9 @@ public class CreatureVerifierTests
     [TestCase(5, true, 0, Description = "the script gives it")]
     public void AnAuraOfEachSpawnNeedsAScript(int spawnsWithIt, bool isScripted, int notes)
     {
+        spells.GetSpellDuration(Bolt).Returns(System.TimeSpan.MaxValue);
+        spells.GetSpellEffectsCount(Bolt).Returns(1);
+        spells.GetSpellEffectType(Bolt, 0).Returns(SpellEffectType.ApplyAura);
         fights.Spawns = 5;
         for (int i = 0; i < spawnsWithIt; ++i)
             fights.SpawnAuras.Add(Bolt, i);
