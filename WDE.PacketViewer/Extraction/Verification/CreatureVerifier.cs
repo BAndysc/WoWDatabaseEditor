@@ -15,9 +15,15 @@ public static class CreatureVerifier
     private const int ShownCasts = 6;
     private const int ShownLines = 3;
 
-    public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells, EmoteNames emotes)
+    /// <param name="script">of the creature</param>
+    /// <param name="fights">of the sniffs</param>
+    /// <param name="ambient">what it did outside of fights, null = nothing</param>
+    /// <param name="spells">of the client of the core</param>
+    /// <param name="emotes">for the names</param>
+    /// <param name="hasNewerClient">a sniff is of a later expansion than the core</param>
+    public static CreatureVerification Verify(ScriptedCreature script, CombatRecord fights, AmbientRecord? ambient, IDbcSpellService spells, EmoteNames emotes, bool hasNewerClient = false)
     {
-        var comparison = new CreatureComparison(script.In(fights.Modes), fights, ambient, spells, emotes);
+        var comparison = new CreatureComparison(script.In(fights.Modes), fights, ambient, spells, emotes) { HasNewerClient = hasNewerClient };
         var events = new EventVerifier(comparison);
         events.VerifyDifficulties();
         new CastVerifier(comparison).Verify();

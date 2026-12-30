@@ -58,6 +58,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         // a spell which only triggers something is not observed as an action of its own
         else if (isSpell && fights.AllCasts.TryGet(action.Spell, out var casts))
             VerifyCastsOnly(part, action.Spell, casts);
+        else if (isSpell && comparison.CanBeOfItsTime(action.Spell) && SameNamed(action.Spell) is var (newer, times))
+            part.StandsFor(newer, CreatureComparison.OtherOfNewerClient(spells.Named(newer)), times.Packets);
         else if (isSpell && SameNamed(action.Spell) is var (other, instead))
             part.Differ($"Never cast, but {spells.Named(other)} with the same name was, {instead.Count} times by {instead.Units.Count.Creatures()} with pauses of {TimeRange.Of(instead.Intervals)}: probably that one is meant", instead.Packets);
         else if (isSpell && fights.BegunCasts.TryGet(action.Spell, out var begun))

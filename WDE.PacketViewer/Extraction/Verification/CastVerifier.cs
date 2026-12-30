@@ -303,6 +303,11 @@ internal sealed class CastVerifier(CreatureComparison comparison)
                 part.StandsFor(other, $"Never cast, but {other} with the same name was. That one does nothing without a script of the server: take it only when the server has one", fights.PacketsOf(other));
                 return true;
             }
+            if (comparison.CanBeOfItsTime(cast.Spell))
+            {
+                part.StandsFor(other, CreatureComparison.OtherOfNewerClient(other.ToString()), fights.PacketsOf(other));
+                return true;
+            }
             ReplaceBy(part, cast, other, $"Never cast, but another spell with this name was: {other}");
         }
         else if (fights.CastByPlayer.Contains(cast.Spell))

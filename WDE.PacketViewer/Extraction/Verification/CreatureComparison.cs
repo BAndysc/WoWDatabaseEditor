@@ -19,6 +19,15 @@ internal sealed class CreatureComparison(ScriptedCreature script, CombatRecord f
     public AmbientRecord? Ambient { get; } = ambient;
     public IDbcSpellService Spells { get; } = spells;
     public EmoteNames Emotes { get; } = emotes;
+    /// <summary>A sniff is of a later expansion than the core: creatures can have got other spells in between.</summary>
+    public bool HasNewerClient { get; init; }
+
+    /// <summary>Another spell with the same name was seen, but the one of the script can be the right one of the time of the core.</summary>
+    public bool CanBeOfItsTime(uint spell) => HasNewerClient && Spells.Exists(spell);
+
+    public static string OtherOfNewerClient(string seen) =>
+        $"Never cast, but {seen} with the same name was. The client of the sniff is newer than the core, and later expansions gave creatures other spells: compare both (damage, level) before you replace it";
+
     public IReadOnlyList<ScriptCheck> Checks => checks;
     public IReadOnlyList<MissingInScript> Missing => missing;
 

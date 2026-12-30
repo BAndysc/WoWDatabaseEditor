@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
@@ -20,12 +21,14 @@ public sealed class CreatureChecker
     private readonly IDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly EmoteNames emotes;
+    private readonly bool hasNewerClient;
     /// <summary>By the ones of the other difficulties.</summary>
     private readonly IReadOnlyDictionary<uint, uint> normalSpells;
 
     private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader,
-        IDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IReadOnlyDictionary<uint, uint> normalSpells, ScriptsOfOthers others)
+        IDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IReadOnlyDictionary<uint, uint> normalSpells, ScriptsOfOthers others, bool hasNewerClient)
     {
+        this.hasNewerClient = hasNewerClient;
         this.others = others;
         this.normalSpells = normalSpells;
         this.fights = fights;
@@ -37,7 +40,7 @@ public sealed class CreatureChecker
     }
 
     public static Task<CreatureChecker> Create(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry, ICachedDatabaseProvider database,
-        IDbcSpellService spells, EmoteNames emotes, ISniffScriptReader reader, ISniffScriptUsageProvider? scriptUsage, CancellationToken token) =>
+        IDbcSpellService spells, EmoteNames emotes, ISniffScriptReader reader, ISniffScriptUsageProvider? scriptUsage, ICurrentCoreVersion core, CancellationToken token) =>
         Task.Run(async () =>
         {
             var fights = new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry);
@@ -45,7 +48,8 @@ public sealed class CreatureChecker
             await CoreSpellScripts.TakeOut(ambient, database);
             return new CreatureChecker(fights, ambient.ToDictionary(r => r.Entry), reader, database, spells, emotes,
                 SpellsOfDifficulties.NormalOf([.. spells.SpellDifficulties, .. await database.GetSpellDifficultiesAsync()]),
-                await ScriptsOfOthers.Load(scriptUsage, ambient, fights.Values.SelectMany(r => r.Said.Keys)));
+                await ScriptsOfOthers.Load(scriptUsage, ambient, fights.Values.SelectMany(r => r.Said.Keys)),
+                sniffs.Any(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major).IsNewer));
         }, token);
 
     /// <summary>The ones which fought, spoke or died.</summary>
@@ -83,7 +87,7 @@ public sealed class CreatureChecker
     public ScriptedCreature OfSeenDifficulties(uint entry, ScriptedCreature script) => script.In(fights.GetValueOrDefault(entry)?.Modes);
 
     public CreatureVerification Verify(uint entry, ScriptedCreature script) =>
-        CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells, emotes);
+        CreatureVerifier.Verify(script, fights.GetValueOrDefault(entry) ?? new CombatRecord { Entry = entry }, ambient.GetValueOrDefault(entry), spells, emotes, hasNewerClient);
 
     /// <summary>The scripts of spawns have negative ids.</summary>
     public static long ScriptIdOf(uint entry, uint? spawnGuid) => spawnGuid is { } guid ? -(long)guid : entry;

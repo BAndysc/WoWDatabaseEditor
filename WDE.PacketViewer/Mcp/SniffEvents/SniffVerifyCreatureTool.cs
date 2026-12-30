@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.Common.Services;
@@ -80,11 +81,13 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly ISniffSceneReader? sceneReader;
     private readonly IMcpToolCaller tools;
     private readonly ISniffScriptUsageProvider? scriptUsage;
+    private readonly ICurrentCoreVersion core;
 
     public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index,
         Lazy<IDbcSpellService> spells, EmoteNames emotes, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools, ICurrentCoreVersion core)
     {
+        this.core = core;
         this.tools = tools;
         this.scriptUsage = scriptUsage.FirstOrDefault();
         this.database = database;
@@ -123,7 +126,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
             documents.Add(new SniffDocument(document, await SniffQueryHelpers.Load(documentManager, index, document, token)));
         List<SniffEventCollector> sniffs = [.. documents.Select(d => d.Sniff)];
         await database.WaitForCache();
-        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, emotes, reader, scriptUsage, token);
+        var checker = await CreatureChecker.Create(sniffs, entries is [var single] ? single : null, database, spells.Value, emotes, reader, scriptUsage, core, token);
         var skipped = new List<string>();
         if (entries != null)
         {

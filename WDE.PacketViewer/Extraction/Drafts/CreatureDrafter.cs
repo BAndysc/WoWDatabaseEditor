@@ -70,7 +70,7 @@ public class CreatureDrafter
         var entries = request.Entries;
         var only = entries is { Count: 1 } ? entries.First() : (uint?)null;
         var candidates = await Task.Run(() => extraction.ExtractToMerge(sniffs, Kinds, only, true, token), token);
-        var checker = await CreatureChecker.Create(sniffs, only, database, spells, emotes, reader, scriptUsage, token);
+        var checker = await CreatureChecker.Create(sniffs, only, database, spells, emotes, reader, scriptUsage, core, token);
 
         var summons = new PlayerSummons(sniffs, spells);
         var creatures = new List<CreatureDraft>();

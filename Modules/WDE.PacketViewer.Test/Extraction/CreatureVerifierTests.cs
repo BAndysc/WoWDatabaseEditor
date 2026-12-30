@@ -921,6 +921,21 @@ public class CreatureVerifierTests
         Assert.That((check.Result, check.RightSpell), Is.EqualTo(hasSpellData ? (VerificationResult.Differs, (uint?)Shield) : (VerificationResult.CantTell, null)));
     }
 
+    /// <summary>The Frostbolt of Artruis has another number and a third of the damage in the clients of today.</summary>
+    [TestCase(true, VerificationResult.CantTell)]
+    [TestCase(false, VerificationResult.Differs)]
+    public void ASpellOfTheTimeOfTheCoreStays(bool hasNewerClient, VerificationResult result)
+    {
+        spells.Exists(Arg.Any<uint>()).Returns(true);
+        spells.SpellCount.Returns(2);
+        spells.GetName(Arg.Any<uint>()).Returns("Bolt");
+        Fought(Shield, [3000]);
+        CastsOf(0, Timed(3000, 4000, 10000, 11000));
+        var report = CreatureVerifier.Verify(script, fights, null, spells, emotes, hasNewerClient);
+        Assert.That(report.Checks.Select(c => (c.Result, c.RightSpell)), Is.EqualTo(new[] { (result, (uint?)Shield) }));
+        Assert.That(report.Missing, hasNewerClient ? Is.Empty : Is.Not.Empty);
+    }
+
     /// <summary>6600 is the speed of a racer, 6660 a shot.</summary>
     [TestCase(6660u, true)]
     [TestCase(6606u, true)]
