@@ -10,6 +10,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Extraction.Stories;
+using WDE.PacketViewer.ViewModels;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -46,7 +47,10 @@ public sealed class StoryChapterDto
     public SniffPacketPlace? PacketIn { get; init; }
     [Description("What was seen, also what no candidate has")]
     public IReadOnlyList<string>? Facts { get; init; }
+    [Description("The ones for the scene first, then spawns, looks and loot of who takes part")]
     public IReadOnlyList<StoryPartDto>? Candidates { get; init; }
+    [Description("With includeExisting: the ids of candidates which change nothing, the database has it already")]
+    public IReadOnlyList<string>? AsInDatabase { get; init; }
 }
 
 public sealed record StoryDto(StoryKind Kind, string Name, IReadOnlyList<StoryChapterDto> Chapters);
@@ -68,13 +72,16 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
         var sniffs = await SniffCandidateHelpers.Load(documentManager, index, documents, token);
         var candidates = await SniffCandidateHelpers.Extract(sniffs, service.Value, null, null, input.IncludeExisting, token);
         candidates.RemoveAll(c => c.Confidence < input.MinConfidence);
+        var news = input.IncludeExisting ? (await SniffCandidateHelpers.Extract(sniffs, service.Value, null, null, false, token)).Select(c => c.Id).ToHashSet() : null;
+        bool IsKnown(StoryPart part) => news != null && part.Candidate.Scene == null && !news.Contains(part.Candidate.Id);
         var found = (await stories.Value.Build(sniffs, candidates, token)).Where(s => input.Quest is { } quest ? s.Quest == quest
             : input.Kind is { } kind ? s.Kind == kind : s.Kind is StoryKind.Quest or StoryKind.Scene).ToList();
         return new SniffStoriesOutput(found.Count, [.. found.Skip(input.Offset).Take(input.Limit).Select(s => new StoryDto(s.Kind, s.Name, [.. s.Chapters.Select(c => new StoryChapterDto
         {
             Title = c.Title, Facts = c.Facts.Count > 0 ? c.Facts : null,
             PacketIn = c.At is { Sniff: { } sniff } at ? new SniffPacketPlace { DocumentIndex = documents[sniff], Packet = at.Packet } : null,
-            Candidates = c.Parts.Count > 0 ? [.. c.Parts.Select(p => new StoryPartDto(p.Candidate.Id, p.Candidate.Title, p.Candidate.Confidence, p.Candidate.CreateQuery != null, p.Why.Length > 0 ? p.Why : null)
+            AsInDatabase = c.Parts.Where(IsKnown).Select(p => p.Candidate.Id).ToList() is { Count: > 0 } known ? known : null,
+            Candidates = c.Parts.Where(p => !IsKnown(p)).OrderBy(p => SniffSuggestionCategory.IsOfWorld(p.Candidate.Kind)).ToList() is { Count: > 0 } parts ? [.. parts.Select(p => new StoryPartDto(p.Candidate.Id, p.Candidate.Title, p.Candidate.Confidence, p.Candidate.CreateQuery != null, p.Why.Length > 0 ? p.Why : null)
             {
                 Scene = p.Candidate.Scene is { } scene ? new StorySceneDto(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors) : null
             })] : null

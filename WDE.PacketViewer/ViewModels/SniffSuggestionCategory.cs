@@ -49,6 +49,13 @@ public partial class SniffSuggestionCategory : ObservableBase
         ("coverage", "Without a script", "document_code")
     };
 
+    /// <summary>What is there without any scene: the scripts of a quest don't need it.</summary>
+    private static readonly IReadOnlySet<string> OfWorld = new HashSet<string>
+        { "spawn", "double", "formation", "patrol", "wander", "addon", "equipment", "template", "model", "visibility", "loot", "vendor" };
+
+    /// <summary>A place, a look, loot: it has nothing to do with what is played.</summary>
+    internal static bool IsOfWorld(string kind) => OfWorld.Contains(kind);
+
     /// <summary>The kinds which have a name for people.</summary>
     internal static IEnumerable<string> KnownKinds => Known.Select(k => k.Kind);
 
