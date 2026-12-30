@@ -33,6 +33,22 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(false, 1, Description = "it talks all day")]
+    [TestCase(true, 2, Description = "the scene is played twice")]
+    public void WhoSaysItWithoutTheSceneToo(bool isPlayedTwice, int left)
+    {
+        const string king = "king", mad = "mad";
+        List<SceneStep> steps =
+        [
+            new() { Kind = SceneStepKind.Talk, Entry = 1, Actor = king, Time = 0, Text = "What a party!" }, new() { Kind = SceneStepKind.Talk, Entry = 2, Actor = mad, Time = 2000, Text = "The sky is falling!" }
+        ];
+        List<SniffEvent> events = [new() { Packet = 5, TimeMs = 5000, Type = SniffEventType.Chat, Guid = mad, Entry = 2, Text = "The sky is falling!" }];
+        if (isPlayedTwice)
+            events.Insert(0, new() { Packet = 3, TimeMs = 3000, Type = SniffEventType.Chat, Guid = king, Entry = 1, Text = "What a party!" });
+        SceneChatter.Remove(steps, events, king, From, To);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
     [TestCase(1000, 1, Description = "the fight begins")]
     [TestCase(9000, 3, Description = "nobody fights then")]
     public void TheFlagsOfAFightAreNoSteps(int fightsAt, int left)
