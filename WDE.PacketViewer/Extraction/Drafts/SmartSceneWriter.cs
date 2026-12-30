@@ -225,14 +225,14 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         var work = scene.LastSignal + 1;
         List<SceneStep> answers = [.. all.TakeWhile(s => s != goes), .. all.SkipWhile(s => s != goes).Where(s => s.Kind != SceneStepKind.Move && s.Time == goes.Time)];
         var answer = await new SmartActorWriter(scene, texts, PlayerFor(true), startsAt, []).Write(answers);
-        answer.AddRange([Action(SmartActionType.RemoveTimedEvent, null, [RestEvent]), Action(SmartActionType.SetRun, null, [goes.Runs ? 1 : 0]), SetDataOfItself(work)]);
+        answer.AddRange([new SmartAction(SmartActionType.RemoveTimedEvent, [RestEvent]), Action(SmartActionType.SetRun, null, [goes.Runs ? 1 : 0]), SetDataOfItself(work)]);
         if (SmartActorWriter.NeedsNoList(answer))
             answer.RemoveAt(0);
         events.Add(triggerEvent! with { Actions = answer, Conditions = [.. triggerEvent.Conditions ?? [], SmartCondition.HasAuraItself(rest.Spell).ToJson()] });
 
         var writer = new SmartActorWriter(scene, texts, PlayerFor(false), goes.Time, []) { Runs = goes.Runs };
         events.Add(new SmartEvent { Id = SmartEventType.DataSet, Params = [StartData, work], Actions = await writer.Write([.. all.Except(answers)]) });
-        List<SmartAction> rests = [Action(SmartActionType.Cast, SmartDrafts.Self, [rest.Spell]), Action(SmartActionType.CreateTimedEvent, null, [RestEvent, rest.PauseMs, rest.PauseMs])];
+        List<SmartAction> rests = [Action(SmartActionType.Cast, SmartDrafts.Self, [rest.Spell]), new SmartAction(SmartActionType.CreateTimedEvent, [RestEvent, rest.PauseMs, rest.PauseMs])];
         events.AddRange([
             new SmartEvent { Id = SmartEventType.ReachedHome, Actions = rests }, new SmartEvent { Id = SmartEventType.Respawn, Actions = rests },
             new SmartEvent { Id = SmartEventType.TimedEventTriggered, Params = [RestEvent], Actions = [Action(SmartActionType.SetRun, null, [0]), SetDataOfItself(work)] }]);

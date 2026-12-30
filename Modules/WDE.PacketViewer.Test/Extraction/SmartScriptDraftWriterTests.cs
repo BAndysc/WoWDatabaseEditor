@@ -335,6 +335,8 @@ public class SmartScriptDraftWriterTests
         }));
         var condition = Json(drafts[^1]).SelectToken("script.events[0].conditions[0]")!;
         Assert.That(((int)condition["type"]!, (int)condition["target"]!, (int)condition["value1"]!), Is.EqualTo((1, 1, 17743)));
+        var timers = Json(drafts[^1]).SelectTokens("script.events[*].actions[*]").Where(a => (SmartActionType)(int)a["id"]! is SmartActionType.CreateTimedEvent or SmartActionType.RemoveTimedEvent).ToList();
+        Assert.That(timers.Select(a => a["source"]), Has.Exactly(3).Null, "nobody does them, and the script tool refuses a source");
 
         var scene = (await new SmartScriptSceneReader(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), new WrathSmartScriptDialect())
             .Read(new SceneScripts(null, null, ScriptDrafts.Of(drafts)), new SceneContent(1, [1], []) { Steps = steps })).First(s => s.Name.EndsWith("event 0"));
