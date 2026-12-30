@@ -100,6 +100,9 @@ public sealed class ReplayNames
 
     public string OfTextEmote(uint textEmote) => replay.TextEmoteNames.GetValueOrDefault(textEmote) ?? "Emote " + textEmote;
 
+    /// <summary>With its number</summary>
+    public string OfSound(uint sound) => replay.SoundNames.TryGetValue(sound, out var name) ? $"{name} ({sound})" : sound.ToString();
+
     public string OfLoot(SniffLootItem item) =>
         replay.LootNames.GetValueOrDefault((item.Item, item.IsCurrency)) ?? (item.IsCurrency ? "currency" : "item");
 }

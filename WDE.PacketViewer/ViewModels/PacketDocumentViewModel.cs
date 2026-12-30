@@ -956,6 +956,9 @@ namespace WDE.PacketViewer.ViewModels
                             backgroundResults.Clear();
                         });
                     }
+                    // one replay of a sniff at a time: two of them would be drawn over each other
+                    if (background is ISniffReplayResult)
+                        OpenReplay?.Dispose();
                     backgroundResults.Add(background);
                     background.Disposed += () => backgroundResults.Remove(background);
                     background.Show();
@@ -1336,10 +1339,8 @@ namespace WDE.PacketViewer.ViewModels
                 return;
             var old = OpenReplay;
             await QuickRunProcessor.ExecuteAsync(replayProcessor);
-            if (OpenReplay is not { } replay || replay == old)
-                return;
-            old?.Dispose();
-            replay.ShowMoment(time, null);
+            if (OpenReplay is { } replay && replay != old)
+                replay.ShowMoment(time, null);
         }
 
         /// <summary>"Find related packets" without any question: the filter which is there is replaced.</summary>

@@ -16,7 +16,7 @@ public enum ReplayChatAction
 /// <summary>What the user wants with a line of the chat window</summary>
 public readonly record struct ReplayChatRequest(ReplayChatAction Action, JournalLine Line);
 
-/// <summary>Everything that was said, what the player did and, when asked for, which spells creatures cast. Each line is a
+/// <summary>Everything that was said, what the player did, sounds and scenes and, when asked for, which spells creatures cast. Each line is a
 /// link to its moment. What is said later than the time of the replay is grey.</summary>
 public sealed class ReplayChatWindow
 {
@@ -45,6 +45,7 @@ public sealed class ReplayChatWindow
     private bool isOutdated = true;
 
     private bool showCasts;
+    private bool showWorldStates;
     private bool showLater;
     private string filter = "";
 
@@ -66,6 +67,7 @@ public sealed class ReplayChatWindow
 
     private bool IsShown(int line) =>
         (showCasts || journal[line].Kind != JournalLineKind.Cast) &&
+        (showWorldStates || journal[line].Kind != JournalLineKind.WorldState) &&
         (filter.Length == 0 || journal.GetText(line).Contains(filter, StringComparison.OrdinalIgnoreCase));
 
     private float HeightOf(int line) => ImGui.CalcTextSize(journal.GetText(line), false, layoutWidth).Y + ImGui.GetStyle().ItemSpacing.Y;
@@ -115,6 +117,10 @@ public sealed class ReplayChatWindow
         isOutdated |= ImGui.Checkbox("Casts"u8, ref showCasts);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Spells which creatures cast too"u8);
+        ImGui.SameLine();
+        isOutdated |= ImGui.Checkbox("States"u8, ref showWorldStates);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Changes of world states too"u8);
         ImGui.SameLine();
         isOutdated |= ImGui.Checkbox("Later"u8, ref showLater);
         if (ImGui.IsItemHovered())

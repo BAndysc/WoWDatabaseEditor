@@ -14,7 +14,11 @@ public enum JournalLineKind
     /// <summary>What the player did, or got</summary>
     Player,
     /// <summary>A creature starts to cast</summary>
-    Cast
+    Cast,
+    /// <summary>A sound, a scene, an area trigger of the player</summary>
+    World,
+    /// <summary>A world state changes: there can be very many of them, e.g. the clock of a battle</summary>
+    WorldState
 }
 
 /// <summary>A thing which happened in the sniff, told in one line.</summary>
@@ -26,8 +30,10 @@ public enum JournalLineKind
 /// <param name="Color">of the text</param>
 public readonly record struct JournalLine(long Time, int Packet, JournalLineKind Kind, UniversalGuid Actor, uint Spell, Vector4 Color)
 {
-    // what the text is made of: a text, an update of the player, or a cast, by the kind
+    // what the text is made of: a text, an update of the player, a cast, or an event of the world, by the kind
     internal int Source { get; init; }
+    // of what is said, 0 = no voice
+    internal uint Voice { get; init; }
 }
 
 /// <summary>Everything that was said, what the player did and which spells creatures cast, of the whole sniff in the order
@@ -38,6 +44,7 @@ public sealed class ReplayJournal
     private static readonly Vector4 QuestColor = new(1, 0.85f, 0.3f, 1);
     private static readonly Vector4 LootColor = new(0.6f, 0.9f, 0.55f, 1);
     private static readonly Vector4 ExperienceColor = new(0.72f, 0.6f, 1, 1);
+    private static readonly Vector4 WorldColor = new(0.55f, 0.85f, 0.8f, 1);
     private static readonly Vector4 PlayerColor = new(0.85f, 0.85f, 0.88f, 1);
 
     private readonly SniffReplay replay;
@@ -45,17 +52,22 @@ public sealed class ReplayJournal
     private readonly List<JournalLine> lines = new();
     private readonly string?[] texts;
 
+    // the server sends the voice of a line right after or before the line
+    private const long VoiceMs = 100;
+
     public ReplayJournal(SniffReplay replay, ReplayNames names)
     {
         this.replay = replay;
         this.names = names;
+        var voices = AddWorldEvents();
         foreach (var (guid, obj) in replay.AllObjects)
         {
             for (int i = 0; i < obj.Chats.Count; ++i)
             {
                 var (time, message) = obj.Chats.GetEntry(i);
                 if (!message.IsEmpty)
-                    lines.Add(new JournalLine(time, message.PacketId, JournalLineKind.Speech, guid, 0, message.TextType.GetTextColor()) { Source = i });
+                    lines.Add(new JournalLine(time, message.PacketId, JournalLineKind.Speech, guid, 0, message.TextType.GetTextColor())
+                        { Source = i, Voice = voices.GetValueOrDefault((guid, i)) });
             }
         }
         for (int i = 0; i < replay.PlayerUpdates.Count; ++i)
@@ -73,6 +85,30 @@ public sealed class ReplayJournal
         }
         lines.Sort(static (a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Packet.CompareTo(b.Packet));
         texts = new string?[lines.Count];
+    }
+
+    /// <summary>Lines for all but the voices, which belong to what is said: by who says it and which of their texts it is</summary>
+    private Dictionary<(UniversalGuid Speaker, int Text), uint> AddWorldEvents()
+    {
+        var voices = new Dictionary<(UniversalGuid, int), uint>();
+        for (int i = 0; i < replay.WorldEvents.Count; ++i)
+        {
+            var (time, worldEvent) = replay.WorldEvents.GetEntry(i);
+            if (worldEvent.Kind == SniffWorldEventKind.Sound && replay.AllObjects.TryGetValue(worldEvent.Source, out var speaker) &&
+                FindText(speaker, time) is var text and >= 0)
+                voices[(worldEvent.Source, text)] = worldEvent.Id;
+            else
+                lines.Add(new JournalLine(time, worldEvent.Packet, worldEvent.Kind == SniffWorldEventKind.WorldState ? JournalLineKind.WorldState : JournalLineKind.World,
+                    worldEvent.Source, 0, WorldColor) { Source = i });
+        }
+        return voices;
+    }
+
+    // what they say at a time, -1 = nothing
+    private static int FindText(SniffObject speaker, long time)
+    {
+        int last = speaker.Chats.GetIndexAt(time + VoiceMs);
+        return last >= 0 && speaker.Chats.GetEntry(last) is var (said, message) && !message.IsEmpty && time - said <= VoiceMs ? last : -1;
     }
 
     public int Count => lines.Count;
@@ -99,9 +135,13 @@ public sealed class ReplayJournal
                 var message = replay.AllObjects[line.Actor].Chats.GetEntry(line.Source).Value;
                 var text = Fill(in message, line.Actor, line.Time);
                 // the text of an emote has the name in it
+                if (line.Voice != 0)
+                    text += $" [sound {names.OfSound(line.Voice)}]";
                 return message.TextType is CreatureTextType.Emote or CreatureTextType.BossEmote ? text : $"{names.WithEntry(line.Actor)}: {text}";
             case JournalLineKind.Cast:
                 return $"{names.WithEntry(line.Actor)} casts {names.OfSpell(line.Spell)} ({line.Spell})";
+            case JournalLineKind.World or JournalLineKind.WorldState:
+                return Describe(replay.WorldEvents.GetEntry(line.Source).Value);
             default:
                 return Describe(line.Time, replay.PlayerUpdates.GetEntry(line.Source).Value);
         }
@@ -139,6 +179,22 @@ public sealed class ReplayJournal
         PlayerUpdateKind.ExperienceGained => update.GameObject.IsEmpty() ? $"{update.Amount} experience" : $"{update.Amount} experience for {names.WithEntry(update.GameObject)}",
         PlayerUpdateKind.LevelGained => $"Reached level {update.Amount}",
         PlayerUpdateKind.TextEmote => update.GameObject.IsEmpty() ? $"Emote: {names.OfTextEmote(update.TextEmoteId)}" : $"Emote: {names.OfTextEmote(update.TextEmoteId)} at {names.WithEntry(update.GameObject)}",
+        _ => ""
+    };
+
+    private string Describe(in SniffWorldEvent worldEvent) => worldEvent.Kind switch
+    {
+        SniffWorldEventKind.Sound when !worldEvent.Source.IsEmpty() => $"Sound {names.OfSound(worldEvent.Id)} of {names.WithEntry(worldEvent.Source)}",
+        SniffWorldEventKind.Sound => $"Sound {names.OfSound(worldEvent.Id)}",
+        SniffWorldEventKind.Music => $"Music {names.OfSound(worldEvent.Id)}",
+        SniffWorldEventKind.WorldState => $"World state {worldEvent.Id} = {worldEvent.Value}",
+        SniffWorldEventKind.AreaTriggerEntered => $"Entered area trigger {worldEvent.Id}",
+        SniffWorldEventKind.AreaTriggerLeft => $"Left area trigger {worldEvent.Id}",
+        SniffWorldEventKind.SceneStarted => worldEvent.Id != 0 ? $"Scene {worldEvent.Id} starts" : $"Scene of the package {worldEvent.Value} starts",
+        SniffWorldEventKind.SceneTrigger => $"Scene {worldEvent.Id} tells: {worldEvent.Text}",
+        SniffWorldEventKind.SceneEnded => $"Scene {worldEvent.Id} ends",
+        SniffWorldEventKind.Movie => $"Movie {worldEvent.Id}",
+        SniffWorldEventKind.Cinematic => $"Cinematic {worldEvent.Id}",
         _ => ""
     };
 

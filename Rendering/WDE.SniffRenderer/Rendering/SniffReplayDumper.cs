@@ -53,6 +53,14 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
         }
     }
 
+    private void FindSoundNames(SniffReplay replay)
+    {
+        for (int i = 0; i < replay.WorldEvents.Count; ++i)
+            if (replay.WorldEvents.GetEntry(i).Value is { Kind: SniffWorldEventKind.Sound or SniffWorldEventKind.Music, Id: var sound } &&
+                !replay.SoundNames.ContainsKey(sound) && FindName("SoundParameter", sound) is { } name)
+                replay.SoundNames[sound] = name;
+    }
+
     private void FindLootName(SniffReplay replay, int item, bool isCurrency)
     {
         if (FindName(isCurrency ? "CurrencyTypeParameter" : "ItemParameter", item) is { } name)
@@ -72,6 +80,7 @@ public class SniffReplayDumper : SniffReplayBuilder, IPacketDocumentDumper, IUnf
         var reply = BuildReplay(guid => filter?.ExcludedEntries?.Contains(guid.Entry) == true || filter?.ExcludedGuids?.Contains(guid) == true,
             filter?.ShowsOnlySome() == true ? guid => filter.IncludedEntries?.Contains(guid.Entry) == true || filter.IncludedGuids?.Contains(guid) == true : null);
         FindNames(reply);
+        FindSoundNames(reply);
         return Task.FromResult<IDocument>(containerProvider.Resolve<FakeSniffDocumentViewModel>((typeof(SniffReplay), reply), (typeof(PacketDocumentViewModel), packetDocumentViewModel)));
     }
 }

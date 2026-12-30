@@ -218,7 +218,14 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         PacketHolder.KindOneofCase.ItemPushResult or
         PacketHolder.KindOneofCase.ExperienceGain or
         PacketHolder.KindOneofCase.LevelUp or
-        PacketHolder.KindOneofCase.ClientTextEmote;
+        PacketHolder.KindOneofCase.ClientTextEmote or
+        PacketHolder.KindOneofCase.PlaySound or
+        PacketHolder.KindOneofCase.PlayObjectSound or
+        PacketHolder.KindOneofCase.PlayMusic or
+        PacketHolder.KindOneofCase.ClientAreaTrigger or
+        PacketHolder.KindOneofCase.UpdateWorldState or
+        PacketHolder.KindOneofCase.Scene or
+        PacketHolder.KindOneofCase.TriggerMovie;
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientMove packet)
     {
@@ -729,7 +736,10 @@ public class SniffReplayBuilder : PacketProcessor<bool>
         if (values.TryGetInt(UpdateFields.UnitNpcFlags, out var npcFlags))
             obj.NpcFlags.Add(time, (GameDefines.NpcFlags)(uint)npcFlags);
         if (values.TryGetInt(UpdateFields.UnitFlags2, out var unitFlags2))
+        {
             obj.FeignsDeath.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.FeignDeath) != 0);
+            obj.HidesBody.Add(time, (unitFlags2 & (long)GameDefines.UnitFlags2.HideBody) != 0);
+        }
         if (values.TryGetChannelSpell(out var channelSpell))
             obj.ChannelSpell.Add(time, channelSpell);
         UpdateChannel(time, unitGuid, obj, values);
@@ -1538,6 +1548,64 @@ public class SniffReplayBuilder : PacketProcessor<bool>
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
         reply.PlayerUpdates.AddEvent(time, PlayerUpdate.TextEmote(basePacket.Number, (uint)packet.TextEmote, packet.Target));
+        return base.Process(in basePacket, in packet);
+    }
+
+    private void AddWorldEvent(ref readonly PacketBase basePacket, SniffWorldEventKind kind, uint id, int value = 0, UniversalGuid source = default, string? text = null)
+    {
+        var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
+        reply.WorldEvents.AddEvent(time, new SniffWorldEvent(basePacket.Number, kind, id, value, source, text));
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySound packet)
+    {
+        AddWorldEvent(in basePacket, SniffWorldEventKind.Sound, packet.Sound, source: packet.Source);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayObjectSound packet)
+    {
+        AddWorldEvent(in basePacket, SniffWorldEventKind.Sound, packet.Sound, source: packet.Source);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayMusic packet)
+    {
+        AddWorldEvent(in basePacket, SniffWorldEventKind.Music, packet.Music);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientAreaTrigger packet)
+    {
+        AddWorldEvent(in basePacket, packet.Enter ? SniffWorldEventKind.AreaTriggerEntered : SniffWorldEventKind.AreaTriggerLeft, packet.AreaTrigger);
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketUpdateWorldState packet)
+    {
+        AddWorldEvent(in basePacket, SniffWorldEventKind.WorldState, (uint)packet.WorldState.Id, packet.WorldState.Value);
+        return base.Process(in basePacket, in packet);
+    }
+
+    // the scenes which play, by their instance: what they tell later has only that
+    private readonly Dictionary<uint, uint> sceneInstances = new();
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketScene packet)
+    {
+        if (packet.Event == SceneEvent.ScenePlay)
+            sceneInstances[packet.InstanceId] = packet.SceneId;
+        AddWorldEvent(in basePacket, packet.Event switch
+        {
+            SceneEvent.ScenePlay => SniffWorldEventKind.SceneStarted,
+            SceneEvent.SceneTrigger => SniffWorldEventKind.SceneTrigger,
+            _ => SniffWorldEventKind.SceneEnded
+        }, sceneInstances.GetValueOrDefault(packet.InstanceId, packet.SceneId), (int)packet.ScriptPackageId, text: packet.Trigger.ToString());
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketTriggerMovie packet)
+    {
+        AddWorldEvent(in basePacket, packet.IsCinematic ? SniffWorldEventKind.Cinematic : SniffWorldEventKind.Movie, packet.Id);
         return base.Process(in basePacket, in packet);
     }
 

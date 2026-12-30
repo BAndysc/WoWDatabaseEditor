@@ -57,6 +57,8 @@ public class SniffReplay
         return (int)(now < 0 ? now + MinutesInDay : now);
     }
     public TimedValue<PlayerUpdate> PlayerUpdates { get; } = new();
+    /// <summary>Sounds, world states, scenes...</summary>
+    public TimedValue<SniffWorldEvent> WorldEvents { get; } = new();
     public TimedValue<SmallList<uint>> PlayerAuras { get; } = new();
     // every spell cast of the sniff, ordered by start time
     public List<SniffSpellCast> SpellCasts { get; set; } = new();
@@ -94,6 +96,8 @@ public class SniffReplay
     public Dictionary<(int Item, bool IsCurrency), string> LootNames { get; } = new();
     /// <summary>Names of what the player did with a text emote (wave, bow...). Filled as the ones of the loot</summary>
     public Dictionary<uint, string> TextEmoteNames { get; } = new();
+    /// <summary>Names of the sounds which were played. Filled as the ones of the loot</summary>
+    public Dictionary<uint, string> SoundNames { get; } = new();
 
     // per-guid movement history from the shared WaypointsProcessor (the same segmentation the 2D
     // "sniff paths" exporter uses: combat-filtered Paths -> Segments -> exact spline points + waits).
