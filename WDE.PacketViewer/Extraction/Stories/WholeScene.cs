@@ -101,7 +101,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
             Title = isOne ? $"{who}: {(lines.Count == 0 ? "goes on its way" : $"{lines.Count} {(lines.Count == 1 ? "line" : "lines")}, \"{SceneText.Shorten(lines[0].Text!)}\"")}"
                 : $"The whole scene: {actors.Count} actors, {who}{(entries.Count > ShownItems.InTitle ? "..." : "")}",
             SniffGuids = actors, Packets = [from, to], Scene = new SniffSceneRange(sniff, from, to, actors),
-            Summary = [.. StoryFacts.Of(events, objects, scene, database, hasLines: false),
+            Summary = [.. StoryFacts.Of(events, objects, scene, database, others, hasLines: false),
                 .. lines.Select(e => $"{TimeSpan.FromMilliseconds(e.TimeMs - scene.Trigger.TimeMs):m\\:ss}  {database.Object(objects[e.Guid!].Entry, false)}: {e.Text}")],
             Notes = [$"What starts it: {title}"]
         };

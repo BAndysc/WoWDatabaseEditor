@@ -14,8 +14,14 @@ internal static class StoryFacts
 
     public static bool IsLongMove(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: >= LongMoveMs };
 
-    /// <summary>Of the first time when the player did it. Without the lines, when the reader gets all of them.</summary>
-    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryDatabase database, bool hasLines = true)
+    /// <summary>Of the first time when the player did it.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="objects">of the sniff</param>
+    /// <param name="scene">what happens</param>
+    /// <param name="database">for the names</param>
+    /// <param name="others">what else the player does: who comes or speaks only after a later step belongs to that one</param>
+    /// <param name="hasLines">false = the reader gets all of them elsewhere</param>
+    public static List<string> Of(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, QuestScene scene, IStoryDatabase database, IReadOnlyList<QuestScene> others, bool hasLines = true)
     {
         var (from, to) = scene.Ranges[0];
         var (come, lines, boards) = (new List<uint>(), new List<SniffEvent>(), new List<string>());
@@ -26,7 +32,7 @@ internal static class StoryFacts
             // the player gets on something: it is no actor
             if (e is { Type: SniffEventType.VehicleEnter, Target: { } vehicle } && scene.Actors.Contains(vehicle) && (e.Guid == null || !scene.Actors.Contains(e.Guid)) && objects.TryGetValue(vehicle, out var ridden))
                 boards.Add(database.Object(ridden.Entry, false));
-            if (e.Guid is not { } guid || e.Entry is not { } entry || !scene.Actors.Contains(guid))
+            if (e.Guid is not { } guid || e.Entry is not { } entry || !scene.Actors.Contains(guid) || others.Any(l => l.Trigger.Packet > scene.Trigger.Packet && l.Trigger.Packet <= e.Packet && l.Ranges[0].To >= e.Packet && l.Actors.Contains(guid)))
                 continue;
             if (e.Type == SniffEventType.Spawn && e.IsOfCreature)
                 come.Add(entry);
@@ -63,7 +69,7 @@ internal static class StoryFacts
         static string Count(List<SniffEvent> some) => $"{some.Count} {(some.Count == 1 ? "line" : "lines")}";
     }
 
-    private static string Join(IEnumerable<string> all)
+    internal static string Join(IEnumerable<string> all)
     {
         var list = all.ToList();
         return string.Join(", ", list.Take(MaxNames)) + (list.Count > MaxNames ? $" and {list.Count - MaxNames} more" : "");

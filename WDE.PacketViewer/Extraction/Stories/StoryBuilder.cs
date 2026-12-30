@@ -13,6 +13,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
     private sealed record Sniff(int Index, IReadOnlyList<SniffEvent> Events, IReadOnlyDictionary<string, SniffObjectInfo> Objects, QuestScenes Scenes)
     {
         public FightTimes Fights { get; } = new(Events);
+        public StepReveals Reveals { get; } = new(Events);
     }
 
     private readonly List<SniffStory> stories = [];
@@ -58,30 +59,42 @@ public sealed class StoryBuilder(IStoryDatabase database)
             if (own.Count > 0)
                 chapters[quest].Add(new StoryChapter("The quest itself", [], own));
         }
+        var revealed = new List<RevealedBy>();
         foreach (var quest in quests)
             foreach (var sniff in sniffs)
                 foreach (var scene in scenes[sniff.Index].Where(s => s.Quest == quest))
                 {
-                    var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, database);
+                    var facts = StoryFacts.Of(sniff.Events, sniff.Objects, scene, database, scenes[sniff.Index]);
+                    var reveals = sniff.Reveals.Of(scene, scenes[sniff.Index]);
+                    if (reveals.Count > 0)
+                        facts.Add($"Come into sight right after it: {StoryFacts.Join(reveals.OrderBy(r => r.Key.IsGameObject).ThenByDescending(r => r.Value).Select(r => $"{database.Object(r.Key.Entry, r.Key.IsGameObject)} ×{r.Value}"))}");
                     var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges, new StartOfChapter(scene.Trigger, starts[sniff.Index]));
                     if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, [.. scenes[sniff.Index].Where(s => s != scene && s.Quest == quest)], TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
+                    if (reveals.Count > 0)
+                        revealed.Add(new RevealedBy(reveals, parts));
                     if (facts.Count > 0 || parts.Count > 0)
                         chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });
                 }
         foreach (var quest in quests)
-        {
             foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) is > 0).Select(e => (s.Index, e))).DistinctBy(t => WantedBy(t.e)))
             {
                 var parts = Take(candidates, c => c.Entry == WantedBy(target) && !IsOfOneSpawn(c) ? "the quest wants it" : null);
                 if (parts.Count > 0)
                     chapters[quest].Add(new StoryChapter($"Objective: {database.Object(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false })}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
             }
+        // (who is wanted by a quest is rather of that one)
+        foreach (var (things, parts) in revealed)
+            parts.AddRange(Take(candidates, c => c is { Scene: null, Entry: { } entry } && !IsOfOneSpawn(c) && things.ContainsKey(new StepReveals.Thing(entry, c.IsGameObject)) ? "players see it only since this step" : null));
+        foreach (var quest in quests)
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
                 stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), chapters[quest]) { Quest = quest });
-        }
     }
+
+    /// <param name="Things">which come into sight with a step</param>
+    /// <param name="Parts">of its chapter</param>
+    private readonly record struct RevealedBy(IReadOnlyDictionary<StepReveals.Thing, int> Things, List<StoryPart> Parts);
 
     /// <summary>What the quest counts. The packet has no victim when a script gives the credit.</summary>
     private static uint? WantedBy(SniffEvent credit) => credit.Entry ?? credit.Id;

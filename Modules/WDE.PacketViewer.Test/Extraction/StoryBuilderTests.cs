@@ -74,6 +74,34 @@ public class StoryBuilderTests
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
     }
 
+    /// <summary>Everybody who is near is an actor of both, but the line comes after the second step.</summary>
+    [Test]
+    public void ALineAfterTheNextStepIsOfThatOne()
+    {
+        var (first, second) = (Add(5000, SniffEventType.PlayerSpellClick, Wagon), Add(50000, SniffEventType.PlayerSpellClick, Wolf));
+        var line = Add(60000, SniffEventType.Chat, Driver, text: "Hold on");
+        Add(61000, SniffEventType.QuestKillCredit, quest: Quest);
+        Scene(first, line, Wagon, Driver);
+        Scene(second, line, Wolf, Driver);
+
+        var chapters = Build(Suggest("vehicle", Wagon), Suggest("vehicle", Wolf)).Single(s => s.Kind == StoryKind.Quest).Chapters;
+        Assert.That(chapters.Select(c => c.Facts.Any(f => f.Contains("Hold on"))), Is.EqualTo(new[] { false, true }));
+    }
+
+    [TestCase(3, true)]
+    [TestCase(1, false, Description = "it can be there by chance")]
+    public void WhatIsSeenOnlySinceTheCreditIsOfTheQuest(int count, bool isOfQuest)
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Add(6000, SniffEventType.QuestKillCredit, quest: Quest);
+        Scene(click, 3, Wagon);
+        for (int i = 0; i < count; ++i)
+            Add(6500, SniffEventType.InRange, Wolf);
+
+        Assert.That(Build(Suggest("vehicle", Wagon), Suggest("ambient", Wolf)).Any(s => s.Kind == StoryKind.Creature), Is.EqualTo(!isOfQuest));
+    }
+
     /// <summary>Who came long before the quest was turned in belongs to what the player did before.</summary>
     [Test]
     public void ASceneBeforeTheTurnInIsOfTheActionWhichBeganIt()
