@@ -516,9 +516,14 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     /// <param name="chosen">one of its packets, null = the best one</param>
     private void GoToPacket(SniffSuggestionRow? row, int? chosen = null)
     {
-        if (!TryFindPacket(row, chosen, out var document, out var packet, out _))
+        if (!TryFindPacket(row, chosen, out var document, out var packet, out var actor))
             return;
-        if (!document.SelectPacket(packet))
+        if (document.SelectPacket(packet))
+        {
+            if (actor is { } shown)
+                document.ShowInSelectedPacket(shown);
+        }
+        else
         {
             // the user would look at something else and not know it
             document.SelectPacketOrPrevious(packet);

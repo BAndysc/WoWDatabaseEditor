@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -7,6 +8,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using AvaloniaEdit;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
@@ -24,11 +26,14 @@ namespace WDE.PacketViewer.Avalonia.Views
         }
 
         private TextEditor editor = null!;
+        private TextEditor preview = null!;
+        private PacketDocumentViewModel? shown;
 
         private void InitializeComponent()
         {
             AvaloniaXamlLoader.Load(this);
             editor = this.GetControl<TextEditor>("TextEditor");
+            preview = this.GetControl<TextEditor>("PacketPreview");
             editor.TextArea.TextEntered += TextAreaOnTextEntered;
 
             editor.Options.AllowScrollBelowDocument = false;
@@ -41,7 +46,31 @@ namespace WDE.PacketViewer.Avalonia.Views
         protected override void OnDataContextChanged(EventArgs e)
         {
             base.OnDataContextChanged(e);
+            if (shown != null)
+                shown.PropertyChanged -= OnPropertyChanged;
+            shown = DataContext as PacketDocumentViewModel;
+            if (shown == null)
+                return;
+            shown.PropertyChanged += OnPropertyChanged;
+            ScrollToShown();
         }
+
+        private void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(PacketDocumentViewModel.ShownOffset))
+                ScrollToShown();
+        }
+
+        /// <summary>Later, when the text has its size.</summary>
+        private void ScrollToShown() => Dispatcher.UIThread.Post(() =>
+        {
+            if (shown?.ShownOffset is not { } offset || offset >= preview.Document.TextLength)
+                return;
+            var line = preview.Document.GetLineByOffset(offset);
+            preview.Select(line.Offset, line.Length);
+            // (in the middle the user would only see one half of what is told about it)
+            preview.ScrollToVerticalOffset(preview.TextArea.TextView.GetVisualTopByDocumentLine(line.LineNumber));
+        }, DispatcherPriority.Background);
 
         private void Handler(object? sender, KeyEventArgs e)
         {

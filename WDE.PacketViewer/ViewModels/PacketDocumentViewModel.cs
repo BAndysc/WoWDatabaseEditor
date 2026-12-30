@@ -199,6 +199,7 @@ namespace WDE.PacketViewer.ViewModels
             
             On(() => SelectedPacket, doc =>
             {
+                ShownOffset = null;
                 if (doc != null)
                     SelectedPacketPreview.FromString(packetStore.GetText(doc));
             });
@@ -669,6 +670,14 @@ namespace WDE.PacketViewer.ViewModels
 
             if (best != null)
                 SelectedPacket = best;
+        }
+
+        /// <summary>The text of the selected packet scrolls to the object: there can be many in one packet.</summary>
+        public void ShowInSelectedPacket(UniversalGuid guid)
+        {
+            ShownOffset = null;
+            if (selectedPacket != null)
+                ShownOffset = PacketTexts.FindObject(packetStore.GetText(selectedPacket), guid.ToHexString());
         }
 
         /// <returns>false when the filter hides it</returns>
@@ -1434,6 +1443,8 @@ namespace WDE.PacketViewer.ViewModels
         [Notify] FastObservableCollection<PacketViewModel> filteredPackets = new();
         [Notify] FastObservableCollection<PacketViewModel> visiblePackets = new();
         [Notify] PacketViewModel? selectedPacket;
+        /// <summary>Where the text of the selected packet tells what the user wants to see, null = nowhere.</summary>
+        [Notify] private int? shownOffset;
         [Notify] float filteringProgress;
         [Notify] private bool filteringInProgress;
         [Notify] private bool loadingInProgress;
