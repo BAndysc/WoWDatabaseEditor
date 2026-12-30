@@ -25,11 +25,11 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         // who is summoned by the scene does not start it
         var starters = scene.Actors.Except(SceneNotes.SummonedBy(steps, scene.Actors, scene.Content.Objects, spells)).ToHashSet();
         // (long before the first line there are other steps)
-        if (SceneTrigger.Closer(SceneTrigger.Find(events, scene.MainActor, starters, firstLine?.TimeMs ?? scene.StartMs), SceneTrigger.Find(events, scene.MainActor, starters, scene.StartMs), scene.MainEntry) is not { } trigger)
+        if (SceneTrigger.Closer(FindBefore(firstLine?.TimeMs ?? scene.StartMs), FindBefore(scene.StartMs), scene.MainEntry) is not { } trigger)
             return null;
         // the player does something all the time: what starts a scene is there in most of the plays
         if (scene.Plays.Count > 1 && !scene.NeedsPlayer &&
-            scene.Plays.Count(p => SceneTrigger.Find(events, scene.MainActor, starters, p.TimeMs)?.Description == trigger.Description) * 2 <= scene.Plays.Count)
+            scene.Plays.Count(p => FindBefore(p.TimeMs)?.Description == trigger.Description) * 2 <= scene.Plays.Count)
             return null;
         if (trigger is { Kind: SceneTriggerKind.Death, Entry: { } dead } && !scene.Actors.Any(a => scene.Content.Objects[a].Entry == dead) && scene.Plays.Count <= 1 && trigger.CountOtherDeaths(events) is > 0 and var otherDeaths)
         {
@@ -37,15 +37,9 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             notes.Add($"{trigger.Description} right before the scene, but {otherDeaths} others of them died without it: rather a coincidence, the draft does not start with it");
             return null;
         }
-        trigger = trigger with { FromMain = DistanceToMain(scene, trigger) };
+        trigger = trigger with { FromMain = DistanceToMain(scene, trigger.Guid, trigger.TimeMs) };
         if (trigger is { FromMain: > FarthestSignal and var yards } && trigger.Entry != scene.MainEntry)
         {
-            if (trigger.Kind == SceneTriggerKind.AreaTrigger)
-            {
-                scene.StartsWithSignal = true;
-                notes.Add($"{trigger.Description} right before the scene, but {yards:0} yards away from {scene.MainEntry}: rather a coincidence, the draft does not start with it");
-                return null;
-            }
             notes.Add(DraftQuestion.Of($"{trigger.Description} {yards:0} yards away from {scene.MainEntry}: no script finds the closest {scene.MainEntry} from there. Start the scene with something closer, or let the script look for its spawn guid"));
         }
         trigger = await WithGiver(trigger, scene.MainEntry);
@@ -85,17 +79,22 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             IsOfSummon = trigger.Entry == scene.MainEntry && scene.Content.Objects[scene.MainActor].IsSummon,
             SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };
+
+        SceneTrigger? FindBefore(long start) => SceneTrigger.Find(events, scene.MainActor, starters, start, e => DistanceToMain(scene, null, e.TimeMs) > FarthestSignal);
     }
 
     /// <summary>In yards. A script does not find a creature which is farther away.</summary>
     private const float FarthestSignal = 200;
 
     /// <summary>The packets of quests and area triggers have no place: it is the one of the player.</summary>
-    private static float? DistanceToMain(DraftedScene scene, SceneTrigger trigger)
+    /// <param name="scene">of the main actor</param>
+    /// <param name="guid">of who does it, null = the player</param>
+    /// <param name="timeMs">of the sniff</param>
+    private static float? DistanceToMain(DraftedScene scene, string? guid, long timeMs)
     {
         var events = scene.Sniff.Events;
-        var at = trigger.Guid is { } guid ? ActorWay.PlaceOf(events, guid, trigger.TimeMs) : null;
-        return (at ?? scene.Sniff.PlayerTrack.PlaceAt(trigger.TimeMs)) is { } from && ActorWay.PlaceOf(events, scene.MainActor, Math.Max(trigger.TimeMs, scene.StartMs)) is { } to
+        var at = guid == null ? null : ActorWay.PlaceOf(events, guid, timeMs);
+        return (at ?? scene.Sniff.PlayerTrack.PlaceAt(timeMs)) is { } from && ActorWay.PlaceOf(events, scene.MainActor, Math.Max(timeMs, scene.StartMs)) is { } to
             ? from.DistanceTo(to) : null;
     }
 

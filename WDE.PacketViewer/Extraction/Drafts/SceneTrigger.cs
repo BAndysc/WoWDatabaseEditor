@@ -122,8 +122,13 @@ public sealed record SceneTrigger
     public bool IsAnsweredAtOnce(IEnumerable<SceneStep> steps, long sceneStart) => Kind == SceneTriggerKind.AreaTrigger &&
         steps.Any(s => (s.TargetsPlayer || s.Kind == SceneStepKind.KillCredit) && sceneStart + s.Time - TimeMs is >= 0 and <= AnswerMs);
 
-    /// <summary>The last thing the player did before the start, or the spawn of the main actor. The events are in the order of time.</summary>
-    public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start)
+    /// <summary>The last thing the player did before the start, or the spawn of the main actor.</summary>
+    /// <param name="events">of the sniff, in the order of time</param>
+    /// <param name="mainActor">the guid</param>
+    /// <param name="actors">all of the scene</param>
+    /// <param name="start">of the scene</param>
+    /// <param name="isFarAway">an area trigger is so far away from the main actor that it can't start anything there</param>
+    public static SceneTrigger? Find(IReadOnlyList<SniffEvent> events, string mainActor, IReadOnlySet<string> actors, long start, Predicate<SniffEvent>? isFarAway = null)
     {
         if (FindSurrender(events, mainActor, start) is { } surrender)
             return surrender;
@@ -140,6 +145,8 @@ public sealed record SceneTrigger
                 killed = e;
             if (IsSpellOfPlayer(e) && e.IsOn(mainActor))
                 hit = e;
+            if (e.Type == SniffEventType.PlayerEnterAreatrigger && isFarAway?.Invoke(e) == true)
+                continue;
             if (Of(e) is not { } found)
             {
                 // it was only opened for what is in it

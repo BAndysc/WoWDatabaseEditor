@@ -369,7 +369,7 @@ public sealed partial class RelatedSceneFinder
             if (!(IsAction && spawn.TimeMs >= start && spawn.TimeMs <= start + TriggerDelay || Triggered(own[k])))
                 return false;
             if (info != null && IsSummon(info))
-                return info.SummonedByPlayer || info is { SummonedBy: null, CreatedBySpell: { } spell } && CastBefore(spell, own[k]);
+                return finder.IsOfOwnPlayer(info) || info is { SummonedBy: null, CreatedBySpell: { } spell } && CastBefore(spell, own[k]);
             // and it does something then
             if (spawn.Position is not { } p || !Near(new Vector3(p[0], p[1], p[2]), spawn.TimeMs, SpawnDistance))
                 return false;
@@ -432,7 +432,7 @@ public sealed partial class RelatedSceneFinder
         private bool SummonedAfter(long time)
         {
             foreach (var actor in Actors)
-                if (finder.objects.TryGetValue(actor, out var info) && info.SummonedByPlayer && IsSummon(info) &&
+                if (finder.objects.TryGetValue(actor, out var info) && finder.IsOfOwnPlayer(info) && IsSummon(info) &&
                     finder.eventsOf.TryGetValue(actor, out var own) && events[own[0]] is { Type: SniffEventType.Spawn } spawn &&
                     spawn.TimeMs >= time && spawn.TimeMs <= time + TriggerDelay)
                     return true;

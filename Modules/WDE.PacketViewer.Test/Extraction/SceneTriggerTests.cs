@@ -34,6 +34,19 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "boss", new HashSet<string>(), 4000)!.Kind, Is.EqualTo(kind));
     }
 
+    /// <summary>The gossip teleports the player into it.</summary>
+    [Test]
+    public void AnAreaTriggerFarAwayStartsNothing()
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { Packet = 1, TimeMs = 1000, Type = SniffEventType.GossipSelect, Id = 11209 },
+            new SniffEvent { Packet = 2, TimeMs = 1100, Type = SniffEventType.PlayerEnterAreatrigger, Id = 9095 }
+        ];
+        Assert.That(SceneTrigger.Find(events, "shin", new HashSet<string>(), 1200)!.Kind, Is.EqualTo(SceneTriggerKind.AreaTrigger));
+        Assert.That(SceneTrigger.Find(events, "shin", new HashSet<string>(), 1200, _ => true)!.Kind, Is.EqualTo(SceneTriggerKind.GossipSelect));
+    }
+
     [TestCase(9f, 0.4f, 1)]
     [TestCase(60f, 12f, 15)]
     [TestCase(9f, null, 1, Description = "the last hit came later")]

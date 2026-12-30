@@ -95,6 +95,17 @@ public class RelatedSceneFinderTests
             Assert.That(Describe(Find(packet)), Is.EqualTo($"{accept}-{last}: general,giver"), $"from packet {packet}");
     }
 
+    [TestCase(Player, true)]
+    [TestCase("rogue", false)]
+    public void TheSummonsOfOtherPlayersAreNotOfTheScene(string summoner, bool isActor)
+    {
+        int accept = Add(1000, SniffEventType.QuestAccept, "giver");
+        Add(1500, SniffEventType.Chat, "giver", "Go!");
+        Summon("soul").SummonedBy = summoner;
+        Add(2000, SniffEventType.Spawn, "soul", at: [1, 0, 0]);
+        Assert.That(Find(accept).Actors.Contains("soul"), Is.EqualTo(isActor));
+    }
+
     /// <summary>The bundle which the player puts down calls the defenders when it goes.</summary>
     [Test]
     public void WhoComesWhenTheObjectOfThePlayerGoesIsOfTheScene()

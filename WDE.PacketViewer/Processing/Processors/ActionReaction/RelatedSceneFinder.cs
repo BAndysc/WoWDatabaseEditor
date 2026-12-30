@@ -262,6 +262,9 @@ public sealed partial class RelatedSceneFinder
 
     private static bool IsSummon(SniffObjectInfo info) => info.Spawned && (info.SummonedBy != null || info.CreatedBySpell != null);
 
+    /// <summary>The player of the sniff summoned it, and not somebody else around.</summary>
+    private bool IsOfOwnPlayer(SniffObjectInfo info) => info.SummonedByPlayer && (player == null || info.SummonedBy == null || info.SummonedBy == player);
+
     /// <summary>The event (the k-th of its object) is something a scene is made of.</summary>
     private bool IsAct(List<int> own, int k)
     {
