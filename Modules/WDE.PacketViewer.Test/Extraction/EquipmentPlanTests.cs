@@ -54,6 +54,15 @@ public class EquipmentPlanTests
         Assert.That(plan.Replaces, Is.False);
     }
 
+    [TestCase(true, "hold nothing")]
+    [TestCase(false, "another set")]
+    public void ItTellsWhetherTheSpawnsHaveNoSet(bool isWithout, string expected)
+    {
+        SpawnEquipment[] spawns = [Spawn(1, isWithout ? Nothing : Sword), Spawn(2, Axe)];
+        var plan = EquipmentPlan.Find([new(1, Axe), new(2, Axe)], [new(1, Axe), new(2, Sword)], spawns, Trinity);
+        Assert.That(plan.DifferenceTo(spawns), Does.Contain(expected));
+    }
+
     [Test]
     public void WithOneSetPerEntryTheOthersAreOfSingleSpawns()
     {

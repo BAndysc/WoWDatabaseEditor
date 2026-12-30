@@ -26,6 +26,15 @@ public sealed record EquipmentPlan(IReadOnlyList<HeldItems> Missing, HeldSet? Fo
     /// <summary>The only set of the entry is wrong: it gets these items, and no second one is needed. Null = it stays.</summary>
     public EquipmentItems? Correction { get; private init; }
 
+    /// <summary>What the changed spawns hold, in a few words.</summary>
+    /// <param name="spawns">of the entry, as they are now</param>
+    public string DifferenceTo(IReadOnlyList<SpawnEquipment> spawns)
+    {
+        var changed = Spawns.Select(s => s.Guid).ToHashSet();
+        return spawns.Where(s => ForEntry != null || changed.Contains(s.Guid)).All(s => s.Held.Items is { IsEmpty: true })
+            ? "a set of the entry, in the database they hold nothing" : "another set than in the database";
+    }
+
     /// <param name="seen">without the sets the core can not have</param>
     /// <param name="known">the sets of the entry</param>
     /// <param name="spawns">of the entry, as they are now</param>

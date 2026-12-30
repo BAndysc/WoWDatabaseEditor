@@ -67,7 +67,8 @@ public class EquipmentExtractor : ISniffCandidateExtractor
         seen.RemoveAll(s => !names.Exist(s.Items));
         // what another creature of the same spawn holds is not changed
         var spawns = context.CreatureSpawns[entry].Where(s => s is not ChosenCreature).ToList();
-        var plan = EquipmentPlan.Find(seen, known, await provider.GetOfSpawns(entry, spawns), provider.Rules);
+        var ofSpawns = await provider.GetOfSpawns(entry, spawns);
+        var plan = EquipmentPlan.Find(seen, known, ofSpawns, provider.Rules);
         // sets which only creatures without a spawn held can not be given to anybody, when the entry has no list of them
         bool changes = plan.ForEntry != null || plan.Spawns.Count > 0 || provider.Rules.HasManySets && plan.Missing.Count > 0;
         if (!changes && (!context.IncludeExisting || known.Count == 0))
@@ -105,7 +106,7 @@ public class EquipmentExtractor : ISniffCandidateExtractor
             Packets = held.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
             Confidence = ofScript || wasTaken || isOfNewerClient ? ExtractionConfidence.Low : ConfidenceOf(plan, known, emptyHands),
             Title = !changes ? $"{name} ({entry}) holds the same as in the database"
-                : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold another set than in the database"
+                : plan.Missing.Count == 0 ? $"{name} ({entry}): {(plan.ForEntry != null ? "all" : plan.Spawns.Count)} spawns hold {plan.DifferenceTo(ofSpawns)}"
                 : $"{name} ({entry}) holds {plan.Missing.First(ShownItems.InTitle, m => names.Describe(m.Items), " or ")}",
             Details = new
             {
