@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction;
@@ -44,6 +45,22 @@ public class CreatureTemplateExtractorTests
         // one of many with a spell on it
         Assert.That(CreatureTemplateExtractor.Compare(Template, new[] { Look(), Look(), Look(), Look(run: 3) }, true), Is.Null);
     }
+
+    [TestCase(GameDefines.UnitFlags.ImmuneToPc, GameDefines.UnitFlags.ImmuneToPc | GameDefines.UnitFlags.InCombat, 1, null, null, Description = "the server changes the others")]
+    [TestCase((GameDefines.UnitFlags)0, GameDefines.UnitFlags.Uninteractible, 1, GameDefines.UnitFlags.Uninteractible, null)]
+    [TestCase(GameDefines.UnitFlags.ImmuneToNpc, (GameDefines.UnitFlags)0, 1, null, null, Description = "a script can take it away from one")]
+    [TestCase(GameDefines.UnitFlags.ImmuneToNpc, (GameDefines.UnitFlags)0, 3, null, GameDefines.UnitFlags.ImmuneToNpc)]
+    public void UnitFlagsAreOfTheTemplateWhenAllHaveThem(GameDefines.UnitFlags known, GameDefines.UnitFlags seen, int count, GameDefines.UnitFlags? added, GameDefines.UnitFlags? removed)
+    {
+        var update = CreatureTemplateExtractor.Compare(new AbstractCreatureTemplate { Entry = 5, UnitFlags = known }, [.. Enumerable.Repeat(new SniffCreatureLook(0, 0, default, 0, 0, UnitFlags: seen), count)], true);
+        Assert.That((update?.AddUnitFlags, update?.RemoveUnitFlags), Is.EqualTo((added, removed)));
+    }
+
+    [TestCase(GameDefines.UnitFlags.ImmuneToPc | GameDefines.UnitFlags.ImmuneToNpc | GameDefines.UnitFlags.Uninteractible, true, "is immune to players and creatures, can't be clicked")]
+    [TestCase(GameDefines.UnitFlags.ImmuneToNpc | GameDefines.UnitFlags.Uninteractible, false, "isn't immune to creatures, can be clicked")]
+    [TestCase((GameDefines.UnitFlags)0, true, "")]
+    public void UnitFlagsAreToldInWords(GameDefines.UnitFlags flags, bool has, string text) =>
+        Assert.That(string.Join(", ", CreatureTemplateExtractor.Describe(flags, has)), Is.EqualTo(text));
 
     [Test]
     public void NpcFlagsOfTheFirstClientAreNotCompared()

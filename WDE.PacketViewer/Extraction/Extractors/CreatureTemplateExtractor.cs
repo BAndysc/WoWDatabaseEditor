@@ -16,7 +16,7 @@ using WDE.SqlQueryGenerator;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
-/// <summary>What the template of a creature says otherwise than the sniff: its faction, npc flags and speeds.</summary>
+/// <summary>What the template of a creature says otherwise than the sniff: its faction, flags and speeds.</summary>
 [AutoRegister]
 [SingleInstance]
 public class CreatureTemplateExtractor : ISniffCandidateExtractor
@@ -28,6 +28,8 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                                                               GameDefines.NpcFlags.Gossip);
     private const uint VendorNpcFlags = (uint)(GameDefines.NpcFlags.Vendor | GameDefines.NpcFlags.VendorAmmo | GameDefines.NpcFlags.VendorFood |
                                                GameDefines.NpcFlags.VendorPoison | GameDefines.NpcFlags.VendorReagent);
+    /// <summary>Whether it can be fought and clicked. The server changes others on its own.</summary>
+    private const GameDefines.UnitFlags TemplateUnitFlags = GameDefines.UnitFlags.ImmuneToPc | GameDefines.UnitFlags.ImmuneToNpc | GameDefines.UnitFlags.Uninteractible;
     private const float SameSpeed = 0.01f;
 
     private readonly ICachedDatabaseProvider database;
@@ -48,7 +50,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => "template";
-    public string Description => "Faction, npc flags and speeds of creatures which are not as in the database";
+    public string Description => "Faction, npc flags, immunity to players and creatures, and speeds of creatures which are not as in the database";
 
     private const int UsualPercent = 75;
     private const int SpeedDecimals = 5;
@@ -73,11 +75,16 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         var run = Usual(looks.Where(l => l is { SpeedRun: > 0, IsMounted: false }).Select(l => MathF.Round(l.SpeedRun, SpeedDecimals)));
         // not every player gets every flag, but whoever gets it, gets it from the template
         var npcFlags = sameNpcFlags ? looks.Aggregate(0u, (all, l) => all | l.NpcFlags) & TemplateNpcFlags & ~(uint)template.NpcFlags : 0;
+        var unitFlags = Usual(looks.Select(l => l.UnitFlags & TemplateUnitFlags)) ?? template.UnitFlags;
+        var (addUnitFlags, removeUnitFlags) = (unitFlags & TemplateUnitFlags & ~template.UnitFlags, template.UnitFlags & TemplateUnitFlags & ~unitFlags);
         var update = new CreatureTemplateUpdate
         {
             Entry = template.Entry, Comment = template.Name,
             Faction = faction.HasValue && faction != template.FactionTemplate ? faction : null,
             AddNpcFlags = npcFlags != 0 ? npcFlags : null,
+            AddUnitFlags = addUnitFlags != 0 ? addUnitFlags : null,
+            // (a script can take them away for a scene)
+            RemoveUnitFlags = removeUnitFlags != 0 && looks.Count >= ManyCreatures && looks.All(l => (l.UnitFlags & removeUnitFlags) == 0) ? removeUnitFlags : null,
             SpeedWalk = walk.HasValue && MathF.Abs(walk.Value - template.SpeedWalk) > SameSpeed ? walk : null,
             SpeedRun = run.HasValue && MathF.Abs(run.Value - template.SpeedRun) > SameSpeed ? run : null
         };
@@ -114,7 +121,7 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
                 update = WithoutForeignFaction(units, seen, notes);
             var changes = update is { IsEmpty: false };
             if (changes || context.IncludeExisting)
-                result.Add(Suggest(template, units, update, notes));
+                result.Add(Suggest(template, units, update, context.AgeOf(units[0]).IsNewer, notes));
         }
     }
 
@@ -161,8 +168,9 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
     /// <param name="template">in the database</param>
     /// <param name="units">the ones which were seen</param>
     /// <param name="update">null = it is as in the database</param>
+    /// <param name="isNewer">the sniff is of a later client than the core</param>
     /// <param name="notes">get more</param>
-    private SniffCandidate Suggest(ICreatureTemplate template, List<SniffedObject> units, CreatureTemplateUpdate? update, List<string> notes)
+    private SniffCandidate Suggest(ICreatureTemplate template, List<SniffedObject> units, CreatureTemplateUpdate? update, bool isNewer, List<string> notes)
     {
         var changes = update is { IsEmpty: false };
         var maybeByScript = false;
@@ -175,17 +183,22 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
         }
         if ((update?.SpeedWalk ?? update?.SpeedRun).HasValue && units.Count < ManyCreatures)
             notes.Add("A spell on it (a slow, a haste) can change the speed, few were seen");
+        var hasUnitFlags = update is { } flags && (flags.AddUnitFlags ?? flags.RemoveUnitFlags) != null;
+        if (hasUnitFlags && units.Count < ManyCreatures)
+            notes.Add("Few were seen: a script can have set the unit flags for a scene");
+        if (hasUnitFlags && isNewer)
+            notes.Add("The sniff is of a newer client: later the creature can have got other unit flags");
         return new SniffCandidate
         {
             Id = $"template:{template.Entry}", Kind = Kind, Entry = template.Entry, Notes = notes,
             SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
             Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-            Confidence = units.Count >= ManyCreatures && !maybeByScript ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Confidence = units.Count >= ManyCreatures && !maybeByScript && !(hasUnitFlags && isNewer) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = changes ? $"{template.Name} ({template.Entry}): {string.Join(", ", Describe(template, update!.Value))}" : $"{template.Name} ({template.Entry}) is as in the database",
             Details = new
             {
-                seen = units.Count, faction = update?.Faction, addNpcFlags = update?.AddNpcFlags, speedWalk = update?.SpeedWalk, speedRun = update?.SpeedRun,
-                database = new { faction = template.FactionTemplate, npcFlags = (ulong)template.NpcFlags, speedWalk = template.SpeedWalk, speedRun = template.SpeedRun }
+                seen = units.Count, faction = update?.Faction, addNpcFlags = update?.AddNpcFlags, addUnitFlags = (uint?)update?.AddUnitFlags, removeUnitFlags = (uint?)update?.RemoveUnitFlags, speedWalk = update?.SpeedWalk, speedRun = update?.SpeedRun,
+                database = new { faction = template.FactionTemplate, npcFlags = (ulong)template.NpcFlags, unitFlags = (uint)template.UnitFlags, speedWalk = template.SpeedWalk, speedRun = template.SpeedRun }
             },
             CreateQuery = changes ? _ => Task.FromResult<IQuery?>(templates.Update(update!.Value)) : null
         };
@@ -197,10 +210,23 @@ public class CreatureTemplateExtractor : ISniffCandidateExtractor
             yield return $"faction {Factions.ToString(faction)}";
         if (update.AddNpcFlags is { } flags)
             yield return $"npc flags {parameters.Factory("NpcFlagParameter").ToString(flags)}";
+        foreach (var change in Describe(update.AddUnitFlags ?? 0, true).Concat(Describe(update.RemoveUnitFlags ?? 0, false)))
+            yield return change;
         if (update.SpeedWalk is { } walk)
             yield return $"walks {Speed(walk)} (not {Speed(template.SpeedWalk)})";
         if (update.SpeedRun is { } run)
             yield return $"runs {Speed(run)} (not {Speed(template.SpeedRun)})";
+    }
+
+    /// <param name="flags">some of <see cref="TemplateUnitFlags"/></param>
+    /// <param name="has">false = the creature does not have them</param>
+    internal static IEnumerable<string> Describe(GameDefines.UnitFlags flags, bool has)
+    {
+        var (byPlayers, byCreatures) = (flags.HasFlag(GameDefines.UnitFlags.ImmuneToPc), flags.HasFlag(GameDefines.UnitFlags.ImmuneToNpc));
+        if (byPlayers || byCreatures)
+            yield return $"{(has ? "is" : "isn't")} immune to {(byPlayers && byCreatures ? has ? "players and creatures" : "players or creatures" : byPlayers ? "players" : "creatures")}";
+        if (flags.HasFlag(GameDefines.UnitFlags.Uninteractible))
+            yield return has ? "can't be clicked" : "can be clicked";
     }
 
     private static string Speed(float speed) => speed.ToString("0.####", CultureInfo.InvariantCulture);

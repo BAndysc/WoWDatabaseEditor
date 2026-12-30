@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using WDE.PacketViewer.Extraction;
 using WDE.QueryGenerators.Base;
+using WDE.Common.Database;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
@@ -134,7 +135,8 @@ public readonly record struct SniffChannelling(uint Spell, uint? Target, string?
 /// <param name="SpeedWalk">1 = 2.5 yards per second, 0 = the sniff doesn't tell</param>
 /// <param name="SpeedRun">1 = 7 yards per second, 0 = the sniff doesn't tell</param>
 /// <param name="IsMounted">the speeds are the ones of its mount</param>
-public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun, bool IsMounted = false);
+/// <param name="UnitFlags">all, also the ones of the moment such as being in combat</param>
+public sealed record SniffCreatureLook(uint Faction, uint NpcFlags, EquipmentItems Equipment, float SpeedWalk, float SpeedRun, bool IsMounted = false, GameDefines.UnitFlags UnitFlags = 0);
 
 /// <summary>An object came into sight.</summary>
 /// <param name="Map">the id</param>

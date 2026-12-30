@@ -258,7 +258,7 @@ public unsafe partial class SniffEventCollector
         var (mainHand, offHand, ranged) = created.Values.GetVirtualItems((ulong)gameBuild);
         info.Look ??= new SniffCreatureLook((uint)created.Values.GetIntOrDefault(UpdateFields.UnitFaction), (uint)created.Values.GetIntOrDefault(UpdateFields.UnitNpcFlags),
             new EquipmentItems(mainHand ?? 0, offHand ?? 0, ranged ?? 0), created.Movement->WalkSpeed, created.Movement->RunSpeed,
-            created.Values.GetIntOrDefault(UpdateFields.UnitMountDisplayId) != 0);
+            created.Values.GetIntOrDefault(UpdateFields.UnitMountDisplayId) != 0, (GameDefines.UnitFlags)(uint)created.Values.GetIntOrDefault(UpdateFields.UnitFlags));
         // (a spell can give it another model)
         if (info.DisplayId == created.Values.GetIntOrNull(UpdateFields.UnitNativeDisplayId) && created.Values.TryGetFloat(UpdateFields.UnitCombatReach, out var reach))
             info.ModelSize ??= ModelSize.Of(created.Values.TryGetFloat(UpdateFields.UnitBoundingRadius, out var radius) ? radius : null, reach,
