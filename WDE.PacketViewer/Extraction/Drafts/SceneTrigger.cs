@@ -400,6 +400,9 @@ public sealed record SceneTrigger
 
     public static bool IsSpellOfPlayer(SniffEvent e) => e is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player, Spell: > 0 };
 
+    /// <summary>What happens to the player of the sniff has nothing to do with the spells of the others around.</summary>
+    public static bool IsSpellOfOwnPlayer(SniffEvent e) => !e.IsOfStranger && IsSpellOfPlayer(e);
+
     /// <summary>The main actor belongs to the player, or comes from a spell which a player cast right before.</summary>
     public static bool IsSummonOfPlayer(SniffObjectInfo actor, IReadOnlyList<SniffEvent> events, long spawnTime)
     {

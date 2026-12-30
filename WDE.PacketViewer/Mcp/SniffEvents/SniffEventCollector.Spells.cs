@@ -88,6 +88,8 @@ public unsafe partial class SniffEventCollector
     private void AddStateOfCaster(SniffEvent e, PacketSpellData* data)
     {
         var caster = data->Caster;
+        if (caster.Type == UniversalHighGuid.Player)
+            e.IsOfStranger = PlayerGuid is { } recorder && !caster.Equals(recorder);
         if (caster.Type is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle))
             return;
         e.InCombat = IsInCombat(caster);

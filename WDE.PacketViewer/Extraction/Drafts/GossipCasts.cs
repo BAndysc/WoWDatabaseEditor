@@ -28,7 +28,7 @@ public static class GossipCasts
         {
             if (events[i] is not { Type: SniffEventType.SpellCast, Spell: { } spell } cast)
                 continue;
-            if (SceneTrigger.IsSpellOfPlayer(cast))
+            if (SceneTrigger.IsSpellOfOwnPlayer(cast))
             {
                 if (spells.Exists(spell) && !explained.Contains(spell) && !casts.Exists(c => c.Spell == spell))
                     casts.Add(cast);

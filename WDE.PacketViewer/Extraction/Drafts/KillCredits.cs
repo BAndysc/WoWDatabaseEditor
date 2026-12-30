@@ -155,7 +155,7 @@ public static class KillCredits
     {
         SniffEvent? found = null;
         for (int i = events.FirstAt(credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
-            if (SceneTrigger.IsSpellOfPlayer(events[i]))
+            if (SceneTrigger.IsSpellOfOwnPlayer(events[i]))
                 found = events[i];
         return found;
     }

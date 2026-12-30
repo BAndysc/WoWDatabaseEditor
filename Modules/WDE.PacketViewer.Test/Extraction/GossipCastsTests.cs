@@ -19,6 +19,13 @@ public class GossipCastsTests
         ObjectType = ofPlayer ? UniversalHighGuid.Player : UniversalHighGuid.Creature
     };
 
+    private static SniffEvent Stranger(int packet, long time, uint spell)
+    {
+        var cast = Cast(packet, time, spell);
+        cast.IsOfStranger = true;
+        return cast;
+    }
+
     [TestCase(1100, false, SceneTriggerKind.GossipSelect, "88712 88709")]
     [TestCase(1100, true, SceneTriggerKind.GossipSelect, "", Description = "the creature makes the player do it with a spell")]
     [TestCase(1100, false, SceneTriggerKind.QuestAccept, "", Description = "auras of the area and the spell of the quest")]
@@ -29,7 +36,7 @@ public class GossipCastsTests
         spells.Exists(default).ReturnsForAnyArgs(true);
         spells.GetSpellEffectsCount(Lieutenant).Returns(1);
         spells.GetSpellEffectTriggerSpell(Lieutenant, 0).Returns(Ride);
-        List<SniffEvent> events = [Cast(2, at, Master), Cast(3, at, Lieutenant), Cast(4, at, Ride)];
+        List<SniffEvent> events = [Cast(2, at, Master), Cast(3, at, Lieutenant), Cast(4, at, Ride), Stranger(5, at, 2120)];
         if (isOrdered)
             events.Insert(0, Cast(1, at, 5, false));
         List<SceneStep> steps = [new() { Kind = SceneStepKind.Talk, Entry = Shaw, Actor = "shaw", Time = 0, Number = 1 }];

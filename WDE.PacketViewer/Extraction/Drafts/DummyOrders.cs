@@ -31,7 +31,7 @@ public static class DummyOrders
     {
         var found = new List<uint>();
         for (int i = events.FirstAt(time); i < events.Count && events[i].TimeMs <= time + AnswerMs; ++i)
-            if (SceneTrigger.IsSpellOfPlayer(events[i]) && events[i].Spell is { } spell && spell != order && !found.Contains(spell))
+            if (SceneTrigger.IsSpellOfOwnPlayer(events[i]) && events[i].Spell is { } spell && spell != order && !found.Contains(spell))
                 found.Add(spell);
         if (found.Count == 0)
             return found;
@@ -39,7 +39,7 @@ public static class DummyOrders
         foreach (var e in events)
             if (e.Type == SniffEventType.SpellCast && e.Spell == order)
                 lastOrder = e.TimeMs;
-            else if (e.Spell is { } spell && (e.Type == SniffEventType.PlayerUseItem || SceneTrigger.IsSpellOfPlayer(e) && !(e.TimeMs - lastOrder <= AnswerMs)))
+            else if (e.Spell is { } spell && (e.Type == SniffEventType.PlayerUseItem || SceneTrigger.IsSpellOfOwnPlayer(e) && !(e.TimeMs - lastOrder <= AnswerMs)))
                 found.Remove(spell);
         return found;
     }

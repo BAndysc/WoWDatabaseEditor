@@ -63,7 +63,7 @@ public static class QuestCompletions
     private static bool HasOtherCause(SniffEvent complete, IReadOnlyList<SniffEvent> events)
     {
         for (int i = events.FirstAt(complete.TimeMs - CauseBeforeMs); i < events.Count && events[i].TimeMs <= complete.TimeMs; ++i)
-            if (events[i].Type is SniffEventType.Loot or SniffEventType.PlayerUseItem or SniffEventType.PlayerEnterAreatrigger or SniffEventType.GameobjectState || SceneTrigger.IsSpellOfPlayer(events[i]))
+            if (events[i].Type is SniffEventType.Loot or SniffEventType.PlayerUseItem or SniffEventType.PlayerEnterAreatrigger or SniffEventType.GameobjectState || SceneTrigger.IsSpellOfOwnPlayer(events[i]))
                 return true;
         return false;
     }
