@@ -55,12 +55,14 @@ public class SpellTargetFinderTests
         Assert.That(seen.Hits.Keys.Single().Entry, Is.EqualTo(26270));
     }
 
-    [TestCase(1.5f, 1, Description = "it stands somewhere else")]
-    [TestCase(0.5f, 0, Description = "it is the target")]
-    public void ASpellCanGoToSomebodyWhomPlayersCantSee(float away, int emptyPlaces)
+    [TestCase(1.5f, 0, 1, Description = "it stands somewhere else")]
+    [TestCase(0.5f, 0, 0, Description = "it is the target")]
+    [TestCase(0, -1.5f, 0, Description = "the spell goes to the middle of a big thing")]
+    [TestCase(0, -20, 1, Description = "it is on another floor")]
+    public void ASpellCanGoToSomebodyWhomPlayersCantSee(float away, float z, int emptyPlaces)
     {
         var sniff = SceneDoubtsTests.NewSniff();
-        sniff.Objects[new UniversalGuid { Entry = 1 }] = new SniffObjectInfo { Guid = "other", Entry = 7, ObjectType = UniversalHighGuid.Creature, Map = 648, FirstPosition = [10 + away, 0, 0], LastPacket = 100 };
+        sniff.Objects[new UniversalGuid { Entry = 1 }] = new SniffObjectInfo { Guid = "other", Entry = 7, ObjectType = UniversalHighGuid.Creature, Map = 648, FirstPosition = [10 + away, 0, z], LastPacket = 100 };
         foreach (var packet in new[] { 5, 50 })
             sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "player", Packet = packet, Map = 648, Targets = ["player"], Position = [10, 0, 0] });
         var seen = SpellTargetFinder.Find([sniff], Spells((SpellTarget.DestNearbyEntry, SpellTarget.NoTarget))).Single();

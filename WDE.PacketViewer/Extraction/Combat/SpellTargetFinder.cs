@@ -67,6 +67,8 @@ public static class SpellTargetFinder
 {
     /// <summary>In yards, from the place where the spell went.</summary>
     private const float SamePlace = 1;
+    /// <summary>In yards: the spell can go to the middle of a big thing, exactly above the place where it stands.</summary>
+    private const float MostAbove = 3, ExactlyAbove = 0.25f;
 
     /// <param name="sniffs">the events</param>
     /// <param name="spells">of the client</param>
@@ -162,13 +164,15 @@ public static class SpellTargetFinder
     private static SpellTargetEntry? StandsAt(float[] place, SniffEvent cast, IReadOnlyDictionary<string, SniffObjectInfo> objects, HashSet<SpellTargetEntry> summoned)
     {
         SpellTargetEntry? closest = null;
-        var distance = SamePlace;
+        var distance = float.MaxValue;
         foreach (var item in objects.Values)
-            if (item.FirstPosition is { } at && item.Map == cast.Map && item.Guid != cast.Guid && item.FirstPacket <= cast.Packet && (item.DespawnPacket ?? item.LastPacket) >= cast.Packet &&
-                MathF.Sqrt((at[0] - place[0]) * (at[0] - place[0]) + (at[1] - place[1]) * (at[1] - place[1]) + (at[2] - place[2]) * (at[2] - place[2])) is var away && away < distance &&
+            if (item.FirstPosition is [var x, var y, var z, ..] && item.Map == cast.Map && item.Guid != cast.Guid && item.FirstPacket <= cast.Packet && (item.DespawnPacket ?? item.LastPacket) >= cast.Packet &&
+                new Vector3(place[0] - x, place[1] - y, place[2] - z) is var offset && (float)offset.Length() is var away && away < distance && (away < SamePlace || IsAbove(offset)) &&
                 EntryOf(item) is { Kind: not SpellTargetKind.Player } entry && !summoned.Contains(entry))
                 (closest, distance) = (entry, away);
         return closest;
+
+        static bool IsAbove(Vector3 offset) => offset.Z is > 0 and < MostAbove && offset.X * offset.X + offset.Y * offset.Y < ExactlyAbove * ExactlyAbove;
     }
 
     internal static SpellTargetEntry? EntryOf(UniversalGuid guid) => guid.Type switch
