@@ -24,14 +24,14 @@ public static class SpellClicks
         var result = new List<Click>();
         if (player == null)
             return result;
-        // what the player also casts without a click is a spell of the player
+        // what the player also casts without a click is a spell of the player. (A quest or a talk can put the player on the same vehicle)
         var ownSpells = new HashSet<uint>();
-        long lastClick = long.MinValue / 2;
+        long lastCause = long.MinValue / 2;
         foreach (var e in events)
         {
-            if (e.Type == SniffEventType.PlayerSpellClick)
-                lastClick = e.TimeMs;
-            else if (IsCast(e) && e.Guid == player && e.TimeMs - lastClick > AnswerMs)
+            if (e.Type is SniffEventType.PlayerSpellClick or SniffEventType.QuestAccept or SniffEventType.QuestReward or SniffEventType.GossipSelect)
+                lastCause = e.TimeMs;
+            else if (IsCast(e) && e.Guid == player && e.TimeMs - lastCause > AnswerMs)
                 ownSpells.Add(e.Spell!.Value);
         }
 

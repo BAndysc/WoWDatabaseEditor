@@ -11,11 +11,15 @@ namespace WDE.QueryGenerators.Base;
 public interface ISpellClickProvider
 {
     Task<IReadOnlyList<(uint Spell, NpcSpellClickFlags Flags)>> GetSpells(uint entry);
-    /// <summary>Adds the spell, and lets the creature be clicked where its template has to say so.</summary>
+    /// <summary>Adds the spells, and lets the creature be clicked where its template has to say so.</summary>
     /// <param name="entry">of the creature</param>
-    /// <param name="spell">which the click casts</param>
-    /// <param name="flags">who casts it on whom</param>
-    /// <param name="whileOnQuest">only players who are on the quest can click it. null = everybody can</param>
+    /// <param name="spells">which the click casts</param>
     /// <param name="comment">for the reader</param>
-    IQuery Add(uint entry, uint spell, NpcSpellClickFlags flags, uint? whileOnQuest, string? comment);
+    IQuery Add(uint entry, IReadOnlyList<ClickedSpell> spells, string? comment);
 }
+
+/// <summary>A spell which a click casts.</summary>
+/// <param name="Spell">its id</param>
+/// <param name="Flags">who casts it on whom</param>
+/// <param name="WhileOnQuests">only for players who are on one of the quests, empty = for everybody</param>
+public readonly record struct ClickedSpell(uint Spell, NpcSpellClickFlags Flags, IReadOnlyList<uint> WhileOnQuests);

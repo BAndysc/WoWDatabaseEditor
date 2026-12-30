@@ -61,9 +61,12 @@ public class SpellClickExtractor : ISniffCandidateExtractor
             bool exists = best != null && (spells.Items is not { Count: > 0 } all || all.ContainsKey(best.Key.Spell));
             bool between = best != null && best.Any(c => c.BetweenBoth);
             int times = best?.Count() ?? 0, total = clicks.Count();
+            var spellsOfQuests = known.Count > 0 ? [] : ClickQuest.FindSpells(context.Sniffs.Select(s => s.Events), [.. clicks]);
             var notes = new List<string>();
             if (known.Count > 0)
                 notes.Add($"The database casts {string.Join(", ", known.Select(k => spells.ToString(k.Spell)))}{(agrees ? "" : ", which was not seen after the click")}");
+            else if (spellsOfQuests.Count > 0)
+                notes.Add("It casts another spell on each quest: " + string.Join("; ", spellsOfQuests.Select(s => $"{spells.ToString(s.Spell)} on {string.Join(" and ", s.WhileOnQuests.Select(q => parameters.Named("QuestParameter", q)))}")));
             else if (times < total)
                 notes.Add($"Seen after {times} of {total} clicks");
             if (best != null && !between)
@@ -83,11 +86,12 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 Confidence = between ? times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium
                     : times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): a click " + (best == null ? "cast nothing that was seen"
-                    : $"casts {name}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}" +
+                    : $"casts {(spellsOfQuests.Count > 0 ? string.Join(" or ", spellsOfQuests.Select(s => spells.ToString(s.Spell))) : name)}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}" +
                       (!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")),
                 Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees,
                     database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
-                CreateQuery = best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry, best.Key.Spell, best.Key.Flags, quest, template.Name))
+                CreateQuery = best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry,
+                    spellsOfQuests.Count > 0 ? spellsOfQuests : [new ClickedSpell(best.Key.Spell, best.Key.Flags, quest is { } onlyOn ? [onlyOn] : [])], template.Name))
             });
         }
     }

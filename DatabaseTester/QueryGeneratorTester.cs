@@ -453,11 +453,11 @@ public class QueryGeneratorTester
             foreach (var isGameObject in new[] { false, true }.Where(o => shared.CanShare(o, 2)))
                 yield return () => shared.Share(isGameObject, 0xFFFFFF - 1, [68, 69], "it's");
         foreach (var spellClick in spellClicks)
-            foreach (var quest in new uint?[] { null, 1 })
+            foreach (var quests in new uint[][] { [], [1], [1, 2] })
                 yield return () =>
                 {
                     spellClick.GetSpells(1).GetAwaiter().GetResult();
-                    return spellClick.Add(0xFFFFFF - 1, 46598, NpcSpellClickFlags.CasterClicker, quest, "it's");
+                    return spellClick.Add(0xFFFFFF - 1, [new ClickedSpell(46598, NpcSpellClickFlags.CasterClicker, quests), new ClickedSpell(46599, NpcSpellClickFlags.CasterClicker, [3])], "it's");
                 };
         foreach (var questSpell in questSpells)
             yield return () =>

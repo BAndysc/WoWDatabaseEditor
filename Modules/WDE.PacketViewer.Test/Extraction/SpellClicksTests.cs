@@ -52,6 +52,12 @@ public class SpellClicksTests
     public void TheCreatureAnswersTheSpellOfTheClick() =>
         Assert.That(FindOne(Click(0), Cast(20, "P", 2), Cast(20, "C", 3, "P")), Is.EqualTo(((uint?)2, NpcSpellClickFlags.CasterClicker, false)));
 
+    /// <summary>The quest puts the player on the vehicle, and after that the click does.</summary>
+    [TestCase(SniffEventType.QuestAccept, 2u)]
+    [TestCase(SniffEventType.Chat, null, Description = "the player casts it alone")]
+    public void AQuestCanCastTheSameSpell(SniffEventType before, uint? spell) =>
+        Assert.That(FindOne(new SniffEvent { TimeMs = 0, Type = before }, Cast(100, "P", 2), Click(9000), Cast(9100, "P", 2)).Spell, Is.EqualTo(spell));
+
     [Test]
     public void SpellWithoutTarget()
     {

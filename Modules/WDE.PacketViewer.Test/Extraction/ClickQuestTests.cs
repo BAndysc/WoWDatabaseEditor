@@ -1,4 +1,6 @@
+using System.Linq;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using static WDE.Common.Database.GameDefines;
@@ -23,6 +25,23 @@ public class ClickQuestTests
         SniffEvent[] with = [new() { TimeMs = 1000, Type = SniffEventType.QuestAccept, Quest = Quest }, Unlocked(1200)];
         SniffEvent[] without = [new() { TimeMs = 1000, Type = SniffEventType.PlayerSpellClick, Entry = Prideling }];
         Assert.That(ClickQuest.Find([with, without], Prideling), Is.Null);
+    }
+
+    [Test]
+    public void EachQuestCanHaveItsOwnSpell()
+    {
+        const uint practice = 24502, match = 24503, matchAgain = 28414, trains = 70015, plays = 70075;
+        SniffEvent[] events = [Taken(1, practice), Clicked(2), Clicked(3), Over(4, practice), Taken(5, match), Clicked(6), Taken(7, matchAgain), Clicked(8)];
+        var found = ClickQuest.FindSpells([events], [Click(2, trains), Click(3, trains), Click(6, plays), Click(8, plays)]);
+        Assert.That(found.Select(f => (f.Spell, string.Join(" ", f.WhileOnQuests))), Is.EqualTo(new[] { (trains, "24502"), (plays, "24503 28414") }));
+
+        Assert.That(ClickQuest.FindSpells([events], [Click(2, trains), Click(3, plays)]), Is.Empty, "both on the same quest");
+        Assert.That(ClickQuest.FindSpells([events], [Click(2, trains), Click(3, trains)]), Is.Empty, "it is one spell");
+
+        static SniffEvent Taken(int packet, uint quest) => new() { Packet = packet, Type = SniffEventType.QuestAccept, Quest = quest };
+        static SniffEvent Over(int packet, uint quest) => new() { Packet = packet, Type = SniffEventType.QuestReward, Quest = quest };
+        static SniffEvent Clicked(int packet) => new() { Packet = packet, Type = SniffEventType.PlayerSpellClick, Entry = Prideling, Guid = "vehicle" };
+        static SpellClicks.Click Click(int packet, uint spell) => new(packet, Prideling, "vehicle", spell, NpcSpellClickFlags.CasterClicker, false);
     }
 
     private static SniffEvent Unlocked(long time) => new() { TimeMs = time, Type = SniffEventType.NpcFlagsChanged, Entry = Prideling, Id = (uint)NpcFlags.SpellClick, OldValue = 0 };
