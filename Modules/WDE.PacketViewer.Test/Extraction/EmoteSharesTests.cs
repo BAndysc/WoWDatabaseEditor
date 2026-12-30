@@ -13,7 +13,8 @@ public class EmoteSharesTests
     [Test]
     public void AFrequentEmoteIsThereSeveralTimes()
     {
-        Assert.That(Spread(6, (92, 53), (6, 12), (273, 10), (274, 9), (1, 8), (5, 8)), Is.EqualTo(new uint[] { 92, 92, 92, 6, 273, 274 }));
+        Assert.That(Spread(6, (92, 53), (6, 12), (273, 10), (274, 9), (1, 8), (5, 8)), Is.EqualTo(new uint[] { 92, 6, 273, 274, 1, 5 }));
+        Assert.That(Spread(6, (92, 53), (6, 12), (273, 10), (274, 9)), Is.EqualTo(new uint[] { 92, 92, 92, 6, 273, 274 }), "there are places left");
         Assert.That(Spread(3, (1, 80), (2, 20)), Is.EqualTo(new uint[] { 1, 1, 2 }));
     }
 

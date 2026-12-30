@@ -52,6 +52,9 @@ public static class CombatPlanner
         return [Plan(sides.OnItself, [.. ofFriends[false]], notes, name), Plan(sides.OnFriends, [.. ofFriends[true]], notes, name)];
     }
 
+    /// <summary>The enemy was there long before each first cast, and the pauses until then are similar: a timer does it, and no distance.</summary>
+    private static bool IsAlwaysLate(CombatObservation seen) => seen.First.Count >= CombatTimes.EnoughSamples && seen.First.Min() > ReachesEnemyMs && !CombatTimes.IsAnyTime(CombatTimes.First(seen, null));
+
     public static CombatSpell Plan(CombatObservation seen, IReadOnlyList<CombatPrecedent> precedents, List<string> notes, string name)
     {
         var groups = precedents.GroupBy(p => p.Cast.Cast).Where(g => Fits(g.Key, g.ToList(), seen)).OrderByDescending(g => g.Select(p => p.Entry).Distinct().Count()).ToList();
@@ -69,7 +72,7 @@ public static class CombatPlanner
         var range = cast == CombatCast.Range ? RangeOf(seen, likeThis) : default;
         var isMain = !IsRareOrLate(seen, repeat) && (seen.Repeat.Count < (likeThis == null ? 1 : CombatTimes.EnoughSamples) || seen.Repeat.Min() <= MaxMainSpellPauseMs) &&
                      (likeThis == null ? cast == CombatCast.Range && !IsFromAfar(seen) && (seen.IsShot || !NeedsDistance(seen)) : likeThis.Count(p => p.IsMainSpell) * 2 > likeThis.Count);
-        if (cast == CombatCast.Range && !isMain && ComesAfterEnemy(seen, range))
+        if (cast == CombatCast.Range && !isMain && (ComesAfterEnemy(seen, range) || IsAlwaysLate(seen)))
             (cast, range, first, draftedFirst) = (CombatCast.Timed, default, CombatTimes.First(seen, null), CombatTimes.First(seen, null));
         var comesUntil = cast == CombatCast.Aggro ? AggroMs : first.Max;
         var chance = cast is CombatCast.Timed or CombatCast.Aggro ? ChanceOf(seen, comesUntil, cast == CombatCast.Aggro) : CombatSpell.Always;
