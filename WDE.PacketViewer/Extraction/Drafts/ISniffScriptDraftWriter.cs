@@ -269,12 +269,14 @@ public sealed class SceneStep
     public SceneHit? Hit { get; set; }
     /// <summary>The first step of an actor which a spell summons, and which does it each time when it is summoned.</summary>
     public bool StartsWithSummon { get; set; }
-    /// <summary>Of the first move of an actor: so many yards straight to where it looked, null = it goes somewhere else.</summary>
-    public int? Ahead { get; init; }
+    /// <summary>Of a move: straight up, or as the first one of an actor to where it looked. null = it goes somewhere else.</summary>
+    public RelativeMove? Relative { get; init; }
     /// <summary>A core with such a step can draft it without a place.</summary>
-    public bool NeedsNoPlace => Ahead != null && Orientation == null;
+    public bool NeedsNoPlace => Relative != null && Orientation == null;
     /// <summary>Of a move: from where to where it goes in a straight line, in yards. null = not known.</summary>
     public float? Distance { get; init; }
+    /// <summary>Of a move: how much higher it ends, in yards. null = not known.</summary>
+    public float? Rise { get; init; }
     /// <summary>How long a move takes.</summary>
     public int MovesMs { get; init; }
     /// <summary>Of a summon: see <see cref="SceneStepKind.Active"/>.</summary>

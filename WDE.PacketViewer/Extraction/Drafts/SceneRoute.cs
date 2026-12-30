@@ -63,17 +63,28 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
     /// <summary>The walk has nearly the direction of the facing, in radians, and its length is nearly a number without decimals, in yards.</summary>
     private const float SameDirection = 0.1f, WholeYards = 0.1f;
 
-    /// <summary>A script made it walk some yards to where it looked.</summary>
+    /// <summary>In yards: what rises less only goes over the ground, and what goes farther to the side goes somewhere.</summary>
+    private const float LeastRise = 3, StraightUp = 0.5f;
+
+    /// <summary>A script made it go some yards to where it looked, or straight up.</summary>
     /// <param name="move">of the creature</param>
     /// <param name="mover">the facing is only known until it moves for the first time</param>
     /// <returns>null = it went to a place</returns>
-    public static int? YardsAhead(SniffEvent move, SniffObjectInfo mover)
+    public static RelativeMove? RelativeMoveOf(SniffEvent move, SniffObjectInfo? mover)
     {
-        if (move is not { From: { } from, Position: { } to } || YardsOf(move) is not (>= 1 and <= FarthestAhead and var yards) || MathF.Abs(yards - MathF.Round(yards)) > WholeYards ||
-            mover.FirstOrientation is not { } facing || ScenePosition.Of(mover.FirstPosition)?.DistanceTo(ScenePosition.Of(from)!.Value) is not <= SamePlaceYards)
+        if (move is not { From: { } from, Position: { } to } || YardsOf(move) is not { } yards)
             return null;
-        return MathF.Abs(MathF.IEEERemainder(MathF.Atan2(to[1] - from[1], to[0] - from[0]) - facing, MathF.Tau)) <= SameDirection ? (int)MathF.Round(yards) : null;
+        if (yards <= StraightUp)
+            return RiseOf(move) is >= LeastRise and var rise && IsWhole(rise) ? new RelativeMove(MathF.Round(rise), RelativeDirection.Up) : null;
+        if (yards is < 1 or > FarthestAhead || !IsWhole(yards) || mover?.FirstOrientation is not { } facing || ScenePosition.Of(mover.FirstPosition)?.DistanceTo(ScenePosition.Of(from)!.Value) is not <= SamePlaceYards)
+            return null;
+        return MathF.Abs(MathF.IEEERemainder(MathF.Atan2(to[1] - from[1], to[0] - from[0]) - facing, MathF.Tau)) <= SameDirection ? new RelativeMove(MathF.Round(yards), RelativeDirection.Ahead) : null;
     }
+
+    private static bool IsWhole(float yards) => MathF.Abs(yards - MathF.Round(yards)) <= WholeYards;
+
+    /// <summary>How much higher a move ends, in yards. null = the sniff doesn't tell it.</summary>
+    public static float? RiseOf(SniffEvent move) => move is { From: { } from, Position: { } to } ? to[2] - from[2] : null;
 
     /// <summary>In yards per second, 0 = the sniff doesn't tell.</summary>
     public static float SpeedOf(SniffEvent move)

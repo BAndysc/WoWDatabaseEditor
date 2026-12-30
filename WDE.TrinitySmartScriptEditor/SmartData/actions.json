@@ -3696,7 +3696,7 @@
         "id": 114,
         "name": "SMART_ACTION_MOVE_OFFSET",
         "name_readable": "Move by offset",
-        "description": "{source}: Move forward by {target_x}, left by {target_y}, up by {target_z} yards",
+        "description": "{source}: Move forward by {target_y}, right by {target_x}, up by {target_z} yards",
         "tags": [
             "TrinityWrath",
             "TrinityCata",

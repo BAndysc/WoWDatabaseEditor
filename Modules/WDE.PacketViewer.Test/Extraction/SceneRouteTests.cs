@@ -199,6 +199,15 @@ public class SceneRouteTests
     public void AWalkOfSomeYardsAheadIsRightForEachSpawn(float x, float y, float movedBefore, int? yards)
     {
         var mover = new SniffObjectInfo { Guid = "a", FirstPosition = [movedBefore, 0, 0], FirstOrientation = 0.05f };
-        Assert.That(SceneRoute.YardsAhead(new SniffEvent { Type = SniffEventType.Move, From = [0, 0, 0], Position = [x, y, 0.5f] }, mover), Is.EqualTo(yards));
+        Assert.That(SceneRoute.RelativeMoveOf(new SniffEvent { Type = SniffEventType.Move, From = [0, 0, 0], Position = [x, y, 0.5f] }, mover), Is.EqualTo(yards is { } ahead ? new RelativeMove(ahead, RelativeDirection.Ahead) : (RelativeMove?)null));
+    }
+
+    [TestCase(50.02f, 50)]
+    [TestCase(50.4f, null, Description = "a script has whole yards")]
+    [TestCase(-50, null, Description = "down")]
+    public void WhoFloatsStraightUpDoesItFromWhereverItIs(float up, int? yards)
+    {
+        var move = new SniffEvent { Type = SniffEventType.Move, From = [100, 100, 10], Position = [100, 100, 10 + up] };
+        Assert.That(SceneRoute.RelativeMoveOf(move, null), Is.EqualTo(yards is { } rise ? new RelativeMove(rise, RelativeDirection.Up) : (RelativeMove?)null));
     }
 }

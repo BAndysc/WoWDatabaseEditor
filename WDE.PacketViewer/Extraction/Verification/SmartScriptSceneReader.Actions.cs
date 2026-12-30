@@ -61,8 +61,8 @@ public partial class SmartScriptSceneReader
                 case SmartActionType.MoveToPosition when position.HasValue:
                     return step with { Kind = SceneStepKind.Move, Position = position, Runs = runs.TryGetValue(actor, out var run) ? run : null,
                         Orientation = at!.O is not (null or 0) ? (float)at.O : null };
-                case SmartActionType.MoveForward or SmartActionType.MoveOffset when library.YardsAhead(action) is { } ahead:
-                    return step with { Kind = SceneStepKind.Move, Ahead = ahead, Runs = runs.TryGetValue(actor, out var isRunning) ? isRunning : null };
+                case SmartActionType.MoveForward or SmartActionType.MoveOffset when library.ReadRelativeMove(action) is { } relative:
+                    return step with { Kind = SceneStepKind.Move, Relative = relative, Runs = runs.TryGetValue(actor, out var isRunning) ? isRunning : null };
                 case SmartActionType.Jump when position.HasValue:
                     return step with { Kind = SceneStepKind.Jump, Position = position, Jump = library.SpeedOfJump(action) };
                 case SmartActionType.SetOrientation:

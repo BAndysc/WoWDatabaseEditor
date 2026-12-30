@@ -206,19 +206,22 @@ public class SmartScriptSceneReaderTests
     {
         var dialect = new AzerothSmartScriptDialect();
         var script = new SmartScript([
-            On(SmartEventType.AcceptedQuest, [1], dialect.WalkAhead(25)),
+            On(SmartEventType.AcceptedQuest, [1], dialect.Go(new RelativeMove(25, RelativeDirection.Ahead))),
             On(SmartEventType.MovementInform, [8, 0xFFFFFE], Do(SmartActionType.Emote, 5))
         ]);
         var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
         var steps = (await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), dialect).Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], [])))[0].Steps;
-        Assert.That(steps.Select(s => (s.Kind, s.Ahead, s.Time)), Is.EqualTo(new[] { (SceneStepKind.Move, (float?)25, new TimeRange(0, 0)), (SceneStepKind.Emote, null, new TimeRange(8500, 11500)) }));
+        Assert.That(steps.Select(s => (s.Kind, s.Relative, s.Time)), Is.EqualTo(new[] { (SceneStepKind.Move, (RelativeMove?)new RelativeMove(25, RelativeDirection.Ahead), new TimeRange(0, 0)), (SceneStepKind.Emote, null, new TimeRange(8500, 11500)) }));
     }
 
     [Test]
-    public void OtherCoresWalkAheadWithAnOffset()
+    public void OtherCoresGoAheadAndUpWithAnOffset()
     {
         var dialect = new WrathSmartScriptDialect();
-        Assert.That(dialect.YardsAhead(dialect.WalkAhead(4)), Is.EqualTo(4));
+        // (the core takes y as the front, x is to the right)
+        Assert.That(dialect.Go(new RelativeMove(4, RelativeDirection.Ahead)).Source, Is.EqualTo(new SmartTarget(SmartTargetType.Self) { X = 0, Y = 4, Z = 0 }));
+        foreach (var direction in System.Enum.GetValues<RelativeDirection>())
+            Assert.That(dialect.ReadRelativeMove(dialect.Go(new RelativeMove(4, direction))), Is.EqualTo(new RelativeMove(4, direction)));
     }
 
     [Test]

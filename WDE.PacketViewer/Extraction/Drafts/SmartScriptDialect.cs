@@ -25,10 +25,9 @@ public interface ISmartScriptDialect
     SmartAction JumpTo(float[] to, JumpSpeed speed);
     /// <summary>The speed of such an action, null = it doesn't tell it.</summary>
     JumpSpeed? SpeedOfJump(ScriptParameters action);
-    /// <summary>It walks to where it looks: right for each spawn.</summary>
-    SmartAction WalkAhead(int yards);
+    SmartAction Go(RelativeMove move);
     /// <summary>The way of such an action, null = it is another one, or it goes to the side.</summary>
-    float? YardsAhead(SmartAction action);
+    RelativeMove? ReadRelativeMove(SmartAction action);
     /// <summary>The client has animation kits, and the core sends them.</summary>
     bool HasAnimKits { get; }
     /// <summary>Scripts keep creatures active when they walk in a scene.</summary>
@@ -161,9 +160,14 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual JumpSpeed? SpeedOfJump(ScriptParameters action) => action[0] > 0 && action[1] > 0 ? JumpSpeed.WithVertical(action[0], action[1]) : null;
 
-    public virtual SmartAction WalkAhead(int yards) => new(SmartActionType.MoveOffset) { Source = new SmartTarget(SmartTargetType.Self) { X = yards, Y = 0, Z = 0 } };
+    // (x of the offset is to the right, y is to the front)
+    public virtual SmartAction Go(RelativeMove move) => new(SmartActionType.MoveOffset)
+    {
+        Source = new SmartTarget(SmartTargetType.Self) { X = 0, Y = move.Direction == RelativeDirection.Ahead ? move.Yards : 0, Z = move.Direction == RelativeDirection.Up ? move.Yards : 0 }
+    };
 
-    public virtual float? YardsAhead(SmartAction action) => action is { Id: SmartActionType.MoveOffset, Source: { X: > 0 and var ahead, Y: null or 0, Z: null or 0 } } ? (float)ahead : null;
+    public virtual RelativeMove? ReadRelativeMove(SmartAction action) => action is { Id: SmartActionType.MoveOffset, Source: { } offset }
+        ? RelativeMove.Of((float)(offset.Y ?? 0), (float)(offset.X ?? 0), (float)(offset.Z ?? 0)) : null;
 
     public virtual async Task<IReadOnlyList<SmartPathPoint>> PathOf(IDatabaseProvider database, uint path) => AsScriptSays(await MovementPathOf(database, path));
 
@@ -281,8 +285,13 @@ public class AzerothSmartScriptDialect : WrathSmartScriptDialect
     // (the other table and its action are for escorts)
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) => DraftMovementPath(path, route, runs, HasPathSpeeds);
     public override SmartAction StartPath(uint path, bool runs) => new(SmartActionType.MovementPathStart, [path]);
-    public override SmartAction WalkAhead(int yards) => new(SmartActionType.MoveForward, [yards]);
-    public override float? YardsAhead(SmartAction action) => action is { Id: SmartActionType.MoveForward } && action.Params[0] > 0 ? action.Params[0] : null;
+    public override SmartAction Go(RelativeMove move) => new(move.Direction == RelativeDirection.Up ? SmartActionType.RiseUp : SmartActionType.MoveForward, [(long)MathF.Round(move.Yards)]);
+    public override RelativeMove? ReadRelativeMove(SmartAction action) => action.Id switch
+    {
+        SmartActionType.MoveForward => RelativeMove.Of(action.Params[0], 0, 0),
+        SmartActionType.RiseUp => RelativeMove.Of(0, 0, action.Params[0]),
+        _ => null
+    };
     public override bool? RunsOnPath(ScriptParameters action) => (AzerothForcedMovement)action[0] switch
     {
         AzerothForcedMovement.Walk => false,
