@@ -56,6 +56,8 @@ public sealed class SeenSpellTargets
     /// <summary>An area spell which left out others of the same entry, though they stood closer to the caster: a script or a limit of the spell chooses.</summary>
     public HashSet<SpellTargetEntry> OnlySome { get; } = [];
     public HashSet<uint> Casters { get; } = new();
+    /// <summary>The guids of who takes part: the casters which are no players, whom it hit and what it summoned.</summary>
+    public HashSet<string> Units { get; } = [];
     /// <summary>The ones which look for the closest one: who hit whom.</summary>
     public HashSet<SpellHit> HitUnits { get; } = new();
     public List<int> Packets { get; } = new();
@@ -77,6 +79,7 @@ public static class SpellTargetFinder
         foreach (var sniff in sniffs)
         {
             var objects = sniff.ObjectsByGuid();
+            var summoned = sniff.Objects.Values.Where(o => o is { Spawned: true, CreatedBySpell: > 0 }).ToLookup(o => o.CreatedBySpell!.Value, o => o.Guid);
             foreach (var cast in sniff.Events)
             {
                 if (cast is not { Type: SniffEventType.SpellCast, Spell: > 0 and var spell } || wanted?.Contains(spell) == false)
@@ -90,10 +93,13 @@ public static class SpellTargetFinder
                     continue;
                 if (!found.TryGetValue(spell, out var seen))
                     seen = found[spell] = new SeenSpellTargets { Spell = spell, Search = how };
+                seen.Units.UnionWith(summoned[spell]);
                 seen.Casts++;
                 seen.Packets.Add(cast.Packet);
                 if (cast.IsOfCreature && cast.Entry is > 0 and var caster)
                     seen.Casters.Add(caster);
+                if (cast is { IsOfCreature: true, Guid: { } guid })
+                    seen.Units.Add(guid);
                 AddTargets(seen, cast, objects, sniff.HitOutOfSight, summons[spell]);
             }
         }
@@ -112,6 +118,8 @@ public static class SpellTargetFinder
         foreach (var guid in cast.Targets ?? [])
             if (guid != cast.Guid && (objects.TryGetValue(guid, out var hit) ? EntryOf(hit) : outOfSight.TryGetValue(guid, out var unknown) ? EntryOf(unknown) : null) is { } entry)
             {
+                if (entry.Kind != SpellTargetKind.Player)
+                    seen.Units.Add(guid);
                 if (hits.Add(entry))
                     seen.Hits[entry] = seen.Hits.GetValueOrDefault(entry) + 1;
                 if (seen.Search.IsNearby && cast.Guid is { } caster)

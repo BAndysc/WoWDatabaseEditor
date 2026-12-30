@@ -27,7 +27,7 @@ internal sealed class UnseenSpellTargets(ICachedDatabaseProvider database, IDbcS
         var target = await FindStanding(place);
         return new SniffCandidate
         {
-            Id = $"{SpellTargetExtractor.CandidateKind}:{seen.Spell}", Kind = SpellTargetExtractor.CandidateKind, Subject = name, Packets = [.. seen.Packets.Take(SniffCandidate.MaxPackets)],
+            Id = $"{SpellTargetExtractor.CandidateKind}:{seen.Spell}", Kind = SpellTargetExtractor.CandidateKind, Subject = name, SniffGuids = [.. seen.Units.Take(SniffCandidate.MaxGuids)], Packets = [.. seen.Packets.Take(SniffCandidate.MaxPackets)],
             Notes =
             [
                 $"The spell takes the closest creature or object of an entry, and the database does not say which one: {SpellTargetCheck.EffectOf(seen.Search)}",

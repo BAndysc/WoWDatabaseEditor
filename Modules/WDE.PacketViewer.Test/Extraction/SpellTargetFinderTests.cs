@@ -35,12 +35,14 @@ public class SpellTargetFinderTests
         Stands("caster", 1, 0);
         Stands("hit", 2, 10);
         Stands("other", 2, other);
-        sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "caster", Packet = 5, Targets = ["hit"] });
+        Stands("summoned", 3, 50, Spell);
+        sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "caster", ObjectType = UniversalHighGuid.Creature, Packet = 5, Targets = ["hit"] });
         var seen = SpellTargetFinder.Find([sniff], Spells((SpellTarget.SrcCaster, SpellTarget.UnitSrcAreaEntry))).Single();
         Assert.That(seen.OnlySome, Has.Count.EqualTo(isOnlySome ? 1 : 0));
+        Assert.That(seen.Units, Is.EquivalentTo(new[] { "caster", "hit", "summoned" }));
 
-        void Stands(string guid, uint entry, float x) => sniff.Objects[new UniversalGuid { Entry = (uint)sniff.Objects.Count }] = new SniffObjectInfo
-            { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature, Map = 0, FirstPosition = [x, 0, 0], LastPacket = 100 };
+        void Stands(string guid, uint entry, float x, uint? bySpell = null) => sniff.Objects[new UniversalGuid { Entry = (uint)sniff.Objects.Count }] = new SniffObjectInfo
+            { Guid = guid, Entry = entry, ObjectType = UniversalHighGuid.Creature, Map = 0, FirstPosition = [x, 0, 0], LastPacket = 100, Spawned = bySpell != null, CreatedBySpell = bySpell };
     }
 
     [Test]

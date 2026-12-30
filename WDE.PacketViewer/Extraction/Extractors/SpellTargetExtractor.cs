@@ -73,7 +73,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
             var substitute = await SubstituteOf(compared);
             result.Add(new SniffCandidate
             {
-                Id = compared.Id, Kind = Kind, Subject = name, Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
+                Id = compared.Id, Kind = Kind, Subject = name, SniffGuids = [.. seen.Units.Take(SniffCandidate.MaxGuids)], Packets = seen.Packets.Take(SpellTargetCheck.MaxShown).ToList(),
                 Notes = [.. substitute != null ? new[] { substitute } : [], .. NotesOf(compared, scripts), .. added.Where(a => a.Spawn != null).Select(NoteOfSpawn), .. NotesOfCasters(context, seen.Casters)], Confidence = ConfidenceOf(compared, scripts.Count > 0, spells.IsOnlyForScripts(seen.Spell)),
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
                 Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
