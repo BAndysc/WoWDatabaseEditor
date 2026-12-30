@@ -15,6 +15,9 @@ public static class SceneChatter
     /// <summary>A few casts at other times can belong to plays which the player did not see from their beginning.</summary>
     private const int ManyCasts = 5;
 
+    /// <summary>A pose or a weapon which it changes all the time, in the scene and at any other time: no step of any scene.</summary>
+    private const int ManyInScene = 3, ManyOutside = 10;
+
     /// <param name="steps">of the scene, without the chatter afterwards</param>
     /// <param name="events">of the sniff</param>
     /// <param name="mainActor">its lines are the scene</param>
@@ -22,17 +25,19 @@ public static class SceneChatter
     /// <param name="toPacket">of the scene</param>
     public static IReadOnlyList<LeftOutSteps> Remove(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, string mainActor, int fromPacket, int toPacket)
     {
+        var constant = RemoveConstant(steps, events, fromPacket, toPacket);
         var suspects = steps.Where(s => s.Actor != null && s.Actor != mainActor
             // (what it casts right after its spawn it casts at each one)
             && (s.Kind == SceneStepKind.Talk || s is { Kind: SceneStepKind.Cast, AppearedAt: not > 0 })).ToList();
         if (suspects.Count == 0)
-            return [];
+            return constant;
         var outside = events.Where(e => e is { Type: SniffEventType.Chat or SniffEventType.Emote or SniffEventType.SpellCast, Entry: not null } && (e.Packet < fromPacket || e.Packet > toPacket)).ToList();
         // (all before anything is removed: the steps tell about each other)
         var chatter = suspects.Where(s => IsHabit(s, 1)).ToHashSet();
         var casts = suspects.Where(s => IsHabit(s, ManyCasts)).ToHashSet();
         return
         [
+            .. constant,
             .. LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Talk && chatter.Contains(s), "it says the same at other times, too, without this scene: a timer of its own does it", "lines"),
             .. LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Cast && casts.Contains(s), "it casts the same again and again without this scene: a timer of its own does it", "casts")
         ];
@@ -45,6 +50,18 @@ public static class SceneChatter
                                                           !outside.Exists(o => Math.Abs(o.TimeMs - e.TimeMs) <= SamePlayMs && others.Exists(s => s.Entry == o.Entry && IsSame(s, o))))
                 .Take(times).Count() == times;
         }
+    }
+
+    /// <summary>Also of the main actor.</summary>
+    private static IReadOnlyList<LeftOutSteps> RemoveConstant(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket)
+    {
+        var often = steps.Where(s => s is { Kind: SceneStepKind.Cast, TargetsSelf: true, Actor: not null }).GroupBy(s => (Actor: s.Actor!, Spell: s.Id)).Where(g => g.Count() >= ManyInScene).Select(g => g.Key).ToHashSet();
+        if (often.Count == 0)
+            return [];
+        var outside = events.Where(e => e is { Type: SniffEventType.SpellCast, Guid: not null, Spell: not null } && (e.Packet < fromPacket || e.Packet > toPacket)).CountBy(e => (e.Guid!, e.Spell!.Value)).ToDictionary();
+        often.RemoveWhere(cast => outside.GetValueOrDefault(cast) < ManyOutside);
+        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Cast or SceneStepKind.RemoveAura, Actor: { } actor } && often.Contains((actor, s.Id)),
+            "it casts them on itself all the time, also before and after the scene: no step of it", "casts");
     }
 
     private static bool IsSame(SceneStep step, SniffEvent e) => step.Kind switch

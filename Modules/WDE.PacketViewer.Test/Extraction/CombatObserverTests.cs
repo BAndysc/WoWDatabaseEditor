@@ -41,6 +41,17 @@ public class CombatObserverTests
     }
 
     [Test]
+    public void WhatAnotherSpellCastsIsNotUnfinished()
+    {
+        Add(SniffEventType.SpellCastStart, 100, Cleave, 0);
+        sniff.Events[^1].Triggered = true;
+        Add(SniffEventType.CombatEnter, 30000);
+        Add(SniffEventType.CombatExit, 50000);
+
+        Assert.That(Observe().UnfinishedSpells, Is.Empty);
+    }
+
+    [Test]
     public void WhatIsDraftedIsNotUnfinished()
     {
         Add(SniffEventType.CombatEnter, 0);

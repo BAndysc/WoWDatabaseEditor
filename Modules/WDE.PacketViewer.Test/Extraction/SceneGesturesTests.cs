@@ -49,6 +49,19 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(10, 1, Description = "it raises its rifle all the time")]
+    [TestCase(2, 5, Description = "it belongs to the scene")]
+    public void WhatTheMainActorChangesAllTheTimeIsNoStep(int castsOutside, int left)
+    {
+        const string marine = "marine";
+        const uint ready = 88777;
+        SceneStep Aim(SceneStepKind kind, long time) => new() { Kind = kind, Entry = 1, Actor = marine, Time = time, Id = ready, TargetsSelf = true };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Talk, Entry = 1, Actor = marine, Time = 0, Text = "Go!" }, Aim(SceneStepKind.Cast, 1000), Aim(SceneStepKind.RemoveAura, 2000), Aim(SceneStepKind.Cast, 3000), Aim(SceneStepKind.Cast, 5000)];
+        List<SniffEvent> events = [.. Enumerable.Range(0, castsOutside).Select(i => new SniffEvent { Packet = To + i + 1, TimeMs = 5000 + i * 10_000, Type = SniffEventType.SpellCast, Guid = marine, Entry = 1, Spell = ready })];
+        SceneChatter.Remove(steps, events, marine, From, To);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
     [TestCase(5, 1, Description = "it throws clubs all day")]
     [TestCase(1, 2, Description = "maybe another play")]
     public void WhoCastsTheSameAllTheTimeIsNoActor(int castsOutside, int left)
