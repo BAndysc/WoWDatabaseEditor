@@ -154,6 +154,10 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             }
     }
 
+    /// <summary>Actors of the main entry for whom the scene starts once more: all of them have the same script.</summary>
+    public static IReadOnlyList<SceneNotes.OwnStart> OtherPlaysOfMain(DraftedScene scene, SceneTrigger? trigger) =>
+        [.. SceneNotes.OfOwnStarts(scene.Sniff.Events, scene.Steps, scene.Content.Actors, trigger, scene.StartMs).Where(own => own.Entry == scene.MainEntry)];
+
     /// <summary>A script can't belong to a creature which is not there when the scene starts.</summary>
     /// <returns>the guid of the actor which gets the trigger, null = the main actor is right</returns>
     public static string? LeaderInsteadOfMain(DraftedScene scene, SceneTrigger? trigger) =>

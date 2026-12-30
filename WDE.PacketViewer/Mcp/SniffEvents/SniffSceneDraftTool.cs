@@ -79,6 +79,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             draft.Notes.Insert(0, $"{scene.MainEntry} spawns only after {trigger!.Description}: {trigger.Entry}, which was there, is the main actor of this draft");
             return draft;
         }
+        if (SceneStartFinder.OtherPlaysOfMain(scene, trigger) is { Count: > 0 } others)
+        {
+            var draft = await Execute(input.With([.. scene.Content.Actors.Except(others.Select(o => o.Actor))]), token);
+            draft.Notes.Insert(0, $"The player casts {trigger!.Id} on {others.Count} more of {scene.MainEntry} (packets {others.First(ShownItems.InNote, o => o.Packet.ToString())}), and each answers its own hit: they are other plays of the same script, " +
+                                  "and no actors of this draft");
+            return draft;
+        }
         starts.CompareWithOtherPlays(scene, trigger);
         if (trigger != null && await gossipOptions.NoteOf(trigger) is { } otherNumbers)
             scene.Notes.Add(otherNumbers);
@@ -155,7 +162,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private async Task AddNotesOfSteps(DraftedScene scene, SceneTrigger? trigger, int toPacket)
     {
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
-        notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs));
+        notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs).Select(own => own.Describe(trigger!.Id)));
         notes.AddRange(SceneSteering.NotesOf(events, scene.Content.Objects, steps, scene.StartMs));
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneDeaths.DescribeTimed(steps, events, scene.Actors, scene.StartMs));

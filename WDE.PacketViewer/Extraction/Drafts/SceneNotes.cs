@@ -273,21 +273,30 @@ public static class SceneNotes
         }
     }
 
+    /// <summary>An actor which the player hits with the spell of the start, too.</summary>
+    /// <param name="Actor">the guid</param>
+    /// <param name="Entry">of the actor</param>
+    /// <param name="Packet">of the hit</param>
+    /// <param name="TimeMs">of the hit, from the start of the scene</param>
+    public readonly record struct OwnStart(string Actor, uint Entry, int Packet, long TimeMs)
+    {
+        public string Describe(uint spell) => $"The player casts {spell} on {Entry}, too (packet {Packet}, {TimeMs} ms): it answers its own hit and does not wait for the main actor. Draft it as a scene of its own";
+    }
+
     /// <summary>Other actors which the player hits with the spell of the start, before they do anything: they don't wait for the main one.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="steps">of the scene</param>
     /// <param name="actors">the guids, the main one first</param>
     /// <param name="trigger">what starts the scene, null = not known</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IEnumerable<string> OfOwnStarts(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlyList<string> actors, SceneTrigger? trigger, long startMs)
+    public static IEnumerable<OwnStart> OfOwnStarts(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlyList<string> actors, SceneTrigger? trigger, long startMs)
     {
         if (trigger is not { Kind: SceneTriggerKind.UseItem, Id: var spell, HitsMainActor: true })
             yield break;
         foreach (var actor in actors.Skip(1))
             if (steps.FirstOrDefault(s => s.Actor == actor) is { } first && events.FirstOrDefault(e => SceneTrigger.IsSpellOfPlayer(e) && e.Spell == spell && e.IsOn(actor)
                     && startMs + first.Time - e.TimeMs is >= 0 and <= SceneTrigger.MaxDelay) is { } hit)
-                yield return $"The player casts {spell} on {first.Entry}, too (packet {hit.Packet}, {hit.TimeMs - startMs} ms): it answers its own hit and does not wait for the main actor. " +
-                    "Draft it as a scene of its own";
+                yield return new OwnStart(actor, first.Entry, hit.Packet, hit.TimeMs - startMs);
     }
 
     /// <summary>A script can let the player say a line, or see one of a boss: no creature is in the packet, so the lines are no steps.</summary>
