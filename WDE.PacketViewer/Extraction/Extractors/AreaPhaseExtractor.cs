@@ -146,10 +146,12 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
         };
     }
 
-    private static void AddDoubts(SniffExtractionContext context, FoundPhase phase, List<string> notes)
+    private void AddDoubts(SniffExtractionContext context, FoundPhase phase, List<string> notes)
     {
         if (phase.Vehicle is { } vehicle)
             notes.Add($"The player got on {(context.Creatures.Find(c => c.GuidString == vehicle) is { } found ? $"{found.Name} ({found.Entry})" : "a vehicle")} right before it became active: probably the script of the vehicle gives it as long as the player sits there, and rows for the area would give it to everybody");
+        if (phase is { EnteredArea: { } area, Begin: not null })
+            notes.Add($"The player came into the area {Zone(area)} in the same moment: that can be the reason, and the quest did something then by chance. Look at the conditions of the other phases of the area");
         if (phase.Begin == null)
             notes.Add(phase.FromTheStart ? "It was active when the sniff started" : "No quest did anything when it became active: find out what starts it first");
         if (phase.OnlySeenWithQuest is { } quest)
@@ -178,7 +180,7 @@ public class AreaPhaseExtractor : ISniffCandidateExtractor
     /// <param name="phase">seen in the sniffs</param>
     /// <param name="complete">all of its conditions can be written</param>
     private static ExtractionConfidence ConfidenceOf(FoundPhase phase, bool complete) =>
-        phase.Contradictions > 0 || phase.Missing > 0 || phase.Conditions.Count == 0 || phase.Vehicle != null ? ExtractionConfidence.Low
+        phase.Contradictions > 0 || phase.Missing > 0 || phase.Conditions.Count == 0 || phase is { EnteredArea: not null, Begin: not null } || phase.Vehicle != null ? ExtractionConfidence.Low
         : complete && phase is { Begin: not null, End: not null, IsBeginDeduced: false } ? ExtractionConfidence.High : ExtractionConfidence.Medium;
 
     /// <summary>One line for all phases of the zone which no quest switches.</summary>

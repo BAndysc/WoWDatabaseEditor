@@ -26,6 +26,15 @@ public class PhaseFinderTests
         Assert.That(PhaseFinder.Find(events, [new AreaChange(0, 0, 1, 10, 11)], "player").Single(p => p.Phase == 5).Vehicle, Is.EqualTo(vehicle));
     }
 
+    [TestCase(12, 20000, 12)]
+    [TestCase(12, 15000, null, Description = "some time before")]
+    [TestCase(11, 20000, null, Description = "it is told again")]
+    public void TheAreaCanBeTheReason(int area, long enteredAt, int? expected)
+    {
+        SniffEvent[] events = [Phases(1000, 1), Quest(19900, SniffEventType.QuestObjectivesComplete, 100), Phases(20000, 1, 5)];
+        Assert.That(PhaseFinder.Find(events, [new AreaChange(0, 0, 1, 10, 11), new AreaChange((int)enteredAt, enteredAt, 1, 10, area)]).Single(p => p.Phase == 5).EnteredArea, Is.EqualTo(expected));
+    }
+
     [Test]
     public void BetweenTwoQuests()
     {

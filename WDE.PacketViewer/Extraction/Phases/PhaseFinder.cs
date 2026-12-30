@@ -53,6 +53,8 @@ public sealed class FoundPhase
     public uint? OnlySeenWithQuest { get; set; }
     /// <summary>The guid of a creature: the player got on it right before it had the phase for the first time, null = it did not: its script gives the phase, e.g. for a cutscene.</summary>
     public string? Vehicle { get; set; }
+    /// <summary>The player came into it in the moment in which the phase came for the first time. null = no change of the area</summary>
+    public int? EnteredArea { get; set; }
     public List<int> Packets { get; } = new();
     public List<FoundPhaseCondition> Conditions { get; set; } = new();
 
@@ -109,7 +111,7 @@ public static class PhaseFinder
                 if (previous?.Contains(phase) == true)
                     continue;
                 if (!found.TryGetValue(phase, out var item))
-                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Vehicle = previous == null ? null : VehicleBefore(shift), Zone = areas.LastOrDefault(a => a.Packet <= shift.Packet).Zone };
+                    item = found[phase] = new FoundPhase { Phase = phase, FromTheStart = previous == null, Vehicle = previous == null ? null : VehicleBefore(shift), EnteredArea = AreaEnteredAt(shift.TimeMs), Zone = areas.LastOrDefault(a => a.Packet <= shift.Packet).Zone };
                 Changed(item, shift, previous == null ? null : StepAt(steps, shift.TimeMs), previous == null, true);
             }
             if (previous != null)
@@ -117,6 +119,14 @@ public static class PhaseFinder
                     if (!current.Contains(phase))
                         Changed(found[phase], shift, StepAt(steps, shift.TimeMs), false, false);
             previous = current;
+        }
+
+        int? AreaEnteredAt(long timeMs)
+        {
+            for (int i = 1; i < areas.Count; ++i)
+                if (areas[i].Area != areas[i - 1].Area && Math.Abs(areas[i].TimeMs - timeMs) <= AboutSameMs)
+                    return areas[i].Area;
+            return null;
         }
 
         string? VehicleBefore(SniffEvent shift)
