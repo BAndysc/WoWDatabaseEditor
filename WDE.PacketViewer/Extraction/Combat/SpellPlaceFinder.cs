@@ -76,7 +76,7 @@ public static class SpellPlaceFinder
                     map = arrival ?? map;
                 }
                 found.TryAdd(spell, []);
-                found[spell].Add((new SeenSpellPlace(new SpellPlace(map, at, arrived?.FirstOrientation ?? teleport?.Orientation ?? cast.Orientation ?? 0), 1) { IsMapKnown = isMapKnown }, cast.Packet));
+                found[spell].Add((new SeenSpellPlace(new SpellPlace(map, at, FacingOf(cast, teleport, arrived)), 1) { IsMapKnown = isMapKnown }, cast.Packet));
                 actors.TryAdd(spell, []);
                 if (cast is { IsOfCreature: true, Entry: > 0 and var caster, Guid: { } guid })
                     actors[spell][guid] = caster;
@@ -87,6 +87,9 @@ public static class SpellPlaceFinder
         foreach (var (spell, casts) in found)
             yield return new SeenSpellPlaces(spell, effectsOf[spell], Group(casts.Select(c => c.Place)), [.. casts.Select(c => c.Packet)], actors[spell].Values.ToHashSet(), [.. actors[spell].Keys]);
     }
+
+    /// <summary>The cast tells the facing of the place, but not each server and client do. Who is summoned can have turned already.</summary>
+    private static float FacingOf(SniffEvent cast, SniffEvent? teleport, SniffObjectInfo? arrived) => teleport?.Orientation ?? (cast.Orientation is { } facing and not 0 ? facing : arrived?.FirstOrientation ?? 0);
 
     private static bool IsAt(SniffObjectInfo item, Vector3 place) => item.FirstPosition is [var x, var y, _] && MathF.Abs(x - place.X) < SamePlace && MathF.Abs(y - place.Y) < SamePlace;
 

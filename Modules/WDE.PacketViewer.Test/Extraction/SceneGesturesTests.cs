@@ -49,6 +49,21 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(5, 1, Description = "it throws clubs all day")]
+    [TestCase(1, 2, Description = "maybe another play")]
+    public void WhoCastsTheSameAllTheTimeIsNoActor(int castsOutside, int left)
+    {
+        const string king = "king", giant = "giant";
+        const uint club = 55290;
+        List<SceneStep> steps =
+        [
+            new() { Kind = SceneStepKind.Talk, Entry = 1, Actor = king, Time = 0, Text = "What a party!" }, new() { Kind = SceneStepKind.Cast, Entry = 2, Actor = giant, Time = 2000, Id = club }
+        ];
+        List<SniffEvent> events = [.. Enumerable.Range(0, castsOutside).Select(i => new SniffEvent { Packet = To + i + 1, TimeMs = 5000 + i * 10_000, Type = SniffEventType.SpellCast, Guid = giant, Entry = 2, Spell = club })];
+        SceneChatter.Remove(steps, events, king, From, To);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
     [TestCase(1000, 1, Description = "the fight begins")]
     [TestCase(9000, 3, Description = "nobody fights then")]
     public void TheFlagsOfAFightAreNoSteps(int fightsAt, int left)

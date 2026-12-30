@@ -6,11 +6,14 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>Finds who talks to itself all day long and only stood next to a scene: it says the same line at other times, too, when nobody else does what is done in the scene.</summary>
+/// <summary>Finds who talks to itself or casts the same all day long and only stood next to a scene: it does it at other times, too, when nobody else does what is done in the scene.</summary>
 public static class SceneChatter
 {
     /// <summary>Another play of the scene has the other steps so close to it.</summary>
     private const int SamePlayMs = 60_000;
+
+    /// <summary>A few casts at other times can belong to plays which the player did not see from their beginning.</summary>
+    private const int ManyCasts = 5;
 
     /// <param name="steps">of the scene, without the chatter afterwards</param>
     /// <param name="events">of the sniff</param>
@@ -19,18 +22,28 @@ public static class SceneChatter
     /// <param name="toPacket">of the scene</param>
     public static IReadOnlyList<LeftOutSteps> Remove(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, string mainActor, int fromPacket, int toPacket)
     {
-        var suspects = steps.Where(s => s.Kind == SceneStepKind.Talk && s.Actor != null && s.Actor != mainActor).ToList();
+        var suspects = steps.Where(s => s.Actor != null && s.Actor != mainActor
+            // (what it casts right after its spawn it casts at each one)
+            && (s.Kind == SceneStepKind.Talk || s is { Kind: SceneStepKind.Cast, AppearedAt: not > 0 })).ToList();
         if (suspects.Count == 0)
             return [];
         var outside = events.Where(e => e is { Type: SniffEventType.Chat or SniffEventType.Emote or SniffEventType.SpellCast, Entry: not null } && (e.Packet < fromPacket || e.Packet > toPacket)).ToList();
-        var chatter = suspects.Where(IsChatter).ToHashSet();
-        return LeftOutSteps.Remove(steps, chatter.Contains, "it says the same at other times, too, without this scene: a timer of its own does it", "lines");
+        // (all before anything is removed: the steps tell about each other)
+        var chatter = suspects.Where(s => IsHabit(s, 1)).ToHashSet();
+        var casts = suspects.Where(s => IsHabit(s, ManyCasts)).ToHashSet();
+        return
+        [
+            .. LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Talk && chatter.Contains(s), "it says the same at other times, too, without this scene: a timer of its own does it", "lines"),
+            .. LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Cast && casts.Contains(s), "it casts the same again and again without this scene: a timer of its own does it", "casts")
+        ];
 
-        bool IsChatter(SceneStep step)
+        bool IsHabit(SceneStep step, int times)
         {
-            var others = steps.Where(s => s.Kind is SceneStepKind.Talk or SceneStepKind.Emote or SceneStepKind.Cast && s.Actor != step.Actor).ToList();
-            return others.Count > 0 && outside.Exists(e => e.Guid == step.Actor && IsSame(step, e) &&
-                                                           !outside.Exists(o => Math.Abs(o.TimeMs - e.TimeMs) <= SamePlayMs && others.Exists(s => s.Entry == o.Entry && IsSame(s, o))));
+            // (others of the entry do the same all the time)
+            var others = steps.Where(s => s.Kind is SceneStepKind.Talk or SceneStepKind.Emote or SceneStepKind.Cast && s.Actor != step.Actor && !(s.Entry == step.Entry && s.Id == step.Id)).ToList();
+            return others.Count > 0 && outside.Where(e => e.Guid == step.Actor && IsSame(step, e) &&
+                                                          !outside.Exists(o => Math.Abs(o.TimeMs - e.TimeMs) <= SamePlayMs && others.Exists(s => s.Entry == o.Entry && IsSame(s, o))))
+                .Take(times).Count() == times;
         }
     }
 
