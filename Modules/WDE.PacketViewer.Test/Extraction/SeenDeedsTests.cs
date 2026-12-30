@@ -28,6 +28,16 @@ public class SeenDeedsTests
     }
 
     [Test]
+    public void AnimationKitsWithTheirUsualPause()
+    {
+        var deeds = new SeenDeeds();
+        for (int i = 0; i < 8; ++i)
+            foreach (var sentTwice in new[] { 0, 1 })
+                deeds.Add(new SniffEvent { TimeMs = i * 2000 + sentTwice, Type = SniffEventType.AnimKitOneshot, Id = 7276, Guid = "a" });
+        Assert.That(deeds.Describe(Substitute.For<IDbcSpellService>(), Substitute.For<IParameterFactory>()), Is.EqualTo(new[] { "Plays the animation kits 7276 8x, mostly every 2 s" }));
+    }
+
+    [Test]
     public void SpellsOfTheDriverAreNoDeedsOfTheVehicle()
     {
         const uint ofDriver = 1, ofVehicle = 2;

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -18,6 +19,14 @@ internal sealed class SeenDeeds
     private readonly List<int> packets = [];
     private readonly HashSet<string> lines = [];
     private readonly Dictionary<uint, int> spells = [], emotes = [];
+
+    /// <summary>The server sends some twice.</summary>
+    private const int SameMomentMs = 100;
+    /// <summary>With fewer pauses nobody knows how often it is.</summary>
+    private const int EnoughPauses = 5;
+    private readonly Dictionary<uint, int> animKits = [];
+    private readonly Dictionary<(string Unit, uint Kit), long> lastAnimKit = [];
+    private readonly List<int> animKitPauses = [];
 
     /// <summary>Not the creature chose to cast them, but the player who controls it.</summary>
     public HashSet<uint> SpellsOfPlayer { get; } = [];
@@ -65,8 +74,22 @@ internal sealed class SeenDeeds
         }
         else if (e is { Type: SniffEventType.Emote, Emote: > 0 and var emote })
             CollectionsMarshal.GetValueRefOrAddDefault(emotes, (uint)emote, out _)++;
+        else if (e is { Type: SniffEventType.AnimKitOneshot, Id: > 0 and var kit, Guid: { } actor })
+            AddAnimKit(actor, (uint)kit, e.TimeMs);
         else if (e is { Type: SniffEventType.Chat, Text: { Length: > 0 } text })
             lines.Add(text);
+    }
+
+    private void AddAnimKit(string unit, uint kit, long timeMs)
+    {
+        ref var last = ref CollectionsMarshal.GetValueRefOrAddDefault(lastAnimKit, (unit, kit), out var isAgain);
+        var pause = timeMs - last;
+        if (isAgain && pause <= SameMomentMs)
+            return;
+        if (isAgain)
+            animKitPauses.Add((int)pause);
+        last = timeMs;
+        CollectionsMarshal.GetValueRefOrAddDefault(animKits, kit, out _)++;
     }
 
     /// <summary>The auras which cast some of the spells on their own: with them no script is needed for that.</summary>
@@ -98,6 +121,9 @@ internal sealed class SeenDeeds
             yield return "Casts " + Shorten(MostFrequent(spells, spellNames.Named));
         if (emotes.Count > 0)
             yield return "Plays " + Shorten(MostFrequent(emotes, e => parameters.Named("EmoteParameter", e)));
+        if (animKits.Count > 0)
+            yield return "Plays the animation kits " + Shorten(MostFrequent(animKits, kit => kit.ToString())) +
+                         (animKitPauses.Count >= EnoughPauses ? $", mostly every {CombatTimes.Middle(animKitPauses)}" : "");
     }
 
     private static List<string> MostFrequent(Dictionary<uint, int> counts, Func<uint, string> nameOf) =>
