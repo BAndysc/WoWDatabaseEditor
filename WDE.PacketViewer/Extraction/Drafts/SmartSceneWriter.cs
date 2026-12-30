@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts.Models;
@@ -125,6 +126,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             var hasEvent = IsStartedByTrigger || IsStartedByAnother;
             notes.Add($"Right before the scene: {trigger.Description}" + (hasEvent ? ". The draft starts with it, check that it is the real trigger"
                 : $". The draft can't start with it, it starts with {signal}: set it from the real trigger"));
+            if ((trigger.Summon?.Cause ?? trigger) is { Quest: { } quest } start && EventOf(start)?.Conditions != null)
+                notes.Add($"The player gets something for the quest {quest} in the scene: the draft starts only for a player who has it and has not finished it");
             if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false } && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
         }
@@ -192,6 +195,9 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         return actions;
     }
 
+    /// <summary>Everybody can go there or wave at the creature.</summary>
+    private static IReadOnlyList<JsonElement>? OnlyWithQuest(SceneTrigger trigger) => trigger.Quest is { } quest ? [SmartCondition.HasQuest(quest).ToJson()] : null;
+
     private static SmartEvent? EventOf(SceneTrigger trigger) => trigger.Kind switch
     {
         SceneTriggerKind.Spawn => new SmartEvent { Id = SmartEventType.JustSummoned },
@@ -200,9 +206,9 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         SceneTriggerKind.GossipSelect => new SmartEvent { Id = SmartEventType.GossipSelect, Params = [trigger.Id, trigger.Option] },
         SceneTriggerKind.UseGameObject => new SmartEvent { Id = SmartEventType.GossipHello, Params = [0] },
         SceneTriggerKind.SpellClick => new SmartEvent { Id = SmartEventType.SpellClick },
-        SceneTriggerKind.TextEmote => new SmartEvent { Id = SmartEventType.ReceiveEmote, Params = [trigger.Id] },
+        SceneTriggerKind.TextEmote => new SmartEvent { Id = SmartEventType.ReceiveEmote, Params = [trigger.Id], Conditions = OnlyWithQuest(trigger) },
         SceneTriggerKind.UseItem when trigger.HitsMainActor => new SmartEvent { Id = SmartEventType.SpellHit, Params = [trigger.Id] },
-        SceneTriggerKind.AreaTrigger => new SmartEvent { Id = SmartEventType.AreaTrigger, Params = [0] },
+        SceneTriggerKind.AreaTrigger => new SmartEvent { Id = SmartEventType.AreaTrigger, Params = [0], Conditions = OnlyWithQuest(trigger) },
         SceneTriggerKind.Death => new SmartEvent { Id = SmartEventType.Death },
         SceneTriggerKind.LowHealth => new SmartEvent { Id = SmartEventType.Health, Params = [0, trigger.HealthPct] },
         _ => null

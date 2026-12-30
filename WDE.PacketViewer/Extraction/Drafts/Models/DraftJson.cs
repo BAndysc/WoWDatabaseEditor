@@ -17,6 +17,8 @@ public static class DraftJson
     /// <summary>A part of the arguments.</summary>
     public static JsonObject ToJson<T>(T part) where T : class => JsonSerializer.SerializeToNode(part, Options)!.AsObject();
 
+    public static JsonElement ToElement<T>(T part) where T : class => JsonSerializer.SerializeToElement(part, Options);
+
     public static string ToReadableText(this SniffScriptDraft draft) => JsonSerializer.Serialize(draft.Arguments, draft.Arguments.GetType(), Indented);
 
     private static readonly JsonSerializerOptions IndexedParameters = new() { Converters = { new ScriptParametersConverter.Indexed() } };

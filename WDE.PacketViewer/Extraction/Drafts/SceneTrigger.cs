@@ -53,6 +53,8 @@ public sealed record SceneTrigger
     /// <summary>The quest, the gossip menu, the spell of the item, the text emote or the area trigger.</summary>
     public required uint Id { get; init; }
     public uint Option { get; init; }
+    /// <summary>The only quest for which the player gets something in the scene, null = none or several.</summary>
+    public uint? Quest { get; init; }
     /// <summary>The quest giver, the creature of the gossip, what was clicked or spawned. Null = unknown.</summary>
     public uint? Entry { get; init; }
     public bool IsGameObject { get; init; }

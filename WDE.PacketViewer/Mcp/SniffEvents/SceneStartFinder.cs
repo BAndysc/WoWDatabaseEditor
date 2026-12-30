@@ -54,11 +54,12 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         }
         if (delay > 0)
             MeasureAt(scene, -delay);
+        var quest = SceneQuests.OnlyOne(events, trigger.Before ?? trigger, input.ToPacket);
         var summon = trigger is { Kind: SceneTriggerKind.Spawn, Before: { } cause } && trigger.Entry == scene.MainEntry
-            ? await SummonFinder.Find(scene, trigger, await WithGiver(cause, scene.MainEntry), database, spells) : null;
+            ? await SummonFinder.Find(scene, trigger, (await WithGiver(cause, scene.MainEntry)) with { Quest = quest }, database, spells) : null;
         return trigger with
         {
-            Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay,
+            Quest = quest, Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay,
             IsOfSummon = trigger.Entry == scene.MainEntry && scene.Content.Objects[scene.MainActor].IsSummon,
             SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };

@@ -8,6 +8,15 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class SceneTriggerTests
 {
+    [TestCase(28176u, 28176u, 28176u)]
+    [TestCase(28176u, 27507u, null, Description = "it can be for each of them")]
+    public void TheQuestOfASceneIsTheOneWhichGetsSomething(uint first, uint second, uint? expected)
+    {
+        SniffEvent Credit(int packet, uint quest) => new() { Type = SniffEventType.QuestKillCredit, Packet = packet, TimeMs = packet * 100, Quest = quest };
+        var start = new SceneTrigger { Kind = SceneTriggerKind.AreaTrigger, Id = 6470, TimeMs = 200, Description = "" };
+        Assert.That(SceneQuests.OnlyOne([Credit(1, 5), Credit(3, first), Credit(4, second), Credit(9, 6)], start, 5), Is.EqualTo(expected));
+    }
+
     /// <summary>The player opens a chest on the way to the boss.</summary>
     [TestCase(true, SceneTriggerKind.AreaTrigger)]
     [TestCase(false, SceneTriggerKind.UseGameObject)]

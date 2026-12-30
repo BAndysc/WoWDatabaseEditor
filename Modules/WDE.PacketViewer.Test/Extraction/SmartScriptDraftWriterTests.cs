@@ -425,6 +425,20 @@ public class SmartScriptDraftWriterTests
         Assert.That(scripts, expected == null ? Has.Count.EqualTo(1) : Has.One.EqualTo(expected));
     }
 
+    /// <summary>Everybody can walk there: without the condition each one starts the scene.</summary>
+    [TestCase(SceneTriggerKind.AreaTrigger, null, 28176u, "9 28176")]
+    [TestCase(SceneTriggerKind.AreaTrigger, null, null, "")]
+    [TestCase(SceneTriggerKind.TextEmote, 1u, 28176u, "9 28176")]
+    [TestCase(SceneTriggerKind.QuestAccept, 1u, 28176u, "", Description = "who accepts a quest has it")]
+    public async Task OnlyPlayersWithTheQuestStartTheScene(SceneTriggerKind kind, uint? owner, uint? quest, string expected)
+    {
+        var trigger = new SceneTrigger { Kind = kind, Id = 6470, Entry = owner, Quest = quest, TimeMs = 0, Description = "" };
+        var notes = new List<string>();
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 1, Time = 0, Id = 5 }], null, trigger, notes);
+        Assert.That(string.Join(" ", drafts.Select(Json).SelectMany(d => d.SelectTokens("script.events[*].conditions[*]")).Select(c => $"{c["type"]} {c["value1"]}")), Is.EqualTo(expected));
+        Assert.That(notes.Exists(n => n.Contains("only for a player who has it")), Is.EqualTo(expected != ""));
+    }
+
     /// <summary>The first thing is to close the window of the player, whoever the scene is about.</summary>
     [TestCase(1u, true, "9997 72:7 5:1")]
     [TestCase(9u, true, "72:7 45:19")]
