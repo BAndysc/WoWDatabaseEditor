@@ -151,9 +151,9 @@ public sealed record SceneTrigger
         if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } used)
             // (the player used the item on somebody else once more)
             action = FindLateHit(events, used, mainActor, start) ?? (hit?.Spell == used.Id ? used with { HitsMainActor = true, TimeMs = hit.TimeMs } : used);
-        // e.g. the player shoots again and again, but the scene comes when the enemy is dead
-        if (spawn == null && killed != null && (action == null || action is { Kind: SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick, HitsMainActor: false }
-            && !isOfOtherActor && start - action.TimeMs > MaxAnswerMs))
+        // e.g. the player shoots again and again, but the scene comes when the enemy is dead. Or the player asked that one for a fight
+        if (spawn == null && killed != null && (action == null || !isOfOtherActor && start - action.TimeMs > MaxAnswerMs && (action.IsOf(killed)
+            || action is { Kind: SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick, HitsMainActor: false })))
             return OfDeath(killed);
         if (spawn != null && FindBefore(events, spawn.TimeMs) is { } before)
             return spawn with { Description = $"{spawn.Description} ({before.Description})", Before = before };
@@ -209,6 +209,16 @@ public sealed record SceneTrigger
         }
         return watched == null ? null : OfDeath(watched);
     }
+
+    private bool IsOf(SniffEvent dead) => !IsGameObject && Entry != null && Entry == dead.Entry;
+
+    /// <summary>What comes at once after a death is of it, and not of what the player did long before.</summary>
+    /// <param name="later">the start which was found for the first line, it comes after other steps. null = none</param>
+    /// <param name="atFirstStep">the one of the first step</param>
+    /// <param name="mainEntry">of the scene</param>
+    internal static SceneTrigger? Closer(SceneTrigger? later, SceneTrigger? atFirstStep, uint mainEntry) =>
+        later == null || atFirstStep is { Kind: SceneTriggerKind.Death } death && death.Entry != mainEntry && later.TimeMs < death.TimeMs && later is { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth), HitsMainActor: false }
+            && (later.IsGameObject || later.Entry != mainEntry) ? atFirstStep : later;
 
     private static SceneTrigger OfDeath(SniffEvent death) =>
         new() { Kind = SceneTriggerKind.Death, Id = 0, Entry = death.Entry, TimeMs = death.TimeMs, Description = $"{death.Entry} dies" };

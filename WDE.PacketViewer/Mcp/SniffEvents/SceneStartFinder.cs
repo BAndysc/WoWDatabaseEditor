@@ -25,7 +25,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         // who is summoned by the scene does not start it
         var starters = scene.Actors.Except(SceneNotes.SummonedBy(steps, scene.Actors, scene.Content.Objects, spells)).ToHashSet();
         // (long before the first line there are other steps)
-        if ((SceneTrigger.Find(events, scene.MainActor, starters, firstLine?.TimeMs ?? scene.StartMs) ?? SceneTrigger.Find(events, scene.MainActor, starters, scene.StartMs)) is not { } trigger)
+        if (SceneTrigger.Closer(SceneTrigger.Find(events, scene.MainActor, starters, firstLine?.TimeMs ?? scene.StartMs), SceneTrigger.Find(events, scene.MainActor, starters, scene.StartMs), scene.MainEntry) is not { } trigger)
             return null;
         // the player does something all the time: what starts a scene is there in most of the plays
         if (scene.Plays.Count > 1 && !scene.NeedsPlayer &&

@@ -215,6 +215,21 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "friend", new HashSet<string> { "friend" }, 5200)!.Kind, Is.EqualTo(kind));
     }
 
+    /// <summary>The player asks somebody for a fight, wins it, and the prisoner next to it cheers at once and speaks later.</summary>
+    [TestCase(9u, SceneTriggerKind.Death)]
+    [TestCase(8u, SceneTriggerKind.GossipSelect, Description = "the player talked to somebody else")]
+    public void TheDeathOfWhomThePlayerTalkedToStartsTheScene(uint talkedTo, SceneTriggerKind kind)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.GossipSelect, Id = 9874, Guid = "npc", Entry = talkedTo, Text = "Fight me", ObjectType = UniversalHighGuid.Creature },
+            new SniffEvent { TimeMs = 2500, Type = SniffEventType.Death, Guid = "npc2", Entry = 9, ObjectType = UniversalHighGuid.Creature }
+        ];
+        SceneTrigger? At(long time) => SceneTrigger.Find(events, "prisoner", new HashSet<string> { "prisoner" }, time);
+        Assert.That(At(5500)!.Kind, Is.EqualTo(SceneTriggerKind.GossipSelect));
+        Assert.That(SceneTrigger.Closer(At(5500), At(2503), 5)!.Kind, Is.EqualTo(kind));
+    }
+
     /// <summary>The spell of the player hits one actor after another, each reacts to its own hit.</summary>
     [Test]
     public void TheItemWasUsedOnSomebodyElseOnceMore()
