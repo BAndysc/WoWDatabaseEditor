@@ -102,7 +102,9 @@ public sealed class ReplayActionBar : IDisposable
         int slots = 0;
         foreach (var button in bar.Buttons)
             slots = Math.Max(slots, button.Position + 1);
-        var width = slots * size + (slots + 1) * gap;
+        var buttonsWidth = slots * size + (slots + 1) * gap;
+        var name = names.Of(bar.Unit);
+        var width = Math.Max(buttonsWidth, ImGui.CalcTextSize(name).X + gap * 2);
         var hint = GameViewInspector.LastHintRect;
         var bottom = (hint.Height > 0 ? hint.Y : view.Bottom) - AboveHint;
         var unit = scene.Replay.AllObjects.GetValueOrDefault(bar.Unit);
@@ -113,13 +115,13 @@ public sealed class ReplayActionBar : IDisposable
 
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(min, max, Pack(Background), gap);
-        DrawStatus(draw, names.Of(bar.Unit), unit, time, min + new Vector2(gap), width - gap * 2, line);
+        DrawStatus(draw, name, unit, time, min + new Vector2(gap), width - gap * 2, line);
 
         bool onView = ImGui.IsWindowHovered();
         uint clicked = 0;
         foreach (var button in bar.Buttons)
         {
-            var from = new Vector2(min.X + gap + button.Position * (size + gap), min.Y + status + gap);
+            var from = new Vector2(min.X + (width - buttonsWidth) / 2 + gap + button.Position * (size + gap), min.Y + status + gap);
             var to = from + new Vector2(size);
             var wait = cooldowns.Find(bar.Unit, button.Spell, time);
             DrawButton(draw, button, wait, cooldowns.IsPressed(bar.Unit, button.Spell, time, PressedMs), time, from, to, line);

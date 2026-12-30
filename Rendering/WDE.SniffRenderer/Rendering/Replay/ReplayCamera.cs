@@ -58,6 +58,9 @@ public sealed class ReplayCamera
     private readonly IGameContext gameContext;
     /// <summary>The camera goes with the player while the replay plays</summary>
     public bool FollowsPlayer;
+
+    /// <summary>Does the camera follow the player of another replay?</summary>
+    public bool IsLeftToAnother => owner.Current is { FollowsPlayer: true } other && other != this;
     // where the player was when the camera went with it the last time
     private Vector3? followed;
     // where the camera is kept from the player, and where it was put: nearer than the first when a wall is in the way

@@ -450,7 +450,7 @@ public class SniffGameModule : IGameModule
             spellToShow = clickedInWorld;
         if (actionBar.Draw() is var clickedOnBar && clickedOnBar != 0)
             spellToShow = clickedOnBar;
-        var clickedOnFrames = unitFrames.Draw();
+        var clickedOnFrames = camera.IsLeftToAnother ? UnitFrameClick.None : unitFrames.Draw();
         if (clickedOnFrames.Spell != 0)
             spellToShow = clickedOnFrames.Spell;
         if (clickedOnFrames.Unit >= 0)
