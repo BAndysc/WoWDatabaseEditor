@@ -18,8 +18,9 @@ internal readonly record struct MisplacedSpawn(ICreature Spawn, float Yards, boo
 /// <param name="places">where something without a spawn was seen</param>
 internal sealed class MisplacedSpawns(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, IReadOnlyList<SeenPlace> places)
 {
-    /// <summary>In yards: further away it is rather another spawn, and the one of the database was dead.</summary>
-    private const float Close = 15, CloseOfOnly = 30;
+    /// <summary>In yards: further away it is as often another spawn, and the one of the database was dead. (Up to that distance other databases with a spawn at the
+    /// new place have none at the old one, 16 of 20 times)</summary>
+    private const float Close = 20, CloseOfOnly = 30;
 
     private readonly HashSet<uint> matched = creatures.Where(c => c.DatabaseCreature != null).Select(c => c.DatabaseCreature!.Guid).ToHashSet();
     private readonly ILookup<uint, SniffedObject> ofEntry = creatures.ToLookup(c => c.Entry);
