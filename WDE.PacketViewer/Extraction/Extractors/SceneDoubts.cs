@@ -42,6 +42,9 @@ internal static class SceneDoubts
         if (speakers == 1 && plays.Skip(1).Any(p => IsAnother(scene, p)))
             return "Other times it says something else after the same line: rather each line has a reason of its own";
 
+        if (speakers == 1 && plays.Count == 1 && sniffs.ElementAtOrDefault(scene.Sniff) is { } seen && AreToOthers(seen, scene))
+            return "It says each line to another creature, and none of them answers: rather places on its way make it speak (often hidden creatures there, whose spell hits it), and each line has a reason of its own";
+
         if (LooseLineOf(plays) is { } loose)
             return $"\"{SceneText.Shorten(loose.Line.Text!)}\" comes {loose.ShortestMs.Seconds()} - {loose.LongestMs.Seconds()} after the line before it: a script waits the same time in every play, so rather it has a reason of its own";
 
@@ -50,6 +53,10 @@ internal static class SceneDoubts
         return scene.Lines.TrueForAll(l => l.Guid == first.Guid) && starts >= EnoughAlone && starts > plays.Count * OftenAlone
             ? $"The first line is said {starts} times, and only {plays.Count} times something follows: rather what follows has a reason of its own" : null;
     }
+
+    /// <summary>A companion comments the places to which it comes: the lines are for the triggers there.</summary>
+    private static bool AreToOthers(SniffEventCollector sniff, SeenScene scene) =>
+        scene.Lines.TrueForAll(l => l.Target is { } target && target != l.Guid && sniff.EventsByGuid[target].Any(e => e.IsOfCreature)) && scene.Lines.DistinctBy(l => l.Target).Count() == scene.Lines.Count;
 
     /// <summary>In percent, and at least the time: a pause which differs more is none of a script.</summary>
     private const int OtherPausePct = 200, OtherPauseMs = 2000;

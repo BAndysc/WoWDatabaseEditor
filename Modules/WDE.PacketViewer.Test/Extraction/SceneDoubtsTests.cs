@@ -63,6 +63,21 @@ public class SceneDoubtsTests
         Assert.That(SceneDoubts.Find([Play(first), Play(second)], []), Is.Null);
     }
 
+    [TestCase("bunny1", "bunny2", true)]
+    [TestCase("bunny1", "bunny1", false)]
+    [TestCase("bunny1", null, false)]
+    public void CommentsOnPlacesAreNoScene(string first, string? second, bool isDoubt)
+    {
+        var scene = new SeenScene { Sniff = 0, Lines = [To(first, 0), To(second, 19_400)], FromPacket = 1, ToPacket = 2, StartMs = 0 };
+        var sniff = NewSniff();
+        foreach (var bunny in new[] { "bunny1", "bunny2" })
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.Spawn, Guid = bunny, ObjectType = UniversalHighGuid.Creature });
+        Assert.That(SceneDoubts.Find([scene], [sniff]), isDoubt ? Is.Not.Null : Is.Null);
+
+        static SniffEvent To(string? target, long time) => new()
+            { Type = SniffEventType.Chat, Guid = "companion", Entry = 28215, Text = $"line {time}", TimeMs = time, Target = target };
+    }
+
     [Test]
     public void WhatFollowsIsTheSameInEveryPlay() => Assert.That(SceneDoubts.Find([Play(2000), Play(2000, "I'll be out of here!")], []), Is.Not.Null);
 
