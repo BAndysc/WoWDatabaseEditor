@@ -56,7 +56,18 @@ public class PhaseExtractor : ISniffCandidateExtractor
         var known = await ReadKnownAreas(auras.Keys);
         foreach (var aura in auras.Values)
             if (context.IncludeExisting || !known.Contains(aura.Spell) && !aura.IsOfPlayer)
-                result.Add(await ToCandidate(aura, known[aura.Spell].ToList(), GivenBy(context, aura)));
+                result.Add(await ToCandidate(aura, known[aura.Spell].ToList(), GivenBy(context, aura), await CasterOf(context, aura)));
+    }
+
+    /// <returns>the name of the creature or the object which cast it on the player, null = nobody did</returns>
+    private async Task<string?> CasterOf(SniffExtractionContext context, SeenPlayerAura aura)
+    {
+        if (aura.Caster is not { } guid)
+            return null;
+        if (context.Sniffs.SelectMany(s => s.Objects.Values).FirstOrDefault(o => o.Guid == guid) is not { Entry: > 0 and var entry } caster)
+            return $"another player or something out of sight ({guid})";
+        var name = caster.IsCreature ? (await database.GetCreatureTemplate(entry))?.Name : (await database.GetGameObjectTemplate(entry))?.Name;
+        return name == null ? $"{caster.ObjectType} {entry}" : $"{name} ({entry})";
     }
 
     /// <returns>what the giver of its quest casts at the accept and brings the aura, null = nothing does</returns>
@@ -83,15 +94,16 @@ public class PhaseExtractor : ISniffCandidateExtractor
     /// <param name="aura">of the player</param>
     /// <param name="knownAreas">where the database gives it already</param>
     /// <param name="givenBy">the spell of its quest which brings it</param>
-    private async Task<SniffCandidate> ToCandidate(SeenPlayerAura aura, List<uint> knownAreas, AcceptSpell? givenBy)
+    /// <param name="caster">who cast it on the player, null = nobody else</param>
+    private async Task<SniffCandidate> ToCandidate(SeenPlayerAura aura, List<uint> knownAreas, AcceptSpell? givenBy, string? caster)
     {
         var notes = new List<string>();
         if (aura.ForgetRenewal() is > 0 and var quest)
-            notes.Add($"It was removed and applied again when quest {quest} was rewarded");
+            notes.Add($"It was removed and applied again when {await database.NamedQuest(quest)} was rewarded");
         if (knownAreas.Count > 0)
             notes.Add($"spell_area has the spell already, area {string.Join(", ", knownAreas)}");
-        if (aura.Caster != null)
-            notes.Add($"It was cast by {aura.Caster}: a script or a quest spell gives it, spell_area is only needed to give it back after a relog");
+        if (caster != null)
+            notes.Add($"It was cast by {caster}: a script or a quest spell gives it, spell_area is only needed to give it back after a relog");
         if (givenBy is { } atAccept)
             notes.Add($"It comes from {spells.Named(atAccept.Spell)}, which the quest giver casts when the quest is accepted (packet {atAccept.Cast.Packet}): the spell of the quest gives it (kind '{QuestSpellExtractor.CandidateKind}'), " +
                 "and what ends it takes it away. A row of spell_area would give it back all the time");
