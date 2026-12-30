@@ -57,6 +57,21 @@ public class ScriptToolClient(IMcpToolCaller tools)
 
     /// <param name="updateTool">which writes the script</param>
     /// <param name="script">which one it is</param>
+    /// <returns>false = it does not exist, or it is empty</returns>
+    public async Task<bool> HasScript(string updateTool, JsonObject script)
+    {
+        try
+        {
+            return await LinesOf(updateTool, script) is { Count: > 0 };
+        }
+        catch (McpToolException) // some of the tools refuse to read a script which does not exist
+        {
+            return false;
+        }
+    }
+
+    /// <param name="updateTool">which writes the script</param>
+    /// <param name="script">which one it is</param>
     /// <returns>its events or rows, null = there is no script</returns>
     public async Task<JsonArray?> LinesOf(string updateTool, JsonObject script) => LinesOf(JsonNode.Parse(await tools.Call(ScriptTools.GetOf(updateTool), script))!.AsObject());
 

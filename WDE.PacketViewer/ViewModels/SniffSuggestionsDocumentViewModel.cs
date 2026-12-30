@@ -573,7 +573,9 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
         try
         {
-            (var sql, suggestion.NotesOfDraft) = await draftOpener.Open(candidate, document);
+            if (await draftOpener.Open(candidate, document, AskAboutDraft) is not { } opened)
+                return;
+            (var sql, suggestion.NotesOfDraft) = opened;
             if (sql.Length > 0)
             {
                 var why = candidate.Scene != null ? "-- for the scripts of the scene, execute it before they are used" : "-- this belongs to tables and not into a script: review it and execute it";
@@ -588,6 +590,15 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         {
             await Message("Can't open the draft", e.Message);
         }
+    }
+
+    /// <summary>Something speaks against the draft: mostly the database plays the scene already, and with the draft it would run twice.</summary>
+    private Task<DraftChoice> AskAboutDraft(DraftObjection objection)
+    {
+        var box = new MessageBoxFactory<DraftChoice>().SetTitle("The draft must not be used as it is").SetMainInstruction("The draft must not be used as it is").SetContent(NoteForPeople.Of(objection.Why));
+        if (objection.HasScripts)
+            box = box.WithButton("Open the existing script", DraftChoice.ExistingScripts, isDefault: true);
+        return messageBoxService.ShowDialog(box.WithButton("Open the draft anyway", DraftChoice.DraftAnyway).WithButton("Cancel", DraftChoice.Nothing, isCancel: true).Build());
     }
 
     private Task Message(string title, string content) => messageBoxService.ShowDialog(new MessageBoxFactory<bool>()

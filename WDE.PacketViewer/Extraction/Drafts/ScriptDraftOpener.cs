@@ -17,14 +17,29 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="Notes">what the reader of the draft has to know, the most important ones first</param>
 public readonly record struct OpenedDraft(string Sql, IReadOnlyList<string> Notes);
 
+/// <summary>What the user wants although something speaks against the draft.</summary>
+public enum DraftChoice
+{
+    Nothing,
+    /// <summary>The scripts as they are in the database, to change them by hand.</summary>
+    ExistingScripts,
+    DraftAnyway
+}
+
+/// <param name="Why">the draft must not be used as it is</param>
+/// <param name="HasScripts">there are scripts to open instead</param>
+public readonly record struct DraftObjection(string Why, bool HasScripts);
+
 [UniqueProvider]
 public interface IScriptDraftOpener
 {
     bool CanOpen(SniffCandidate candidate);
     /// <param name="candidate">a candidate with a draft or a scene</param>
     /// <param name="documentIndex">the document with the sniff of the scene</param>
+    /// <param name="ask">what to do when something speaks against the draft, e.g. a script plays the scene already</param>
     /// <exception cref="McpToolException">the editor did not take the draft</exception>
-    Task<OpenedDraft> Open(SniffCandidate candidate, int documentIndex);
+    /// <returns>null = the user wants nothing</returns>
+    Task<OpenedDraft?> Open(SniffCandidate candidate, int documentIndex, Func<DraftObjection, Task<DraftChoice>> ask);
 }
 
 [AutoRegister]
@@ -34,7 +49,9 @@ public class ScriptDraftOpener : IScriptDraftOpener
     private static readonly TimeSpan LoadingPatience = TimeSpan.FromSeconds(20), LoadingCheck = TimeSpan.FromMilliseconds(50);
 
     private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors, bool DraftsAnyway);
-    private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts, string? DoNotApply, IReadOnlyList<string>? OpenQuestions, IReadOnlyList<string>? Notes);
+    private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts, string? DoNotApply, IReadOnlyList<string>? OpenQuestions, IReadOnlyList<string>? Notes, ExistingScript? Existing);
+    private sealed record ExistingScript(string Script, IReadOnlyList<MissingStep>? Missing);
+    private readonly record struct MissingStep(string What);
     private readonly record struct ToolCall(string Tool, JsonObject Arguments);
     private readonly record struct ChangeAnswer(string? Sql);
 
@@ -52,7 +69,7 @@ public class ScriptDraftOpener : IScriptDraftOpener
     public bool CanOpen(SniffCandidate candidate) => candidate.Scene != null ? tools.Has(ScriptTools.SniffSceneDraft)
         : candidate.Drafts.Count > 0 && candidate.Drafts.All(draft => tools.Has(ScriptTools.IsUpdate(draft.Tool) ? ScriptTools.OpenOf(draft.Tool) : draft.Tool));
 
-    public async Task<OpenedDraft> Open(SniffCandidate candidate, int documentIndex)
+    public async Task<OpenedDraft?> Open(SniffCandidate candidate, int documentIndex, Func<DraftObjection, Task<DraftChoice>> ask)
     {
         var drafts = candidate.Drafts.Select(draft => new ToolCall(draft.Tool, draft.ToJson())).ToList();
         var notes = new List<string>();
@@ -61,7 +78,19 @@ public class ScriptDraftOpener : IScriptDraftOpener
             var answer = DraftJson.Read<SceneAnswer>(await tools.Call(ScriptTools.SniffSceneDraft, new SceneRequest(documentIndex, scene.FromPacket, scene.ToPacket, scene.Actors, DraftsAnyway: true)));
             drafts.AddRange(answer.Drafts);
             if (answer.DoNotApply is { } why)
+            {
+                var existing = await ExistingOf(drafts);
+                switch (await ask(new DraftObjection(why, existing.Count > 0)))
+                {
+                    case DraftChoice.Nothing:
+                        return null;
+                    case DraftChoice.ExistingScripts:
+                        foreach (var (tool, script) in existing)
+                            await OpenEditor(tool, script);
+                        return new OpenedDraft("", [.. answer.Existing is { Missing: { Count: > 0 } missing } known ? missing.Select(step => $"In the sniff, but not in {known.Script}: {step.What}") : [], .. answer.Notes ?? []]);
+                }
                 notes.Add(DraftQuestion.Of(why));
+            }
             notes.AddRange((answer.OpenQuestions ?? []).Select(DraftQuestion.Of));
             notes.AddRange(answer.Notes ?? []);
         }
@@ -77,10 +106,27 @@ public class ScriptDraftOpener : IScriptDraftOpener
         return new OpenedDraft(sql.ToString(), notes);
     }
 
+    /// <summary>The scripts of the drafts which the database has.</summary>
+    private async Task<List<ToolCall>> ExistingOf(IEnumerable<ToolCall> drafts)
+    {
+        var existing = new List<ToolCall>();
+        foreach (var (tool, arguments) in drafts.Where(d => ScriptTools.IsUpdate(d.Tool)))
+            if (ScriptToolClient.WithoutScript(arguments) is var script && await client.HasScript(tool, script))
+                existing.Add(new ToolCall(tool, script));
+        return existing;
+    }
+
     private async Task Open(string tool, JsonObject arguments, bool isMerged)
     {
         var script = ScriptToolClient.WithoutScript(arguments);
+        await OpenEditor(tool, script);
+        if (!isMerged)
+            AddTo(await client.LinesOf(tool, script), arguments);
+        await tools.Call(tool, arguments);
+    }
 
+    private async Task OpenEditor(string tool, JsonObject script)
+    {
         await tools.Call(ScriptTools.OpenOf(tool), script);
         // the document becomes active, its script comes later
         for (var start = Environment.TickCount64; documentManager.ActiveDocument is not ISolutionItemDocument { IsLoading: false };)
@@ -89,10 +135,6 @@ public class ScriptDraftOpener : IScriptDraftOpener
                 throw new McpToolException("The script takes too long to load, try again when it is there.");
             await Task.Delay(LoadingCheck);
         }
-
-        if (!isMerged)
-            AddTo(await client.LinesOf(tool, script), arguments);
-        await tools.Call(tool, arguments);
     }
 
     /// <summary>The draft goes after what is there: an update replaces the whole script.</summary>

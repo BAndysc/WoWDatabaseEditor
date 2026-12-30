@@ -62,15 +62,38 @@ public class ScriptDraftOpenerTests
         documents.ActiveDocument.Returns(document);
         var candidate = new SniffCandidate { Id = "scene:1", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Scene = new SniffSceneRange(0, 5, 9, ["a"]) };
 
-        var (sql, notes) = await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3);
+        var (sql, notes) = (await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3, _ => Task.FromResult(DraftChoice.DraftAnyway)))!.Value;
 
         Assert.That(sql.Trim(), Is.EqualTo("INSERT"));
         Assert.That(notes, Is.EqualTo(new[] { DraftQuestion.Of("It is there already"), DraftQuestion.Of("what starts it?"), "Check the start" }));
         Assert.That(tools.Calls, Is.EqualTo(new[]
         {
-            """sniff_scene_draft {"documentIndex":3,"fromPacket":5,"toPacket":9,"actors":["a"],"draftsAnyway":true}""", """table_change {"table":"waypoints"}""",
+            """sniff_scene_draft {"documentIndex":3,"fromPacket":5,"toPacket":9,"actors":["a"],"draftsAnyway":true}""", """smart_script_get {"entryOrGuid":7}""", """table_change {"table":"waypoints"}""",
             """smart_script_open {"entryOrGuid":7}""", """smart_script_update {"entryOrGuid":7,"script":{"events":[{"id":38}]}}"""
         }));
+    }
+
+    [TestCase(DraftChoice.Nothing, null)]
+    [TestCase(DraftChoice.ExistingScripts, """smart_script_open {"entryOrGuid":7}""")]
+    public async Task TheScriptWhichPlaysTheSceneIsOpenedInsteadOfTheDraft(DraftChoice choice, string? expected)
+    {
+        var tools = new Tools(5);
+        var document = Substitute.For<ISolutionItemDocument>();
+        document.IsLoading.Returns(false);
+        var documents = Substitute.For<IDocumentManager>();
+        documents.ActiveDocument.Returns(document);
+        var candidate = new SniffCandidate { Id = "scene:1", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Scene = new SniffSceneRange(0, 5, 9, ["a"]) };
+        var asked = new List<DraftObjection>();
+
+        var opened = await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3, objection =>
+        {
+            asked.Add(objection);
+            return Task.FromResult(choice);
+        });
+
+        Assert.That(asked, Is.EqualTo(new[] { new DraftObjection("It is there already", true) }));
+        Assert.That(opened == null, Is.EqualTo(choice == DraftChoice.Nothing));
+        Assert.That(tools.Calls.Where(c => !c.StartsWith(ScriptTools.SniffSceneDraft) && !c.StartsWith(ScriptTools.SmartScriptGet)), Is.EqualTo(expected == null ? [] : new[] { expected }));
     }
 
     [Test]
@@ -83,7 +106,7 @@ public class ScriptDraftOpenerTests
         documents.ActiveDocument.Returns(document);
         var candidate = new SniffCandidate { Id = "script:7", Kind = "scriptfix", Title = "", Confidence = ExtractionConfidence.High, HasWholeScripts = true, Drafts = [Script] };
 
-        await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3);
+        await new ScriptDraftOpener(tools, new ScriptToolClient(tools), documents).Open(candidate, 3, _ => throw new AssertionException("Nothing to ask"));
 
         Assert.That(tools.Calls, Is.EqualTo(new[] { """smart_script_open {"entryOrGuid":7}""", """smart_script_update {"entryOrGuid":7,"script":{"events":[]}}""" }));
     }
