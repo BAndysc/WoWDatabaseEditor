@@ -317,6 +317,36 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientTextEmote packet)
+    {
+        Add(basePacket, SniffEventType.PlayerTextEmote, packet.Target).Id = (uint)packet.TextEmote;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketItemPushResult packet)
+    {
+        if (packet.Item > 0 && (packet.Player.IsEmpty() || PlayerGuid is not { } player || packet.Player == player))
+        {
+            var e = Add(basePacket, SniffEventType.ItemReceived, null);
+            e.Id = (uint)packet.Item;
+            e.Count = Math.Max(1, packet.Count);
+        }
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketExperienceGain packet)
+    {
+        if (packet.Amount > 0)
+            Add(basePacket, SniffEventType.ExperienceGained, packet.Victim).Count = packet.Amount;
+        return base.Process(in basePacket, in packet);
+    }
+
+    protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketLevelUp packet)
+    {
+        Add(basePacket, SniffEventType.LevelUp, null).Value = packet.Level;
+        return base.Process(in basePacket, in packet);
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketClientAreaTrigger packet)
     {
         var e = Add(basePacket, packet.Enter ? SniffEventType.PlayerEnterAreatrigger : SniffEventType.PlayerLeaveAreatrigger, null);

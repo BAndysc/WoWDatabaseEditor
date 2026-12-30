@@ -19,6 +19,8 @@ public enum EventAiEventType
     Spawned = 11,
     FriendlyHealth = 14,
     FriendlyMissingBuff = 16,
+    /// <summary>The number is a row of EmotesText.</summary>
+    ReceiveEmote = 22,
     SummonedDies = 25,
     /// <summary>A timer in and out of combat.</summary>
     Timer = 29,

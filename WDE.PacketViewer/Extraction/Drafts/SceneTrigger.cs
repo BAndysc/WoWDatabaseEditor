@@ -17,6 +17,8 @@ public enum SceneTriggerKind
     UseItem,
     UseGameObject,
     SpellClick,
+    /// <summary>The player waves, bows... at the creature.</summary>
+    TextEmote,
     AreaTrigger,
     /// <summary>Only of scripts: a fight begins with it, but what comes then is no scene for a draft.</summary>
     Aggro,
@@ -46,7 +48,7 @@ public sealed record SceneTrigger
     private const int MaxAnswerMs = 500;
 
     public required SceneTriggerKind Kind { get; init; }
-    /// <summary>The quest, the gossip menu, the spell of the item or the area trigger.</summary>
+    /// <summary>The quest, the gossip menu, the spell of the item, the text emote or the area trigger.</summary>
     public required uint Id { get; init; }
     public uint Option { get; init; }
     /// <summary>The quest giver, the creature of the gossip, what was clicked or spawned. Null = unknown.</summary>
@@ -77,7 +79,7 @@ public sealed record SceneTrigger
 
     /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
     public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer
-        || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.LowHealth || Kind == SceneTriggerKind.Death && Entry == mainEntry;
+        || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.TextEmote && Entry == mainEntry || Kind == SceneTriggerKind.LowHealth || Kind == SceneTriggerKind.Death && Entry == mainEntry;
 
     /// <summary>It is clear that it has to do with the creatures. Otherwise it can be a coincidence: the player does something all the time.</summary>
     public async Task<bool> IsAbout(IReadOnlyCollection<uint> entries, IDatabaseProvider database)
@@ -121,6 +123,8 @@ public sealed record SceneTrigger
                 if (action is { Kind: SceneTriggerKind.UseItem } item && e.Spell == item.Id && e.Type is SniffEventType.SpellCast && e.IsOn(mainActor))
                     action = item with { HitsMainActor = true, TimeMs = e.TimeMs }; // the event of the script comes with the hit
             }
+            else if (found.Kind == SceneTriggerKind.TextEmote && (e.Guid == null || e.Guid != mainActor && !actors.Contains(e.Guid)))
+                continue; // only the one at whom it is done knows it
             else if (found.Kind != SceneTriggerKind.Spawn)
             {
                 if (found.Kind == SceneTriggerKind.UseGameObject)
@@ -387,6 +391,7 @@ public sealed record SceneTrigger
             SniffEventType.PlayerUseItem => (SceneTriggerKind.UseItem, e.Spell ?? 0, $"the player uses an item, spell {e.Spell}"),
             SniffEventType.PlayerUseGameobject => (SceneTriggerKind.UseGameObject, 0, $"the player uses gameobject {e.Entry}"),
             SniffEventType.PlayerSpellClick => (SceneTriggerKind.SpellClick, 0, $"the player clicks {e.Entry}"),
+            SniffEventType.PlayerTextEmote when e is { IsOfCreature: true, Id: { } emote } && !TextEmotes.IsByClient(emote) => (SceneTriggerKind.TextEmote, emote, $"the player does the text emote {emote} at {e.Entry}"),
             SniffEventType.PlayerEnterAreatrigger => (SceneTriggerKind.AreaTrigger, e.Id ?? 0, $"the player enters areatrigger {e.Id}"),
             SniffEventType.Spawn => (SceneTriggerKind.Spawn, 0, DescribeSpawn(e.Entry)),
             _ => null

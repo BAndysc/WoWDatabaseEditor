@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
@@ -241,8 +242,9 @@ public sealed partial class RelatedSceneFinder
         };
     }
 
-    private static bool IsTrigger(SniffEventType type) => type is SniffEventType.QuestAccept or SniffEventType.QuestReward or SniffEventType.GossipSelect or SniffEventType.PlayerUseItem or
-        SniffEventType.PlayerUseGameobject or SniffEventType.PlayerSpellClick or SniffEventType.PlayerEnterAreatrigger;
+    private static bool IsTrigger(SniffEvent e) => e.Type is SniffEventType.QuestAccept or SniffEventType.QuestReward or SniffEventType.GossipSelect or SniffEventType.PlayerUseItem or
+        SniffEventType.PlayerUseGameobject or SniffEventType.PlayerSpellClick or SniffEventType.PlayerEnterAreatrigger ||
+        e is { Type: SniffEventType.PlayerTextEmote, Guid: not null, Id: { } emote } && !TextEmotes.IsByClient(emote);
 
     /// <summary>Not what every creature is sent with when it comes in sight, and not the windows which the player opens.</summary>
     private static bool IsScripted(SniffEventType type) => type is not (SniffEventType.InRange or SniffEventType.OutOfRange or SniffEventType.MoveRandom or SniffEventType.Turn or SniffEventType.QuestMark or SniffEventType.GossipHello or

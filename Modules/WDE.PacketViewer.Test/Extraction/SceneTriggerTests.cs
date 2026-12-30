@@ -161,6 +161,21 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a", "driver" }, 1300)!.Entry, Is.EqualTo(8));
     }
 
+    [TestCase("a", 101u, true)]
+    [TestCase("another", 101u, false, Description = "nobody else gets the event")]
+    [TestCase("a", 456u, false, Description = "the client does it when the map opens")]
+    public void ATextEmoteAtTheActorStartsTheScene(string target, uint emote, bool starts)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.PlayerTextEmote, Id = emote, Guid = target, Entry = 7, ObjectType = UniversalHighGuid.Creature },
+            new SniffEvent { TimeMs = 1300, Type = SniffEventType.Chat, Guid = "a", Text = "Hello!" }
+        ];
+        var trigger = SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 1300);
+        Assert.That(trigger is { Kind: SceneTriggerKind.TextEmote, Id: 101, Entry: 7 }, Is.EqualTo(starts));
+        Assert.That(trigger == null, Is.EqualTo(!starts));
+    }
+
     /// <summary>The player shoots until the enemy is dead, and only then the friend of the enemy speaks.</summary>
     [TestCase(2000, 5000, SceneTriggerKind.Death)]
     [TestCase(4900, 5000, SceneTriggerKind.UseItem, Description = "both at once: the player did it")]

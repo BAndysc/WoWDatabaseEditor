@@ -52,5 +52,5 @@ public sealed record StartLines(SniffEventType Start, IReadOnlySet<string> Actor
             : new StartLines(main.Start, others.Select(o => o.Key).ToHashSet(), others.Select(o => o.Value.Line!).Where(l => l.Text != main.Line!.Text).DistinctBy(l => l.Text).ToList());
     }
 
-    private static bool IsByPlayer(SniffEventType type) => type is SniffEventType.PlayerSpellClick or SniffEventType.GossipHello or SniffEventType.GossipSelect;
+    private static bool IsByPlayer(SniffEventType type) => type is SniffEventType.PlayerSpellClick or SniffEventType.PlayerTextEmote or SniffEventType.GossipHello or SniffEventType.GossipSelect;
 }

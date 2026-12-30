@@ -185,6 +185,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         SceneTriggerKind.GossipSelect => new SmartEvent { Id = SmartEventType.GossipSelect, Params = [trigger.Id, trigger.Option] },
         SceneTriggerKind.UseGameObject => new SmartEvent { Id = SmartEventType.GossipHello, Params = [0] },
         SceneTriggerKind.SpellClick => new SmartEvent { Id = SmartEventType.SpellClick },
+        SceneTriggerKind.TextEmote => new SmartEvent { Id = SmartEventType.ReceiveEmote, Params = [trigger.Id] },
         SceneTriggerKind.UseItem when trigger.HitsMainActor => new SmartEvent { Id = SmartEventType.SpellHit, Params = [trigger.Id] },
         SceneTriggerKind.AreaTrigger => new SmartEvent { Id = SmartEventType.AreaTrigger, Params = [0] },
         SceneTriggerKind.Death => new SmartEvent { Id = SmartEventType.Death },

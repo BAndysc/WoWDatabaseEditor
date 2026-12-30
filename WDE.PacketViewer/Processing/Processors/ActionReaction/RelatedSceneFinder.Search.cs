@@ -51,7 +51,7 @@ public sealed partial class RelatedSceneFinder
                 Add(e.Guid);
             else
                 AddParticipants(e);
-            if (IsTrigger(e.Type) || e.Guid == finder.player && e.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart)
+            if (IsTrigger(e) || e.Guid == finder.player && e.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart)
                 IsAction = true;
             else if (e.Guid == null || e.Guid == finder.player)
                 IsMoment = true;
@@ -380,7 +380,7 @@ public sealed partial class RelatedSceneFinder
         private bool Triggered(int index)
         {
             for (int i = index - 1; i >= 0 && events[i].TimeMs >= events[index].TimeMs - TriggerDelay; --i)
-                if (IsTrigger(events[i].Type) && (events[i].Packet == Trigger || events[i].Guid is { } guid && Actors.Contains(guid)))
+                if (IsTrigger(events[i]) && (events[i].Packet == Trigger || events[i].Guid is { } guid && Actors.Contains(guid)))
                     return true;
             return false;
         }
@@ -402,7 +402,7 @@ public sealed partial class RelatedSceneFinder
             for (int i = first - 1; i >= 0 && events[i].TimeMs >= From - TriggerDelay; --i)
             {
                 var e = events[i];
-                if (!IsTrigger(e.Type) || e.TimeMs < earliest)
+                if (!IsTrigger(e) || e.TimeMs < earliest)
                     continue;
                 // (one with an actor is a part of the scene already) somebody else far away, e.g. a vendor: only when it
                 // made the player summon an actor

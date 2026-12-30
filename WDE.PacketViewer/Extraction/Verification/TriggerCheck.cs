@@ -26,7 +26,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
 
     /// <summary>The packet tells the moment when the script begins.</summary>
     public bool StartsAtOnce => Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick or SceneTriggerKind.UseGameObject
-        or SceneTriggerKind.Spawn or SceneTriggerKind.Death or SceneTriggerKind.SpellEvent;
+        or SceneTriggerKind.TextEmote or SceneTriggerKind.Spawn or SceneTriggerKind.Death or SceneTriggerKind.SpellEvent;
 
     /// <summary>The same creature does not start it again before.</summary>
     public long RestMs { get; init; }
@@ -48,6 +48,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
             RestMs = e.Flags?.HasFlag(SmartEventFlags.NotRepeatable) == true ? Once : (long)Math.Max(e.Params[2], e.Params[3])
         },
         (SmartScriptType.Creature, SmartEventType.SpellClick) => new ScriptedTrigger(SceneTriggerKind.SpellClick, Entry: script.EntryOrGuid > 0 ? (uint)script.EntryOrGuid : null),
+        (SmartScriptType.Creature, SmartEventType.ReceiveEmote) => new ScriptedTrigger(SceneTriggerKind.TextEmote, (uint)e.Params[0]) { RestMs = (long)Math.Max(e.Params[1], e.Params[2]), Giver = GiverOf(script) },
         (SmartScriptType.Creature, SmartEventType.JustSummoned or SmartEventType.Respawn) => new ScriptedTrigger(SceneTriggerKind.Spawn) { OnlySummons = e.Id == SmartEventType.JustSummoned },
         (SmartScriptType.Creature, SmartEventType.Aggro) => new ScriptedTrigger(SceneTriggerKind.Aggro),
         (SmartScriptType.Creature, SmartEventType.Death) => new ScriptedTrigger(SceneTriggerKind.Death),
@@ -64,6 +65,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         EventAiEventType.Aggro => new ScriptedTrigger(SceneTriggerKind.Aggro),
         EventAiEventType.Death => new ScriptedTrigger(SceneTriggerKind.Death),
         EventAiEventType.Health => new ScriptedTrigger(SceneTriggerKind.LowHealth) { HealthPct = (int)e.Params[0] },
+        EventAiEventType.ReceiveEmote => new ScriptedTrigger(SceneTriggerKind.TextEmote, (uint)e.Params[0]),
         EventAiEventType.SpellHit => new ScriptedTrigger(SceneTriggerKind.UseItem, (uint)e.Params[0])
         {
             RestMs = e.Flags?.HasFlag(EventAiEventFlags.Repeatable) == true ? (long)Math.Max(e.Params[2], e.Params[3]) : Once
@@ -88,6 +90,7 @@ public sealed record ScriptedTrigger(SceneTriggerKind Kind, uint Id = 0, uint Op
         SceneTriggerKind.UseGameObject => $"gameobject {Entry} is used",
         SceneTriggerKind.SpellEvent => $"the player casts {Id}, which sends the event",
         SceneTriggerKind.SpellClick => $"{Entry} is clicked",
+        SceneTriggerKind.TextEmote => $"the player does the text emote {Id} at it",
         SceneTriggerKind.AreaTrigger => $"the player enters areatrigger {Id}",
         SceneTriggerKind.Aggro => "it begins to fight",
         SceneTriggerKind.Death => "it dies",
@@ -128,7 +131,7 @@ public sealed record TriggerCheck
             return new TriggerCheck
             {
                 Script = trigger.ToString(), Result = VerificationResult.Differs, Packet = same.Packet,
-                Why = $"The {(trigger.Kind == SceneTriggerKind.GossipSelect ? "option" : "quest")} is one of {giver}, only that one gets the event: the script has to be there, not at {needed}"
+                Why = $"The {(trigger.Kind switch { SceneTriggerKind.GossipSelect => "option is one of", SceneTriggerKind.TextEmote => "emote is at", _ => "quest is one of" })} {giver}, only that one gets the event: the script has to be there, not at {needed}"
             };
         // the server starts the script at once
         if (same != null && trigger.StartsAtOnce && startMs - same.TimeMs is var delay && delay > LateMs + slackMs)

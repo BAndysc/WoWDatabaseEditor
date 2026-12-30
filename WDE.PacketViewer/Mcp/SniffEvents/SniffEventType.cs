@@ -46,6 +46,12 @@ public enum SniffEventType
     PlayerUseGameobject,
     PlayerSpellClick,
     PlayerUseItem,
+    /// <summary>The player waves, bows... <see cref="SniffEvent.Id"/> is the row of EmotesText.</summary>
+    PlayerTextEmote,
+    /// <summary>Without what the others of the group get.</summary>
+    ItemReceived,
+    ExperienceGained,
+    LevelUp,
     PlayerEnterAreatrigger,
     PlayerLeaveAreatrigger,
     PhaseShift,

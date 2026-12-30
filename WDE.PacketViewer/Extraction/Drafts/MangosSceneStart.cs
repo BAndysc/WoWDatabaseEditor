@@ -46,6 +46,8 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
                 ])];
             case SceneTriggerKind.UseItem when trigger.HitsMainActor:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.SpellHit, EventAiEventFlags.Repeatable, [trigger.Id, AnySchool, 0, 0], EventAiTarget.Invoker)];
+            case SceneTriggerKind.TextEmote when trigger.Entry == mainEntry:
+                return [EventStartsRelay(mainEntry, relay, EventAiEventType.ReceiveEmote, EventAiEventFlags.Repeatable, [trigger.Id, 0], EventAiTarget.Invoker)];
             default:
                 return await OfCause(trigger, null, [StartRelay(trigger, false)]);
         }
