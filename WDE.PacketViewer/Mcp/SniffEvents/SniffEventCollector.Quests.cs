@@ -115,6 +115,18 @@ public unsafe partial class SniffEventCollector
         e.Text = state switch { 0 => "Active (open, used)", 1 => "Ready (closed)", 2 => "Destroyed", _ => null };
     }
 
+    /// <summary>The gameobjects which the player needs for a quest right now.</summary>
+    private readonly HashSet<UniversalGuid> sparkling = new();
+
+    private void GameObjectSparkles(PacketBase basePacket, UniversalGuid guid, bool sparkles)
+    {
+        if (!(sparkles ? sparkling.Add(guid) : sparkling.Remove(guid)))
+            return;
+        var e = Add(basePacket, SniffEventType.GameobjectForQuest, guid);
+        e.Value = sparkles ? 1 : 0;
+        e.Text = sparkles ? "The player needs it for a quest: it sparkles" : "The player doesn't need it for a quest any more";
+    }
+
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketGameObjectCustomAnim packet)
     {
         Add(basePacket, SniffEventType.GameobjectCustomAnim, packet.GameObject).Id = (uint)packet.Anim;

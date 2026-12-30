@@ -33,7 +33,7 @@ public sealed class SniffEventsInput
                  "Movement: move, move_random, turn (only the facing changes), jump, vehicle_enter, vehicle_exit. " +
                  "Coming and going: spawn, in_range, despawn, out_of_range, death, phase_shift (the phases of the player). " +
                  "Fights: combat_enter, combat_exit, ai_reaction (Hostile = the moment of aggro), faction_changed, npc_flags_changed, unit_flags_changed. " +
-                 "Objects: gameobject_state (a door opens, something is used), gameobject_custom_anim, gameobject_anim_kit. " +
+                 "Objects: gameobject_state (a door opens, something is used), gameobject_custom_anim, gameobject_anim_kit, gameobject_for_quest (begins or ends to sparkle: the player needs it for a quest). " +
                  "The world: sound, object_sound, music, weather, world_state (only changes), scene_play (id = scene, 0 or none = started by its script package), scene_trigger (text = name of the event of the scene), scene_complete, scene_skipped (by the player), scene_cancel (by the server), cinematic, movie")]
     public List<SniffEventType>? Types { get; init; }
     [Description("Leave out the creatures and objects which only come, go, walk and gesture in these packets, and with which nobody does something: good to read a busy place")]

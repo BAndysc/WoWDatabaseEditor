@@ -72,6 +72,8 @@ public enum SniffEventType
     GameobjectState,
     GameobjectCustomAnim,
     GameobjectAnimKit,
+    /// <summary>It begins to sparkle for the player, or stops: they need it for a quest.</summary>
+    GameobjectForQuest,
     QuestMark,
     WorldState,
     Weather,

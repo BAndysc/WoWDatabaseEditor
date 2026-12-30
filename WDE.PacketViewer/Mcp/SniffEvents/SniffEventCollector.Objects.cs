@@ -85,6 +85,8 @@ public unsafe partial class SniffEventCollector
             {
                 if (updated.Values.TryGetGameObjectState(out var newState))
                     GameObjectStateChanged(basePacket, updated.Guid, newState);
+                if (updated.Values.TryGetSparkles(updated.Guid.Type, (ulong)gameBuild, out var sparkles))
+                    GameObjectSparkles(basePacket, updated.Guid, sparkles);
             }
             else if (!IsUnnamedObject(updated.Guid))
                 UnitUpdated(basePacket, in updated);
@@ -144,7 +146,10 @@ public unsafe partial class SniffEventCollector
                 TakeDistance(basePacket, info, seenAt);
         }
         if (created.Guid.Type == UniversalHighGuid.GameObject)
+        {
             TakeGameObject(in created, info);
+            GameObjectSparkles(basePacket, created.Guid, created.Values.TryGetSparkles(created.Guid.Type, (ulong)gameBuild, out var sparkles) && sparkles);
+        }
         TakeRide(in created, info);
         if (created.Vehicle != null && created.Vehicle->VehicleId > 0)
             info.VehicleId = (uint)created.Vehicle->VehicleId;
