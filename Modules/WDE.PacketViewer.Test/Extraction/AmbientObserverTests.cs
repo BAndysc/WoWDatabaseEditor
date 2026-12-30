@@ -54,6 +54,19 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Of(Butchering))?.Count ?? 0, Is.EqualTo(casts));
     }
 
+    [TestCase(0, false)]
+    [TestCase(5000, true, Description = "on its own, some time later")]
+    public void WhatComesWithARideIsNoTimer(int castsAfter, bool isTimer)
+    {
+        Add(SniffEventType.InRange, 0);
+        for (int i = 1; i < 6; ++i)
+        {
+            Add(SniffEventType.SpellCast, i * 20000 + castsAfter, spell: Butchering);
+            Add(SniffEventType.VehicleExit, i * 20000);
+        }
+        Assert.That(Observe().Actions.ContainsKey(AmbientKey.Of(Butchering)), Is.EqualTo(isTimer));
+    }
+
     [Test]
     public void WhatItCastsWhileAPlayerControlsItIsNoTimer()
     {

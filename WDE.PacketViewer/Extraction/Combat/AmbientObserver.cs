@@ -120,7 +120,7 @@ public sealed class AmbientObserver
         private readonly IReadOnlyList<SniffEvent> events;
         private readonly Dictionary<string, uint> entryOf;
         private readonly List<SniffEvent> spoken;
-        private readonly ILookup<string, long> fightsOf, deathsOf;
+        private readonly ILookup<string, long> fightsOf, deathsOf, ridesOf;
         private readonly ILookup<string, SniffEvent> soundsOf;
         private readonly SpellHitObserver hits;
         private readonly ChannelledTargets targets;
@@ -145,6 +145,7 @@ public sealed class AmbientObserver
             spoken = events.Where(IsLine).ToList();
             fightsOf = events.Where(e => e is { Type: SniffEventType.CombatEnter, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
             deathsOf = events.Where(e => e is { Type: SniffEventType.Death, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
+            ridesOf = events.Where(e => e is { Type: SniffEventType.VehicleEnter or SniffEventType.VehicleExit, Guid: not null }).ToLookup(e => e.Guid!, e => e.TimeMs);
             soundsOf = events.Where(e => e is { Type: SniffEventType.Sound or SniffEventType.ObjectSound, Guid: not null, Sound: > 0 }).ToLookup(e => e.Guid!);
             var objects = sniff.ObjectsByGuid();
             targets = new ChannelledTargets(objects);
@@ -301,7 +302,7 @@ public sealed class AmbientObserver
                         unit.Record.EmotesAtHits[hit] = unit.Record.EmotesAtHits.GetValueOrDefault(hit) + 1;
                     break;
                 case SniffEventType.SpellCast when e.Spell is { } spell and not CombatObserver.SpellDazed
-                                                   && e is { Triggered: not true, ByPlayer: not true, WhileControlled: not true } && !spells.IsNoTimerSpell(spell) && !BeginsFight(e, unit):
+                                                   && e is { Triggered: not true, ByPlayer: not true, WhileControlled: not true } && !spells.IsNoTimerSpell(spell) && !BeginsFight(e, unit) && !IsOfRide(e, unit):
                     if (AddSeen(unit, e, AmbientKey.Of(spell)) is { } cast)
                         AddCast(e, spell, unit, cast);
                     break;
@@ -334,6 +335,9 @@ public sealed class AmbientObserver
         /// <summary>The packet with the combat flag can be after the cast. (a hit makes some creatures cast, and hostile)</summary>
         private bool BeginsFight(SniffEvent e, Unit unit) =>
             (e.TimeMs - unit.ReactedAt <= SameUpdateMs || fightsOf[unit.Guid].Any(start => start - e.TimeMs is >= 0 and <= SameUpdateMs)) && !unit.Record.Hits.HitsAt(unit.Guid, e.TimeMs).Any();
+
+        /// <summary>It gets on or off a vehicle in that moment: what does that makes it cast, too.</summary>
+        private bool IsOfRide(SniffEvent e, Unit unit) => ridesOf[unit.Guid].Any(ride => Math.Abs(ride - e.TimeMs) <= SameUpdateMs);
 
         /// <summary>How long after the spells of the creature it comes.</summary>
         private static void AddPauses(SniffEvent e, AmbientKey key, Unit unit)
