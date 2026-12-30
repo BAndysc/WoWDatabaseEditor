@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
+using WDE.QueryGenerators.Base;
 using WDE.SpellInfo.Model;
 using WDE.SpellInfo.Services;
 
@@ -46,6 +47,8 @@ public sealed class SpellInfoOutput
     [Description("Effects of the base difficulty: effect and aura type, then the effect's values (base points, targets A/B, misc values - e.g. summoned creature / kill credit -, radius, period, trigger spell...)")]
     public required List<SpellInfoEffect> Effects { get; init; }
     public List<SpellInfoEffect>? DifficultyEffects { get; init; }
+    [Description("What the spell needs from the database and the database doesn't have. Omitted = nothing is missing")]
+    public IReadOnlyList<string>? MissingInDatabase { get; init; }
     [Description("C++ spell scripts bound to the spell (spell_script_names) - a scripted spell is already handled in the core")]
     public List<string>? ScriptNames { get; init; }
     [Description("Conditions of the spell: source type 13 = implicit target conditions (sourceGroup = effect mask), 17 = cast conditions")]
@@ -60,9 +63,11 @@ public class SpellInfoTool : McpTool<SpellInfoInput, SpellInfoOutput>
 {
     private readonly ISpellInfoService spellInfoService;
     private readonly IMySqlExecutor worldExecutor;
+    private readonly SpellDatabaseGaps gaps;
 
-    public SpellInfoTool(ISpellInfoService spellInfoService, IMySqlExecutor worldExecutor)
+    public SpellInfoTool(ISpellInfoService spellInfoService, IMySqlExecutor worldExecutor, SpellDatabaseGaps gaps)
     {
+        this.gaps = gaps;
         this.spellInfoService = spellInfoService;
         this.worldExecutor = worldExecutor;
     }
@@ -113,6 +118,8 @@ public class SpellInfoTool : McpTool<SpellInfoInput, SpellInfoOutput>
         if (await TrySelect($"SELECT `entryorguid`, `source_type`, `action_type`, `comment` FROM `smart_scripts` WHERE `action_type` IN (11, 85, 86, 134) AND `action_param1` = {id} LIMIT 50") is { } casts)
             castBy = casts.Select(row => $"{L(casts, row, 0)}/{L(casts, row, 1)} action {L(casts, row, 2)}: {Convert.ToString(casts.Value(row, 3))}").ToList();
 
+        var missing = worldExecutor.IsConnected ? await gaps.Find(id) : [];
+
         return new SpellInfoOutput
         {
             Id = document.Id,
@@ -125,6 +132,7 @@ public class SpellInfoTool : McpTool<SpellInfoInput, SpellInfoOutput>
             Sections = document.Sections,
             Effects = document.Effects,
             DifficultyEffects = document.DifficultyEffects,
+            MissingInDatabase = missing.Count > 0 ? missing : null,
             ScriptNames = scriptNames is { Count: > 0 } ? scriptNames : null,
             Conditions = conditions is { Count: > 0 } ? conditions : null,
             CastBySmartScripts = castBy is { Count: > 0 } ? castBy : null

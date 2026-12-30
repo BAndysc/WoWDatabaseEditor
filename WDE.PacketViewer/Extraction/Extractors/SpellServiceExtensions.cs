@@ -339,10 +339,6 @@ internal static class SpellServiceExtensions
     /// <summary>Conditions of the database (on CMaNGOS spell_script_target) choose whom it hits.</summary>
     public static bool NeedsConditions(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasTarget(spell, IsOfEntry);
 
-    /// <summary>The closest one of an entry.</summary>
-    internal static bool IsNearbyEntry(this SpellTarget target) => target is SpellTarget.UnitNearbyEntry or SpellTarget.GameobjectNearbyEntry
-        or SpellTarget.DestNearbyEntry or SpellTarget.DestNearbyEntryOrSelfPos;
-
     private static bool IsOneEnemy(SpellTarget target) => target is SpellTarget.UnitTargetEnemy or SpellTarget.DestTargetEnemy;
 
     private static bool IsChosenPlace(SpellTarget target) => target is SpellTarget.UnitDestAreaEntry or SpellTarget.UnitDestAreaEnemy or SpellTarget.UnitDestAreaAlly

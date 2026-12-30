@@ -12,6 +12,7 @@
       <ProjectReference Include="..\..\WDE.Common.Avalonia\WDE.Common.Avalonia.csproj" />
       <ProjectReference Include="..\..\WDE.MVVM\WDE.MVVM.csproj" />
       <ProjectReference Include="..\..\WoWDatabaseEditor.Common\WDE.Common\WDE.Common.csproj" />
+      <ProjectReference Include="..\WDE.QueryGenerators\WDE.QueryGenerators.csproj" />
       <ProjectReference Include="..\..\WoWDatabaseEditor.Common\WDE.ClientData\WDE.ClientData.csproj" />
     </ItemGroup>
     <Import Project="..\..\Avalonia.props" />
