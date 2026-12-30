@@ -51,6 +51,8 @@ public sealed class AmbientAction
     public IReadOnlyList<AmbientFollower> Then { get; init; } = [];
     /// <summary>An answer ends with the creature: in milliseconds from it to the despawn, null = it stays.</summary>
     public int? DespawnsAfterMs { get; init; }
+    /// <summary>The player whose spell it answers gets the credit for this entry, null = none.</summary>
+    public uint? Credit { get; init; }
     /// <summary>An answer changes the stand state, too, null = it does not.</summary>
     public PoseChange? Stands { get; init; }
     /// <summary>The spells one of which is cast instead of it, the most frequent first.</summary>

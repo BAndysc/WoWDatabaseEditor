@@ -107,6 +107,10 @@ internal sealed class AmbientPlanner
             AddAnswer(emotes);
         if (record.LinesOfHits is { } lines)
             AddAnswer(lines);
+        foreach (var (end, script) in record.EndsOfCore)
+            plan.Notes.Add($"Not in the draft: it despawns {end.After} after {spells.Named(end.Hit)} hits it, and that spell has the script {script.Script} in the core: probably that one does it");
+        foreach (var end in record.EndsOfHits)
+            AddEnd(end);
         foreach (var channel in record.EndlessChannels)
             AddChannel(channel);
         foreach (var (key, seen) in repeated)
@@ -178,6 +182,20 @@ internal sealed class AmbientPlanner
         {
             Kind = AmbientKind.Lines, Line = lines.Line, RepeatMin = 0, RepeatMax = 0, Answers = answer, Stands = lines.Then?.Stands,
             DespawnsAfterMs = lines.Then?.Gone is { Middle: var ms } ? (int)TimeRounding.Pause(ms) : null
+        });
+    }
+
+    private void AddEnd(HitEnd end)
+    {
+        // (an answer to the same hit has the despawn already)
+        if (plan.Actions.Exists(a => a.Answers?.Hit == end.Hit && a.DespawnsAfterMs != null))
+            return;
+        var credit = end.Credit is { } entry && !spells.LeadsToCredit(end.Hit, entry) ? end.Credit : null;
+        plan.Notes.Add($"It despawned {end.After} after {spells.Named(end.Hit)} hit it ({end.Count} of {end.Hits} hits, first in packet {end.Packets[0]}): the draft has an event of that hit" +
+                       (credit != null ? $". It also gives the credit for {CreatureNamed(credit.Value)}, which came in the same moment" : end.Credit is { } ofSpell ? $". The spell itself gives the credit for {CreatureNamed(ofSpell)}" : ""));
+        plan.Actions.Add(new AmbientAction
+        {
+            Kind = AmbientKind.End, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(end.Hit, default), Credit = credit, DespawnsAfterMs = (int)TimeRounding.Pause(end.After.Middle)
         });
     }
 

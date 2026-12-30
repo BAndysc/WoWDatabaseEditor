@@ -156,6 +156,15 @@ public class SmartScriptDraftWriterTests
         Assert.That(string.Join("; ", Json(drafts.Single()).SelectToken("script.events[0].actions")!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo("11 10; 91 7 0; 41 300"));
     }
 
+    [Test]
+    public async Task AHitWhichEndsItGivesTheCredit()
+    {
+        var end = new AmbientAction { Kind = AmbientKind.End, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(56, default), Credit = 42024, DespawnsAfterMs = 300 };
+        var line = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default) };
+        var events = Json((await Writer.Ambient(7, [line, end], new List<string>())).Single()).SelectToken("script.events")!;
+        Assert.That(events.Select(e => $"{e["params"]![0]}: {string.Join("; ", e["actions"]!.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}"))}"), Is.EqualTo(new[] { "55: 11 10", "56: 33 42024; 41 300" }));
+    }
+
     /// <summary>Whom the action changes is its source: the script tool refuses a target.</summary>
     [Test]
     public async Task WhatACreatureDoesWithItselfHasNoTarget()

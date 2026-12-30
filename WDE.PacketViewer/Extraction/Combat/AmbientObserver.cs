@@ -77,6 +77,7 @@ public sealed class AmbientObserver
         foreach (var record in records.Values)
         {
             record.LinesOfHits = lines.Find(record.Entry);
+            record.EndsOfHits = lines.FindEnds(record.Entry);
             var answers = new Dictionary<uint, AmbientAnswer>();
             foreach (var reaction in record.Hits.Find())
                 if (record.Actions.Remove(AmbientKey.Of(reaction.Spell), out var seen))

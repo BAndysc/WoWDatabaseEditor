@@ -19,7 +19,7 @@ internal static class CoreSpellScripts
     public static async Task TakeOut(IReadOnlyCollection<AmbientRecord> records, IDatabaseProvider database)
     {
         var scripts = new Dictionary<uint, string>();
-        foreach (var spell in records.SelectMany(r => r.Answers.Values.Concat(r.AnswersToSeveral)).Select(a => a.Reaction.To).Distinct())
+        foreach (var spell in records.SelectMany(r => r.Answers.Values.Concat(r.AnswersToSeveral).Select(a => a.Reaction.To).Concat(r.EndsOfHits.Select(e => e.Hit))).Distinct())
             if ((await database.GetSpellScriptNames((int)spell)).FirstOrDefault() is { } script)
                 scripts[spell] = script.ScriptName;
         if (scripts.Count > 0)

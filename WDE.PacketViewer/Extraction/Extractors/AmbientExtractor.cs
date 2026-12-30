@@ -79,6 +79,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
         }
         if (record.LinesOfHits is { } said)
             yield return $"says {said.Line.Lines.Count()} different line(s) after hits of {spells.Named(said.To)}";
+        if (record.EndsOfHits.Count > 0)
+            yield return $"goes away after hits of {spells.Named(record.EndsOfHits.Select(e => e.Hit))}";
         if (repeated.Count == 0 && (record.Answers.Count > 0 || record.AnswersToSeveral.Count > 0 || record.EmotesOfHits != null))
         {
             var answers = record.Answers.Keys.Concat(record.AnswersToSeveral.Select(a => a.Reaction.Spell)).Distinct().Select(s => spells.Named(s)).ToList();
@@ -175,7 +177,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var causes = CausesOf(context, entry, repeated);
             repeated.RemoveAll(t => t.Key.Kind == AmbientKind.Spell && causes.ContainsKey(t.Key.Spell));
             var beams = record.EndlessChannels.Where(c => c is { Target: not null, After: null }).ToList();
-            if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && record.LinesOfHits == null && beams.Count == 0 && causes.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
+            if (repeated.Count == 0 && record.Answers.Count == 0 && record.AnswersToSeveral.Count == 0 && record.EmotesOfHits == null && record.LinesOfHits == null && record.EndsOfHits.Count == 0 && beams.Count == 0 && causes.Count == 0 || database.GetCachedCreatureTemplate(entry) is not { } template)
                 continue;
             var existing = context.ScriptsOf(template);
             if (existing != null && !context.IncludeExisting || context.HasNothingToScript(entry))
@@ -200,7 +202,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             {
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
-                Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Concat(causes.Values.Select(c => c.Packet)).Concat(record.LinesOfHits?.Packets ?? []).Order().Take(SniffCandidate.MaxPackets).ToList(),
+                Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Concat(causes.Values.Select(c => c.Packet)).Concat(record.LinesOfHits?.Packets ?? []).Concat(record.EndsOfHits.SelectMany(e => e.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = talk == null && summon is not { IsOfClass: true } && (repeated.Count + beams.Count > 0 || record.LinesOfHits is { IsSure: true }) && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated, causes.Keys))}",

@@ -97,6 +97,8 @@ public sealed class AmbientRecord
     public EmoteAnswer? EmotesOfHits { get; internal set; }
     /// <summary>null = no spell makes them speak</summary>
     public HitLines? LinesOfHits { get; internal set; }
+    /// <summary>The spells which end the creature when they hit it.</summary>
+    public IReadOnlyList<HitEnd> EndsOfHits { get; internal set; } = [];
     internal SpellReactions Hits { get; } = new();
     /// <summary>How many emotes came in the moment in which each spell hit the creature.</summary>
     internal Dictionary<uint, int> EmotesAtHits { get; } = new();
@@ -127,9 +129,14 @@ public sealed class AmbientRecord
     /// <summary>The answers of which a script of the core is the reason, with the script of the spell which hits.</summary>
     public IReadOnlyList<(AmbientAnswer Answer, CoreSpellScript Script)> AnswersOfCore { get; private set; } = [];
 
+    /// <summary>The same for the spells which end the creature.</summary>
+    public IReadOnlyList<(HitEnd End, CoreSpellScript Script)> EndsOfCore { get; private set; } = [];
+
     /// <param name="scripts">of the core, by the spell</param>
     internal void TakeOutAnswersOf(IReadOnlyDictionary<uint, string> scripts)
     {
+        EndsOfCore = [.. EndsOfHits.Where(e => scripts.ContainsKey(e.Hit)).Select(e => (e, new CoreSpellScript(e.Hit, scripts[e.Hit])))];
+        EndsOfHits = [.. EndsOfHits.Where(e => !scripts.ContainsKey(e.Hit))];
         var ofCore = Answers.Values.Concat(AnswersToSeveral).Where(a => scripts.ContainsKey(a.Reaction.To)).ToList();
         if (ofCore.Count == 0)
             return;

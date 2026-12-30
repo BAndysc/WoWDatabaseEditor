@@ -13,7 +13,9 @@ public enum AmbientKind
     /// <summary>All emotes: they share one timer.</summary>
     Emotes,
     /// <summary>All lines, a random one is said.</summary>
-    Lines
+    Lines,
+    /// <summary>The creature goes away, and the player gets a credit: only an answer to a hit.</summary>
+    End
 }
 
 /// <summary>What is repeated. Only a spell has an id.</summary>

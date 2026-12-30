@@ -193,9 +193,33 @@ public sealed class SeenHits(IEnumerable<IReadOnlyList<SniffEvent>> sniffs)
         TimeRange.Of([.. all.SelectMany(deeds => deeds.TimesMs.Select(time => (int)(time - HitsOf(deeds).Last(h => h.Spell == spell && h.TimeMs <= time).TimeMs)))]);
 
     /// <summary>How many times the spell hit the creature.</summary>
-    public int CountOf(Deeds deeds, uint spell) => HitsOf(deeds).Count(h => h.Spell == spell);
+    public int CountOf(Deeds deeds, uint spell) => CountOf(deeds.Sniff, deeds.Guid, spell);
 
-    private List<Hit> HitsOf(Deeds deeds) => ofSniffs[deeds.Sniff].GetValueOrDefault(deeds.Guid) ?? [];
+    /// <param name="sniff">its position</param>
+    /// <param name="guid">of the creature</param>
+    /// <param name="spell">which hits it</param>
+    public int CountOf(int sniff, string guid, uint spell) => HitsOf(sniff, guid).Count(h => h.Spell == spell);
+
+    /// <summary>The spells which hit the creature right before that time.</summary>
+    /// <param name="sniff">its position</param>
+    /// <param name="guid">of the creature</param>
+    /// <param name="timeMs">of what comes after the hits</param>
+    /// <param name="withinMs">the longest time from the hit to it</param>
+    public IReadOnlyList<uint> SpellsBefore(int sniff, string guid, long timeMs, int withinMs) =>
+        [.. HitsOf(sniff, guid).Where(h => timeMs - h.TimeMs is >= 0 and var since && since <= withinMs).Select(h => h.Spell).Distinct()];
+
+    /// <summary>When the spell hit the creature last before that time, null = not so soon before it.</summary>
+    /// <param name="sniff">its position</param>
+    /// <param name="guid">of the creature</param>
+    /// <param name="spell">which hits it</param>
+    /// <param name="timeMs">of what comes after the hit</param>
+    /// <param name="withinMs">the longest time from the hit to it</param>
+    public long? LastBefore(int sniff, string guid, uint spell, long timeMs, int withinMs) =>
+        HitsOf(sniff, guid).Where(h => h.Spell == spell && timeMs - h.TimeMs is >= 0 and var since && since <= withinMs).Select(h => (long?)h.TimeMs).LastOrDefault();
+
+    private List<Hit> HitsOf(Deeds deeds) => HitsOf(deeds.Sniff, deeds.Guid);
+
+    private List<Hit> HitsOf(int sniff, string guid) => ofSniffs[sniff].GetValueOrDefault(guid) ?? [];
 
     private bool IsHitAllTheTime(IReadOnlyList<Deeds> all, List<uint> spells, int answerMs)
     {

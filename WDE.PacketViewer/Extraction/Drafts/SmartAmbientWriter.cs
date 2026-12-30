@@ -46,14 +46,17 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             events.Add(await TimerOf(together.Key, [.. together]));
         foreach (var ofHit in actions.Where(a => a.Answers != null).GroupBy(a => (a.Answers!.Value.Hit, Alone: a.IsOnlyAnswer ? null : a)))
         {
-            var answer = await AnswerOf(ofHit.First(), ofHit.First().Answers!.Value);
+            var does = ofHit.Where(a => a.Kind != AmbientKind.End).ToList();
+            var answer = does.Count > 0 ? await AnswerOf(does[0], does[0].Answers!.Value) : new SmartEvent { Id = SmartEventType.SpellHit, Params = [ofHit.Key.Hit], Actions = [] };
             var others = new List<SmartAction>();
-            if (ofHit.First() is { Sound: { } sound, IsOnlyAnswer: true })
+            if (does.FirstOrDefault() is { Sound: { } sound, IsOnlyAnswer: true })
                 others.Add(Action(SmartActionType.Sound, null, [sound]));
-            foreach (var other in ofHit.Skip(1))
+            foreach (var other in does.Skip(1))
                 others.Add(await ActionOf(other));
             if (ofHit.Select(a => a.Stands).FirstOrDefault(s => s != null) is { } pose)
                 others.AddRange(SmartDrafts.StandState(pose.To, pose.From));
+            foreach (var credit in ofHit.Select(a => a.Credit).OfType<uint>().Distinct())
+                others.Add(Action(SmartActionType.CallKilledMonster, Invoker, [credit]));
             if (ofHit.Max(a => a.DespawnsAfterMs) is { } gone)
                 others.Add(Action(SmartActionType.Despawn, null, [gone]));
             events.Add(answer with { Actions = [.. answer.Actions!, .. others] });

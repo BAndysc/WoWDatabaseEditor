@@ -54,11 +54,13 @@ internal sealed class HitLineFinder
     private readonly IReadOnlyList<SniffEventCollector> sniffs;
     private readonly ILookup<uint, Unit> units;
     private readonly SeenHits hits;
+    private readonly HitEndFinder ends;
 
     public HitLineFinder(IReadOnlyList<SniffEventCollector> sniffs)
     {
         this.sniffs = sniffs;
         hits = new SeenHits(sniffs.Select(s => s.Events));
+        ends = new HitEndFinder(sniffs, hits);
         units = sniffs.SelectMany((sniff, i) => sniff.Events.Where(e => e is { IsOfCreature: true, Guid: not null, Entry: not null }).DistinctBy(e => (e.Guid, e.Entry)).Select(e => (Entry: e.Entry!.Value, Unit: new Unit(i, e.Guid!))))
             .ToLookup(u => u.Entry, u => u.Unit);
     }
@@ -66,6 +68,10 @@ internal sealed class HitLineFinder
     /// <param name="entry">of the creatures</param>
     /// <returns>null = not all of their lines come after the same spell</returns>
     public HitLines? Find(uint entry) => FindOutsideOfTurns(entry) ?? FindAtAggro(entry);
+
+    /// <summary>The spells which end the creatures.</summary>
+    /// <param name="entry">of the creatures</param>
+    public IReadOnlyList<HitEnd> FindEnds(uint entry) => ends.Find([.. units[entry].Select(u => (u.Sniff, u.Guid))]);
 
     /// <summary>The spell makes it attack and speak, and in the fights which begin without it the creature says nothing.</summary>
     private HitLines? FindAtAggro(uint entry)
@@ -98,11 +104,13 @@ internal sealed class HitLineFinder
         var (lines, deeds) = (new SeenLines(), new List<SeenHits.Deeds>());
         var packets = new List<int>();
         var answers = new List<Aftermath.Answer>();
+        // (another hit after the line ends it: that is no end of the line)
+        var endsOfHits = FindEnds(entry).SelectMany(e => e.Packets.Select(packet => (packet, e.Hit))).ToLookup(e => e.packet, e => e.Hit);
         foreach (var (sniff, guid) in units[entry])
         {
             var events = sniffs[sniff].EventsByGuid[guid].ToList();
             var said = LinesOf(events);
-            answers.AddRange(said.Select(line => new Aftermath.Answer(events, line)));
+            answers.AddRange(said.Select(line => new Aftermath.Answer([.. events.Where(e => e.Type != SniffEventType.Despawn || !IsEndOfLaterHit(sniff, guid, e, line))], line)));
             foreach (var line in said)
             {
                 lines.Add(line);
@@ -118,6 +126,9 @@ internal sealed class HitLineFinder
         var (spell, count) = before.Select(s => (Spell: s, Hits: deeds.Sum(d => hits.CountOf(d, s)))).MinBy(s => (s.Hits, s.Spell));
         return Amounts.IsAtLeast(lines.Times, count, LeastAnswered)
             ? new HitLines(spell, before, lines.Times, count, StepOf(entry, lines), packets) { Then = Aftermath.Find(answers) } : null;
+
+        bool IsEndOfLaterHit(int sniff, string guid, SniffEvent end, SniffEvent line) => end.TimeMs > line.TimeMs &&
+            endsOfHits[end.Packet].Any(spell => hits.LastBefore(sniff, guid, spell, end.TimeMs, (int)(end.TimeMs - line.TimeMs - 1)) != null);
     }
 
     private HitLines? FindLater(uint entry, SeenLines lines, List<SeenHits.Deeds> deeds, List<int> packets)

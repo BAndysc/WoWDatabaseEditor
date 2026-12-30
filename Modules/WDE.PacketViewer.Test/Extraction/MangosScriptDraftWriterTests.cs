@@ -52,6 +52,14 @@ public class MangosScriptDraftWriterTests
         Assert.That(Events(drafts[2]), Is.EqualTo("1 1 [1000 2000 1000 2000] 53(700 0); 1 1 [1000 2000 1000 2000] 11(11 0 0); 1 1 [1000 2000 1000 2000] 53(701 0)"));
     }
 
+    [TestCase(42024u, "8 1 [56 -1 0 0] 33(42024 6), 41(300)")]
+    [TestCase(null, "8 1 [56 -1 0 0] 41(300)")]
+    public async Task AHitWhichEndsItGivesTheCredit(uint? credit, string expected)
+    {
+        var end = new AmbientAction { Kind = AmbientKind.End, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(56, default), Credit = credit, DespawnsAfterMs = 300 };
+        Assert.That(Events((await Writer(new OpenRelays()).Ambient(7, [end], new List<string>())).Single()), Is.EqualTo(expected));
+    }
+
     [Test]
     public async Task TheAnswersToAHitAreOneEvent()
     {

@@ -20,13 +20,15 @@ public class HitLinesTests
 
     private static SniffEvent Event(SniffEventType type, long time) => new() { Packet = (int)time, TimeMs = time, Type = type, Guid = "a", Entry = Entry, ObjectType = UniversalHighGuid.Creature };
 
-    private static HitLines? Find(IEnumerable<SniffEvent> hits, IEnumerable<SniffEvent> events)
+    private static HitLines? Find(IEnumerable<SniffEvent> hits, IEnumerable<SniffEvent> events) => FinderOf(hits, events).Find(Entry);
+
+    private static HitLineFinder FinderOf(IEnumerable<SniffEvent> hits, IEnumerable<SniffEvent> events)
     {
         var sniff = new SniffEventCollector(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
             Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
             Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
         sniff.Events.AddRange(hits.Concat(events).OrderBy(e => e.TimeMs));
-        return new HitLineFinder([sniff]).Find(Entry);
+        return new HitLineFinder([sniff]);
     }
 
     private static SniffEvent Hit(long time, uint spell = Whip) => new() { TimeMs = time, Type = SniffEventType.SpellCast, Guid = "player", Spell = spell, Targets = ["a"] };
@@ -80,5 +82,57 @@ public class HitLinesTests
         var found = Find(Enumerable.Range(0, 3).SelectMany(i => new[] { Hit(i * Minute), Hit(i * Minute, each), Hit(i * Minute + 5000, each) }), Enumerable.Range(0, 3).Select(i => Line(i * Minute + 100)));
         Assert.That((found?.To, found?.Hits), Is.EqualTo((Whip, 3)));
         Assert.That(found!.AllBefore, Is.EqualTo(new[] { each, Whip }));
+    }
+
+    private const uint Tamed = 78327, Kobold = 42024;
+
+    [TestCase(3, 3, SniffEventType.Emote, true)]
+    [TestCase(2, 2, SniffEventType.Emote, false, Description = "too few")]
+    [TestCase(3, 6, SniffEventType.Emote, false, Description = "the other hits did not end it")]
+    [TestCase(3, 3, SniffEventType.Death, false, Description = "its corpse goes away")]
+    public void ASpellEndsIt(int ends, int hits, SniffEventType before, bool isFound)
+    {
+        var found = FinderOf(Enumerable.Range(0, hits).Select(i => Hit(i * Minute, Tamed)), Enumerable.Range(0, ends).SelectMany(i => new[]
+        {
+            Event(before, i * Minute + 100), Event(SniffEventType.Despawn, i * Minute + 250 + i), Event(SniffEventType.Spawn, i * Minute + 30000)
+        })).FindEnds(Entry);
+        Assert.That(found.Select(e => (e.Hit, e.Count, e.After, e.Credit)), Is.EqualTo(isFound ? new[] { (Tamed, 3, new TimeRange(250, 252), (uint?)null) } : []));
+    }
+
+    [Test]
+    public void ASpellWhichEndsOthersNeedsFewerHits()
+    {
+        const uint geomancer = 11917;
+        var ends = Enumerable.Range(0, 3).Select(i => (Hit(i * Minute, Tamed), Event(SniffEventType.Despawn, i * Minute + 250)))
+            .Concat(Enumerable.Range(5, 2).Select(i => (Hit(i * Minute, Tamed), Event(SniffEventType.Despawn, i * Minute + 250)))).ToList();
+        foreach (var (hit, end) in ends.Skip(3))
+            (hit.Targets, end.Guid, end.Entry) = (["b"], "b", geomancer);
+        Assert.That(FinderOf(ends.Select(e => e.Item1), ends.Select(e => e.Item2)).FindEnds(geomancer).Single().Count, Is.EqualTo(2));
+        Assert.That(FinderOf(ends.Skip(3).Select(e => e.Item1), ends.Skip(3).Select(e => e.Item2)).FindEnds(geomancer), Is.Empty);
+    }
+
+    [TestCase(3, true)]
+    [TestCase(1, false, Description = "it came by chance")]
+    public void TheCreditComesWithTheHit(int credits, bool isFound)
+    {
+        var ends = Enumerable.Range(0, 3).Select(i => Event(SniffEventType.Despawn, i * Minute + 250));
+        var given = Enumerable.Range(0, credits).Select(i => new SniffEvent { TimeMs = i * Minute + 20, Type = SniffEventType.QuestKillCredit, Id = Kobold });
+        Assert.That(FinderOf(Enumerable.Range(0, 3).Select(i => Hit(i * Minute, Tamed)), ends.Concat(given)).FindEnds(Entry).Single().Credit, Is.EqualTo(isFound ? Kobold : (uint?)null));
+    }
+
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public void TheEndOfALaterHitIsNoEndOfTheLine(bool hasLaterHit, bool isOfLine)
+    {
+        // (each time another one of the entry)
+        SniffEvent Of(int i, SniffEvent e)
+        {
+            e.Targets = e.Targets == null ? null : [$"{i}"];
+            e.Guid = e.Targets == null ? $"{i}" : e.Guid;
+            return e;
+        }
+        var hits = Enumerable.Range(0, 3).SelectMany(i => new[] { Of(i, Hit(i * Minute)), Of(i, Hit(i * Minute + (hasLaterHit ? 2000 : -5000), Tamed)) });
+        var events = Enumerable.Range(0, 3).SelectMany(i => new[] { Of(i, Line(i * Minute + 100)), Of(i, Event(SniffEventType.Despawn, i * Minute + 2250)) });
+        Assert.That(Find(hits, events)?.Then?.Gone != null, Is.EqualTo(isOfLine));
     }
 }
