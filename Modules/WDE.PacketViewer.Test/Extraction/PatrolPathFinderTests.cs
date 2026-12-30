@@ -179,6 +179,16 @@ public class PatrolPathFinderTests
         Assert.That(path.Shape == PatrolShape.Loop && path.Length > 250, Is.False, $"{path.Reason}, {path.Length}");
     }
 
+    /// <summary>A smith goes between two places of work.</summary>
+    [TestCase(1f, true)]
+    [TestCase(null, false, Description = "it does not turn to anything there")]
+    public void AShortRoundIsToldByItsStops(float? facing, bool isRound)
+    {
+        TrackPoint[] stops = [new(new Vector3(0, 0, 0), 9000, facing), new(new Vector3(4, 0, 0), 12_000, facing + 2)];
+        var path = PatrolPathFinder.Find([Track([stops[0] with { Orientation = null }, stops[1], .. stops])]);
+        Assert.That(path is { Shape: PatrolShape.Loop, Points.Count: 2 }, Is.EqualTo(isRound));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void TheWayToThePathIsNoPartOfIt(bool isReversed)

@@ -186,7 +186,7 @@ public static partial class PatrolPathFinder
         }
         foreach (var whole in JoinHalves(halves))
             Consider(whole);
-        return best;
+        return best ?? (FindRoundOfStops(tracks) is { } round ? Result(round.Shape, round.Confidence, round.Points, round.Reason) : null);
 
         void Consider(FoundLap found)
         {
