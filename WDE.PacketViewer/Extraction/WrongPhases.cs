@@ -10,7 +10,7 @@ namespace WDE.PacketViewer.Extraction;
 internal sealed class WrongPhases(Func<SniffedObject, IEnumerable<PlacedSpawn>> spawnsOf)
 {
     /// <summary>In yards: another one of the entry stands farther away.</summary>
-    private const float SameSpot = 1;
+    public const float SameSpot = 1;
 
     /// <summary>A spawn can only be moved once: who was seen on the spot in one more phase needs a spawn of its own.</summary>
     private readonly HashSet<(bool IsGameObject, uint Guid)> used = [];

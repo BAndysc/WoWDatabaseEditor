@@ -31,6 +31,16 @@ public class ScriptOwnersTests
         Assert.That(owners.Homeless, Is.EqualTo(new[] { new Vector3(2, 0, 0) }));
     }
 
+    [Test]
+    public void ASpawnOfAnotherPhaseIsNotAddedAgain()
+    {
+        var unit = Unit("seen", 1, null);
+        unit.SpawnOfOtherPhase = 100;
+        var owners = ScriptOwners.Of([unit], new HashSet<string> { "seen" });
+        Assert.That(owners.Spawns, Is.EqualTo(new[] { 100u }));
+        Assert.That(owners.Homeless, Is.Empty);
+    }
+
     [TestCase(false, 55664u)]
     [TestCase(true, null, Description = "one of the others has it, too")]
     public void TheAuraTellsWhoDoesIt(bool isOnOther, uint? expected)

@@ -23,8 +23,8 @@ internal readonly record struct ScriptOwners(IReadOnlyList<uint> Spawns, IReadOn
     public static ScriptOwners Of(IEnumerable<SniffedObject> creatures, IReadOnlySet<string> doers, uint spell = 0)
     {
         var all = creatures.ToLookup(c => doers.Contains(c.GuidString));
-        return new ScriptOwners([.. all[true].Where(c => c.DatabaseGuid != null).Select(c => c.DatabaseGuid!.Value).Distinct().Order()],
-            [.. all[true].Where(c => c is { DatabaseGuid: null, IsSummon: false, Position: not null }).Select(c => c.Position!.Value)])
+        return new ScriptOwners([.. all[true].Select(c => c.DatabaseGuid ?? c.SpawnOfOtherPhase).OfType<uint>().Distinct().Order()],
+            [.. all[true].Where(c => c is { DatabaseGuid: null, SpawnOfOtherPhase: null, IsSummon: false, Position: not null }).Select(c => c.Position!.Value)])
         {
             OnlyAura = OnlyAuraOf([.. all[true]], [.. all[false]], spell)
         };

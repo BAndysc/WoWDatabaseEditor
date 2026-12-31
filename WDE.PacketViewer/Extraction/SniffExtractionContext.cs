@@ -81,6 +81,9 @@ public sealed class SniffedObject
     public IGameObject? DatabaseGameObject { get; set; }
     public uint? DatabaseGuid => DatabaseCreature?.Guid ?? DatabaseGameObject?.Guid;
 
+    /// <summary>It has none which the player could see, but one of the entry stands on the very spot: that is it, only its phase is another one.</summary>
+    public uint? SpawnOfOtherPhase { get; set; }
+
     /// <summary>Other database spawns of the entry at the same place, e.g. in another phase.</summary>
     public List<uint> AlternativeSpawns { get; } = new();
 
@@ -266,6 +269,9 @@ public sealed class SniffExtractionContext
         var wanderDistances = new SeenWanderDistances(creatures);
         Match(creatures, entry => creatureSpawns[entry], s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
             s => s.PhaseId, (o, s) => o.DatabaseCreature = s, s => s.MovementType == MovementType.Random ? s.WanderDistance : 0, wanderDistances.CanBeAway);
+        foreach (var creature in creatures)
+            if (creature is { DatabaseCreature: null, IsSummon: false, Position: { } at })
+                creature.SpawnOfOtherPhase = creatureSpawns[creature.Entry].FirstOrDefault(s => s.Map == creature.Map && !creature.CanBeIn(s.PhaseId) && Vector3.Distance(new Vector3(s.X, s.Y, s.Z), at) <= WrongPhases.SameSpot)?.Guid;
         Match(gameObjects, gameObjectSpawns.Of, s => s.Guid, s => s.Map, s => new Vector3(s.X, s.Y, s.Z),
             s => s.PhaseId, (o, s) => o.DatabaseGameObject = s, _ => 0, _ => 0);
 
