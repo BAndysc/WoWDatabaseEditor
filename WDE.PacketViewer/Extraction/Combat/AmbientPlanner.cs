@@ -14,6 +14,7 @@ namespace WDE.PacketViewer.Extraction.Combat;
 internal sealed class AmbientNamer(IDbcSpellService spells, EmoteNames emotes)
 {
     public string NameOf(uint emote) => emotes.Of([emote]);
+    public string NameOf(IReadOnlyList<uint> all) => $"emotes {emotes.Of(all)}";
 
     public string NameOf(AmbientKey key, AmbientObservation seen) => key.Kind switch
     {
@@ -300,7 +301,7 @@ internal sealed class AmbientPlanner
             return record.CauseOfFew(key, seen) is { } cause
                 ? $"It comes {(cause.DelayMs == 0 ? "with" : $"about {cause.DelayMs.Seconds()} after")} {spells.Named(cause.First)} ({cause.Times} times), and only those which cast that do it: a step of what starts that spell"
                 : $"Only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
-                   "so it belongs to some spawns or to something near them: a script of the spawns, or a condition";
+                   $"so it belongs to some spawns or to something near them{WhoDoesIt(key, seen)}";
         if (key.Kind == AmbientKind.Spell && record.EndlessChannels.Count == 0 && spells.NeedsChannel(key.Spell))
             return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +
                    "and none was seen: a script would cast nothing, the server chose the place in another way";
@@ -330,6 +331,14 @@ internal sealed class AmbientPlanner
             return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}, " +
                    $"but then nothing for up to {seen.LongestSilence.Seconds()}: something starts it, and no timer. See sniff_events for what comes before";
         return null;
+    }
+
+    /// <summary>The end of a note about something which only some do.</summary>
+    private string WhoDoesIt(AmbientKey key, AmbientObservation seen)
+    {
+        if (seen.EmoteSets is { Count: > 1 } sets)
+            return $". They play different ones, so each group needs a script of its own: {string.Join("; ", sets.Select(set => $"{namer.NameOf(set.Emotes)} ({ScriptOwners.Of(creatures, set.Units).DescribeNames(spell => spells.Named(spell))})"))}";
+        return ScriptOwners.Of(creatures, seen.DoingTheSame.ToHashSet(), key.Spell).Describe(spell => spells.Named(spell)) is { Length: > 0 } owners ? owners : ": a script of the spawns, or a condition";
     }
 
     private static string Describe(IReadOnlyList<UnitTimer> units) =>
@@ -442,7 +451,7 @@ internal sealed class AmbientPlanner
         if (regular is { } usual)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
                            $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");
-        TellWho(namer.NameOf(key, seen), seen, key.Kind == AmbientKind.Spell && spells.IsAroundCaster(key.Spell));
+        TellWho(key, seen, key.Kind == AmbientKind.Spell && spells.IsAroundCaster(key.Spell));
     }
 
     private float? YardsOf(uint spell) => isDrafted[AmbientKey.Of(spell)].TargetYards;
@@ -456,21 +465,21 @@ internal sealed class AmbientPlanner
     private SceneStep LineOf(AmbientObservation seen) => SceneStep.Saying(record.Entry, seen.Lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
 
     /// <summary>Tells how often it was seen, of which creatures and on which targets.</summary>
-    /// <param name="what">its name</param>
+    /// <param name="key">what it is</param>
     /// <param name="seen">the action</param>
     /// <param name="findsTarget">the spell chooses its targets, and not the script</param>
-    private void TellWho(string what, AmbientObservation seen, bool findsTarget)
+    private void TellWho(AmbientKey key, AmbientObservation seen, bool findsTarget)
     {
-        var target = seen.MostFrequentTarget;
+        var (what, target) = (namer.NameOf(key, seen), seen.MostFrequentTarget);
         // (one which was not seen doing it can have waited just then)
         if ((record.UnitsWithTimeFor(seen) - seen.UnitsAlike) * MuteShare >= record.UnitsWithTimeFor(seen))
         {
             plan.Notes.Add(DraftQuestion.Of($"{what}: only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, though the others were in sight for long enough. With a script of the entry all of them do it" +
-                                            ScriptOwners.Of(creatures, seen.DoingTheSame.ToHashSet()).Describe()));
+                                            ScriptOwners.Of(creatures, seen.DoingTheSame.ToHashSet(), key.Spell).Describe(spell => spells.Named(spell))));
         }
         if (seen.FindOneGesture() is { } gesture)
             plan.Notes.Add(DraftQuestion.Of($"{gesture.Units.Count} of the {seen.Units.Count} creatures play only {namer.NameOf(gesture.Emote)} again and again, and the draft is for the others. They need a script of their own" +
-                                            ScriptOwners.Of(creatures, gesture.Units).Describe()));
+                                            ScriptOwners.Of(creatures, gesture.Units).Describe(spell => spells.Named(spell))));
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count.Creatures()}, every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
         if (seen.TimesOfAll is { } always)
             plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min().Seconds()}. " +

@@ -31,10 +31,38 @@ public class ScriptOwnersTests
         Assert.That(owners.Homeless, Is.EqualTo(new[] { new Vector3(2, 0, 0) }));
     }
 
+    [TestCase(false, 55664u)]
+    [TestCase(true, null, Description = "one of the others has it, too")]
+    public void TheAuraTellsWhoDoesIt(bool isOnOther, uint? expected)
+    {
+        SniffedObject[] units = [Unit("drunk", 1, 100), Unit("drunk too", 2, null), Unit("sober", 3, 101), Unit("sober too", 4, 102)];
+        for (int i = 0; i < units.Length; ++i)
+        {
+            var state = new SniffCreatureState();
+            if (i < 2 || i == 2 && isOnOther)
+                state.Auras.Add(55664);
+            units[i].First.State = state;
+        }
+        Assert.That(ScriptOwners.Of(units, new HashSet<string> { "drunk", "drunk too" }).OnlyAura, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void CreaturesWithOtherEmotesAreOtherGroups()
+    {
+        var sets = EmoteSet.Find(new Dictionary<string, Dictionary<uint, int>>
+        {
+            ["watcher"] = new() { [1] = 5, [5] = 5, [15] = 5, [20] = 5 }, ["watcher too"] = new() { [1] = 5, [5] = 5, [15] = 5 },
+            ["talker"] = new() { [6] = 9, [273] = 8, [1] = 1 }, ["seen for a moment"] = new() { [25] = 1 }
+        });
+        Assert.That(sets.Count, Is.EqualTo(2));
+        Assert.That(sets[0].Units, Is.EquivalentTo(new[] { "watcher", "watcher too" }));
+        Assert.That(sets[1].Emotes, Is.EqualTo(new uint[] { 6, 273, 1 }));
+    }
+
     [TestCase(true, false, "guid 100")]
     [TestCase(false, true, "No spawn of the database did it")]
     [TestCase(true, true, "New ones did it as well")]
     [TestCase(false, false, "")]
     public void ItIsToldWhoGetsTheScript(bool hasSpawn, bool hasNew, string expected) =>
-        Assert.That(new ScriptOwners(hasSpawn ? [100] : [], hasNew ? [new Vector3(2, 0, 0)] : []).Describe(), expected.Length > 0 ? Does.Contain(expected) : Is.Empty);
+        Assert.That(new ScriptOwners(hasSpawn ? [100] : [], hasNew ? [new Vector3(2, 0, 0)] : []).Describe(spell => spell.ToString()), expected.Length > 0 ? Does.Contain(expected) : Is.Empty);
 }

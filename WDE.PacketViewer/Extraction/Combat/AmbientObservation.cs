@@ -85,6 +85,9 @@ public sealed class AmbientObservation
     /// <summary>What each creature plays, by its guid.</summary>
     private readonly Dictionary<string, Dictionary<uint, int>> emotesOf = [];
 
+    /// <summary>The creatures, by which emotes they choose from.</summary>
+    internal IReadOnlyList<EmoteSet> EmoteSets => EmoteSet.Find(emotesOf);
+
     internal void AddEmote(string unit, uint emote)
     {
         Emotes[emote] = Emotes.GetValueOrDefault(emote) + 1;
