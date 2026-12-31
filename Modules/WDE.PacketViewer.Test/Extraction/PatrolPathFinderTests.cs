@@ -245,6 +245,14 @@ public class PatrolPathFinderTests
     }
 
     [Test]
+    public void TheLastStopIsAtTheEndOfTheWay()
+    {
+        var path = PatrolPathFinder.Find([Track([new(new Vector3(14, 4, 0)), new(new Vector3(0.8f, 0.5f, 0)), new(Vector3.Zero, null, 1.25f) { AtLeastMs = 9000 }])])!;
+        Assert.That(path.Points[^1].Position, Is.EqualTo(Vector3.Zero));
+        Assert.That(path.Points.ConvertAll(p => p.WaitMs is > 0), Is.EqualTo(path.Points.ConvertAll(p => p.Position == Vector3.Zero)));
+    }
+
+    [Test]
     public void CyclicSplineIsTheWholeLap()
     {
         var track = new MovementTrack { IsCyclic = true };

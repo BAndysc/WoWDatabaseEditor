@@ -28,7 +28,7 @@ public static partial class PatrolPathFinder
             AddStopsOfOtherPasses(lap, observations);
         for (int i = 0; i < lap.Count; ++i)
         {
-            bool isStop = lap[i].WaitMs is > 0;
+            bool isStop = lap[i].WaitMs is > 0 || lap[i].AtLeastMs >= LeastStayMs;
             lap[i] = hasWayBack ? WithStopOfEitherWay(lap, i, observations) : WithStop(lap[i], observations, shape == PatrolShape.Loop ? HeadingOfVisit(lap, i) : null);
             // one stop, seen from two points next to each other: it belongs to the one where the unit really stood
             if (lap[i].WaitMs is > 0 && StopBefore(lap, i) is { } before)

@@ -21,6 +21,11 @@ public class StandingCreatureTests
     public void ARespawnedOneStands() =>
         Assert.That(StoodFor((SniffEventType.Death, 100, 4), (SniffEventType.Spawn, 700, 4), (SniffEventType.CombatEnter, 9000, 5)), Is.EqualTo(8000));
 
+    [TestCase(20000, 19000u)]
+    [TestCase(90000, 0u)]
+    public void OutOfSightOnTheWay(long back, uint stood) =>
+        Assert.That(StoodFor((SniffEventType.OutOfRange, 900, 4), (SniffEventType.InRange, back, 5), (SniffEventType.Move, back + 1000, 5)), Is.EqualTo(stood));
+
     [TestCase(20000, 5, 29000u, Description = "it is still there")]
     [TestCase(20000, 50, 3000u, Description = "it was somewhere else")]
     [TestCase(90000, 5, 3000u, Description = "it can have come back")]

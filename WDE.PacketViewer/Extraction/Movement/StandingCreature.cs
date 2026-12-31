@@ -27,6 +27,8 @@ internal static class StandingCreature
             if (e.TimeMs < sinceMs)
             {
                 isDead = e.Type == SniffEventType.Death || isDead && e.Type != SniffEventType.Spawn;
+                // (it can go out of sight on the way)
+                goneAt = e.Type == SniffEventType.OutOfRange ? e.TimeMs : null;
                 continue;
             }
             if (isDead)
