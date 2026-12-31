@@ -16,6 +16,19 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
     /// <summary>More of them are a battle, which nobody writes as one scene.</summary>
     private const int MaxActors = SniffCandidate.MaxGuids;
 
+    /// <summary>An answer to what the player does begins sooner.</summary>
+    private const int LatestAnswerMs = 5000;
+    /// <summary>Said so often at other times, too, nobody needs the player for it.</summary>
+    private const int EnoughOtherTimes = 2;
+
+    /// <summary>Somebody near says it now and then, and just then the player did something with somebody else.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="trigger">what the player did</param>
+    /// <param name="line">the first one after it</param>
+    internal static bool IsSmallTalk(IReadOnlyList<SniffEvent> events, SniffEvent trigger, SniffEvent line) =>
+        line.Guid != trigger.Guid && line.Entry != trigger.Entry && line.TimeMs - trigger.TimeMs > LatestAnswerMs &&
+        events.Count(e => e.Type == SniffEventType.Chat && e.Guid == line.Guid && e.Text == line.Text && e.Packet != line.Packet) >= EnoughOtherTimes;
+
     /// <param name="sniff">which one it is</param>
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff</param>
@@ -77,7 +90,8 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         var hasLeft = ofOthers.Count > 0 && ofOthers.Count < actors.Count;
         if (hasLeft || next != null)
             actors.RemoveAll(guid => ofOthers.Contains(guid) || !firstStep.ContainsKey(guid));
-        if (!actors.Exists(playing.Contains))
+        // (a click starts it for others, too: that it comes again is no sign there)
+        if (!actors.Exists(playing.Contains) || scene.Step != QuestStep.Action && lines.Find(e => actors.Contains(e.Guid!)) is { } first && IsSmallTalk(events, scene.Trigger, first))
             return null;
         acting.IntersectWith(actors);
         lines.RemoveAll(e => !actors.Contains(e.Guid!));

@@ -104,6 +104,21 @@ public class StoryBuilderTests
         Assert.That(whole.Notes, Has.Exactly(isAgain ? 2 : 1).Items);
     }
 
+    [TestCase(10_000, 2, false, Description = "it says that all the time")]
+    [TestCase(10_000, 1, true, Description = "perhaps another player accepted the quest")]
+    [TestCase(1_500, 2, true, Description = "an answer comes that soon")]
+    public void SmallTalkOfSomebodyNearIsNoAnswer(int afterMs, int otherTimes, bool isScene)
+    {
+        const string line = "There seems to be no end to them.";
+        for (int i = 0; i < otherTimes; ++i)
+            Add(i * 180_000, SniffEventType.Chat, Driver, text: line);
+        var accept = Add(1_000_000, SniffEventType.QuestAccept, Giver, Quest);
+        Scene(accept, Add(1_000_000 + afterMs, SniffEventType.Chat, Driver, text: line), Giver, Driver);
+
+        var parts = Build().SelectMany(s => s.Chapters).SelectMany(c => c.Parts);
+        Assert.That(parts.Any(p => p.Candidate.Id == $"story:{Quest}:Accept:{accept}"), Is.EqualTo(isScene));
+    }
+
     /// <summary>Everybody who is near is an actor of both, but the line comes after the second step.</summary>
     [Test]
     public void ALineAfterTheNextStepIsOfThatOne()
