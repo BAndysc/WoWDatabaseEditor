@@ -219,7 +219,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
         {
             if (known.Partners.Of(entry) is { } talk)
                 notes.Add(talk.Describe());
-            else if (SynchronousGesture.Find(context.EmotesAndLines, entry) is { } together)
+            else if (SynchronousGesture.Find(context.EmotesAndLines, entry, context.AreNear) is { } together)
                 notes.Add(together.Describe(database.GetCachedCreatureTemplate(together.Partner)?.Name ?? "another creature"));
             if (CrowdGesture.Find(context.EmotesAndLines, entry) is { } crowd)
                 notes.Add(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", parameters.Named("EmoteParameter", crowd.Emote)));

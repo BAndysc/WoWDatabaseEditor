@@ -203,6 +203,13 @@ public sealed class SniffExtractionContext
         Sniffs[item.Sightings[0].Sniff] is var sniff && sniff.IsDungeon(item.Map) && sniff.DifficultyAt(item.First.FirstPacket) is { } seen
             ? MapDifficulties.Of(seen, sniff.IsRaid(item.Map), DifficultiesOfSpawns[item.Map]) : null;
 
+    /// <summary>In yards: farther away nobody sees what the other one does.</summary>
+    private const float TogetherYards = 40;
+    private Dictionary<string, Vector3> PlacesByGuid => field ??= Creatures.Where(c => c.Position != null).DistinctBy(c => c.GuidString).ToDictionary(c => c.GuidString, c => c.Position!.Value);
+
+    /// <summary>The two creatures can do something together, also when nobody knows where one of them lives.</summary>
+    public bool AreNear(string guid, string other) => !PlacesByGuid.TryGetValue(guid, out var place) || !PlacesByGuid.TryGetValue(other, out var otherPlace) || Vector3.Distance(place, otherPlace) <= TogetherYards;
+
     /// <summary>What creatures say after the hits of a spell.</summary>
     internal HitLineFinder HitLines => field ??= new HitLineFinder(Sniffs);
     /// <summary>Who waits for the death of somebody.</summary>

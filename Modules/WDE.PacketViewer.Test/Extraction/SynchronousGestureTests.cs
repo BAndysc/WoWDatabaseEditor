@@ -17,7 +17,13 @@ public class SynchronousGestureTests
 
     private static SynchronousGesture? Find(int times, int laterMs, int alone = 0) => SynchronousGesture.Find([[
         .. Enumerable.Range(0, times).SelectMany(i => new[] { Emote(Goma, i * EveryMs), Emote(Zazo, i * EveryMs + laterMs) }),
-        .. Enumerable.Range(times, alone).Select(i => Emote(Goma, i * EveryMs))]], Goma);
+        .. Enumerable.Range(times, alone).Select(i => Emote(Goma, i * EveryMs))]], Goma, Near);
+
+    private static bool Near(string guid, string other) => true;
+
+    [Test]
+    public void FarAwayTheirTimersOnlyBeganTogether() =>
+        Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 8).SelectMany(i => new[] { Emote(Goma, i * EveryMs), Emote(Zazo, i * EveryMs) })]], Goma, (_, _) => false), Is.Null);
 
     [TestCase(8, 0, 0, true)]
     [TestCase(8, 0, 1, true, Description = "the partner was not there once")]
@@ -40,9 +46,9 @@ public class SynchronousGestureTests
 
     [Test]
     public void AnotherOneOfTheEntryCanBeThePartner() =>
-        Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 5).SelectMany(i => new[] { Emote(Goma, i * EveryMs, "a"), Emote(Goma, i * EveryMs, "b") })]], Goma)?.Partner, Is.EqualTo(Goma));
+        Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 5).SelectMany(i => new[] { Emote(Goma, i * EveryMs, "a"), Emote(Goma, i * EveryMs, "b") })]], Goma, Near)?.Partner, Is.EqualTo(Goma));
 
     [Test]
     public void PartnersWhichChangeAreChance() =>
-        Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 8).SelectMany(i => new[] { Emote(Goma, i * EveryMs), Emote(Zazo, i * EveryMs, $"{i % 4}") })]], Goma), Is.Null);
+        Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 8).SelectMany(i => new[] { Emote(Goma, i * EveryMs), Emote(Zazo, i * EveryMs, $"{i % 4}") })]], Goma, Near), Is.Null);
 }

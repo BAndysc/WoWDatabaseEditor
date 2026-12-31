@@ -31,18 +31,20 @@ internal readonly record struct SynchronousGesture(uint Partner, int Times, int 
 
     /// <param name="sniffs">the events of each, in the order of time</param>
     /// <param name="entry">of the creature</param>
+    /// <param name="areNear">the two creatures, by their guids: far from each other their timers only began together</param>
     /// <returns>the partner which joins it most often, null = it plays alone, or its partners change</returns>
-    public static SynchronousGesture? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry) => Find(sniffs, entry, e => e is { Type: SniffEventType.Emote, Emote: > 0 }, _ => true);
+    public static SynchronousGesture? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, Func<string, string, bool> areNear) =>
+        Find(sniffs, entry, areNear, e => e is { Type: SniffEventType.Emote, Emote: > 0 }, _ => true);
 
     /// <param name="sniffs">the events of each, in the order of time</param>
     /// <param name="entry">of the creature</param>
     /// <param name="spells">which a timer of the creature would cast</param>
     /// <returns>the partner which joins it most often, null = it casts alone, or its partners change</returns>
     public static SynchronousGesture? FindCasts(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, IReadOnlySet<uint> spells) =>
-        // (what a spell of the one makes the other one cast is no part of a scene)
-        Find(sniffs, entry, e => e is { Type: SniffEventType.SpellCast, Spell: not null, Triggered: not true, ByPlayer: not true }, e => spells.Contains(e.Spell!.Value));
+        // (what a spell of the one makes the other one cast is no part of a scene, and spells go far)
+        Find(sniffs, entry, (_, _) => true, e => e is { Type: SniffEventType.SpellCast, Spell: not null, Triggered: not true, ByPlayer: not true }, e => spells.Contains(e.Spell!.Value));
 
-    private static SynchronousGesture? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, Func<SniffEvent, bool> isGesture, Func<SniffEvent, bool> isOwn)
+    private static SynchronousGesture? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, Func<string, string, bool> areNear, Func<SniffEvent, bool> isGesture, Func<SniffEvent, bool> isOwn)
     {
         var meetings = new Dictionary<Pair, Meeting>();
         var timesOf = new Dictionary<string, int>();
@@ -63,7 +65,7 @@ internal readonly record struct SynchronousGesture(uint Partner, int Times, int 
                 }
             }
         }
-        return meetings.Where(m => m.Value.Times >= FewestTimes && Amounts.IsAtLeast(m.Value.Times, timesOf[m.Key.Unit], NearlyAll))
+        return meetings.Where(m => m.Value.Times >= FewestTimes && Amounts.IsAtLeast(m.Value.Times, timesOf[m.Key.Unit], NearlyAll) && areNear(m.Key.Unit, m.Key.Partner))
             .Select(m => (SynchronousGesture?)new SynchronousGesture(m.Value.Entry, m.Value.Times, timesOf[m.Key.Unit], m.Value.Packet))
             .MaxBy(g => g!.Value.Times);
     }
