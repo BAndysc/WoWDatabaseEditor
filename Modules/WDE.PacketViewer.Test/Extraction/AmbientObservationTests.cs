@@ -312,6 +312,12 @@ public class AmbientObservationTests
         Assert.That(seen.FindDifferentTimers() != null, Is.EqualTo(areDifferent));
     }
 
+    [TestCase(44, 1, 1)]
+    [TestCase(44, 2, 2, Description = "it does that now and then")]
+    [TestCase(12, 1, 2, Description = "too few to tell")]
+    public void AnEmoteSeenOnceIsOfSomethingElse(int often, int rare, int kept) =>
+        Assert.That(AmbientObservation.WithoutStrays(new Dictionary<uint, int> { [5] = often, [6] = rare }), Has.Count.EqualTo(kept));
+
     [TestCase(60, 92u)]
     [TestCase(5, null, Description = "too few to tell")]
     public void WhoOnlyDrinksHasAScriptOfItsOwn(int times, uint? drinks)

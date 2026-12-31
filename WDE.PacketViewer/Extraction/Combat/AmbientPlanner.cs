@@ -466,7 +466,9 @@ internal sealed class AmbientPlanner
         var takesAny = key.Kind == AmbientKind.Spell && choice == null && (seen.Scattered?.IsAnyOfSeveral ?? seen.TakesAnyTarget(unit => creatures.Any(c => c.GuidString == unit && c.Moves == 0)));
         if (takesAny && seen.Scattered == null)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: the same creature cast it on one {CreatureNamed(seen.MostFrequentTarget!.Value)} and then on another, though it stood: a random one of them and not the closest");
-        var emotes = seen.FindOneGesture() is { } gesture ? gesture.EmotesOfOthers : seen.Emotes;
+        var emotes = seen.EmotesOfTimer;
+        if (key.Kind == AmbientKind.Emotes && seen.Emotes.Where(e => e.Value == 1 && !emotes.ContainsKey(e.Key)).Select(e => e.Key).ToList() is { Count: > 0 } strays)
+            plan.Notes.Add($"{namer.NameOf(strays)}: seen only once, beside {emotes.Values.Sum()} others. Not in the draft: rather of a talk, or an answer");
         plan.Actions.Add(new AmbientAction
         {
             Together = together, TakesAnyTarget = takesAny,

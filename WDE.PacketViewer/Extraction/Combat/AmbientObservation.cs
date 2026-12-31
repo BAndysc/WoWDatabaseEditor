@@ -155,6 +155,20 @@ public sealed class AmbientObservation
         var others = emotesOf.Where(own => !units.Contains(own.Key)).SelectMany(own => own.Value).GroupBy(e => e.Key, e => e.Value).ToDictionary(e => e.Key, e => e.Sum());
         return new OneGesture(single.Key, units, others);
     }
+
+    /// <summary>With fewer a rare one can be a part of the choice.</summary>
+    private const int EnoughForStrays = 30;
+    /// <summary>In percent, of the emote which it plays nearly always.</summary>
+    private const int NearlyAlways = 80;
+
+    /// <summary>The emotes of its timer: one which was seen once beside many of another one was of something else, e.g. of a talk.</summary>
+    internal IReadOnlyDictionary<uint, int> EmotesOfTimer => WithoutStrays(FindOneGesture() is { } gesture ? gesture.EmotesOfOthers : Emotes);
+
+    /// <param name="emotes">how often each was seen</param>
+    internal static IReadOnlyDictionary<uint, int> WithoutStrays(IReadOnlyDictionary<uint, int> emotes) =>
+        emotes.Values.Sum() is var all && all >= EnoughForStrays && Amounts.IsAtLeast(emotes.Values.Max(), all, NearlyAlways)
+            ? emotes.Where(e => e.Value > 1).ToDictionary(e => e.Key, e => e.Value) : emotes;
+
     /// <summary>What it takes into its hands for the emotes.</summary>
     internal HeldForEmotes Held { get; } = new();
     /// <summary>What was heard in the same moment.</summary>

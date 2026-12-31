@@ -330,7 +330,7 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         if (!record.Actions.TryGetValue(AmbientKey.Emotes, out var seen) || seen.IsNoTimerOfEmotes || seen.Intervals.Count < RegularIntervals || !record.IsOfEntry(AmbientKey.Emotes, seen))
             return;
         // (when some creatures play only one of them, that one is for a script of theirs)
-        var all = seen.FindOneGesture() is { } gesture ? gesture.EmotesOfOthers : seen.Emotes;
+        var all = seen.EmotesOfTimer;
         var missing = all.Where(e => !IsPlayed(e.Key)).OrderByDescending(e => e.Value).ToList();
         var (count, times) = (missing.Sum(e => e.Value), all.Values.Sum());
         if (missing.Count == all.Count || !Amounts.IsAtLeast(count, times, ManyEmotes))
