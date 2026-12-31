@@ -18,6 +18,7 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, SceneBroadcastTexts texts, List<string> notes)
 {
     private const int MaxRandomEmotes = 3;
+    private const int MaxEmotesOfEvent = MaxRandomEmotes * EventAiEvent.MaxActions;
     private const int AnySchool = -1;
 
     private readonly List<SniffScriptDraft> relays = [];
@@ -47,7 +48,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                     : action.IsAtSpawn ? new EventAiEvent { Id = EventAiEventType.Spawned, Actions = does }
                     : new EventAiEvent
                     {
-                        Id = EventAiEventType.TimerOutOfCombat, Flags = (action.IsOnce ? 0 : EventAiEventFlags.Repeatable) | (action.OrElse.Count > 0 ? EventAiEventFlags.RandomAction : 0),
+                        Id = EventAiEventType.TimerOutOfCombat, Flags = (action.IsOnce ? 0 : EventAiEventFlags.Repeatable) | (action.OrElse.Count > 0 || HasManyEmotes(action) ? EventAiEventFlags.RandomAction : 0),
                         Params = [action.First?.Min ?? action.RepeatMin, action.First?.Max ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
                     });
         }
@@ -65,6 +66,8 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                 choice.Add(NeedsRelay(one) ? await StartRelay([CastRow(one)]) : CastSpell(one.Spell, EventAiTarget.Self));
             return choice;
         }
+        if (HasManyEmotes(action))
+            return [.. EmoteShares.Fill([.. action.Emotes.Take(MaxEmotesOfEvent)], action.EmoteTimes, MaxEmotesOfEvent).Chunk(MaxRandomEmotes).Select(RandomEmote)];
         return action switch
         {
             { Kind: AmbientKind.End } => [],
@@ -80,6 +83,10 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
     }
 
     /// <summary>All parameters need an emote: with fewer ones some are there twice.</summary>
+    /// <summary>One action has no room for all of them: the event does one of several, and that one plays one of its emotes.</summary>
+    private static bool HasManyEmotes(AmbientAction action) =>
+        action is { Kind: AmbientKind.Emotes, Emotes.Count: > MaxRandomEmotes, Together: null, Answers: null, Sound: null, Stands: null, DespawnsAfterMs: null } && action.Then.Count == 0;
+
     private static EventAiAction RandomEmote(IReadOnlyList<uint> emotes) =>
         new(EventAiActionType.RandomEmote, [.. Enumerable.Range(0, MaxRandomEmotes).Select(i => (long)emotes[i % emotes.Count])]);
 

@@ -70,6 +70,23 @@ public class MangosScriptDraftWriterTests
             Is.EqualTo(new[] { EventAiActionType.Cast, EventAiActionType.KillCredit, EventAiActionType.Despawn }));
     }
 
+    /// <summary>One action has room for three.</summary>
+    [Test]
+    public async Task ManyEmotesAreSeveralActionsOfWhichOneIsDone()
+    {
+        var times = new Dictionary<uint, int> { [1] = 8, [15] = 4, [11] = 2, [5] = 2 };
+        var action = new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [1, 15, 11, 5], EmoteTimes = times, RepeatMin = 2000, RepeatMax = 5000 };
+        var draft = (await Writer(new OpenRelays()).Ambient(7, [action], new List<string>())).Single();
+        Assert.That(Events(draft), Is.EqualTo("1 33 [2000 5000 2000 5000] 10(1 1 1), 10(1 1 15), 10(15 11 5)"));
+        var read = new EventAiEvent
+        {
+            Id = EventAiEventType.TimerOutOfCombat, Flags = EventAiEventFlags.Repeatable | EventAiEventFlags.RandomAction,
+            Actions = [new EventAiAction(EventAiActionType.RandomEmote, [1, 1, 15]), new EventAiAction(EventAiActionType.Emote, [11])]
+        };
+        Assert.That(EventAiScriptReader.EmotesOfAny(read), Is.EqualTo(new uint[] { 1, 15, 11 }));
+        Assert.That(EventAiScriptReader.EmotesOfAny(read with { Flags = EventAiEventFlags.Repeatable }), Is.Null, "it plays all of them");
+    }
+
     [Test]
     public async Task TheAnswersToAHitAreOneEvent()
     {

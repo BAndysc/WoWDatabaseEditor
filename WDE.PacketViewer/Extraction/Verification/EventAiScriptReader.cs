@@ -123,6 +123,12 @@ public class EventAiScriptReader : ISniffScriptReader
         var (e, place) = placed;
         if (e is { Id: EventAiEventType.SpellHit, Params: [> 0 and var awaited, ..] })
             creature.AwaitedHits[place.Index] = (uint)awaited;
+        if (e.Id is EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer && placed is { IsRepeated: true, IsInPhase: false } && EmotesOfAny(e) is { } emotes)
+        {
+            creature.Ambient.Add(new ScriptedAmbient(place, new AmbientAction { Kind = AmbientKind.Emotes, Emotes = emotes, RepeatMin = placed.Repeat.Min, RepeatMax = placed.Repeat.Max },
+                placed.Chance == EventAiEvent.Always) { Chance = placed.Chance, AlsoInFights = e.Id == EventAiEventType.Timer });
+            return;
+        }
         foreach (var action in e.Actions ?? [])
         {
             switch (action.Id)
@@ -165,6 +171,10 @@ public class EventAiScriptReader : ISniffScriptReader
     private static AmbientAction TimedAction(EventAiAction action, TimeRange repeat) => action.Id == EventAiActionType.Cast
         ? new AmbientAction { Kind = AmbientKind.Spell, Spell = (uint)action.Params[0], Emotes = [], RepeatMin = repeat.Min, RepeatMax = repeat.Max }
         : new AmbientAction { Kind = AmbientKind.Emotes, Emotes = EmotesOf(action), RepeatMin = repeat.Min, RepeatMax = repeat.Max };
+
+    /// <returns>all emotes of an event which does one of its actions, null = it does something else as well, or all of them</returns>
+    internal static IReadOnlyList<uint>? EmotesOfAny(EventAiEvent e) => e.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true && e.Actions is { Count: > 1 } actions
+        && actions.All(a => a.Id is EventAiActionType.Emote or EventAiActionType.RandomEmote) ? [.. actions.SelectMany(EmotesOf).Distinct()] : null;
 
     private static IReadOnlyList<uint> EmotesOf(EventAiAction action) => [.. action.Params.Where(p => p != 0).Select(p => (uint)p).Distinct()];
 

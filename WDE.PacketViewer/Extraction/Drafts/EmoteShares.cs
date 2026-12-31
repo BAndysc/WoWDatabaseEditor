@@ -20,7 +20,15 @@ internal static class EmoteShares
         // (its part of all emotes, without the part which each drafted one has)
         if (all == 0 || !Amounts.IsAtLeast(times.GetValueOrDefault(emotes[0]) * drafted.Count - all, all * drafted.Count, SamePercent))
             return drafted;
+        return Fill(drafted, times, slots);
+    }
 
+    /// <summary>The same, but no place is left empty.</summary>
+    /// <param name="drafted">not more than places</param>
+    /// <param name="times">how often each was seen</param>
+    /// <param name="slots">the places</param>
+    public static List<uint> Fill(IReadOnlyList<uint> drafted, IReadOnlyDictionary<uint, int> times, int slots)
+    {
         // each of them is there once, and the next one goes to the emote which has the fewest compared with how often it was seen (the method of Sainte-Laguë)
         var count = Enumerable.Repeat(1, drafted.Count).ToArray();
         for (var slot = drafted.Count; slot < slots; ++slot)
