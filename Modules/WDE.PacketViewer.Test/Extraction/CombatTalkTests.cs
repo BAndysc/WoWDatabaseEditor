@@ -40,6 +40,22 @@ public class CombatTalkTests
         Assert.That(Lines(), Is.EqualTo("Aggro 75% 0 Die!|For Loken!; Death 25% 0 Argh"));
     }
 
+    [TestCase(1700, 1600, "Aggro 100% 0 Die!", Description = "it speaks as soon as it sees its enemy, and has to run to it")]
+    [TestCase(1600, 1700, "", Description = "it spoke before")]
+    [TestCase(9000, 8900, "", Description = "too long ago")]
+    public void TheReactionBeginsTheFight(int seesBefore, int speaksBefore, string lines)
+    {
+        if (seesBefore > speaksBefore)
+            Event(10000 - seesBefore, "a", SniffEventType.AiReaction);
+        Event(10000 - speaksBefore, "a", SniffEventType.Chat, "Die!");
+        if (seesBefore < speaksBefore)
+            Event(10000 - seesBefore, "a", SniffEventType.AiReaction);
+        Event(10000, "a", SniffEventType.CombatEnter);
+        Event(30000, "a", SniffEventType.CombatExit);
+        talk.EndOfSniff();
+        Assert.That(Lines(), Is.EqualTo(lines));
+    }
+
     [TestCase(15f, null, "Aggro 35% 0 Die!")]
     [TestCase(41f, null, "Aggro 100% 0 Die!")]
     [TestCase(41f, CreatureTextType.Yell, "Aggro 35% 0 Die!", Description = "a yell is heard there")]

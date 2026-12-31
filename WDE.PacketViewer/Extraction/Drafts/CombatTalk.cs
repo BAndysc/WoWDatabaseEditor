@@ -10,6 +10,8 @@ public sealed class CombatTalk
 {
     /// <summary>The line can come before the packet with the combat flag.</summary>
     private const int BeforeAggroMs = 1000, AfterAggroMs = 1500;
+    /// <summary>It sees its enemy, but has to come close before the packet with the combat flag.</summary>
+    private const int RunsToEnemyMs = 3000;
     /// <summary>Nearly all lines of the aggro come in this time.</summary>
     private const int AtAggroMs = 700;
     /// <summary>A line which comes so soon after the choice of a gossip option answers to it.</summary>
@@ -191,7 +193,8 @@ public sealed class CombatTalk
             data.FarFights.Add(fights[guid]);
         if (fights[guid].IsWithItem)
             data.FightsWithItem++;
-        if (Take(guid, timeMs - BeforeAggroMs) is { } before)
+        var sinceReaction = reactions.TryGetValue(guid, out var reaction) && !reactionEnds.ContainsKey(guid) && timeMs - reaction is >= BeforeAggroMs and <= RunsToEnemyMs ? reaction : timeMs - BeforeAggroMs;
+        if (Take(guid, sinceReaction) is { } before)
             AddLine(data, fights[guid], before);
     }
 

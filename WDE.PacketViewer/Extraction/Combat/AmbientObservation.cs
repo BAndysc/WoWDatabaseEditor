@@ -242,6 +242,8 @@ public sealed class AmbientObservation
     private const int MostPauses = 80, MostPausesOfEmotes = 90;
     /// <summary>The first of so many can be too short.</summary>
     private const int ShortOutliers = 20;
+    /// <summary>In percent of the others: a timer is never early, so what is nearly as long belongs to it.</summary>
+    private const int NearlyAsLong = 80;
 
     /// <summary>No timer plays these emotes, not even one which was interrupted.</summary>
     public bool IsNoTimerOfEmotes => IsIrregular && !(RegularPauses is { } usual && Amounts.IsAtLeast(Intervals.Count(pause => pause <= usual.Max), Intervals.Count, MostPausesOfEmotes));
@@ -256,7 +258,8 @@ public sealed class AmbientObservation
             var sorted = Intervals.Order().ToList();
             var first = sorted.Count / ShortOutliers;
             var last = sorted.FindLastIndex(pause => pause <= sorted[first] * UsualSpread);
-            return Amounts.IsAtLeast(last - first + 1, sorted.Count, MostPauses) ? new TimeRange(sorted[first], sorted[last]) : null;
+            return Amounts.IsAtLeast(last - first + 1, sorted.Count, MostPauses)
+                ? new TimeRange(sorted.Find(pause => Amounts.IsAtLeast(pause, sorted[first], NearlyAsLong)), sorted[last]) : null;
         }
     }
 

@@ -56,6 +56,15 @@ public class AmbientObservationTests
         Assert.That(seen.IsNoTimerOfEmotes, Is.EqualTo(!isTimer));
     }
 
+    [TestCase(9700, 9700, Description = "nearly as long as the others: the timer can be so short")]
+    [TestCase(3000, 10800, Description = "something else made it")]
+    public void OneShortPauseIsOfTheTimer(int shortest, int expected)
+    {
+        var seen = new AmbientObservation();
+        seen.Intervals.AddRange([shortest, .. Enumerable.Range(0, 40).Select(i => 10800 + i % 3 * 1200), 131000]);
+        Assert.That(seen.RegularPauses, Is.EqualTo(new TimeRange(expected, 13200)));
+    }
+
     [TestCase(1, 1, 7300, true)]
     [TestCase(1, 1, 5000, false, Description = "it only waited a little longer by chance")]
     [TestCase(9, 1, 7300, false, Description = "one of many was held up")]
