@@ -49,7 +49,14 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         var acting = steps.Select(s => s.Entry).ToHashSet();
         var isSummon = trigger.Kind == SceneTriggerKind.UseItem && spells.SummonedBy(trigger.Id).Any(acting.Contains);
         if (waitedFor == null && scene.Plays.Count <= 1 && !isSummon && !trigger.IsAnsweredAtOnce(steps, scene.StartMs) && !await trigger.IsAbout(acting, database))
+        {
+            if (trigger.Entry != scene.MainEntry && FirstCast() is { } cast && StartsWithout(cast.Id) is >= EnoughStartsWithout and var without)
+            {
+                notes.Add($"{trigger.Description} right before the scene, but {without} other times {scene.MainEntry} began with {spells.Named(cast.Id)} without that: a coincidence, the draft does not start with it. Look at the others for what starts it");
+                return null;
+            }
             notes.Add($"Nothing in the sniff links '{trigger.Description}' with the scene, it can be a coincidence: check that the scene has something to do with it before you use this start");
+        }
         var delay = scene.StartMs - trigger.TimeMs;
         // what the actors did before it has another reason
         if (delay < -SceneBuilder.SameMomentMs && steps.Where(s => s.Time < -delay).ToList() is { Count: > 0 } before)
@@ -83,9 +90,21 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };
 
+        SceneStep? FirstCast() => steps.Find(s => s.Entry == scene.MainEntry && s.Kind is SceneStepKind.Cast && s.Time <= SceneBuilder.SameMomentMs);
+
+        // (most of the times when the creatures of the entry cast it. Another object or area trigger can do the same for another spawn)
+        int StartsWithout(uint spell)
+        {
+            var times = events.Where(e => e.Type == SniffEventType.SpellCast && e.Spell == spell && e.Entry == scene.MainEntry && e is { Triggered: not true, ByPlayer: not true }).Select(e => e.TimeMs).ToList();
+            var without = times.Count(time => FindBefore(time)?.Kind != trigger.Kind);
+            return without * 2 > times.Count ? without : 0;
+        }
+
         SceneTrigger? FindBefore(long start) => SceneTrigger.Find(events, scene.MainActor, starters, start, e => DistanceToMain(scene, null, e.TimeMs) > FarthestSignal);
     }
 
+    /// <summary>Fewer can have another reason.</summary>
+    private const int EnoughStartsWithout = 3;
     /// <summary>In yards. A script does not find a creature which is farther away.</summary>
     private const float FarthestSignal = 200;
 
