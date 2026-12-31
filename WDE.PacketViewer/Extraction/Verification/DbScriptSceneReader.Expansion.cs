@@ -169,15 +169,15 @@ public partial class DbScriptSceneReader
                 scene.Start = ScriptedStart.Of(events[single]);
         }
 
-        /// <summary>When a spell hits the creature, all of its events for it run: what they do comes together with the relay.</summary>
+        /// <summary>When a spell hits the creature, or its health gets low, all of its events for it run: what they do comes together with the relay.</summary>
         private async Task AddSameMoment(ScriptedTrigger trigger, IReadOnlyList<EventAiEvent> events, IReadOnlyDictionary<int, DeadEventReason> dead)
         {
-            if (trigger.Kind != SceneTriggerKind.UseItem)
+            if (trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.LowHealth))
                 return;
             var actor = new Actor(mainEntry);
             for (int i = 0; i < events.Count; ++i)
             {
-                if (dead.ContainsKey(i) || ScriptedTrigger.Of(events[i]) is not { } own || (own.Kind, own.Id) != (trigger.Kind, trigger.Id))
+                if (dead.ContainsKey(i) || ScriptedTrigger.Of(events[i]) is not { } own || (own.Kind, own.Id, own.HealthPct) != (trigger.Kind, trigger.Id, trigger.HealthPct))
                     continue;
                 var isOptional = events[i].Chance is < EventAiEvent.Always || events[i].PhaseMask is > 0 || events[i].Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
                 foreach (var (a, action) in (events[i].Actions ?? []).Index())

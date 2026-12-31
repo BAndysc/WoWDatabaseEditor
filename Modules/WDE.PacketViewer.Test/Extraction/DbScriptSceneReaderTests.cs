@@ -168,16 +168,18 @@ public class DbScriptSceneReaderTests
     private static async Task<ScriptedScene> ReadOne(Scripts tools, DbScriptReference script, IMySqlExecutor? executor = null) =>
         (await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), executor ?? Substitute.For<IMySqlExecutor>(), tools, []).Read(new SceneScripts(script, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
 
-    [TestCase(50, 1, Description = "the server runs both events")]
-    [TestCase(51, 0, Description = "another spell")]
-    public async Task AllEventsOfTheSpellHitComeWithTheRelay(int spell, int credits)
+    [TestCase(8, 50, 1, Description = "the server runs both events of a spell hit")]
+    [TestCase(8, 51, 0, Description = "another spell")]
+    [TestCase(2, 50, 1, Description = "both events of its health")]
+    [TestCase(2, 20, 0, Description = "later in the fight")]
+    public async Task AllEventsOfTheSameMomentComeWithTheRelay(int kind, int param, int credits)
     {
         var relay = new DbScriptReference(DbScriptTable.Relay, 1);
         var scene = await ReadOne(new Scripts
         {
             Rows = { [relay] = Emote },
-            Events = $$"""{"id": 8, "chance": 100, "params": [{"index": 0, "value": 50}], "actions": [{"id": 53, "params": [{"index": 0, "value": 1}]}]},""" +
-                     $$"""{"id": 8, "chance": 100, "params": [{"index": 0, "value": {{spell}}}], "actions": [{"id": 33, "params": [{"index": 0, "value": 9}]}]}"""
+            Events = $$"""{"id": {{kind}}, "chance": 100, "params": [{"index": 0, "value": 50}, {"index": 1, "value": 0}], "actions": [{"id": 53, "params": [{"index": 0, "value": 1}]}]},""" +
+                     $$"""{"id": {{kind}}, "chance": 100, "params": [{"index": 0, "value": {{param}}}, {"index": 1, "value": 0}], "actions": [{"id": 33, "params": [{"index": 0, "value": 9}]}]}"""
         }, relay);
         Assert.That(scene.Steps.Count(s => s.Kind == SceneStepKind.KillCredit && s.Ids.Single() == 9), Is.EqualTo(credits));
     }
