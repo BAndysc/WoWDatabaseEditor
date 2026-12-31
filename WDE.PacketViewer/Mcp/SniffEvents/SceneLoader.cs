@@ -80,7 +80,9 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         foreach (var entry in entries)
             if (scene.Steps.Count(s => s.Entry == entry && s is { Kind: SceneStepKind.Emote, Id: EmoteTalk or EmoteExclamation or EmoteQuestion, OtherEmotes.Count: 0 }) > scene.Steps
                 .Count(s => s.Entry == entry && s.Kind == SceneStepKind.Talk))
-                scene.Notes.Add($"{entry} makes more gestures of talking than it says lines: the player was too far away to hear it? Another sniff may have the lines (otherDocumentIndexes)");
+                scene.Notes.Add($"{entry} makes more gestures of talking than it says lines: " + (scene.Steps.Exists(s => s.Entry != entry && s.Kind == SceneStepKind.Talk)
+                    ? "a talk without words, or its lines are missing in the sniff. The others were heard, so it isn't the distance: look for its answers in broadcast_text, next to the ids of their lines"
+                    : "the player was too far away to hear it? Another sniff may have the lines (otherDocumentIndexes)"));
 
         void AddFrom(SceneBuilder.ScenePlay play, SniffEventCollector sniff, string where)
         {
