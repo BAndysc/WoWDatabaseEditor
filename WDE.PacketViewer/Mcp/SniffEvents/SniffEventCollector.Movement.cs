@@ -186,7 +186,8 @@ public unsafe partial class SniffEventCollector
         var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
         if (path == null)
             return;
-        random = random && !IsMostlyVertical(path) && !(state.Paths.Count < MovesToTellRandom && Guid(mover) is { } walker && IsAnswerToPlayer(walker, TimeOf(basePacket.Time.ToDateTime())));
+        // (nobody who wanders gets a facing for the end of the way)
+        random = random && path.Segments is not [.., { FinalOrientation: not null } or { FinalTarget: not null }] && !IsMostlyVertical(path) && !(state.Paths.Count < MovesToTellRandom && Guid(mover) is { } walker && IsAnswerToPlayer(walker, TimeOf(basePacket.Time.ToDateTime())));
 
         var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
         move.DurationMs = path.TotalMoveTime;

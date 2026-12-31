@@ -316,7 +316,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         Notes =
         [
             walker.Path.Reason, isSummoned ? "A script of the database summons this creature: that script, or its own one, has to start the path. It needs no spawn"
-                : "The database has no spawn at its place: add the spawn first (kind 'spawn'), it gets the path as well when all of it was seen"
+                : "The database has no spawn at its place. See the kind 'spawn' of the entry first: it tells if this is probably one of the database which stands somewhere else (then the path is for that one), or a new one, which gets the path as well when all of it was seen"
         ],
         Title = $"{walker.Name}: a path, but no spawn there", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
     };
