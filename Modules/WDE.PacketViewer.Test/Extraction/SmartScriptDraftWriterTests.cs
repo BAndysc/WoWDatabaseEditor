@@ -510,14 +510,15 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
-    public void SpellsCastTogetherAreOneEvent()
+    public void OnlySpellsOfTheSameHealthAreOneEvent()
     {
-        CombatSpell Cast(uint spell, int first) => new() { Spell = spell, FirstMin = first, FirstMax = first + 2000, RepeatMin = 9000, RepeatMax = 12000 };
+        CombatSpell Cast(uint spell, CombatCast when) => new() { Spell = spell, Cast = when, HealthPct = 30, FirstMin = 0, FirstMax = 9000, RepeatMin = 9000, RepeatMax = 20000 };
 
-        var script = Json(Writer.Combat(1, new[] { Cast(10, 3000), Cast(20, 5000), Cast(11, 3000) }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single());
+        var script = Json(Writer.Combat(1, new[] { Cast(10, CombatCast.LowHealth), Cast(20, CombatCast.Timed), Cast(11, CombatCast.LowHealth), Cast(21, CombatCast.Timed) }, System.Array.Empty<CombatLine>(), new List<string>()).Result.Single());
 
-        Assert.That(script.SelectTokens("script.events[*]").Select(e => string.Join(" ", e["actions"]!.Select(a => a["params"]![0]))), Is.EqualTo(new[] { "10 11", "20" }));
+        Assert.That(script.SelectTokens("script.events[*]").Select(e => string.Join(" ", e["actions"]!.Select(a => a["params"]![0]))), Is.EqualTo(new[] { "10 11", "20", "21" }));
     }
+
     [Test]
     public void WhatIsCastOnceIsNotRepeatedAtOnce()
     {

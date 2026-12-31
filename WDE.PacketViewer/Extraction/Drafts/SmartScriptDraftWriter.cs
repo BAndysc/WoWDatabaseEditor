@@ -71,9 +71,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         events.InsertRange(0, spells.Where(s => s.Cast == CombatCast.Aggro).GroupBy(s => (s.Chance, s.OnlyIn)).OrderByDescending(g => g.Key.Chance)
             .Select(onAggro => dialect.Only(new SmartEvent { Id = SmartEventType.Aggro, Chance = onAggro.Key.Chance == CombatSpell.Always ? null
                 : onAggro.Key.Chance, Actions = ActionsOf([.. onAggro]) }, onAggro.Key.OnlyIn)).ToList());
-        // the same event = cast together
+        // the same event = cast together. (two timers which are alike only because little was seen would cast both in the same moment)
         foreach (var together in spells.Where(s => s.Cast is not (CombatCast.Aggro or CombatCast.Death or CombatCast.Spawn))
-                     .GroupBy(s => s with { Spell = s.Cast == CombatCast.FriendWithoutBuff ? s.Spell : 0, Target = default, CastFlags = 0, IsMainSpell = false, Reach = 0,
+                     .GroupBy(s => s with { Spell = s.Cast is CombatCast.LowHealth ? 0 : s.Spell, Target = default, CastFlags = 0, IsMainSpell = false, Reach = 0,
                          NeedsNoAura = false, OnlyPlayers = false, Lines = [], Later = null }))
         {
             var spell = together.Key;
