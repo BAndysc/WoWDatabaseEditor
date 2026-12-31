@@ -130,6 +130,8 @@ public class AmbientExtractor : ISniffCandidateExtractor
             notes.Add($"{SpellTargetCheck.AskForConditions(spells.Named(spell), "whom it hits or where it goes")}. Without them it takes anything which is near, or fails");
         if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)
             notes.Insert(0, DraftQuestion.Of(round.Describe()));
+        if (context.RoutineOf(entry) is { } routine)
+            notes.Insert(0, DraftQuestion.Of(routine.Hint));
         foreach (var (spell, cause) in causes)
             notes.Insert(0, DraftQuestion.Of($"{spells.Named(spell)} is not in the draft. {cause.Describe(spells)}"));
     }

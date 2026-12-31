@@ -221,7 +221,7 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             var pauses = PlayPauses.Of(scene.MainActor, [.. scene.Plays.Select(p => p.TimeMs)], scene.Sniff.Events);
             // (what is said on the way can come from a timer, but the draft has the way of one play)
             var places = scene.Steps.Any(s => s.Kind == SceneStepKind.Move && s.Entry == scene.MainEntry) ? PlacesOf(scene) : [];
-            repeat = places.Count > 1 ? null : pauses.Repeat;
+            repeat = places.Count > 1 || !pauses.IsSeen ? null : pauses.Repeat;
             if (places.Count > 1)
                 scene.Notes.Add($"The scene is played at {places.Count} different places: {string.Join("; ", places)}. A timer would send it to the same place from everywhere: " +
                                 "find out what starts it there, e.g. a waypoint of its path. The moves of the draft are the ones of this play");

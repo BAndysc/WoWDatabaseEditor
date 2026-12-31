@@ -224,6 +224,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
             if (CrowdGesture.Find(context.EmotesAndLines, entry) is { } crowd)
                 notes.Add(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", parameters.Named("EmoteParameter", crowd.Emote)));
         }
+        if (context.RoutineOf(entry) is { } routine)
+            notes.Add(routine.Hint);
         if (RoundOf(context, creatures) is { } round)
             notes.Add(round.Describe());
         var active = creatures.Count(IsActive);

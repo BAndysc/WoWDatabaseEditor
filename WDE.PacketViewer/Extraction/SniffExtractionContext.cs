@@ -214,6 +214,15 @@ public sealed class SniffExtractionContext
     internal HitLineFinder HitLines => field ??= new HitLineFinder(Sniffs);
     /// <summary>Who waits for the death of somebody.</summary>
     internal DeathAnswerFinder DeathAnswers => field ??= new DeathAnswerFinder(Sniffs);
+    private readonly Dictionary<uint, SilentRoutine?> routines = [];
+    /// <summary>What the creatures of an entry do again and again in the same order. null = nothing like that</summary>
+    internal SilentRoutine? RoutineOf(uint entry)
+    {
+        if (!routines.TryGetValue(entry, out var routine))
+            routine = routines[entry] = SilentRoutine.Find(Creatures.Where(c => c.Entry == entry && !c.IsPassenger).SelectMany(c => c.Sightings).DistinctBy(s => (s.Sniff, s.Info.Guid))
+                .Select(s => new DeedsOfUnit(s.Sniff, s.Info.Guid, [.. Sniffs[s.Sniff].EventsByGuid[s.Info.Guid]])));
+        return routine;
+    }
     internal HitScenes HitScenes => field ??= new HitScenes(Sniffs, HitLines);
 
     /// <summary>The emotes and lines of creatures in each sniff, in the order of time: few events, for what looks at them again for each entry.</summary>

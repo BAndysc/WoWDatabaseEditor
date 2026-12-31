@@ -1,0 +1,89 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Mcp.SniffEvents;
+
+namespace WDE.PacketViewer.Test.Extraction;
+
+public class SilentRoutineTests
+{
+    private const uint Cast = 48758, Catch = 48752;
+    private const int Eat = 7, Fishing = 379;
+    private const string Bear = "bear";
+
+    private readonly List<SniffEvent> events = [];
+
+    [SetUp]
+    public void Clear() => events.Clear();
+
+    private void Add(long time, SniffEventType type, uint? spell = null, int? emote = null, uint? id = null) =>
+        events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = time, Type = type, Guid = Bear, Spell = spell, Emote = emote, Id = id });
+
+    /// <summary>It fishes at a time.</summary>
+    /// <param name="start">in ms</param>
+    /// <param name="hasCatch">it eats something then</param>
+    /// <param name="late">so much later than usual comes the catch</param>
+    private void Fish(long start, bool hasCatch = true, int late = 0)
+    {
+        Add(start, SniffEventType.SpellCast, Cast);
+        Add(start, SniffEventType.EmoteState, id: Fishing);
+        if (!hasCatch)
+            return;
+        Add(start + 13_000 + late, SniffEventType.SpellCast, Catch);
+        Add(start + 13_400 + late, SniffEventType.Emote, emote: Eat);
+        Add(start + 18_000 + late, SniffEventType.EmoteState, id: 0);
+        Add(start + 19_000 + late, SniffEventType.Move);
+    }
+
+    private SilentRoutine? Find() => SilentRoutine.Find([new DeedsOfUnit(0, Bear, events)]);
+
+    [Test]
+    public void TheSameThingsInTheSameOrderAreARoutine()
+    {
+        for (int i = 0; i < 4; ++i)
+            Fish(i * 90_000 + i * i * 7000);
+        var routine = Find()!;
+        Assert.That(routine.First, Is.EqualTo(new StepKind(SceneStepKind.Cast, Cast)));
+        Assert.That(routine.Steps.Select(s => s.Step), Is.EqualTo(new StepKind[] { new(SceneStepKind.EmoteState, Fishing), new(SceneStepKind.Cast, Catch), new(SceneStepKind.Emote, Eat), new(SceneStepKind.EmoteState, 0) }));
+        Assert.That((routine.Plays.Count, routine.Plays[0].FromPacket, routine.Plays[0].ToPacket), Is.EqualTo((4, 1, 6)), "with the way on");
+    }
+
+    [Test]
+    public void ACatchDoesNotComeEachTime()
+    {
+        for (int i = 0; i < 8; ++i)
+            Fish(i * 90_000, i % 2 == 0);
+        var routine = Find()!;
+        Assert.That(routine.Steps.Where(s => s.IsRare(routine)).Select(s => s.Step.Id), Is.EqualTo(new uint[] { Catch, Eat, 0 }));
+    }
+
+    [Test]
+    public void OtherPausesEachTimeAreTimers()
+    {
+        for (int i = 0; i < 5; ++i)
+            Fish(i * 90_000, late: i * 4000);
+        Assert.That(Find()?.Steps.Any(s => s.Step.Id == Catch), Is.Not.True);
+    }
+
+    [Test]
+    public void TwoTimesProveNothing()
+    {
+        Fish(0);
+        Fish(90_000);
+        Assert.That(Find(), Is.Null);
+    }
+
+    [Test]
+    public void ATimerWithAnAnswerIsNoScene()
+    {
+        for (int i = 0; i < 6; ++i)
+        {
+            Add(i * 30_000, SniffEventType.SpellCast, Cast);
+            Add(i * 30_000 + 2000, SniffEventType.Emote, emote: Eat);
+        }
+        Assert.That(Find(), Is.Null);
+    }
+}

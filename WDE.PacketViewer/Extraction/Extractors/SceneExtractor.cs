@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
@@ -35,9 +36,10 @@ public class SceneExtractor : ISniffCandidateExtractor
     private readonly DepartureReader departures;
     private readonly HitSceneReader hits;
     private readonly DeathSceneReader deaths;
+    private readonly RoutineReader routines;
 
     public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers,
-        IEnumerable<IQuestSpellProvider> questSpells, IEnumerable<ISniffScriptReader> scripts)
+        IEnumerable<IQuestSpellProvider> questSpells, IEnumerable<ISniffScriptReader> scripts, IParameterFactory parameters)
     {
         this.spells = spells;
         this.database = database;
@@ -47,6 +49,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         departures = new DepartureReader(database, spells);
         hits = new HitSceneReader(database, spells);
         deaths = new DeathSceneReader(database);
+        routines = new RoutineReader(database, spells, new EmoteNames(parameters), scripts.FirstOrDefault());
         scriptedLines = new ScriptedLines(database, scriptUsage.FirstOrDefault(), linesOfOthers.FirstOrDefault());
     }
 
@@ -118,6 +121,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         result.AddRange(await silentAnswers.Find(context, token));
         result.AddRange(await surrenders.Find(context, scenes, token));
         result.AddRange(departures.Find(context, scenes, token));
+        result.AddRange(await routines.Find(context, scenes, token));
         result.AddRange(await hits.Find(context, token));
         result.AddRange(deaths.Find(context, token));
 
