@@ -33,6 +33,20 @@ public class SpellChoicesTests
         Assert.That(Find(Enumerable.Range(0, 48).Select(i => ((uint)(i * i / 3 % 5 + 1), time += pauses[i % pauses.Length]))).Count, Is.EqualTo(found));
     }
 
+    [TestCase(8500, 60, 1)]
+    [TestCase(4000, 60, 0, Description = "two timers can make such a short pause")]
+    [TestCase(8500, 25, 0, Description = "can be an accident")]
+    public void AWideTimerOfTwoSpellsIsAChoice(int shortest, int casts, int found)
+    {
+        int[] pauses = [shortest, 20700, 14600, 12100, 19500, 9700, 15800, 18300];
+        int time = 0;
+        Assert.That(Find(Enumerable.Range(0, casts).Select(i => ((uint)(i * i / 3 % 5 / 3 + 1), time += pauses[i % pauses.Length]))).Count, Is.EqualTo(found));
+    }
+
+    [Test]
+    public void TwoTimersWhichKeepTheirDistanceAreNoChoice() =>
+        Assert.That(Find(Enumerable.Range(0, 60).Select(i => ((uint)(i % 2 + 1), i * 3500 + (i % 7 == 0 ? 2500 : 0)))).Where(c => c.Round.Count == 0), Is.Empty);
+
     [TestCase(20, true)]
     [TestCase(5, false, Description = "can be an accident")]
     public void SpellsWhichTakeTurnsAreARound(int casts, bool isRound) =>

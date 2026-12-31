@@ -201,7 +201,7 @@ public class CreatureDrafter
             .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), await linesOfOthers.Of(entry));
         var ofLines = ignoreExisting ? null : await EmotesOfLines(entry, existing, final);
         // (what other scripts cast already has to be decided, the rest is only good to know)
-        var beside = ignoreExisting || others.Text is not { } text ? null : others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(text) : text;
+        var beside = ignoreExisting || others.Text is not { } text ? null : others.Scripts is { Casts.Count: > 0 } or { Spawns.Count: > 0, RunsBoth: false } ? DraftQuestion.Of(text) : text;
         string?[] first = [ofLines, beside, saidTwice, swapped, serverScript];
         List<string> notes = [.. first.OfType<string>(), .. planNotes, .. native.Notes, .. targetNotes,
             .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses && !SpellTargetCheck.IsAnswered(n, targetNotes, castNames)).Distinct()];

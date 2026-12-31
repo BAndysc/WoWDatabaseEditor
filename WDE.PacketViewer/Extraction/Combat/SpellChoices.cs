@@ -28,6 +28,8 @@ internal static class SpellChoices
     private const int MaxSpread = 2;
     /// <summary>With several timers two casts would come right after each other some time. When that never happens in so many pauses of so many spells, it is one timer, and it can be wider.</summary>
     private const int ManySpells = 3, ManyPauses = 20, NeverSoonerMs = 2000, MaxWideSpread = 4;
+    /// <summary>The same for two spells: it takes more pauses, and none of them is shorter than so many percent of the usual one.</summary>
+    private const int PausesOfTwo = 40, NeverSoonerPct = 50;
     /// <summary>In percent of the shared pauses: the ones of one spell alone are longer.</summary>
     private const int AloneIsLonger = 150;
     /// <summary>In percent: the same spell twice in a row. Without it nothing is random.</summary>
@@ -83,9 +85,10 @@ internal static class SpellChoices
                 before = cast;
             }
         }
-        var isWide = spells.Count >= ManySpells && together.Count >= ManyPauses && together.Min() >= NeverSoonerMs;
+        var isWide = spells.Count >= ManySpells ? together.Count >= ManyPauses && together.Min() >= NeverSoonerMs
+            : together.Count >= PausesOfTwo && Amounts.IsAtLeast(together.Min(), together.Order().ElementAt(together.Count / 2), NeverSoonerPct);
         var takeTurns = spells.Count == 2 && sameTwice == 0 && together.Count >= MinTurns && Math.Min(fromFirst, together.Count - fromFirst) >= MinEachWay;
-        if (!takeTurns && (together.Count < MinPauses || !isWide && !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count))
+        if (!takeTurns && (together.Count < MinPauses || (!isWide || spells.Count < ManySpells) && !Amounts.IsAtLeast(sameTwice, together.Count, MinSameTwice) || sameTwice == together.Count))
             return null;
         var shared = WithoutOutliers(together);
         // (a creature seen for a short time does each of them only once)

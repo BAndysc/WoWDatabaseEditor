@@ -43,7 +43,7 @@ public sealed record OtherScripts(IReadOnlySet<uint> Spawns, IReadOnlyList<CastO
             parts.Add($"{names.Named(ofSpell.Key)} is cast by {ofSpell.Select(c => c.Script).Distinct().ToList().First(ShownItems.InNote, s => s, ", ")} already" +
                       (ofSpell.Any(c => c.IsSure) ? "" : ", maybe by this creature"));
         if (Spawns.Count > 0)
-            parts.Add($"{Spawns.Count} of the {allSpawns} spawns {(Spawns.Count == 1 ? "has a script of its" : "have scripts of their")} own ({Spawns.Order().ToList().First(ShownItems.InNote, guid => $"{guid}", ", ")}): the script of the entry {(RunsBoth ? "runs" : "never runs")} for {(Spawns.Count == 1 ? "it" : "them")}{(RunsBoth ? ", too" : "")}");
+            parts.Add($"{Spawns.Count} of the {allSpawns} spawns {(Spawns.Count == 1 ? "has a script of its" : "have scripts of their")} own ({Spawns.Order().ToList().First(ShownItems.InNote, guid => $"{guid}", ", ")}): the script of the entry {(RunsBoth ? "runs" : "never runs")} for {(Spawns.Count == 1 ? "it" : "them")}{(RunsBoth ? ", too" : $". What the sniff shows of {(Spawns.Count == 1 ? "that one" : "those")} is for {(Spawns.Count == 1 ? "its own script" : "their own scripts")}: check it with sniff_verify_creature and spawnGuid, and leave out of the draft what only {(Spawns.Count == 1 ? "it does" : "they do")}")}");
         return parts.Count == 0 ? null : string.Join(". ", parts) + (Casts.Count > 0 ? ". Correct the times there, if they differ, and add no second cast" : "");
     }
 }
