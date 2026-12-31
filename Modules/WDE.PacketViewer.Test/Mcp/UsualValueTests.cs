@@ -4,6 +4,7 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Mcp;
 
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class UsualValueTests
 {
     private const uint Kneel = 8, Stand = 0;
@@ -29,6 +30,18 @@ public class UsualValueTests
         usual.Settle();
         usual.Change(Stand, Start.AddSeconds(1));
         Assert.That(usual.Usual, Is.EqualTo(Kneel));
+    }
+
+    [Test]
+    public void AScriptSwitchesWhatComesBack()
+    {
+        value.See(Kneel, Start);
+        value.Change(Stand, Start.AddSeconds(5));
+        Assert.That(value.Switched, Is.Empty);
+        Assert.That(value.Had(Kneel), Is.True);
+        Assert.That(value.Had(Stand), Is.False, "it came into sight without");
+        value.Change(Kneel, Start.AddSeconds(15));
+        Assert.That(value.Switched, Is.EquivalentTo(new[] { Kneel, Stand }));
     }
 
     [Test]

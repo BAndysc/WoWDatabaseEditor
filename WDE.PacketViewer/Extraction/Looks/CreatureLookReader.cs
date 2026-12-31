@@ -51,13 +51,14 @@ public class CreatureLookReader
             if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is { StandState: not StandStateDead } state)
                 seen.Add((unit, state));
         var switched = switchedAuras.Of(seen.Select(s => s.Unit));
+        var changing = new ChangingPose(SwitchedBy(seen, s => s.StandStates), SwitchedBy(seen, s => s.Emotes));
         var shared = new Pose(SharedBy(seen, s => s.StandStates), SharedBy(seen, s => s.Emotes));
         foreach (var (unit, state) in seen)
         {
             var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(unit.Entry, spawn.Guid) : null;
             if (state.Auras.Count > 0)
                 ofScript ??= await CastsOfScript(unit.Entry);
-            looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript, switched, WalksAround(unit) ? shared : null)));
+            looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript, switched, WalksAround(unit) ? shared : null, changing)));
         }
         return looks;
     }
@@ -110,6 +111,15 @@ public class CreatureLookReader
     /// <param name="Emote">null = they differ</param>
     private readonly record struct Pose(uint? StandState, uint? Emote);
 
+    /// <summary>What some creatures of the entry switch on and off: one which was only seen for a moment has it by chance.</summary>
+    private readonly record struct ChangingPose(IReadOnlySet<uint> StandStates, IReadOnlySet<uint> Emotes);
+
+    /// <summary>What one does can be special.</summary>
+    private const int EnoughSwitching = 2;
+
+    private static IReadOnlySet<uint> SwitchedBy(List<(SniffedObject Unit, SniffCreatureState State)> seen, Func<SniffCreatureState, UsualValue> value) =>
+        seen.SelectMany(s => value(s.State).Switched).CountBy(v => v).Where(v => v.Value >= EnoughSwitching).Select(v => v.Key).ToHashSet();
+
     private const int EnoughCreatures = 3;
     /// <summary>In percent.</summary>
     private const int NearlyAll = 75;
@@ -130,10 +140,13 @@ public class CreatureLookReader
     /// <param name="ofScript">the spells which its script casts</param>
     /// <param name="switched">the auras which it loses and gets again</param>
     /// <param name="onlyPose">other poses do not count, null = all do</param>
-    private LookDifference Compare(SniffCreatureState state, IBaseCreatureAddon? addon, IReadOnlySet<uint>? ofScript, IReadOnlySet<uint> switched, Pose? onlyPose)
+    /// <param name="changing">these poses do not count</param>
+    private LookDifference Compare(SniffCreatureState state, IBaseCreatureAddon? addon, IReadOnlySet<uint>? ofScript, IReadOnlySet<uint> switched, Pose? onlyPose, ChangingPose changing)
     {
         // what a walking creature does is of the places on its way, unless the others of the entry do the same
         bool IsOfPlace(uint? value, uint? shared) => onlyPose != null && value != shared;
+        // (it had the one of the database, too, and a script changed it)
+        bool IsNoLook(UsualValue pose, uint value, uint known, IReadOnlySet<uint> switched) => switched.Contains(value) || known != 0 && pose.Had(known);
         T? Changed<T>(T sniffed, T? current) where T : struct, IEquatable<T> => sniffed.Equals(current ?? default) ? null : sniffed;
 
         var known = addon.AuraSpells();
@@ -141,12 +154,12 @@ public class CreatureLookReader
         var ofAuras = VisFlagsOfAuras(known.Union(state.Auras));
         return new LookDifference(
             Changed(state.Mount, addon?.Mount),
-            state.StandStates.Usual is not { } stands || IsOfPlace(stands, onlyPose?.StandState) ? null : Changed((byte)stands, addon?.StandState),
+            state.StandStates.Usual is not { } stands || IsOfPlace(stands, onlyPose?.StandState) || IsNoLook(state.StandStates, stands, addon?.StandState ?? 0, changing.StandStates) ? null : Changed((byte)stands, addon?.StandState),
             (columns & CreatureAddonColumns.AnimTier) != 0 ? Changed(state.AnimTier, addon?.AnimTier) : null,
             (columns & CreatureAddonColumns.VisFlags) != 0 ? Changed((byte)(state.VisFlags & ~ofAuras), (byte)((addon?.VisFlags ?? 0) & ~ofAuras)) : null,
             // melee is what the core sets without an addon
             state.Sheath == SheathMelee ? null : Changed(state.Sheath, addon?.Sheath),
-            state.Emotes.Usual is not { } emote || IsOfPlace(emote, onlyPose?.Emote) ? null : Changed(emote, addon?.Emote),
+            state.Emotes.Usual is not { } emote || IsOfPlace(emote, onlyPose?.Emote) || IsNoLook(state.Emotes, emote, addon?.Emote ?? 0, changing.Emotes) ? null : Changed(emote, addon?.Emote),
             string.Join(' ', missing));
     }
 

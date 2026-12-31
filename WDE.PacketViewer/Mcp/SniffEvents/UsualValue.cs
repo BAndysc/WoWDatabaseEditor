@@ -23,6 +23,8 @@ public sealed class UsualValue
     private uint current;
     private DateTime since;
     private bool isCounted;
+    /// <summary>The last values while it is in sight and does what it wants, null = there was none.</summary>
+    private uint? now, before;
 
     /// <summary>The value of most of the times, null = it is another one again and again.</summary>
     public uint? Usual
@@ -36,28 +38,41 @@ public sealed class UsualValue
         }
     }
 
+    /// <summary>The ones which it left and got again while it was in sight: a script switches them.</summary>
+    public IReadOnlyCollection<uint> Switched => switched ?? (IReadOnlyCollection<uint>)[];
+    private HashSet<uint>? switched;
+
+    /// <summary>It had the value at least once when it came into sight.</summary>
+    public bool Had(uint value) => values.Exists(v => v.Value == value);
+
     /// <summary>It comes into sight.</summary>
-    public void See(uint value, DateTime now)
+    public void See(uint value, DateTime time)
     {
         ++times;
         Count(value, 1);
-        (current, since, isCounted) = (value, now, true);
+        (current, since, isCounted, now, before) = (value, time, true, value, null);
     }
 
     /// <summary>It gets another value while it is in sight.</summary>
-    public void Change(uint value, DateTime now)
+    public void Change(uint value, DateTime time)
     {
+        if (now is { } last && value != last)
+        {
+            if (value == before)
+                (switched ??= []).UnionWith([value, last]);
+            (before, now) = (last, value);
+        }
         if (!isCounted || value == current)
             return;
         Count(current, -1);
-        isCounted = now - since <= UntilSettled;
+        isCounted = time - since <= UntilSettled;
         if (isCounted)
             Count(value, 1);
         current = value;
     }
 
     /// <summary>From now on it does what a player made it do: what it had until then is its own, no matter what comes.</summary>
-    public void Settle() => isCounted = false;
+    public void Settle() => (isCounted, now, before) = (false, null, null);
 
     private void Count(uint value, int change)
     {
