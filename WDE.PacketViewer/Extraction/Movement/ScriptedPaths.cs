@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -53,7 +54,7 @@ internal sealed class ScriptedPaths(IDatabaseProvider database, ISmartScriptDial
 
         async Task Add(uint? spawn, int script)
         {
-            foreach (var line in await database.GetScriptForAsync(entry, script, SmartScriptType.Creature))
+            foreach (var line in await LinesOf(entry, script))
             {
                 var points = (SmartActionType)line.ActionType switch
                 {
@@ -70,9 +71,33 @@ internal sealed class ScriptedPaths(IDatabaseProvider database, ISmartScriptDial
     private async Task<bool> StartsPath(ICreature spawn)
     {
         // a script of the spawn replaces the one of the entry
-        var lines = await database.GetScriptForAsync(spawn.Entry, -(int)spawn.Guid, SmartScriptType.Creature);
+        var lines = await LinesOf(spawn.Entry, -(int)spawn.Guid);
         if (lines.Count == 0)
-            lines = await database.GetScriptForAsync(spawn.Entry, (int)spawn.Entry, SmartScriptType.Creature);
+            lines = await LinesOf(spawn.Entry, (int)spawn.Entry);
         return lines.Any(l => (SmartActionType)l.ActionType is SmartActionType.WaypointStart or SmartActionType.MovementPathStart);
     }
+
+    /// <summary>The script of a creature, with the timed lists which it starts.</summary>
+    private async Task<List<ISmartScriptLine>> LinesOf(uint entry, int script)
+    {
+        List<ISmartScriptLine> lines = [.. await database.GetScriptForAsync(entry, script, SmartScriptType.Creature)];
+        var known = new HashSet<long>();
+        // (a list can start other lists, their lines are added while this goes on)
+        for (int i = 0; i < lines.Count; ++i)
+            foreach (var list in ListsOf(lines[i]))
+                if (list != 0 && known.Add(list))
+                    lines.AddRange(await database.GetScriptForAsync(entry, (int)list, SmartScriptType.TimedActionList));
+        return lines;
+    }
+
+    /// <summary>Of a range, more are a mistake in the script.</summary>
+    private const int MostLists = 100;
+
+    private static IEnumerable<long> ListsOf(ISmartScriptLine line) => (SmartActionType)line.ActionType switch
+    {
+        SmartActionType.CallTimedActionList => [line.ActionParam1],
+        SmartActionType.CallRandomTimedActionList => [line.ActionParam1, line.ActionParam2, line.ActionParam3, line.ActionParam4, line.ActionParam5, line.ActionParam6],
+        SmartActionType.CallRandomRangeTimedActionList => Enumerable.Range((int)line.ActionParam1, (int)Math.Clamp(line.ActionParam2 - line.ActionParam1 + 1, 0, MostLists)).Select(list => (long)list),
+        _ => []
+    };
 }
