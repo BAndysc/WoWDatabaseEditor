@@ -189,6 +189,19 @@ public class PatrolPathFinderTests
         Assert.That(path is { Shape: PatrolShape.Loop, Points.Count: 2 }, Is.EqualTo(isRound));
     }
 
+    /// <summary>A cook goes from his place to three pots, and looks at nobody there.</summary>
+    [TestCase(false, true)]
+    [TestCase(true, false, Description = "once it went to another pot")]
+    public void AShortRoundIsToldByItsWays(bool goesElsewhere, bool isRound)
+    {
+        TrackPoint home = new(new Vector3(0, 0, 0), 60_000, 1f), first = new(new Vector3(4, 0, 0), 11_000), second = new(new Vector3(4, 1, 0), 12_000), third = new(new Vector3(0, 3.5f, 0), 17_000);
+        var start = home with { Orientation = null };
+        var path = PatrolPathFinder.Find([Track([start, first, second, third, home]), Track([start, first]), Track([third, home]), Track([goesElsewhere ? first : second, third])])!;
+        Assert.That(path is { Shape: PatrolShape.Loop, Points.Count: 4 }, Is.EqualTo(isRound));
+        if (isRound)
+            Assert.That(path.Points, Is.EqualTo(new[] { home, first, second, third }));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void TheWayToThePathIsNoPartOfIt(bool isReversed)

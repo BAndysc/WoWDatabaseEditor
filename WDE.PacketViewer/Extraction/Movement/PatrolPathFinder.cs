@@ -146,11 +146,11 @@ public static partial class PatrolPathFinder
         var speed = speeds.Count > 0 ? speeds[speeds.Count / 2] : 0;
 
         var observed = tracks.ConvertAll(t => new Observation(t));
-        PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason, MovementTrack? cyclic = null, bool hasUnseenEnd = false)
+        PatrolPath Result(PatrolShape shape, ExtractionConfidence confidence, List<TrackPoint> lap, string reason, MovementTrack? cyclic = null, bool hasUnseenEnd = false, bool hasOwnStops = false)
         {
             // (each point of a closed spline bends the curve: none is left out)
             if (cyclic == null)
-                lap = Finalize(lap, shape, observed);
+                lap = hasOwnStops ? WithOwnStops(lap, tracks) : Finalize(lap, shape, observed);
             var length = LengthOf(lap) + (shape == PatrolShape.Partial ? 0 : Vector3.Distance(lap[0].Position, lap[^1].Position));
             var evidence = EvidenceOf(lap, shape, length, observed);
             var limit = LimitOf(shape, evidence, Extent(lap.Select(p => p.Position).ToArray()));
@@ -186,7 +186,7 @@ public static partial class PatrolPathFinder
         }
         foreach (var whole in JoinHalves(halves))
             Consider(whole);
-        return best ?? (FindRoundOfStops(tracks) is { } round ? Result(round.Shape, round.Confidence, round.Points, round.Reason) : null);
+        return best is { Shape: not PatrolShape.Partial } || FindRoundOfStops(tracks) is not { } round ? best : Result(round.Shape, round.Confidence, round.Points, round.Reason, hasOwnStops: true);
 
         void Consider(FoundLap found)
         {
