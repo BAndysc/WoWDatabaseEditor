@@ -49,6 +49,23 @@ public class SpellReactionsTests
         Assert.That(record.Find().Count(), Is.EqualTo(reactions));
     }
 
+    /// <summary>The next one is thrown before the last one lands.</summary>
+    [TestCase(0, 2)]
+    [TestCase(900, 0, Description = "not in the moment of the hit")]
+    public void TwoSpellsCanHaveTheSameAnswer(int after, int reactions)
+    {
+        const uint boulder = 5, tree = 6;
+        var record = new SpellReactions();
+        for (int i = 0; i < 12; ++i)
+        {
+            record.AddHit("a", i % 2 == 0 ? boulder : tree, i * 20000, 5000);
+            record.AddHit("a", i % 2 == 0 ? boulder : tree, i * 20000 + 3000, 5000);
+            record.AddCast("a", Answer, i * 20000 + 5000 + after);
+            record.AddCast("a", Answer, i * 20000 + 8000 + after);
+        }
+        Assert.That(record.FindSeveral(Answer).Select(r => (r.To, r.Count)), Is.EqualTo(new[] { (boulder, 12), (tree, 12) }.Take(reactions)));
+    }
+
     /// <summary>The caster is somewhere else than the client was told: the answers come before the missile could be there.</summary>
     [TestCase(12, 1)]
     [TestCase(5, 0, Description = "too few to know it without the times")]

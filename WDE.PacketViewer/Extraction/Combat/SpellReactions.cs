@@ -277,6 +277,25 @@ internal sealed class SpellReactions
         }
     }
 
+    /// <summary>In percent of the casts: the hits before the others were not seen.</summary>
+    private const int MostAnswersToSeveral = 80;
+
+    /// <summary>Several spells of other creatures make it cast the same one in the moment when they hit it, e.g. whatever is thrown at it.</summary>
+    /// <param name="spell">which it casts, and which is no answer to a single one</param>
+    public IReadOnlyList<SpellReaction> FindSeveral(uint spell)
+    {
+        var answered = new Dictionary<uint, int>();
+        foreach (var creature in creatures.Values)
+            if (creature.CastTimes.TryGetValue(spell, out var times))
+                foreach (var time in times)
+                    if (creature.HitTimes.Where(h => h.Key != spell && !sources.ContainsKey(h.Key)).Select(h => (To: h.Key, Ms: h.Value.Min(hit => Math.Abs(hit - time)))).DefaultIfEmpty().MinBy(h => h.Ms)
+                        is { To: > 0, Ms: <= EarlyMs } closest)
+                        answered[closest.To] = answered.GetValueOrDefault(closest.To) + 1;
+        List<SpellReaction> found = [.. answered.Where(a => a.Value >= MinSteps && a.Value * 3 >= hits[a.Key] * 2).OrderBy(a => a.Key)
+            .Select(a => new SpellReaction(spell, a.Key, default, a.Value, HitSource.Creature, hits[a.Key], a.Value))];
+        return found.Count > 0 && Amounts.IsAtLeast(found.Sum(f => f.Count), casts[spell], MostAnswersToSeveral) ? found : [];
+    }
+
     /// <summary>Each cast came with a hit: no timer does that, also when some of the hits had no cast, e.g. because of a condition.</summary>
     private bool IsAlwaysInTheSameMoment(Pair pair, Answers known) => SourceOf(pair) == HitSource.Creature && !pair.IsSame && known.FirstMs.Count >= MinSteps &&
         known.FirstMs.Max() <= SameMomentMs && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];

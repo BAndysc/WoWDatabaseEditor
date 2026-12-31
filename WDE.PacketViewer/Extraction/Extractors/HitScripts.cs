@@ -80,6 +80,6 @@ public class SpellsWithoutScript(IDatabaseProvider database, IDbcSpellService sp
             return null;
         var answering = idle.SelectMany(answers.GroupAnswering).Distinct().ToList();
         return answering.Count > 0 ? $"{spells.Named(idle)}: the database has no script which answers the hit, but in the sniff {string.Join(", ", answering)} speak when it hits them: they need the event for that hit (sniff_creature_draft of each of them)"
-            : $"{spells.Named(idle)}: the spell itself only shows something, and the database has no script for it, nor a creature which answers the hit. The cast is right as it is: only when more should happen a script of the server is missing";
+            : $"{spells.Named(idle)}: the spell itself only shows something, and the database has no script for it, nor a creature which answers the hit. The cast is right as it is: only when more should happen a script of the server is missing, or an event of who is hit (sniff_creature_draft of those tells if they answer it)";
     }
 }

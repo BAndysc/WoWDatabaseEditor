@@ -131,9 +131,9 @@ public sealed class AmbientRecord
     /// <summary>When each of the casts came with a hit, and most of these hits made it cast, it is no action any more.</summary>
     internal IReadOnlyList<AmbientAnswer> TakeAnswersToSeveral(uint spell)
     {
-        if (!Actions.TryGetValue(AmbientKey.Of(spell), out var seen) || !seen.AnswersPlayers)
+        if (!Actions.TryGetValue(AmbientKey.Of(spell), out var seen))
             return [];
-        var answers = seen.HitsOfPlayers.Where(hit => hit.Value * 3 >= Hits.CountOfHits(hit.Key) * 2)
+        var answers = !seen.AnswersPlayers ? [.. Hits.FindSeveral(spell).Select(reaction => new AmbientAnswer(reaction, seen))] : seen.HitsOfPlayers.Where(hit => hit.Value * 3 >= Hits.CountOfHits(hit.Key) * 2)
             .Select(hit => new AmbientAnswer(new SpellReaction(spell, hit.Key, default, hit.Value, HitSource.Player, Hits.CountOfHits(hit.Key), hit.Value), seen)).ToList();
         if (answers.Count > 0)
             Actions.Remove(AmbientKey.Of(spell));
