@@ -33,6 +33,22 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(0, 0, Description = "it always turns and scolds then")]
+    [TestCase(1500, 1, Description = "each time after another pause")]
+    public void AGestureAfterAnotherDeedIsAStepOfARoutine(int later, int leftOut)
+    {
+        List<SniffEvent> events = [];
+        foreach (var (packet, index) in new[] { 10, 40, 100, 140, 190 }.Select((packet, index) => (packet, index)))
+        {
+            events.Add(Event(packet, SniffEventType.Turn));
+            events.Add(new SniffEvent { Packet = packet, TimeMs = packet * 1000L + 1200 + index * later, Type = SniffEventType.Emote, Guid = Goon, Entry = Entry, Emote = 5 });
+            events.Add(new SniffEvent { Packet = packet, TimeMs = packet * 1000L + 3600 + 2 * index * later, Type = SniffEventType.Emote, Guid = Goon, Entry = Entry, Emote = 397 });
+        }
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Emote, Entry = Entry, Actor = Goon, Time = 0, Id = 5, Packet = 100 }];
+        SceneGestures.Remove(steps, events, 100, 105);
+        Assert.That(1 - steps.Count, Is.EqualTo(leftOut));
+    }
+
     [TestCase(75, 220, 0, Description = "it is silent for long before and after")]
     [TestCase(98, 220, 3, Description = "it goes on without the scene")]
     [TestCase(75, 145, 3, Description = "it goes on after it")]
