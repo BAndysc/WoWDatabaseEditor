@@ -65,6 +65,13 @@ public class AmbientObservationTests
         Assert.That(seen.RegularPauses, Is.EqualTo(new TimeRange(expected, 13200)));
     }
 
+    [TestCase(10, 0, 7, true)]
+    [TestCase(10, 0, 5, false)]
+    [TestCase(10, 5, 3, true, Description = "the ones on itself kill nobody")]
+    [TestCase(2, 0, 2, false, Description = "too few")]
+    public void MostTargetsDieAfterIt(int casts, int onSelf, int died, bool kills) =>
+        Assert.That(new AmbientObservation { Count = casts, OnSelf = onSelf, TargetsDied = died }.KillsTarget, Is.EqualTo(kills));
+
     [TestCase(1, 1, 7300, true)]
     [TestCase(1, 1, 5000, false, Description = "it only waited a little longer by chance")]
     [TestCase(9, 1, 7300, false, Description = "one of many was held up")]

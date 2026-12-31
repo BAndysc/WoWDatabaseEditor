@@ -489,6 +489,9 @@ internal sealed class AmbientPlanner
             plan.Notes.Add(DraftQuestion.Of($"{gesture.Units.Count} of the {seen.Units.Count} creatures play only {namer.NameOf(gesture.Emote)} again and again, and the draft is for the others. They need a script of their own" +
                                             ScriptOwners.Of(creatures, gesture.Units).Describe(spell => spells.Named(spell))));
         plan.Notes.Add($"{what}: {seen.Count} times by {seen.Units.Count.Creatures()}, every {TimeRange.Of(seen.Intervals)}" + (target is { } on ? $", on {CreatureNamed(on)}" : ""));
+        if (seen.KillsTarget && target is { } victim && key.Kind == AmbientKind.Spell && spells.Exists(key.Spell) && !spells.Damages(key.Spell))
+            plan.Notes.Add($"{what}: {CreatureNamed(victim)} died within {((long)AmbientObserver.DiesAfterMs).Seconds()} after {seen.TargetsDied} of the {seen.Count} casts. The spell has no damage of its own: " +
+                           "when nothing else kills it on the server, its script has to end it at the hit");
         if (seen.TimesOfAll is { } always)
             plan.Notes.Add($"{what}: each creature did it exactly {always} times from its spawn to its despawn, and then nothing for at least {seen.SilentAfter.Min().Seconds()}. " +
                            $"The timer of the draft never stops: a list of {always} steps which begins at the spawn is closer to it");

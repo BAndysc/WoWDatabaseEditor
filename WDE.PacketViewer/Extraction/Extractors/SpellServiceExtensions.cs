@@ -53,6 +53,12 @@ internal static class SpellServiceExtensions
     /// <summary>The innkeeper makes the inn the home of the player.</summary>
     public static bool SetsHome(this IDbcSpellService spells, uint spell) => spells.HasEffect(spell, e => e == SpellEffectType.Bind);
 
+    /// <summary>It, or a spell which it casts, takes health from its target.</summary>
+    public static bool Damages(this IDbcSpellService spells, uint spell) => spells.TriggeredSpells(spell).Prepend(spell).Any(cast =>
+        spells.HasEffect(cast, e => e is SpellEffectType.InstaKill or SpellEffectType.SchoolDamage or SpellEffectType.EnvironmentalDamage or SpellEffectType.HealthLeech or SpellEffectType.WeaponDamage
+            or SpellEffectType.WeaponDamageNoschool or SpellEffectType.WeaponPercentDamage or SpellEffectType.NormalizedWeaponDmg)
+        || spells.HasAura(cast, a => a is SpellAuraType.PeriodicDamage or SpellAuraType.PeriodicDamagePercent or SpellAuraType.PeriodicLeech));
+
     /// <summary>All of its effects are dummies: what it does only a script of the server knows.</summary>
     public static bool IsOnlyDummy(this IDbcSpellService spells, uint spell) =>
         spells.HasEffect(spell, e => e is SpellEffectType.Dummy) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy));

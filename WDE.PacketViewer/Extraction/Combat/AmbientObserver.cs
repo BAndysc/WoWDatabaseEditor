@@ -22,6 +22,8 @@ public sealed class AmbientObserver
     private const int TalkTime = 8000;
     /// <summary>The line at the beginning of a fight can come before it.</summary>
     private const int BeforeAggro = 1500;
+    /// <summary>From a cast to the death of its target: it can be a slow missile.</summary>
+    internal const int DiesAfterMs = 3000;
     /// <summary>The events of a script which are due run in one update of the creature.</summary>
     private const int SameUpdateMs = 10;
     /// <summary>In milliseconds: who holds something for longer does not hold it for an emote.</summary>
@@ -411,7 +413,11 @@ public sealed class AmbientObserver
             if (target == null || target == e.Guid)
                 seen.OnSelf++;
             else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
+            {
                 seen.AddTarget(e.Guid!, target, targetEntry, YardsTo(target, e));
+                if (deathsOf[target].Any(death => death - e.TimeMs is >= 0 and <= DiesAfterMs))
+                    seen.TargetsDied++;
+            }
             else
                 seen.OnPlayers++;
         }

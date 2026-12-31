@@ -169,6 +169,12 @@ public sealed class AmbientObservation
     public List<int> Packets { get; } = new();
     public int Count { get; set; }
     public int OnSelf { get; set; }
+    /// <summary>So many of its targets died soon after it.</summary>
+    public int TargetsDied { get; set; }
+    /// <summary>In percent of the casts.</summary>
+    private const int MostDie = 60;
+    /// <summary>The spell looks like it kills.</summary>
+    public bool KillsTarget => TargetsDied >= EnoughTargets && Amounts.IsAtLeast(TargetsDied, Count - OnSelf, MostDie);
     /// <summary>The casts which had a place and no target, only the first ones.</summary>
     internal List<AimedCast> Aimed { get; } = new();
     internal const int MaxAimed = 200;
