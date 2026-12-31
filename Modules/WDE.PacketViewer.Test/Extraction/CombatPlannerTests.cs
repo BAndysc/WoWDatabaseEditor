@@ -357,6 +357,14 @@ public class CombatPlannerTests
         Assert.That(notes.Count(n => n.Contains("the health alone does not start it")), Is.EqualTo(expected));
     }
 
+    [TestCase(1, 0, CombatCast.FriendWithoutBuff)]
+    [TestCase(0, 1, CombatCast.Timed)]
+    public void AShieldForAFriendIsNoTimer(int onOthers, int onSelf, CombatCast expected)
+    {
+        var plan = Plan(new CombatObservation { Spell = 1, First = { 5234 }, OnOthers = onOthers, OnSelf = onSelf, IsForFriends = true }, Other(5, CombatCast.Timed, CombatTarget.Self), Other(6, CombatCast.Timed, CombatTarget.Self));
+        Assert.That((plan.Cast, plan.Target), Is.EqualTo((expected, onOthers > 0 ? CombatTarget.Friend : CombatTarget.Self)));
+    }
+
     [Test]
     public void HealthOfOthersMustFitWhatWasSeen()
     {

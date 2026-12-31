@@ -198,6 +198,8 @@ public static class CombatPlanner
         CombatCast.LowHealth when seen is { IsHeal: true, IsForFriends: true, SurelyOnOthers: > 0 } => false,
         CombatCast.LowHealth => seen.Health.Count == 0 || seen.Health.Max() <= CombatTimes.Median(precedents.Select(p => p.Cast.HealthPct)) + HealthSlackPct,
         CombatCast.HurtFriend or CombatCast.FriendWithoutBuff => !seen.IsAroundCaster,
+        // (a timer finds no friend: the others cast it on themselves, or on the enemy)
+        _ when seen is { IsForFriends: true, IsAroundCaster: false } && seen.SurelyOnOthers > seen.OnSelf => false,
         // once, long after the enemy was there: a shooter shoots all the time
         CombatCast.Range when seen is { First.Count: > 0, Repeat.Count: 0 } && seen.First.Min() >= LateMs && CombatTimes.Median(precedents.Select(p => p.Cast.RepeatMin)) <= MainSpellMs => false,
         // it would cast as soon as the enemy is there, not only later
