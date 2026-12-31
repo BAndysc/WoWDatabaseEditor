@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -40,8 +41,17 @@ public static class PathTravel
     /// <summary>A creature which is so far away from its path does not come from its spawn: something summons it.</summary>
     private const float MaxSpawnYards = 150;
 
+    /// <summary>Where a creature stands before it goes. One which appears in the scene is where the sniff shows it: its spawns in the database are other ones.</summary>
+    /// <param name="database">with the spawns</param>
+    /// <param name="seen">where the actors are in the sniff, null = not known</param>
+    /// <param name="entry">of the creature</param>
+    /// <param name="firstPoint">of its way</param>
+    /// <returns>null = not known</returns>
+    public static async Task<ScenePosition?> StartOf(IDatabaseProvider database, ActorPlaces? seen, uint entry, ScenePosition firstPoint) =>
+        seen?.SpawnOf(entry) != null && seen.StartOf(entry) is { } appeared ? appeared : await SpawnOf(database, entry, firstPoint) ?? seen?.StartOf(entry);
+
     /// <returns>null = the creature has no spawn near the path, or many: nothing tells where it comes from</returns>
-    public static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry, ScenePosition firstPoint) =>
+    private static async Task<ScenePosition?> SpawnOf(IDatabaseProvider database, uint entry, ScenePosition firstPoint) =>
         await database.GetSpawnsOfCreatureAsync(entry) is { Count: 1 } spawns && new ScenePosition(spawns[0].X, spawns[0].Y, spawns[0].Z) is var spawn
             && spawn.DistanceTo(firstPoint) <= MaxSpawnYards ? spawn : null;
 }

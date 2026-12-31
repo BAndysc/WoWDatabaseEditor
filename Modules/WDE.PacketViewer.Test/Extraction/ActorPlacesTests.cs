@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
@@ -40,6 +42,20 @@ public class ActorPlacesTests
         Assert.That(places.DistanceOf(Main, Other, 60000), Is.EqualTo(120));
         Assert.That(places.DistanceOf(Main, Main, 0), Is.Null, "there is only one");
         Assert.That(Places(isPassenger: true).DistanceOf(Main, Other, 0), Is.Null);
+    }
+
+    /// <summary>E.g. a guide which is summoned for the player, though one of its entry stands in the city as well.</summary>
+    [TestCase(SniffEventType.Spawn, 5)]
+    [TestCase(SniffEventType.InRange, 80, Description = "it can have walked already")]
+    public async Task WhoAppearsInTheSceneDoesNotStartAtASpawnOfTheDatabase(SniffEventType appears, float x)
+    {
+        var spawn = Substitute.For<ICreature>();
+        spawn.X.Returns(80);
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetCreaturesByEntryAsync(Other).Returns([spawn]);
+        database.GetCreatureSpawnChoicesAsync().Returns([]);
+        var places = new ActorPlaces([At("other", SceneStart + 10, appears, 5)], ["other"], new Dictionary<string, SniffObjectInfo> { ["other"] = new() { Guid = "other", Entry = Other } }, SceneStart);
+        Assert.That((await PathTravel.StartOf(database, places, Other, new ScenePosition(70, 0, 0)))!.Value.X, Is.EqualTo(x));
     }
 
     /// <summary>Its own place is the one on the vehicle, until it gets off.</summary>
