@@ -236,6 +236,14 @@ public class ActorPlacesTests
         Assert.That(Places().IsAt(Other, new ScenePosition(x, 0, 0), time, 2), Is.EqualTo(isThere));
 
     [Test]
+    public void ATargetWhichIsNoActorIsFoundWhereItWasSeen()
+    {
+        var events = new[] { At("main", 0, SniffEventType.InRange, 0), At("far", 0, SniffEventType.InRange, 90), At("near", 0, SniffEventType.InRange, 70), At("late", 9000, SniffEventType.InRange, 5) }.ToLookup(e => e.Guid!);
+        Assert.That(ActorWay.DistanceToClosest(events, "main", ["main", "far", "near", "late"], 1000), Is.EqualTo(70));
+        Assert.That(ActorWay.DistanceToClosest(events, "main", ["late"], 1000), Is.Null);
+    }
+
+    [Test]
     public void TheStartIsWhereItAppearsOrStands()
     {
         var objects = new[] { ("main", 1u), ("other", 2u), ("a", 3u), ("b", 3u) }.ToDictionary(o => o.Item1, o => new SniffObjectInfo { Guid = o.Item1, Entry = o.Item2 });

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -29,6 +30,34 @@ internal readonly record struct ActorWay(long TimeMs, long ArrivesMs, IReadOnlyL
             if (events[i].Guid == guid && Of(events[i]) is { } way)
                 return way.PlaceAt(timeMs);
         return null;
+    }
+
+    /// <summary>To the closest one of others, who are no actors of a scene.</summary>
+    /// <param name="events">of the sniff by the guid</param>
+    /// <param name="actor">who looks for them</param>
+    /// <param name="others">their guids</param>
+    /// <param name="timeMs">of the sniff</param>
+    /// <returns>null = where they are is not known</returns>
+    public static float? DistanceToClosest(ILookup<string, SniffEvent> events, string actor, IEnumerable<string> others, long timeMs)
+    {
+        if (LastPlaceOf(actor) is not { } from)
+            return null;
+        float? closest = null;
+        foreach (var other in others)
+            if (other != actor && LastPlaceOf(other) is { } to && from.DistanceTo(to) is var distance && !(distance >= closest))
+                closest = distance;
+        return closest;
+
+        ScenePosition? LastPlaceOf(string guid)
+        {
+            ActorWay? last = null;
+            foreach (var e in events[guid])
+                if (e.TimeMs > timeMs)
+                    break;
+                else if (Of(e) is { } way)
+                    last = way;
+            return last?.PlaceAt(timeMs);
+        }
     }
 
     public ScenePosition PlaceAt(long timeMs)

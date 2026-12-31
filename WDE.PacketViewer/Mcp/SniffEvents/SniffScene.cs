@@ -173,7 +173,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             FoughtByStrangers = sniff.PlayerGuid is { } player ? StrangerFights.Find(sniff.Events, sniff.Melee, actors, objects, Utils.GuidExtensions.ToHexString(ref player)) : new HashSet<string>()
         };
         foreach (var step in steps.Where(s => s is { TargetEntry: not null, TargetsSelf: false }))
-            step.ToTarget = places.DistanceOf(step.Entry, step.TargetEntry!.Value, step.Time);
+            step.ToTarget = places.DistanceOf(step.Entry, step.TargetEntry!.Value, step.Time) ?? ActorWay.DistanceToClosest(sniff.EventsByGuid, step.Actor ?? actors[0],
+                objects.Where(o => o.Value.Entry == step.TargetEntry && o.Value.ObjectType != UniversalHighGuid.Player).Select(o => o.Key), start + step.Time);
         var end = steps.Count > 0 ? steps.Max(s => s.Time + s.MovesMs) : 0;
         foreach (var step in steps.Where(s => s.Actor != actors[0]))
         {
