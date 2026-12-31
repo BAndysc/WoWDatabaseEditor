@@ -32,6 +32,19 @@ public class ScriptOwnersTests
     }
 
     [Test]
+    public void MostOthersPlayDead()
+    {
+        SniffedObject[] units = [Unit("a", 1, 100), Unit("b", 2, 101), Unit("dead", 3, 102), Unit("dead too", 4, 103), Unit("runs", 5, 104)];
+        foreach (var unit in units)
+            unit.First.State = new SniffCreatureState();
+        units[2].First.State!.Auras.Add(29266);
+        units[3].First.State!.Auras.Add(29266);
+        var owners = ScriptOwners.Of(units, new HashSet<string> { "a", "b" });
+        Assert.That(owners.AuraOfOthers, Is.EqualTo((29266u, 2, 3)));
+        Assert.That(owners.Describe(spell => $"aura {spell}"), Does.Contain("guid 100, 101").And.Contain("2 of the 3 others have the aura aura 29266"));
+    }
+
+    [Test]
     public void ASpawnOfAnotherPhaseIsNotAddedAgain()
     {
         var unit = Unit("seen", 1, null);

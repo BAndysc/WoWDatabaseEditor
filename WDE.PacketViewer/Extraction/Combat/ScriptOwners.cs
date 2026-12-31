@@ -14,6 +14,9 @@ internal readonly record struct ScriptOwners(IReadOnlyList<uint> Spawns, IReadOn
     /// <summary>All of them have it when they come into sight, and none of the others.</summary>
     public uint? OnlyAura { get; init; }
 
+    /// <summary>Most of the others have it, and none of these: e.g. they play dead. null = nothing like that</summary>
+    public (uint Spell, int Count, int Of)? AuraOfOthers { get; init; }
+
     /// <summary>One of each can be an accident.</summary>
     private const int EnoughForAura = 2;
 
@@ -26,7 +29,8 @@ internal readonly record struct ScriptOwners(IReadOnlyList<uint> Spawns, IReadOn
         return new ScriptOwners([.. all[true].Select(c => c.DatabaseGuid ?? c.SpawnOfOtherPhase).OfType<uint>().Distinct().Order()],
             [.. all[true].Where(c => c is { DatabaseGuid: null, SpawnOfOtherPhase: null, IsSummon: false, Position: not null }).Select(c => c.Position!.Value)])
         {
-            OnlyAura = OnlyAuraOf([.. all[true]], [.. all[false]], spell)
+            OnlyAura = OnlyAuraOf([.. all[true]], [.. all[false]], spell),
+            AuraOfOthers = AuraOfMost([.. all[false]], [.. all[true]])
         };
     }
 
@@ -38,6 +42,14 @@ internal readonly record struct ScriptOwners(IReadOnlyList<uint> Spawns, IReadOn
             if (aura != spell && doers.All(unit => AurasOf(unit).Contains(aura)) && !others.Any(unit => AurasOf(unit).Contains(aura)))
                 return aura;
         return null;
+    }
+
+    private static (uint Spell, int Count, int Of)? AuraOfMost(IReadOnlyList<SniffedObject> others, IReadOnlyList<SniffedObject> doers)
+    {
+        if (doers.Count < EnoughForAura)
+            return null;
+        var most = others.SelectMany(AurasOf).CountBy(aura => aura).Where(a => !doers.Any(unit => AurasOf(unit).Contains(a.Key))).OrderByDescending(a => a.Value).ThenBy(a => a.Key).FirstOrDefault();
+        return most.Value >= EnoughForAura && most.Value * 2 > others.Count ? (most.Key, most.Value, others.Count) : null;
     }
 
     private static IReadOnlyList<uint> AurasOf(SniffedObject unit) => unit.First.State?.Auras ?? [];
@@ -60,11 +72,12 @@ internal readonly record struct ScriptOwners(IReadOnlyList<uint> Spawns, IReadOn
     {
         if (OnlyAura is { } aura)
             return $". They are the ones with the aura {nameOf(aura)}, no other has it: one script of the entry with a condition on that aura is enough, and no spawn needs its own ({Names})";
-        var ofSpawns = Spawns.Count == 0 ? "" : $": give it only to the spawns which did it (guid {Spawns.First(ShownItems.InNote)}), when they have something in common";
+        var ofOthers = AuraOfOthers is { } without ? $". {without.Count} of the {without.Of} others have the aura {nameOf(without.Spell)}, and none of these: that can keep them from it" : "";
+        var ofSpawns = Spawns.Count == 0 ? ofOthers : $": give it only to the spawns which did it (guid {Spawns.First(ShownItems.InNote)}){(ofOthers.Length > 0 ? ofOthers : ", when they have something in common")}";
         if (Homeless.Count == 0)
             return ofSpawns;
         return Spawns.Count == 0
-            ? $". No spawn of the database did it, but new ones at {Places}: add them first, and give the script only to them"
+            ? $"{ofOthers}. No spawn of the database did it, but new ones at {Places}: add them first, and give the script only to them"
             : $"{ofSpawns}. New ones did it as well, at {Places}: add them first, they need the same script";
     }
 }
