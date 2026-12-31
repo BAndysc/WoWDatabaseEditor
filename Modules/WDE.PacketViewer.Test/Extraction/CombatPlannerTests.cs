@@ -380,6 +380,7 @@ public class CombatPlannerTests
     {
         var plan = Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsHeal = true, IsForFriends = true });
         Assert.That((plan.Cast, plan.Target, plan.HealthPct), Is.EqualTo((CombatCast.HurtFriend, CombatTarget.Friend, 50)));
+        Assert.That(Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsHeal = true, IsForFriends = true, HealthOfOthers = { 74 } }).HealthPct, Is.EqualTo(75), "the only one seen has to fit");
         Assert.That(Plan(new CombatObservation { Spell = 1, First = { 6000 }, OnOthers = 1, IsForFriends = true }).Cast, Is.EqualTo(CombatCast.FriendWithoutBuff));
     }
 

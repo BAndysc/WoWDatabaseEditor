@@ -138,7 +138,9 @@ public static class CombatPlanner
     {
         CombatCast.LowHealth => BelowUnused(likeThis != null ? CombatTimes.Median(likeThis.Select(p => p.HealthPct)) : HealthOf(seen), seen),
         CombatCast.HurtFriend when seen.HealthOfOthers.Count >= CombatTimes.EnoughSamples => HurtStepOf(seen.HealthOfOthers),
-        CombatCast.HurtFriend => likeThis != null && CombatTimes.Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
+        // (the few which were seen have to fit, too)
+        CombatCast.HurtFriend => Math.Max(likeThis != null && CombatTimes.Median(likeThis.Select(p => p.HealthPct)) is > 0 and var pct ? pct : UsualHurtPct,
+            seen.HealthOfOthers.Concat(seen.HealthOnSelf).ToList() is { Count: > 0 } known ? HurtStepOf(known) : 0),
         _ => 0
     };
 
