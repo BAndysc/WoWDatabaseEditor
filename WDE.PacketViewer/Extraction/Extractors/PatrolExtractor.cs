@@ -48,7 +48,9 @@ public class PatrolExtractor : ISniffCandidateExtractor
         scripts = new ScriptedPaths(database);
     }
 
-    public string Kind => "patrol";
+    public const string KindName = "patrol";
+
+    public string Kind => KindName;
     public string Description => "Waypoint paths of patrolling creatures (loops, back and forth, or the part which was seen). The ones without a spawn get it with their path in the kind 'spawn'. The ones which walk together are in the kind '" + FormationExtractor.KindName + "'";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)

@@ -84,7 +84,7 @@ public abstract class SniffCandidateDumperProvider : ITextPacketDumperProvider
 public class PatrolPathsDumperProvider : SniffCandidateDumperProvider
 {
     public PatrolPathsDumperProvider(Func<SniffCandidateDumper> creator) : base(creator) { }
-    protected override string Kind => "patrol";
+    protected override string Kind => Extractors.PatrolExtractor.KindName;
     public override string Name => "Patrol paths (missing)";
     public override string Description => "Finds the paths of patrolling creatures (loops, back and forth) and attaches them to spawns which have none";
     public override ImageUri? Image { get; } = new ImageUri("Icons/document_waypoints_big.png");

@@ -168,6 +168,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneDeaths.DescribeTimed(steps, events, scene.Actors, scene.StartMs));
         notes.AddRange(SceneNotes.OfRepeats(steps));
+        if (trigger == null && SceneRoutine.Find(steps) is { } routine)
+            notes.Insert(0, routine);
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, trigger, spells.Value));
         notes.AddRange(SceneNotes.OfPlaces(steps, spells.Value));
         notes.AddRange(await spellTargets.Value.NotesOf([scene.Sniff], scene.Content.Casts));
