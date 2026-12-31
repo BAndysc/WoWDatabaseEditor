@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -31,8 +32,8 @@ public class SamePlacesTests
     public void ManyStopsComeCloseToEachOtherByChance()
     {
         // (often in the middle of a few yards)
-        var random = new System.Random(1);
-        var stops = Enumerable.Range(0, 140).Select(_ => new Vector2(random.NextSingle() * random.NextSingle(), random.NextSingle() * random.NextSingle()) * 4).ToList();
+        var random = new Random(1);
+        var stops = Enumerable.Range(0, 400).Select(_ => new Vector2(MathF.Pow(random.NextSingle(), 4), MathF.Pow(random.NextSingle(), 4)) * 4).ToList();
         Assert.That(WaypointsProcessor.ReturnsToTheSamePlaces(stops), Is.False);
     }
 
