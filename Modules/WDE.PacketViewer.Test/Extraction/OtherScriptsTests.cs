@@ -23,6 +23,14 @@ public class OtherScriptsTests
     public void OnlyAScriptWhichSurelyCastsItCounts(bool isSure) =>
         Assert.That(new OtherScripts(new HashSet<uint>(), [new CastOfOther(Beam, "a list", null, isSure)]).Cast([Beam], 5), Is.EqualTo(isSure));
 
+    [Test]
+    public void AScriptOfPathPointsIsNoTimer()
+    {
+        var scripts = new OtherScripts(new HashSet<uint>(), [new CastOfOther(Beam, "waypoint_scripts 1198", 7) { IsAtPoints = true }]);
+        Assert.That(scripts.Cast([Beam], 1), Is.False);
+        Assert.That(scripts.Describe(3, Substitute.For<IDbcSpellService>()), Does.Contain("take the scripts out of the points").And.Not.Contain("add no second cast"));
+    }
+
     [TestCase(true, "the script of the entry runs for it, too")]
     [TestCase(false, "leave out of the draft what only it does")]
     public void OnSomeCoresBothScriptsRun(bool runsBoth, string expected) =>
