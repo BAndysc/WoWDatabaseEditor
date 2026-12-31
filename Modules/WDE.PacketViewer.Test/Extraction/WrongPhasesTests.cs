@@ -1,9 +1,13 @@
+using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
+using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Pools;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -31,6 +35,25 @@ public class WrongPhasesTests
     {
         var spawn = new PlacedSpawn(5, 0, Vector3.Zero) { Phases = new SmallReadOnlyList<int>(327) };
         Assert.That(WrongPhases.CanMoveTo(phase, Seen(phaseOfPlayer).Units[0], spawn), Is.EqualTo(canMove));
+    }
+
+    [TestCase(2, 2)]
+    [TestCase(3, 1, Description = "one line for all")]
+    public async Task AWholeVillageIsOneSuggestion(int count, int suggestions)
+    {
+        var writer = Substitute.For<ISpawnPhaseProvider>();
+        writer.PhaseIdColumn.Returns("PhaseId");
+        writer.PhaseGroupColumn.Returns("PhaseGroup");
+        var all = new WrongPhaseSuggestions(writer);
+        for (uint guid = 1; guid <= count; ++guid)
+            all.Add(new WrongPhase(Seen(321), new PlacedSpawn(guid, 0, Vector3.Zero) { Phases = new SmallReadOnlyList<int>(327) }, [321], guid == 1 ? ["the same", "only one"] : ["the same"]));
+        var suggested = all.Suggest().ToList();
+        Assert.That(suggested, Has.Count.EqualTo(suggestions));
+        if (suggestions > 1)
+            return;
+        Assert.That(suggested[0].Title, Does.EndWith("are in phase 321, and their spawns in 327, 3 spawns (map 0)"));
+        Assert.That(suggested[0].Notes, Has.Member("the same").And.Member("1 of them: only one"));
+        Assert.That((await suggested[0].CreateQuery!(false))!.QueryString, Does.Contain("`guid` IN (1, 2, 3)"));
     }
 
     private static SeenPlace Seen(uint phaseOfPlayer)

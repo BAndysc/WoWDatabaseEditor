@@ -473,7 +473,7 @@ public class QueryGeneratorTester
         }
         foreach (var phases in spawnPhases.Where(p => p.PhaseIdColumn != null))
             foreach (var isGameObject in new[] { false, true })
-                yield return () => phases.SetPhase(isGameObject, 0xFFFFFF - 1, 169, "it's")!;
+                yield return () => phases.SetPhase(isGameObject, [0xFFFFFF - 1, 0xFFFFFF - 2], 169, "it's")!;
         foreach (var shared in sharedSpawns)
             foreach (var isGameObject in new[] { false, true }.Where(o => shared.CanShare(o, 2)))
                 yield return () => shared.Share(isGameObject, 0xFFFFFF - 1, [68, 69], "it's");
