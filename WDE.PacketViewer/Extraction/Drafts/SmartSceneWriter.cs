@@ -151,7 +151,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             notes.Add(hasEvent ? before + "The draft starts with it, check that it is the real trigger" : DraftQuestion.Of($"{before}The draft can't start with it, it starts with {signal}: set it from the real trigger"));
             if ((trigger.Summon?.Cause ?? trigger) is { Quest: { } quest } start && EventOf(start)?.Conditions != null)
                 notes.Add($"The player gets something for the quest {quest} in the scene: the draft starts only for a player who has it and has not finished it");
-            if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false } && hasEvent)
+            if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false, IsOfDatabaseSpawn: false } && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
         }
         else if (repeat == null)
@@ -269,7 +269,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
 
     private static SmartEvent? EventOf(SceneTrigger trigger) => trigger.Kind switch
     {
-        SceneTriggerKind.Spawn => new SmartEvent { Id = SmartEventType.JustSummoned },
+        SceneTriggerKind.Spawn => new SmartEvent { Id = trigger.IsOfDatabaseSpawn ? SmartEventType.Respawn : SmartEventType.JustSummoned },
         SceneTriggerKind.QuestAccept => new SmartEvent { Id = SmartEventType.AcceptedQuest, Params = [trigger.Id] },
         SceneTriggerKind.QuestReward => new SmartEvent { Id = SmartEventType.RewardQuest, Params = [trigger.Id] },
         SceneTriggerKind.GossipSelect => new SmartEvent { Id = SmartEventType.GossipSelect, Params = [trigger.Id, trigger.Option] },

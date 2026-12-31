@@ -111,6 +111,18 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         }
     }
 
+    /// <summary>A creature with a row in the database isn't summoned, it respawns.</summary>
+    /// <param name="scene">of the draft</param>
+    /// <param name="trigger">which was found</param>
+    /// <param name="token">to stop it</param>
+    public async Task<SceneTrigger?> WithSpawn(DraftedScene scene, SceneTrigger? trigger, CancellationToken token)
+    {
+        if (trigger is not { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false } || trigger.Entry != scene.MainEntry)
+            return trigger;
+        var context = await SniffExtractionContext.Create([scene.Sniff], database, spells, null, scene.MainEntry, false, token);
+        return trigger with { IsOfDatabaseSpawn = context.Creatures.Any(c => c.GuidString == trigger.Guid && c.DatabaseGuid.HasValue) };
+    }
+
     /// <param name="scene">with the steps of the draft</param>
     /// <param name="sameEntry">the first steps of actors which share an entry</param>
     /// <returns>questions about the ones which a script can't tell apart</returns>

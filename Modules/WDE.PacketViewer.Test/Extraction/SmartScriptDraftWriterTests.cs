@@ -419,6 +419,20 @@ public class SmartScriptDraftWriterTests
         Assert.That((int)Json(drafts.Single()).SelectToken("$..actions[1].target.id")!, Is.EqualTo(target));
     }
 
+    [TestCase(false, SmartEventType.JustSummoned)]
+    [TestCase(true, SmartEventType.Respawn, Description = "nobody summons what the database spawns")]
+    public async Task ASpawnOfTheDatabaseRespawns(bool isInDatabase, SmartEventType expected)
+    {
+        var line = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "Hello." };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = 1, TimeMs = 0, Description = "", IsOfDatabaseSpawn = isInDatabase };
+        var notes = new List<string>();
+
+        var drafts = await Writer.Scene(1, new[] { line }, null, trigger, notes);
+
+        Assert.That((int)Json(drafts.Last()).SelectToken("$..events[0].id")!, Is.EqualTo((int)expected));
+        Assert.That(notes.Exists(n => n.Contains("only for summons")), Is.Not.EqualTo(isInDatabase));
+    }
+
     [TestCase(SceneTriggerKind.GossipSelect, "Hello, $n.", 1, Description = "the player is the invoker")]
     [TestCase(SceneTriggerKind.Spawn, "Hello, $n.", 21)]
     [TestCase(SceneTriggerKind.Spawn, "Hello.", 1)]

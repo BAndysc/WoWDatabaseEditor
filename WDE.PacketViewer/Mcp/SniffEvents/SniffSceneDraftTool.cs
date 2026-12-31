@@ -87,6 +87,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             return draft;
         }
         starts.CompareWithOtherPlays(scene, trigger);
+        trigger = await loader.WithSpawn(scene, trigger, token);
         if (trigger != null && await gossipOptions.NoteOf(trigger) is { } otherNumbers)
             scene.Notes.Add(otherNumbers);
         if (trigger != null && scene.Steps.Count > 0)

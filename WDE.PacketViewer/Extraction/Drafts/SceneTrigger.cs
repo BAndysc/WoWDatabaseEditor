@@ -85,6 +85,8 @@ public sealed record SceneTrigger
     public int HealthPct { get; init; }
     /// <summary>The main actor is a summon, of anybody.</summary>
     public bool IsOfSummon { get; init; }
+    /// <summary>The main actor is in the database: its spawn is a respawn, and nobody summons it.</summary>
+    public bool IsOfDatabaseSpawn { get; init; }
     /// <summary>The main actor is a summon of the player.</summary>
     public bool SummonedByPlayer { get; init; }
 
