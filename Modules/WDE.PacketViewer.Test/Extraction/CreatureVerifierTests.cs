@@ -689,6 +689,21 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells, emotes).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void WhatItDoesAtItsStopsIsOfThePath(bool hasTimer)
+    {
+        var seen = new AmbientObservation { Count = 4, OnSelf = 4 };
+        seen.Intervals.AddRange([5000, 6000, 5500]);
+        var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen }, SpellsOfArrivals = new HashSet<uint> { Bolt } };
+        seen.Packets.Add(12);
+        if (hasTimer)
+            script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, RepeatMin = 5000, RepeatMax = 6000 }, true) { IsRegular = true });
+        var verification = CreatureVerifier.Verify(script, fights, record, spells, emotes);
+        Assert.That(verification.Checks.Select(c => c.Result), Is.EqualTo(hasTimer ? new[] { VerificationResult.Differs } : []));
+        Assert.That(verification.Missing, Is.Null.Or.Empty);
+    }
+
     [TestCase(null, VerificationResult.Differs)]
     [TestCase(9u, VerificationResult.Confirmed, Description = "whom it hit there only stood in the way")]
     public void WhatLandsFarAwayIsNotCastOnItself(uint? target, VerificationResult expected)

@@ -52,6 +52,8 @@ public sealed class AmbientRecord
 {
     public required uint Entry { get; init; }
     public Dictionary<AmbientKey, AmbientObservation> Actions { get; } = new();
+    /// <summary>Which it casts soon after it comes somewhere: scripts of the points of its path do that, and no timer.</summary>
+    public IReadOnlySet<uint> SpellsOfArrivals { get; set; } = new HashSet<uint>();
     /// <summary>The emotes which came with a line. Far from the player only the emote is seen, not the line.</summary>
     public HashSet<uint> EmotesOfLines { get; } = new();
     /// <summary>With fewer creatures it can be a chance that the others didn't do it.</summary>

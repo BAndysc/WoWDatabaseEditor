@@ -83,6 +83,12 @@ public static class CreatureVerifier
                                    "each cast shows its effect again, so a timer outside of fights does it, and it is no aura of creature_template_addon");
                 others.Remove(again);
             }
+        foreach (var arrival in others.Where(c => comparison.Ambient?.SpellsOfArrivals.Contains(c.Spell) == true).ToList())
+        {
+            comparison.AddNote($"Casts {spells.Named(arrival.Spell)} soon after it comes to a place ({arrival.Packets.Count} times, packet {arrival.Packets[0]}): " +
+                               $"scripts of the points of its path do that (sniff_extract_candidates with kind '{PathScriptExtractor.KindName}'), and no script of the creature");
+            others.Remove(arrival);
+        }
         if (others.Where(c => c.Packets.Count >= EnoughRenewals && spells.IsOnlyEndlessAura(c.Spell) && spells.IsOnCaster(c.Spell)).ToList() is { Count: > 0 } renewed)
         {
             comparison.AddNote($"Casts on itself, and never ends: {string.Join(", ", renewed.Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})"))}. " +

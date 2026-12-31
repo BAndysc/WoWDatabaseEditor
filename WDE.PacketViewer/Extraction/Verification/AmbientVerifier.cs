@@ -153,6 +153,8 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
         var action = scripted.Action;
         if (scripted.IsRegular && seen.AfterDeath is { } after)
             yield return new CastProblem(ScriptFaults.Moment, $"It always came {after} after a creature died ({seen.SinceDeath.Count} of {seen.Count} times): something which happens at the death starts it, and no timer");
+        else if (scripted.IsRegular && action.Kind == AmbientKind.Spell && ambient!.SpellsOfArrivals.Contains(action.Spell))
+            yield return new CastProblem(ScriptFaults.Moment, "It comes soon after the creature comes to a place, and not on its way: scripts of the points of its path cast it, and no timer");
         else if (isAll && WrongPauses(scripted, seen) is { } wrongPauses)
             yield return wrongPauses;
         if (seen.Count >= EnoughOccasions * action.Emotes.Count && action.Emotes.Where(e => !seen.Emotes.ContainsKey(e)).ToList() is { Count: > 0 } never)
@@ -300,6 +302,9 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                                    "It belongs to the auras of the creature (creature_template_addon), and no timer casts it");
                 continue;
             }
+            // (the ones which no script casts are told together)
+            if (key.Kind == AmbientKind.Spell && record.SpellsOfArrivals.Contains(key.Spell))
+                continue;
             var when = isBuff ? " on itself, a long buff"
                 : once is { } after ? $" once, {after} after its spawn"
                 : seen.AnswersPlayers ? $" when a spell of a player hits it ({spells.Named(seen.HitsOfPlayers.Keys)})" : " again and again";

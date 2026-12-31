@@ -7,6 +7,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
+using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Verification;
@@ -45,6 +46,9 @@ public sealed class CreatureChecker
         {
             var fights = new CombatObserver(database, spells).Observe(sniffs, onlyEntry, token).ToDictionary(r => r.Entry);
             var ambient = new AmbientObserver(spells).Observe(sniffs, onlyEntry);
+            var ofArrivals = ArrivalDeeds.FindSpells(sniffs, onlyEntry);
+            foreach (var record in ambient)
+                record.SpellsOfArrivals = ofArrivals.GetValueOrDefault(record.Entry) ?? record.SpellsOfArrivals;
             await CoreSpellScripts.TakeOut(ambient, database);
             return new CreatureChecker(fights, ambient.ToDictionary(r => r.Entry), reader, database, spells, emotes,
                 SpellsOfDifficulties.NormalOf([.. spells.SpellDifficulties, .. await database.GetSpellDifficultiesAsync()]),

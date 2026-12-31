@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Movement;
 
@@ -34,7 +35,22 @@ internal static class ArrivalDeeds
 
     /// <param name="creatures">of one entry</param>
     /// <returns>the packets of all that</returns>
-    public static IReadOnlyList<SniffPacket> Find(IEnumerable<SeenCreature> creatures)
+    public static IReadOnlyList<SniffPacket> Find(IEnumerable<SeenCreature> creatures) => [.. OfArrivals(creatures).SelectMany(same => same).Select(d => d.Packet)];
+
+    /// <param name="sniffs">the events</param>
+    /// <param name="onlyEntry">null = all creatures</param>
+    /// <returns>the spells of each entry</returns>
+    public static IReadOnlyDictionary<uint, IReadOnlySet<uint>> FindSpells(IReadOnlyList<SniffEventCollector> sniffs, uint? onlyEntry)
+    {
+        var result = new Dictionary<uint, IReadOnlySet<uint>>();
+        foreach (var ofEntry in sniffs.SelectMany((sniff, index) => sniff.Objects.Where(o => o.Key.Type != UniversalHighGuid.GameObject && (onlyEntry == null || o.Key.Entry == onlyEntry))
+                     .Select(o => (o.Key.Entry, Seen: new SeenCreature(index, o.Value.Guid, [.. sniff.EventsByGuid[o.Value.Guid]])))).GroupBy(c => c.Entry, c => c.Seen))
+            if (OfArrivals(ofEntry).Select(same => same.Key).Where(step => step.Kind == SceneStepKind.Cast).Select(step => step.Id).ToHashSet() is { Count: > 0 } spells)
+                result[ofEntry.Key] = spells;
+        return result;
+    }
+
+    private static IEnumerable<IGrouping<StepKind, Deed>> OfArrivals(IEnumerable<SeenCreature> creatures)
     {
         var deeds = new List<Deed>();
         long soon = 0, stay = 0, walk = 0;
@@ -73,7 +89,7 @@ internal static class ArrivalDeeds
         var onlyCasts = stay == 0 || Amounts.IsAtLeast(soon, stay, MostOfStay);
         if (onlyCasts && Amounts.IsAtLeast(soon, stay + walk, MostOfStay))
             return [];
-        return [.. deeds.Where(d => !onlyCasts || d.Step.Kind == SceneStepKind.Cast).GroupBy(d => d.Step).Where(IsOfArrival).SelectMany(same => same).Select(d => d.Packet)];
+        return deeds.Where(d => !onlyCasts || d.Step.Kind == SceneStepKind.Cast).GroupBy(d => d.Step).Where(IsOfArrival);
     }
 
     private static bool IsOfArrival(IEnumerable<Deed> same)
