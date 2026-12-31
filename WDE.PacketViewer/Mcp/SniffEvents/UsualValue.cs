@@ -38,9 +38,13 @@ public sealed class UsualValue
         }
     }
 
-    /// <summary>The ones which it left and got again while it was in sight: a script switches them.</summary>
-    public IReadOnlyCollection<uint> Switched => switched ?? (IReadOnlyCollection<uint>)[];
+    /// <summary>Who came into sight so often with the same value has it as its own.</summary>
+    private const int EnoughTimes = 3;
+
+    /// <summary>The ones which it left and got again while it was in sight: a script switches them. (Once it can be for something special, e.g. all listen to a talk and go on to work.)</summary>
+    public IReadOnlyCollection<uint> Switched => switched == null || switches == 1 && times >= EnoughTimes && Usual != null ? [] : switched;
     private HashSet<uint>? switched;
+    private int switches;
 
     /// <summary>It had the value at least once when it came into sight.</summary>
     public bool Had(uint value) => values.Exists(v => v.Value == value);
@@ -59,7 +63,10 @@ public sealed class UsualValue
         if (now is { } last && value != last)
         {
             if (value == before)
+            {
                 (switched ??= []).UnionWith([value, last]);
+                ++switches;
+            }
             (before, now) = (last, value);
         }
         if (!isCounted || value == current)

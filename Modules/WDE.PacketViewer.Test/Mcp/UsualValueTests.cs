@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -42,6 +43,20 @@ public class UsualValueTests
         Assert.That(value.Had(Stand), Is.False, "it came into sight without");
         value.Change(Kneel, Start.AddSeconds(15));
         Assert.That(value.Switched, Is.EquivalentTo(new[] { Kneel, Stand }));
+    }
+
+    [TestCase(1, false, Description = "e.g. all listen to a talk, and go on to work")]
+    [TestCase(2, true)]
+    public void WhoIsNearlyAlwaysSeenInAPoseHasItAsItsOwn(int breaks, bool isSwitched)
+    {
+        for (int i = 0; i < 5; ++i)
+            value.See(Kneel, Start.AddMinutes(i));
+        for (int i = 0; i < breaks; ++i)
+        {
+            value.Change(Stand, Start.AddMinutes(10 + 2 * i));
+            value.Change(Kneel, Start.AddMinutes(11 + 2 * i));
+        }
+        Assert.That(value.Switched.Contains(Kneel), Is.EqualTo(isSwitched));
     }
 
     [Test]

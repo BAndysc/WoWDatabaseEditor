@@ -133,7 +133,10 @@ public class CreatureLookReader
         return Amounts.IsAtLeast(most.Count(), seen.Count, NearlyAll) ? most.Key : null;
     }
 
-    private static bool WalksAround(SniffedObject unit) => unit.Moves > 0 || unit.DatabaseCreature?.MovementType.HasPath() == true;
+    /// <summary>So much more often it came into sight than it moved: it stands there, and goes away only for something special.</summary>
+    private const int StandsMostly = 5;
+
+    private static bool WalksAround(SniffedObject unit) => unit.DatabaseCreature?.MovementType.HasPath() == true || unit.Moves > 0 && unit.Sightings.Sum(s => s.Info.TimesInRange) < unit.Moves * StandsMostly;
 
     /// <param name="state">as it was seen</param>
     /// <param name="addon">of the database</param>
