@@ -308,7 +308,7 @@ internal sealed class AmbientPlanner
             return record.CauseOfFew(key, seen) is { } cause
                 ? $"It comes {(cause.DelayMs == 0 ? "with" : $"about {cause.DelayMs.Seconds()} after")} {spells.Named(cause.First)} ({cause.Times} times), and only those which cast that do it: a step of what starts that spell"
                 : $"Only {seen.UnitsAlike} of {record.UnitsWithTimeFor(seen)} creatures did it, " +
-                   $"so it belongs to some spawns or to something near them{WhoDoesIt(key, seen)}";
+                   $"so it belongs to some spawns or to something near them{WhoDoesIt(key, seen)}{TimesOfFew(key, seen)}";
         if (key.Kind == AmbientKind.Spell && record.EndlessChannels.Count == 0 && spells.NeedsChannel(key.Spell))
             return $"{seen.Count} times by {seen.Units.Count.Creatures()} with pauses of {TimeRange.Of(seen.Intervals)}. It goes to where a channel of the caster is, " +
                    "and none was seen: a script would cast nothing, the server chose the place in another way";
@@ -346,6 +346,22 @@ internal sealed class AmbientPlanner
         if (seen.EmoteSets is { Count: > 1 } sets)
             return $". They play different ones, so each group needs a script of its own: {string.Join("; ", sets.Select(set => $"{namer.NameOf(set.Emotes)} ({ScriptOwners.Of(creatures, set.Units).DescribeNames(spell => spells.Named(spell))})"))}";
         return ScriptOwners.Of(creatures, seen.DoingTheSame.ToHashSet(), key.Spell).Describe(spell => spells.Named(spell)) is { Length: > 0 } owners ? owners : ": a script of the spawns, or a condition";
+    }
+
+    /// <summary>With fewer pauses their times say little.</summary>
+    private const int EnoughPausesOfFew = 4;
+
+    /// <summary>The entry gets no event of it, but the scripts of the spawns need the times.</summary>
+    /// <returns>empty = they have no timer</returns>
+    private string TimesOfFew(AmbientKey key, AmbientObservation seen)
+    {
+        if (seen.Intervals.Count < EnoughPausesOfFew || seen.Stops || seen.FindDifferentTimers() != null || key.Kind == AmbientKind.Emotes && seen.IsNoTimerOfEmotes)
+            return "";
+        var timer = seen.RegularPauses is { } regular ? Rounded(regular) : TimerOf(seen.Intervals);
+        if (timer.Max > timer.Min * AmbientObservation.MaxSpread)
+            return "";
+        var on = key.Kind == AmbientKind.Spell && AimOf(key.Spell, seen) is { } target ? $", on {CreatureNamed(target)}" : "";
+        return $". Those do it every {timer}{on}";
     }
 
     private static string Describe(IReadOnlyList<UnitTimer> units) =>
