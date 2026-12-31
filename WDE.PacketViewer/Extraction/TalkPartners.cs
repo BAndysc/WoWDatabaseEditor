@@ -13,7 +13,7 @@ namespace WDE.PacketViewer.Extraction;
 internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffedObject> creatures, Func<uint, string?> nameOf)
 {
     /// <summary>A creature which gestures or speaks.</summary>
-    private readonly record struct Speaker(string Guid, uint Entry, int Map, Vector3 At);
+    internal readonly record struct Speaker(string Guid, uint Entry, int Map, Vector3 At);
 
     /// <summary>Of each sniff. (The partner can be of an entry nobody asked for, so it is not among the creatures.)</summary>
     private readonly List<Speaker>[] speakers = [.. sniffs.Select(SpeakersOf)];
@@ -80,6 +80,20 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
         }
         return answering > 0 && Amounts.IsAtLeast(answering, gesturing, MostAnswer) ? answers : best ?? answered;
     }
+
+    /// <summary>The silent partners of a talk: they only answer it by gestures.</summary>
+    /// <param name="sniff">which one it is</param>
+    /// <param name="speaker">a guid</param>
+    public IEnumerable<Speaker> WhoAnswers(int sniff, string speaker) => speakers[sniff].Find(s => s.Guid == speaker) is { Guid: not null } one
+        ? speakers[sniff].Where(other => other.Guid != speaker && other.Entry != one.Entry && other.Map == one.Map && Vector3.Distance(other.At, one.At) <= TalkYards && AreAnswers(EmotesOf(sniff, other.Guid), DeedsOf(sniff, speaker))) : [];
+
+    /// <summary>The last gesture with which one of them answers.</summary>
+    /// <param name="sniff">which one it is</param>
+    /// <param name="partners">of the one who speaks</param>
+    /// <param name="lastLineMs">of the one who speaks</param>
+    /// <returns>its packet, null = none comes after that line</returns>
+    public int? LastAnswer(int sniff, IReadOnlyList<Speaker> partners, long lastLineMs) => partners.SelectMany(partner => sniffs[sniff].EventsByGuid[partner.Guid])
+        .Where(e => e.Type == SniffEventType.Emote && e.TimeMs > lastLineMs && e.TimeMs - lastLineMs <= LongestAnswerMs).Max(e => (int?)e.Packet);
 
     /// <summary>All that it says, with and without words. (A line and its gesture are one.)</summary>
     private List<long> DeedsOf(int sniff, string guid) =>

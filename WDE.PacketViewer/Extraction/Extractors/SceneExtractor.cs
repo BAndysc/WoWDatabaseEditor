@@ -64,6 +64,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         }
 
         var known = await scriptedLines.Find(scenes.SelectMany(s => s.Lines).Select(l => new LineOfCreature(l.Entry!.Value, l.Text!)).ToHashSet());
+        var partners = new TalkPartners(context.Sniffs, [], _ => null);
         var orders = new Dictionary<(int Sniff, uint Entry), RandomOrder?>();
         OldQuestEvents? oldQuests = null;
         var suggested = new HashSet<RandomOrder>(ReferenceEqualityComparer.Instance);
@@ -109,7 +110,7 @@ public class SceneExtractor : ISniffCandidateExtractor
             var doubt = random.Count > 0 ? null : SceneDoubts.Find(plays, context.Sniffs);
             if ((doubt ?? await QuestionOf(context, plays, start.Arrival)) is { } question)
                 notes.Insert(0, DraftQuestion.Of(question));
-            var suggestion = await Suggest(plays, entries, notes, ofServer.Count > 0, random);
+            var suggestion = await Suggest(plays, entries, notes, ofServer.Count > 0, random, partners);
             if (doubt != null)
                 suggestion.Confidence = ExtractionConfidence.Low;
             result.Add(suggestion);
@@ -184,24 +185,29 @@ public class SceneExtractor : ISniffCandidateExtractor
     /// <param name="notes">for the reader</param>
     /// <param name="hasServerScript">the server can play the scene already</param>
     /// <param name="random">the ones whose lines come in another order every time</param>
-    private async Task<SniffCandidate> Suggest(IReadOnlyList<SeenScene> plays, IReadOnlyList<uint> entries, List<string> notes, bool hasServerScript, IReadOnlyList<RandomSpeaker> random)
+    /// <param name="partners">who answers the speakers without a word</param>
+    private async Task<SniffCandidate> Suggest(IReadOnlyList<SeenScene> plays, IReadOnlyList<uint> entries, List<string> notes, bool hasServerScript, IReadOnlyList<RandomSpeaker> random, TalkPartners partners)
     {
         var scene = plays[0];
         var firstLine = scene.Lines[0].Text!;
-        var actors = scene.Actors.Take(MaxActors).ToList();
+        var silent = scene.Lines.Select(l => l.Guid!).Distinct().SelectMany(speaker => partners.WhoAnswers(scene.Sniff, speaker)).Where(partner => !scene.Actors.Contains(partner.Guid)).Distinct().ToList();
+        var actors = scene.Actors.Concat(silent.Select(partner => partner.Guid)).Take(MaxActors).ToList();
+        var to = Math.Max(scene.ToPacket, partners.LastAnswer(scene.Sniff, silent, scene.Lines[^1].TimeMs) ?? 0);
+        if (silent.Count > 0)
+            notes.Add($"{string.Join(", ", silent.Select(partner => $"{database.GetCachedCreatureTemplate(partner.Entry)?.Name} ({partner.Entry})").Distinct())} answers the lines only by gestures, always the same time after them: an actor, too");
         var names = entries.First(ShownItems.InTitle, e => $"{database.GetCachedCreatureTemplate(e)?.Name} ({e})");
         return new SniffCandidate
         {
             Id = $"scene:{entries[0]}:{StableHash(string.Join('\n', scene.Lines.Select(l => l.Text).Distinct())):x}", Kind = Kind, Entry = entries[0], Notes = notes, SniffGuids = actors,
-            Packets = [scene.FromPacket, scene.ToPacket],
-            Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, scene.ToPacket, actors) { StartedAtMs = scene.Trigger?.TimeMs },
+            Packets = [scene.FromPacket, to],
+            Scene = new SniffSceneRange(scene.Sniff, scene.FromPacket, to, actors) { StartedAtMs = scene.Trigger?.TimeMs },
             Confidence = hasServerScript || random.Count > 0 || SceneStartReader.IsByChance(plays) ? ExtractionConfidence.Medium : plays.Count > 1 || scene.Trigger != null && await scene.Trigger.IsAbout(entries, database) ? ExtractionConfidence.High
                 : entries.Count > 1 || scene.Trigger != null ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{names}: {(hasServerScript ? "has a script of the server, " : "")}{(scene.Escort is { } way ? $"escort of {way.Yards:0} yd, " : "")}{scene.Lines.Count} line{(scene.Lines.Count == 1 ? "" : "s")}{(random.Count > 0 ? " in random order" : "")}, \"{SceneText.Shorten(firstLine)}\"",
             Summary = random.Count > 0 ? [.. random.SelectMany(DescribeOrder)] : [.. scene.Lines.Select(l => $"{TimeSpan.FromMilliseconds(l.TimeMs - scene.StartMs):m\\:ss}  {database.GetCachedCreatureTemplate(l.Entry!.Value)?.Name}: {l.Text}")],
             Details = new
             {
-                randomOrder = random.Count > 0 ? random : null, sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = scene.ToPacket, actors,
+                randomOrder = random.Count > 0 ? random : null, sniff = scene.Sniff, fromPacket = scene.FromPacket, toPacket = to, actors,
                 lines = scene.Lines.Take(MaxShownLines).Select(l => $"{l.TimeMs - scene.StartMs} ms {l.Entry}: {l.Text}").ToList(),
                 plays = plays.Skip(1).Take(ShownPlays).Select(p => new { sniff = p.Sniff, fromPacket = p.FromPacket, toPacket = p.ToPacket }).ToList()
             }
