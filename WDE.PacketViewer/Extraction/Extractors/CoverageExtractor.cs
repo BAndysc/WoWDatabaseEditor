@@ -132,7 +132,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
         var causes = DeedCause.Find(context.Sniffs.Select(s => s.Events), entry, Interesting);
         var notes = await NotesOf(known, creatures, deeds, counts, causes);
         if (AtStops(known, creatures, ofOthers) is > 0 and var atStops)
-            notes.Add($"It does {atStops} of these things at stops of its path, each time the same: scripts of the points do that, and no script of the creature");
+            notes.Add($"It does {atStops} of these things at stops of its path, each time the same: scripts of the points do that (kind '{PathScriptExtractor.KindName}'), and no timer. When that has nothing for it, what it does there is a scene");
         var isTooLittle = causes.Count == 0 && counts.Keys.All(Gestures.Contains) && counts.Values.Sum() < LeastGestures;
         if (isTooLittle)
             notes.Add("Seen too rarely to tell when it does that");

@@ -63,7 +63,23 @@ public class SpellReactionsTests
             record.AddCast("a", Answer, i * 20000 + 5000 + after);
             record.AddCast("a", Answer, i * 20000 + 8000 + after);
         }
-        Assert.That(record.FindSeveral(Answer).Select(r => (r.To, r.Count)), Is.EqualTo(new[] { (boulder, 12), (tree, 12) }.Take(reactions)));
+        Assert.That(record.FindInTheMoment(Answer).Select(r => (r.To, r.Count)), Is.EqualTo(new[] { (boulder, 12), (tree, 12) }.Take(reactions)));
+    }
+
+    [TestCase(12, 7, true, Description = "who hit it before was out of sight")]
+    [TestCase(12, 12, false)]
+    [TestCase(8, 5, false, Description = "too few to know it")]
+    public void EveryHitHasItsCast(int answers, int others, bool isAnswer)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < answers; ++i)
+        {
+            record.AddHit("a", Hit, i * 60000, 2500);
+            record.AddCast("a", Answer, i * 60000 + 2500);
+        }
+        for (int i = 0; i < others; ++i)
+            record.AddCast("b", Answer, i * 60000);
+        Assert.That(record.FindInTheMoment(Answer).Any(), Is.EqualTo(isAnswer));
     }
 
     /// <summary>The caster is somewhere else than the client was told: the answers come before the missile could be there.</summary>

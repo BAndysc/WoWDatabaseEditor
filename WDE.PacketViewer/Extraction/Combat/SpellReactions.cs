@@ -277,12 +277,12 @@ internal sealed class SpellReactions
         }
     }
 
-    /// <summary>In percent of the casts: the hits before the others were not seen.</summary>
-    private const int MostAnswersToSeveral = 80;
+    /// <summary>In percent of the casts: the hits before the others were not seen. When every hit had its cast, more can have been out of sight.</summary>
+    private const int MostInTheMoment = 75, MostInTheMomentOfAll = 60;
 
-    /// <summary>Several spells of other creatures make it cast the same one in the moment when they hit it, e.g. whatever is thrown at it.</summary>
-    /// <param name="spell">which it casts, and which is no answer to a single one</param>
-    public IReadOnlyList<SpellReaction> FindSeveral(uint spell)
+    /// <summary>One or several spells of other creatures make it cast the same one in the moment when they hit it, e.g. whatever is thrown at it.</summary>
+    /// <param name="spell">which it casts, when <see cref="Find"/> does not know why</param>
+    public IReadOnlyList<SpellReaction> FindInTheMoment(uint spell)
     {
         var answered = new Dictionary<uint, int>();
         foreach (var creature in creatures.Values)
@@ -292,8 +292,9 @@ internal sealed class SpellReactions
                         is { To: > 0, Ms: <= EarlyMs } closest)
                         answered[closest.To] = answered.GetValueOrDefault(closest.To) + 1;
         List<SpellReaction> found = [.. answered.Where(a => a.Value >= MinSteps && a.Value * 3 >= hits[a.Key] * 2).OrderBy(a => a.Key)
-            .Select(a => new SpellReaction(spell, a.Key, default, a.Value, HitSource.Creature, hits[a.Key], a.Value))];
-        return found.Count > 0 && Amounts.IsAtLeast(found.Sum(f => f.Count), casts[spell], MostAnswersToSeveral) ? found : [];
+            .Select(a => new SpellReaction(spell, a.Key, default, a.Value, HitSource.Creature, Math.Max(hits[a.Key], a.Value), a.Value))];
+        var isAnswerToAll = found.TrueForAll(f => f.Count >= f.Hits) && found.Sum(f => f.Count) >= ManyAnswers;
+        return found.Count > 0 && Amounts.IsAtLeast(found.Sum(f => f.Count), casts[spell], isAnswerToAll ? MostInTheMomentOfAll : MostInTheMoment) ? found : [];
     }
 
     /// <summary>Each cast came with a hit: no timer does that, also when some of the hits had no cast, e.g. because of a condition.</summary>

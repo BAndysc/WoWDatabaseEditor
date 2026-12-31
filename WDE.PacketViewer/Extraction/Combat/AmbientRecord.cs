@@ -133,7 +133,7 @@ public sealed class AmbientRecord
     {
         if (!Actions.TryGetValue(AmbientKey.Of(spell), out var seen))
             return [];
-        var answers = !seen.AnswersPlayers ? [.. Hits.FindSeveral(spell).Select(reaction => new AmbientAnswer(reaction, seen))] : seen.HitsOfPlayers.Where(hit => hit.Value * 3 >= Hits.CountOfHits(hit.Key) * 2)
+        var answers = !seen.AnswersPlayers ? [.. Hits.FindInTheMoment(spell).Select(reaction => new AmbientAnswer(reaction, seen))] : seen.HitsOfPlayers.Where(hit => hit.Value * 3 >= Hits.CountOfHits(hit.Key) * 2)
             .Select(hit => new AmbientAnswer(new SpellReaction(spell, hit.Key, default, hit.Value, HitSource.Player, Hits.CountOfHits(hit.Key), hit.Value), seen)).ToList();
         if (answers.Count > 0)
             Actions.Remove(AmbientKey.Of(spell));

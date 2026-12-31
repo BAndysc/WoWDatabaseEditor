@@ -86,7 +86,7 @@ public static class CreatureVerifier
         foreach (var arrival in others.Where(c => comparison.Ambient?.SpellsOfArrivals.Contains(c.Spell) == true).ToList())
         {
             comparison.AddNote($"Casts {spells.Named(arrival.Spell)} soon after it comes to a place ({arrival.Packets.Count} times, packet {arrival.Packets[0]}): " +
-                               $"scripts of the points of its path do that (sniff_extract_candidates with kind '{PathScriptExtractor.KindName}'), and no script of the creature");
+                               $"no timer does that, but scripts of the points of its path (sniff_extract_candidates with kind '{PathScriptExtractor.KindName}'). When that has nothing for it, what it does there is a scene: sniff_scene_draft from that packet on");
             others.Remove(arrival);
         }
         if (others.Where(c => c.Packets.Count >= EnoughRenewals && spells.IsOnlyEndlessAura(c.Spell) && spells.IsOnCaster(c.Spell)).ToList() is { Count: > 0 } renewed)
