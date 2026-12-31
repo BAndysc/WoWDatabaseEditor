@@ -154,7 +154,8 @@ public class CreatureLookReader
         var ofAuras = VisFlagsOfAuras(known.Union(state.Auras));
         return new LookDifference(
             Changed(state.Mount, addon?.Mount),
-            state.StandStates.Usual is not { } stands || IsOfPlace(stands, onlyPose?.StandState) || IsNoLook(state.StandStates, stands, addon?.StandState ?? 0, changing.StandStates) ? null : Changed((byte)stands, addon?.StandState),
+            // (one which walks and was never seen in the pose of its row would slide over the ground in it)
+            state.StandStates.Usual is not { } stands || stands != 0 && IsOfPlace(stands, onlyPose?.StandState) || IsNoLook(state.StandStates, stands, addon?.StandState ?? 0, changing.StandStates) ? null : Changed((byte)stands, addon?.StandState),
             (columns & CreatureAddonColumns.AnimTier) != 0 ? Changed(state.AnimTier, addon?.AnimTier) : null,
             (columns & CreatureAddonColumns.VisFlags) != 0 ? Changed((byte)(state.VisFlags & ~ofAuras), (byte)((addon?.VisFlags ?? 0) & ~ofAuras)) : null,
             // melee is what the core sets without an addon
