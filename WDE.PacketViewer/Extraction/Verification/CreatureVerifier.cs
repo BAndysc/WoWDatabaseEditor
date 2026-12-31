@@ -80,7 +80,8 @@ public static class CreatureVerifier
                 && AmbientPlanner.TimerOf(pauses) is var timer && timer.Max <= timer.Min * AmbientObservation.MaxSpread)
             {
                 comparison.AddNote($"Casts {spells.Named(again.Spell)} on itself every {timer}, {seen.Count} times by {seen.Units.Count.Creatures()} (packet {again.Packets[0]}), though the aura never ends: " +
-                                   "each cast shows its effect again, so a timer outside of fights does it, and it is no aura of creature_template_addon");
+                                   (seen.IsShownAgain ? "each cast shows its effect again, so a timer outside of fights does it, and it is no aura of creature_template_addon"
+                                       : "the server only renews it, so it belongs to the auras of creature_template_addon, and no timer casts it"));
                 others.Remove(again);
             }
         foreach (var arrival in others.Where(c => comparison.Ambient?.SpellsOfArrivals.Contains(c.Spell) == true).ToList())

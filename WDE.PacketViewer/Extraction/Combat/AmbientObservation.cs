@@ -378,7 +378,15 @@ public sealed class AmbientObservation
     /// <summary>In percent of the pauses between the casts.</summary>
     private const int UntilNextCast = 95;
     /// <summary>It has the aura all the time: no timer of a script casts it.</summary>
-    public bool OnlyRenewsItsAura(IDbcSpellService spells, uint spell) => OnSelf == Count && Intervals.Count > 0 && AuraEnds == null && spells.IsOnlyEndlessAura(spell);
+    public bool OnlyRenewsItsAura(IDbcSpellService spells, uint spell) => OnSelf == Count && Intervals.Count > 0 && AuraEnds == null && !IsShownAgain && spells.IsOnlyEndlessAura(spell);
+
+    private const int EnoughRenewals = 4;
+    /// <summary>In milliseconds: the server itself renews some auras every few seconds.</summary>
+    private const int ServerRenews = 10_000;
+    /// <summary>In percent of the shortest pause: the longest one of a timer which only shows an effect again.</summary>
+    private const int RenewalSpread = 200;
+    /// <summary>It never loses the endless aura, and still casts it with the same pause again and again: a timer does that to show the effect of the cast.</summary>
+    public bool IsShownAgain => ReplacesItsAura && Intervals.Count >= EnoughRenewals && Intervals.Min() >= ServerRenews && Intervals.Max() * 100L <= Intervals.Min() * (long)RenewalSpread;
 
     /// <summary>The aura goes away only when the next cast brings it again.</summary>
     public bool ReplacesItsAura => AuraKept.Count == 0 || Intervals.Count > 0 && Amounts.IsAtLeast(CombatTimes.Median(AuraKept), CombatTimes.Median(Intervals), UntilNextCast);

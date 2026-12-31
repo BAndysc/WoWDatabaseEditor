@@ -56,6 +56,16 @@ public class AmbientObservationTests
         Assert.That(seen.IsNoTimerOfEmotes, Is.EqualTo(!isTimer));
     }
 
+    [TestCase(30_400, 30_900, true)]
+    [TestCase(1100, 1300, false, Description = "the server renews it")]
+    [TestCase(30_400, 95_000, false, Description = "it came again after something took it away")]
+    public void ATimerCanShowAnEndlessAuraAgain(int pause, int otherPause, bool isShownAgain)
+    {
+        var seen = new AmbientObservation();
+        seen.Intervals.AddRange([pause, pause, otherPause, pause, pause]);
+        Assert.That(seen.IsShownAgain, Is.EqualTo(isShownAgain));
+    }
+
     [TestCase(9700, 9700, Description = "nearly as long as the others: the timer can be so short")]
     [TestCase(3000, 10800, Description = "something else made it")]
     public void OneShortPauseIsOfTheTimer(int shortest, int expected)
