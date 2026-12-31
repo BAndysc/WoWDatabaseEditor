@@ -322,6 +322,24 @@ public class PatrolPathFinderTests
         Assert.That(PatrolPathFinder.Split(state), follows ? Is.Empty : Has.Count.EqualTo(1));
     }
 
+    [Test]
+    public void ATurnDoesNotEndTheStay()
+    {
+        var start = new System.DateTime(2026, 1, 1);
+        var state = new IWaypointProcessor.UnitMovementState();
+        Vec3 corner = new() { X = 30 }, end = new() { X = 30, Y = 30 };
+        // it comes, turns after 1 s and goes 2.5 s later
+        foreach (var (second, ms, from, to, facing) in new (double, uint, Vec3, Vec3, float?)[] { (0, 5000, new Vec3(), corner, null), (6, 0, corner, corner, 2f), (8.5, 5000, corner, end, null) })
+            state.Paths.Add(new IWaypointProcessor.Path
+            {
+                PathStartTime = start.AddSeconds(second), IsContinuationAfterPause = true, FirstPacketNumber = (int)second,
+                Segments = { new IWaypointProcessor.Segment(ms, 30, from, facing) { Waypoints = { to } } }
+            });
+        var track = PatrolPathFinder.Split(state).Single();
+        Assert.That(track.Points[1], Is.EqualTo(new TrackPoint(new Vector3(30, 0, 0), 3500, 2)));
+        Assert.That(track.Stops.Single(), Is.EqualTo(new TrackStop(new Vector3(30, 0, 0), start.AddSeconds(5), start.AddSeconds(8.5), 8)));
+    }
+
     [TestCase(5, 0.2f, ExtractionConfidence.Medium)]
     [TestCase(5, 0.6f, ExtractionConfidence.Low, Description = "seen once, by one which can wander")]
     [TestCase(20, 0.6f, ExtractionConfidence.High, Description = "again and again")]

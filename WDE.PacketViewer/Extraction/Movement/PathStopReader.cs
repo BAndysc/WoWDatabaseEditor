@@ -30,7 +30,7 @@ internal sealed class PathStopReader(IReadOnlyList<SniffEventCollector> sniffs, 
     /// <summary>A step comes at the same time in each visit, a timer doesn't.</summary>
     private const int SameTimeMs = 1500;
     /// <summary>A turn so soon only gives the facing of the stop.</summary>
-    private const int FacingMs = 1000;
+    private const int FacingMs = 1500;
     /// <summary>What it does more often in a visit goes by a timer, whether it stands there or not.</summary>
     private const int MostRepeats = 3;
     /// <summary>A scene has more than one step on its way.</summary>

@@ -67,6 +67,13 @@ public static partial class PatrolPathFinder
                 // the unit stood here for a time nobody saw the beginning of
                 track.Points.Add(new TrackPoint(start, null));
             }
+            else if (IsTurn(path, start) && track.Points.Count > 1)
+            {
+                // (it still stands there)
+                if (path.Segments[^1].FinalOrientation is { } facing)
+                    track.Points[^1] = track.Points[^1] with { Orientation = facing };
+                return;
+            }
             else if (lastEnd is { } standsSince)
                 AddWait(track, standsSince, path);
 
@@ -83,6 +90,9 @@ public static partial class PatrolPathFinder
             }
             lastEnd = path.PathStartTime + TimeSpan.FromMilliseconds(path.TotalMoveTime);
         }
+
+        private static bool IsTurn(IWaypointProcessor.Path path, Vector3 start) =>
+            path.Segments.TrueForAll(s => !s.JumpGravity.HasValue && (s.Flags & UniversalSplineFlag.Falling) == 0 && s.Waypoints.TrueForAll(w => IsSamePlace(ToVector(w), start)));
 
         private static void AddWait(MovementTrack track, DateTime since, IWaypointProcessor.Path next)
         {
