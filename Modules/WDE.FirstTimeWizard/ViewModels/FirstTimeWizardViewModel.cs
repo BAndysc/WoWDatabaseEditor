@@ -6,6 +6,7 @@ using Prism.Commands;
 using PropertyChanged.SourceGenerator;
 using WDE.Common;
 using WDE.Common.Managers;
+using WDE.Common.Services;
 using WDE.Common.Services.MessageBox;
 using WDE.Common.Utils;
 using WDE.FirstTimeWizard.Services;
@@ -22,8 +23,11 @@ public partial class FirstTimeWizardViewModel : ObservableBase, IDialog
         ICoreVersionConfigurable coreVersionConfig,
         IMessageBoxService messageBoxService,
         IFirstTimeWizardSettings settings,
-        IUpdateService updateService)
+        IUpdateService updateService,
+        IUsageStatisticsNotice usageStatisticsNotice)
     {
+        UsageStatisticsNotice = usageStatisticsNotice.Text;
+        usageStatisticsNotice.MarkAsSeen();
         this.updateService = updateService;
         CoreVersionViewModel = coreVersionConfig;
         Configurables = configs.ToList();
@@ -74,6 +78,8 @@ public partial class FirstTimeWizardViewModel : ObservableBase, IDialog
         });
     }
 
+    /// <summary>null = there is nothing to tell</summary>
+    public string? UsageStatisticsNotice { get; }
     public object CoreVersionViewModel { get; }
     public List<IFirstTimeWizardConfigurable> Configurables { get; }
     [Notify] private IFirstTimeWizardConfigurable? selectedConfigurable;

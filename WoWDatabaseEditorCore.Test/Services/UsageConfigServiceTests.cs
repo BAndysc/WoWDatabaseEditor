@@ -30,5 +30,18 @@ public class UsageConfigServiceTests
         var service = With(null);
         service.Enabled = false;
         Assert.IsFalse(service.Enabled);
+        Assert.IsNull(service.Text);
+    }
+
+    [Test]
+    public void OnlyThoseWhoNeverChoseAreToldOnce()
+    {
+        Assert.IsFalse(With(true).NeedsNotice);
+        Assert.IsFalse(With(false).NeedsNotice);
+        var service = With(null);
+        Assert.IsTrue(service.NeedsNotice);
+        service.MarkAsSeen();
+        Assert.IsFalse(service.NeedsNotice);
+        Assert.IsTrue(service.Enabled);
     }
 }

@@ -29,6 +29,10 @@
             <Button Content="Cancel configuration" Grid.Column="3" Command="{CompiledBinding Cancel}"  />
         </Grid>
         
+        <TextBlock DockPanel.Dock="Bottom" Margin="10,5" TextWrapping="Wrap" FontSize="12" Opacity="0.75"
+                   IsVisible="{CompiledBinding UsageStatisticsNotice, Converter={x:Static NullConverter.IsNotNull}}"
+                   Text="{CompiledBinding UsageStatisticsNotice}" />
+        
         <Panel>
             <DockPanel IsVisible="{CompiledBinding NoCoreVersion}">
                 <TextBlock DockPanel.Dock="Top" Margin="10,15,0,15" TextWrapping="WrapWithOverflow" FontSize="14">Firstly, select your emulator. This will enable appropriate modules.</TextBlock>
