@@ -57,6 +57,9 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
                 continue;
             if (spawn.MovementType != MovementType.Idle && !context.IncludeExisting)
                 continue;
+            // (e.g. the one which wanders is only there in another phase)
+            if (PathOwner.WhoStandsThere(context.Sniffs, context.Creatures, spawn.Guid, all) != null)
+                continue;
             if (moves < WanderArea.MinMoves)
             {
                 var allMoves = all.Sum(u => u.OwnMoves);

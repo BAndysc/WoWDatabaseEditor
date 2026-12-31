@@ -65,6 +65,9 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var boarded = context.Sniffs.SelectMany(s => s.Events).Where(e => e is { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Target: not null }).Select(e => e.Target!).ToHashSet();
         var groups = walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString).Select(g => g.ToList()).ToList();
         var routes = new SharedRoutes(groups);
+        var rests = new RestsBetweenLaps(context.Sniffs, context.Creatures);
+        // what all of an entry do is told once
+        var toldRests = new HashSet<uint>();
         foreach (var units in groups)
         {
             token.ThrowIfCancellationRequested();
@@ -81,11 +84,17 @@ public class PatrolExtractor : ISniffCandidateExtractor
             var shared = routes.Close(units, path);
             if (shared == null && PatrolPathFinder.IsZigzag(path))
                 continue;
-            var walker = new Walker(units, shared?.Path ?? path) { SharedWith = shared?.Others ?? 0 };
+            var walker = new Walker(units, shared?.Path ?? path) { SharedWith = shared?.Others ?? 0, Rest = path.IsCyclic ? rests.Of(units[0].Entry) : null };
+            if (walker.Rest != null && toldRests.Contains(walker.Unit.Entry) && !context.OnlyEntry.HasValue)
+                continue;
             if (walker.Unit.DatabaseCreature is { } spawn)
             {
                 if (!inFormation.Contains(spawn.Guid) && await OfSpawn(context, walker, spawn, stops, walkTogether) is { } candidate)
+                {
                     result.Add(candidate);
+                    if (walker.Rest != null)
+                        toldRests.Add(spawn.Entry);
+                }
             }
             else if (walker.Path is { Shape: not PatrolShape.Partial, Confidence: > ExtractionConfidence.Low } && WalkedSpawns.Find(context, walker.Unit, walker.Path).Find(s => !given.Contains(s.Guid)) is { } onPath)
             {
@@ -167,6 +176,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private async Task Judge(SniffExtractionContext context, Walker walker, ICreature spawn, bool hasPath, PathStopReader stops, SpawnFormations walkTogether, SuggestionVerdict verdict)
     {
         var path = walker.Path;
+        if (walker.Rest is { } rest)
+            verdict.OnlyTell(rest.Describe());
         if (walker.SharedWith > 0)
             verdict.AtMost(ExtractionConfidence.Medium, $"This one was only seen on a part of the path. {walker.SharedWith} {(walker.SharedWith == 1 ? "other" : "others")} of the entry went the same way and showed the rest");
         if (walker.Unit.DatabaseGuid != spawn.Guid)
@@ -317,6 +328,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         public PatrolPath Path => path;
         /// <summary>So many others showed the parts of the path on which this one was not seen.</summary>
         public int SharedWith { get; init; }
+        /// <summary>Of a closed path: null = it goes around for ever.</summary>
+        public RestBetweenLaps? Rest { get; init; }
         public string Name { get; } = $"{units[0].Name ?? "creature"} ({units[0].Entry})";
         public List<string> Guids { get; } = units.Select(u => u.GuidString).ToList();
         public List<int> Packets { get; } = units.SelectMany(u => u.Tracks).Select(t => t.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList();
