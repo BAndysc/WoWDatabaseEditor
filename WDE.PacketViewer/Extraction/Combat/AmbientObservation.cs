@@ -217,13 +217,29 @@ public sealed class AmbientObservation
     /// <summary>In percent of the creatures: fewer were only disturbed.</summary>
     private const int EnoughOthers = 25;
 
+    /// <summary>The pauses in the order of time, each list as long as the creature was in sight and out of fights.</summary>
+    private readonly List<List<int>> series = [];
+    private readonly Dictionary<string, List<int>> lastSeries = new();
+
+    /// <summary>The first time since the creature came into sight, or since its fight.</summary>
+    internal void StartSeries(string unit)
+    {
+        Runs++;
+        series.Add(lastSeries[unit] = []);
+    }
+
     internal void AddPause(string unit, int ms)
     {
         Intervals.Add(ms);
+        if (lastSeries.TryGetValue(unit, out var last))
+            last.Add(ms);
         if (!pausesOf.TryGetValue(unit, out var own))
             own = pausesOf[unit] = [];
         own.Add(ms);
     }
+
+    /// <summary>null = it does not come several times in a row</summary>
+    internal ActionRounds? FindRounds() => ActionRounds.Find(series);
 
     /// <summary>The creatures which wait longer each time than the others do: they do something else, at other spawns or for another step of a quest.</summary>
     /// <returns>null = all have the same timer, or nobody can tell</returns>

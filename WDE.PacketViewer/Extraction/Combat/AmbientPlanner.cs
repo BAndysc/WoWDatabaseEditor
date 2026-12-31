@@ -367,6 +367,9 @@ internal sealed class AmbientPlanner
     }
 
     /// <summary>What comes after a spell, in the order of time.</summary>
+    private AmbientFollower AgainAfter(AmbientKey key, AmbientObservation seen, int delayMs) => key.Kind == AmbientKind.Emotes ? AmbientFollower.OfEmote(seen.Emotes.Keys.First(), delayMs)
+        : new AmbientFollower(key.Spell, delayMs, TargetOf(key.Spell), spells.NeedsTarget(key.Spell)) { TargetYards = YardsOf(key.Spell) };
+
     private List<AmbientFollower> FollowersOf(AmbientKey key)
     {
         var after = key.Kind == AmbientKind.Spell ? next[key.Spell].OrderBy(n => n.DelayMs).ToList() : [];
@@ -414,8 +417,15 @@ internal sealed class AmbientPlanner
             AddRound(choice);
             return;
         }
-        var regular = choice == null ? seen.RegularPauses : null;
+        var rounds = choice == null && record.TogetherOf(key) == null && (key.Kind == AmbientKind.Spell || key.Kind == AmbientKind.Emotes && seen.Emotes.Count == 1) ? seen.FindRounds() : null;
+        var regular = choice == null && rounds == null ? seen.RegularPauses : null;
         var (min, max) = regular is { } pauses ? new TimeRange(TimeRounding.Down(pauses.Min), TimeRounding.Up(pauses.Max)) : TimerOf(choice?.Pauses ?? seen.Intervals);
+        if (rounds is { Cycle: var cycle } round)
+        {
+            (min, max) = (TimeRounding.Down(cycle.Min), TimeRounding.Up(cycle.Max));
+            plan.Notes.Add($"{namer.NameOf(key, seen)} comes in rounds: {round.Times.Times()}, {round.Between} between them, then a rest of {round.Rest} ({round.Seen} whole rounds were seen, some are longer or shorter). " +
+                           "One event does a whole round");
+        }
         // a timer is not that irregular: something else starts the action
         if (max > min * AmbientObservation.MaxSpread && choice == null)
         {
@@ -426,6 +436,8 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{string.Join(" or ", choice.Spells.Select(s => spells.Named(s)))}: " +
                            $"one of them comes every {new TimeRange(min, max)}, each alone has no regular pauses. So one timer casts a random one");
         var after = FollowersOf(key);
+        if (rounds is { } steps)
+            after = [.. after.Concat(Enumerable.Range(1, steps.Times - 1).Select(step => AgainAfter(key, seen, steps.DelayOf(step)))).OrderBy(a => a.DelayMs)];
         if (key.Kind == AmbientKind.Spell && choice == null && EndOfAura(key.Spell, min) is { } kept)
             after = [.. after.Append(AmbientFollower.OfAuraEnd(key.Spell, kept)).OrderBy(a => a.DelayMs)];
         var together = record.TogetherOf(key);

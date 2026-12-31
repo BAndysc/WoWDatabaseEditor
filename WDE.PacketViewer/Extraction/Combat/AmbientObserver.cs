@@ -493,7 +493,7 @@ public sealed class AmbientObserver
             seen.AddPause(e.Guid!, (int)(e.TimeMs - before));
         else
         {
-            seen.Runs++;
+            seen.StartSeries(e.Guid!);
             if (unit.PeaceSince is { } since)
                 seen.SilentBefore.Add((int)(e.TimeMs - since));
         }

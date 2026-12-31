@@ -167,11 +167,14 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
             yield return new CastProblem(ScriptFaults.Target, wrongTarget);
     }
 
+    private static bool DoesTheSame(AmbientAction action, AmbientAction other) => action.Kind == other.Kind &&
+        (action.Kind == AmbientKind.Spell ? action.Spell == other.Spell : action is { Kind: AmbientKind.Emotes, Emotes: [var emote] } && other.Emotes is [var otherEmote] && emote == otherEmote);
+
     /// <summary>From one time to the next one. A list can do the same several times in one round.</summary>
     private TimeRange PausesOf(ScriptedAmbient scripted)
     {
         var (min, max) = (scripted.Action.RepeatMin, scripted.Action.RepeatMax);
-        var times = script.Ambient.Where(a => a.Place == scripted.Place && a is { AtMs: not null, Action.Kind: AmbientKind.Spell } && a.Action.Spell == scripted.Action.Spell)
+        var times = script.Ambient.Where(a => a.Place == scripted.Place && a.AtMs != null && DoesTheSame(a.Action, scripted.Action))
             .Select(a => a.AtMs!.Value).Order().ToList();
         if (times.Count < 2)
             return new TimeRange(min, max);
