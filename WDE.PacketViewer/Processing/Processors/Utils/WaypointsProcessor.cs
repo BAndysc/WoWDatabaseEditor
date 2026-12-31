@@ -421,9 +421,15 @@ namespace WDE.PacketViewer.Processing.Processors
         public static bool ReturnsToTheSamePlaces(IReadOnlyList<Vector2> stops)
         {
             const int minStops = 5;
-            const float samePlace = 0.1f;
+            const float mostYards = 0.1f;
+            // who wanders within a yard comes that close to its other places by chance
+            const float partOfArea = 0.02f;
             if (stops.Count < minStops)
                 return false;
+            var (min, max) = (stops[0], stops[0]);
+            foreach (var stop in stops)
+                (min, max) = (Vector2.Min(min, stop), Vector2.Max(max, stop));
+            var samePlace = MathF.Min(mostYards, Vector2.Distance(min, max) * partOfArea);
             var places = new List<Vector2>();
             foreach (var stop in stops)
                 if (!places.Exists(p => Vector2.DistanceSquared(p, stop) < samePlace * samePlace))

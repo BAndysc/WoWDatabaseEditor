@@ -18,4 +18,19 @@ public class SamePlacesTests
         Assert.That(Returns(1, 9, 1, 9), Is.False, "too few to know");
         Assert.That(Returns(1, 9, 4, 7, 9, 3), Is.False, "once can be a chance");
     }
+
+    [Test]
+    public void PlacesOfASmallAreaAreCloseToEachOther()
+    {
+        // (all over half a yard, never twice at the same place)
+        var stops = Enumerable.Range(1, 60).Select(i => new Vector2(i * 0.618f % 1, i * 0.414f % 1) / 2).ToList();
+        Assert.That(WaypointsProcessor.ReturnsToTheSamePlaces(stops), Is.False);
+    }
+
+    [Test]
+    public void AShortWayBetweenTheSamePlacesIsStillAWay()
+    {
+        var stops = Enumerable.Range(0, 60).Select(i => new Vector2(i % 3 * 0.3f, 5)).ToList();
+        Assert.That(WaypointsProcessor.ReturnsToTheSamePlaces(stops), Is.True);
+    }
 }
