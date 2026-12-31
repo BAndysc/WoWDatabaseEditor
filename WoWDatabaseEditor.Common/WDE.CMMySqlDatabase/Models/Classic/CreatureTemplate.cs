@@ -18,8 +18,8 @@ public class CreatureTemplateClassic : ICreatureTemplate
 
     public uint DifficultyEntry3 => 0;
 
-    [Column("Scale")]
-    public float Scale { get; set; }
+    /// <summary>The database doesn't have it any more, the size comes from the client data.</summary>
+    public float Scale => 1;
 
     [Column("GossipMenuId")]
     public uint GossipMenuId { get; set; }

@@ -95,12 +95,6 @@
           "name": "Display Id Probability 4",
           "db_column_name": "DisplayIdProbability4",
           "value_type": "uint"
-        },
-        {
-          "name": "Scale",
-          "db_column_name": "Scale",
-          "value_type": "float",
-          "default": 1.0
         }
       ]
     },
