@@ -50,6 +50,9 @@ public readonly record struct SpellReaction(uint Spell, uint To, TimeRange After
     public int Unexplained { get; init; }
     /// <summary>About the casts without a hit, empty = there are none.</summary>
     public string UnexplainedNote => Unexplained == 0 ? "" : $". No such hit was seen before {Unexplained} more of the casts: probably who does it was out of sight then";
+    /// <summary>About the hits without a cast, empty = there are few.</summary>
+    public string UnansweredNote => Count * 3 >= Hits * 2 || Hits - Count is not (> 0 and var others) ? ""
+        : $". The other {others} hits had no answer, the draft answers all of them: perhaps it needs a condition or a cooldown, e.g. what the last hit made is still there";
     public bool GoesOn => Casts > Count + Count / RareAgain;
 
     /// <summary>One of so many answers can have another cast after it: a hit which was not seen.</summary>
@@ -263,7 +266,7 @@ internal sealed class SpellReactions
                 else if (IsAfterMost(pair, known) && TimeRange.Of(known.FirstMs) is { } anyTime && (best == null || anyTime.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, anyTime, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts);
                 else if (known.Casts == casts[pair.Spell] && known.FirstMs.Count >= MinCountOf(SourceOf(pair))
-                    && known.FirstMs.Count * 3 >= hits[pair.To] * 2 && TimeRange.Of(known.FirstMs) is { } after &&
+                    && (known.FirstMs.Count * 3 >= hits[pair.To] * 2 || IsAlwaysInTheSameMoment(pair, known)) && TimeRange.Of(known.FirstMs) is { } after &&
                     after.Max <= LongestAnswerTo(pair) && after.Max - after.Min <= MaxSpreadMs + unknownFlights.GetValueOrDefault(pair.To) && (best == null || after.Max < best.Value.After.Max))
                     best = new SpellReaction(pair.Spell, pair.To, unknownFlights.ContainsKey(pair.To) ? default : after, known.FirstMs.Count, SourceOf(pair), hits[pair.To], known.Casts)
                         { SinceLaunch = unknownFlights.ContainsKey(pair.To) ? after : null };
@@ -273,6 +276,10 @@ internal sealed class SpellReactions
                 yield return reaction with { Unexplained = Math.Max(0, casts[reaction.Spell] - reaction.Casts) };
         }
     }
+
+    /// <summary>Each cast came with a hit: no timer does that, also when some of the hits had no cast, e.g. because of a condition.</summary>
+    private bool IsAlwaysInTheSameMoment(Pair pair, Answers known) => SourceOf(pair) == HitSource.Creature && !pair.IsSame && known.FirstMs.Count >= MinSteps &&
+        known.FirstMs.Max() <= SameMomentMs && known.FirstMs.Count * MaxHitsOfAnswer >= hits[pair.To];
 
     /// <summary>Many hits, and each of them had its cast soon after it: no timer does that.</summary>
     private bool IsAnswerToAll(Pair pair, Answers known) => SourceOf(pair) == HitSource.Creature && !pair.IsSame && known.FirstMs.Count >= ManyAnswers &&

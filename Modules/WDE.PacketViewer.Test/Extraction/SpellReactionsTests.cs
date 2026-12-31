@@ -34,6 +34,21 @@ public class SpellReactionsTests
 
     private const uint Hit = 1, Answer = 2;
 
+    [TestCase("caster", 1)]
+    [TestCase("a", 0, Description = "its own aura is no hit of another one")]
+    public void AnAuraOfAnotherCreatureIsAHit(string caster, int reactions)
+    {
+        var record = new SpellReactions();
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 1, ObjectType = UniversalHighGuid.Creature }, ["caster"] = new() { Entry = 2, ObjectType = UniversalHighGuid.Creature } };
+        var hits = new SpellHitObserver(objects, entry => entry == 1 ? record : null, Substitute.For<IDbcSpellService>(), withPlayers: false);
+        for (int i = 1; i < 6; ++i)
+        {
+            hits.Add(new SniffEvent { TimeMs = i * 60000, Type = SniffEventType.AuraApplied, Guid = "a", ObjectType = UniversalHighGuid.Creature, Spell = Hit, Target = caster });
+            record.AddCast("a", Answer, i * 60000);
+        }
+        Assert.That(record.Find().Count(), Is.EqualTo(reactions));
+    }
+
     /// <summary>The caster is somewhere else than the client was told: the answers come before the missile could be there.</summary>
     [TestCase(12, 1)]
     [TestCase(5, 0, Description = "too few to know it without the times")]
@@ -119,6 +134,22 @@ public class SpellReactionsTests
         for (int i = 0; i < alone; ++i)
             record.AddCast("b", Answer, i);
         Assert.That(record.Find().Count(r => r.Spell == Answer && r.To == Hit), Is.EqualTo(reactions));
+    }
+
+    [TestCase(15, 9, 0, 1)]
+    [TestCase(15, 9, 500, 0, Description = "a timer comes that soon by chance")]
+    [TestCase(18, 5, 0, 0, Description = "most hits have no answer")]
+    [TestCase(6, 3, 0, 0, Description = "too few to know it")]
+    public void NoTimerComesInTheMomentOfAHit(int hits, int answered, int afterMs, int reactions)
+    {
+        var record = new SpellReactions();
+        for (int i = 0; i < hits; ++i)
+        {
+            record.AddHit("a", Hit, i * 60000);
+            if (i < answered)
+                record.AddCast("a", Answer, i * 60000 + afterMs);
+        }
+        Assert.That(record.Find().Count(), Is.EqualTo(reactions));
     }
 
     [TestCase(12, 12, 3, 1)]

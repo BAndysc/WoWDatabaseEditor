@@ -56,6 +56,11 @@ internal sealed class SpellHitObserver(IReadOnlyDictionary<string, SniffObjectIn
                 else if (e.Target != null)
                     AddHit(e, e.Target, spell);
                 break;
+            // (who cast it was out of sight, or it goes on hitting others. The aura of a missile comes when that arrives, its cast tells when)
+            case { Type: SniffEventType.AuraApplied, IsOfCreature: true, Guid: { } got, Spell: { } aura, Target: { } caster } when got != caster && objects.TryGetValue(caster, out var by)
+                && by.IsCreature && spells.GetMissileSpeed(aura) is not > 0 && objects.TryGetValue(got, out var withAura):
+                reactionsOf(withAura.Entry)?.AddHit(got, aura, e.TimeMs);
+                break;
             case { Type: SniffEventType.SpellCast, IsOfCreature: false, Spell: { } ofPlayer }:
                 if (e.Target is { } main && clicked.Remove(main, out var time) && e.TimeMs - time <= ClickMs && objects.TryGetValue(main, out var clickedOne))
                     reactionsOf(clickedOne.Entry)?.AddClick(main, ofPlayer, e.TimeMs);
