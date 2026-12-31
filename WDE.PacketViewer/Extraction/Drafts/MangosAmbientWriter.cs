@@ -37,6 +37,8 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                 does.Add(new EventAiAction(EventAiActionType.Sound, [sound]));
             if (does.Count is > 0 and < EventAiEvent.MaxActions && together.Select(a => a.Stands).FirstOrDefault(s => s != null) is { } pose)
                 does.Add(new EventAiAction(EventAiActionType.SetStandState, [pose.To]));
+            if (does.Count < EventAiEvent.MaxActions && together.Select(a => a.Credit).FirstOrDefault(c => c != null) is { } credit)
+                does.Add(new EventAiAction(EventAiActionType.KillCredit, [credit, (long)EventAiTarget.Invoker]));
             if (does.Count < EventAiEvent.MaxActions && (does.Count > 0 || action.Kind == AmbientKind.End) && together.Max(a => a.DespawnsAfterMs) is { } gone)
                 does.Add(new EventAiAction(EventAiActionType.Despawn, [gone + (action is { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After.Middle: var relayMs } } ? relayMs : 0)]));
             if (does.Count > 0)
@@ -65,7 +67,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
         }
         return action switch
         {
-            { Kind: AmbientKind.End } => action.Credit is { } credit ? [new EventAiAction(EventAiActionType.KillCredit, [credit, (long)EventAiTarget.Invoker])] : [],
+            { Kind: AmbientKind.End } => [],
             { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After: var after } } => TextParameters(action.Line!, texts, notes) is { } said
                 ? [await StartRelay([DbScriptRow.Wait(after.Middle), new DbScriptRow { Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Talk, Source = DbScriptObject.OriginalSource, Params = said }])] : [],
             { Kind: AmbientKind.Lines } => Say(action.Line!, texts, notes) is { } line ? [line] : [],

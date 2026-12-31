@@ -120,7 +120,7 @@ internal sealed class EventVerifier(CreatureComparison comparison)
             var part = comparison.Part(end.Place, $"{(credits.Count > 0 ? $"gives the credit for {string.Join(", ", credits)} and " : "")}goes away when {spells.Named(end.Hit)} hits it");
             if (end.AfterMs < found.After.Min - EndToleranceMs || end.AfterMs > found.After.Max + EndToleranceMs)
                 part.Differ($"It despawned {found.After} after the hit, the script lets it despawn after {end.AfterMs.Seconds()}", found.Packets);
-            else if (found.Credit is { } credit && !credits.Contains(credit) && !spells.LeadsToCredit(end.Hit, credit))
+            else if (found.Credit is { } credit && !credits.Contains(credit) && !script.Casts.Where(c => c.Place == end.Place).Select(c => c.Spell).Prepend(end.Hit).Any(spell => spells.LeadsToCredit(spell, credit)))
                 part.Differ($"The player got the credit for {credit} in the same moment, the event does not give it", found.Packets);
             else
                 part.Confirm(packets: found.Packets);

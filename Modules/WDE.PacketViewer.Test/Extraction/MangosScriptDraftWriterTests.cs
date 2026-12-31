@@ -62,6 +62,15 @@ public class MangosScriptDraftWriterTests
     }
 
     [Test]
+    public async Task ACreditComesBetweenTheCastAndTheDespawn()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(55, default), DespawnsAfterMs = 500, Credit = 42 };
+        var script = Json((await Writer(new OpenRelays()).Ambient(7, [action], new List<string>())).Single());
+        Assert.That(script.SelectToken("script.events[0].actions")!.Select(a => (EventAiActionType)(int)a["id"]!),
+            Is.EqualTo(new[] { EventAiActionType.Cast, EventAiActionType.KillCredit, EventAiActionType.Despawn }));
+    }
+
+    [Test]
     public async Task TheAnswersToAHitAreOneEvent()
     {
         AmbientAction Answer(uint spell, uint hit) => new() { Kind = AmbientKind.Spell, Spell = spell, RepeatMin = 0, RepeatMax = 0, Answers = new SpellAnswer(hit, default) };

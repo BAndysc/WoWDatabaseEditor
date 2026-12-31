@@ -192,10 +192,17 @@ internal sealed class AmbientPlanner
 
     private void AddEnd(HitEnd end)
     {
-        // (an answer to the same hit has the despawn already)
-        if (plan.Actions.Exists(a => a.Answers?.Hit == end.Hit && a.DespawnsAfterMs != null))
-            return;
         var credit = end.Credit is { } entry && !spells.LeadsToCredit(end.Hit, entry) ? end.Credit : null;
+        // (an answer to the same hit has the despawn already)
+        if (plan.Actions.Find(a => a.Answers?.Hit == end.Hit && a.DespawnsAfterMs != null) is { } answer)
+        {
+            if (credit is { } missing && !spells.LeadsToCredit(answer.Spell, missing))
+            {
+                answer.Credit = missing;
+                plan.Notes.Add($"The event of {spells.Named(end.Hit)} also gives the credit for {CreatureNamed(missing)}, which came in the same moment");
+            }
+            return;
+        }
         plan.Notes.Add($"It despawned {end.After} after {spells.Named(end.Hit)} hit it ({end.Count} of {end.Hits} hits, first in packet {end.Packets[0]}): the draft has an event of that hit" +
                        (credit != null ? $". It also gives the credit for {CreatureNamed(credit.Value)}, which came in the same moment" : end.Credit is { } ofSpell ? $". The spell itself gives the credit for {CreatureNamed(ofSpell)}" : ""));
         plan.Actions.Add(new AmbientAction
