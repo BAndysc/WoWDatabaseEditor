@@ -195,6 +195,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
             verdict.AtMost(ExtractionConfidence.Low, $"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
         if (RunsAfterSpawn.Are(walker.Units, path, context.Creatures.Where(c => c.Entry == spawn.Entry)))
             verdict.OnlyTell("No path is written: it appeared, went this way once and never back, like others of the entry. An event of the spawn sends it there, a path would bring it back again and again");
+        if (path.Shape == PatrolShape.Partial && CommonDeparture.Find(context.Sniffs, walker.Units) is { } departure)
+            verdict.OnlyTell(departure.Describe());
         if (await OtherWithPath(context, walker, walkTogether) is { } other)
         {
             var note = $"The spawn {other.Guid} {(other.IsNear ? "at the same place" : "of the entry")} has a path already: probably that one was seen";
