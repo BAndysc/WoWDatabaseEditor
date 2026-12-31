@@ -424,12 +424,14 @@ namespace WDE.PacketViewer.Processing.Processors
             const float mostYards = 0.1f;
             // who wanders within a yard comes that close to its other places by chance
             const float partOfArea = 0.02f;
+            // and the more often it stops there
+            const float partOfUsualGap = 0.1f;
             if (stops.Count < minStops)
                 return false;
             var (min, max) = (stops[0], stops[0]);
             foreach (var stop in stops)
                 (min, max) = (Vector2.Min(min, stop), Vector2.Max(max, stop));
-            var samePlace = MathF.Min(mostYards, Vector2.Distance(min, max) * partOfArea);
+            var samePlace = MathF.Min(mostYards, Vector2.Distance(min, max) * MathF.Min(partOfArea, partOfUsualGap / MathF.Sqrt(stops.Count)));
             var places = new List<Vector2>();
             foreach (var stop in stops)
                 if (!places.Exists(p => Vector2.DistanceSquared(p, stop) < samePlace * samePlace))

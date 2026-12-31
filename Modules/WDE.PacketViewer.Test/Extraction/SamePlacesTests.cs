@@ -28,6 +28,15 @@ public class SamePlacesTests
     }
 
     [Test]
+    public void ManyStopsComeCloseToEachOtherByChance()
+    {
+        // (often in the middle of a few yards)
+        var random = new System.Random(1);
+        var stops = Enumerable.Range(0, 140).Select(_ => new Vector2(random.NextSingle() * random.NextSingle(), random.NextSingle() * random.NextSingle()) * 4).ToList();
+        Assert.That(WaypointsProcessor.ReturnsToTheSamePlaces(stops), Is.False);
+    }
+
+    [Test]
     public void AShortWayBetweenTheSamePlacesIsStillAWay()
     {
         var stops = Enumerable.Range(0, 60).Select(i => new Vector2(i % 3 * 0.3f, 5)).ToList();
