@@ -237,7 +237,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         foreach (var spell in record.Spells.Keys.Where(spells.NeedsConditions))
             notes.Add(IsForSomeWithoutEnd(record, spell) ? DraftQuestion.Of($"{spells.Named(spell)}: conditions of the database choose whom it hits, and its aura never ends on its own. Without the conditions it can hit everybody around, " +
                     "and something has to remove the aura: rather a step of a scene than a spell of the fight")
-                : $"{spells.Named(spell)}: conditions of the database choose whom it hits, check that they are there");
+                : SpellTargetCheck.AskForConditions(spells.Named(spell), "whom it hits"));
         if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}"
             : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");

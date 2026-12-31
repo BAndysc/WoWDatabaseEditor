@@ -29,4 +29,9 @@ public class SpellTargetCheckTests
         targets.GetTargets(Speed).Returns(new KnownSpellTargets(hasRow ? [new SpellTargetEntry(SpellTargetKind.Creature, 1)] : [], false));
         Assert.That(await new SpellTargetCheck(database, spells, [targets]).NotesOfAuras([Periodic]), Has.Count.EqualTo(notes));
     }
+
+    [TestCase("Glaive (5) looks for its targets by their entry", true)]
+    [TestCase("Shot (6) looks for its targets by their entry", false)]
+    public void NobodyHasToCheckWhatWasLookedUp(string lookedUp, bool expected) =>
+        Assert.That(SpellTargetCheck.IsAnswered(SpellTargetCheck.AskForConditions("Glaive (5)", "whom it hits"), [lookedUp], ["Glaive (5)"]), Is.EqualTo(expected));
 }

@@ -172,6 +172,14 @@ public sealed class AmbientObservation
     /// <summary>The casts which had a place and no target, only the first ones.</summary>
     internal List<AimedCast> Aimed { get; } = new();
     internal const int MaxAimed = 200;
+    /// <summary>So far away from the caster they landed.</summary>
+    public List<float> AimedYards { get; } = new();
+    private const float FarYards = 10;
+    private const int EnoughFar = 3;
+    /// <summary>It is thrown at places far away. null = not each time, or not known.</summary>
+    public TimeRange? ThrownYards => AimedYards.Count >= EnoughFar && AimedYards.Min() >= FarYards ? new TimeRange((int)AimedYards.Min(), (int)AimedYards.Max()) : null;
+    /// <summary>At whom these casts were thrown, null = not known.</summary>
+    internal ScatteredAim? Scattered { get; set; }
     /// <summary>How many came in the moment in which a spell of a player hit the creature.</summary>
     public int AtHitsOfPlayers { get; set; }
     /// <summary>How many of them came with each spell.</summary>

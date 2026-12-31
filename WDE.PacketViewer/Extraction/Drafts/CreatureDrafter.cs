@@ -193,6 +193,7 @@ public class CreatureDrafter
         if (!ignoreExisting && others.Scripts.Cast(newSpells, candidates.SelectMany(c => c.SniffGuids).Distinct().Count()) && OnlyAddsCasts(existing, final, corrects))
             return null;
         var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
+        List<string> castNames = [.. final.AllCasts.Select(spells.Named)];
         var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !existing.IsEmpty);
         var swapped = ignoreExisting ? null
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
@@ -203,7 +204,7 @@ public class CreatureDrafter
         var beside = ignoreExisting || others.Text is not { } text ? null : others.Scripts.Casts.Count > 0 ? DraftQuestion.Of(text) : text;
         string?[] first = [ofLines, beside, saidTwice, swapped, serverScript];
         List<string> notes = [.. first.OfType<string>(), .. planNotes, .. native.Notes, .. targetNotes,
-            .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses).Distinct()];
+            .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses && !SpellTargetCheck.IsAnswered(n, targetNotes, castNames)).Distinct()];
         var verification = checker.Verify(entry, final);
         IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
         return new CreatureDraft

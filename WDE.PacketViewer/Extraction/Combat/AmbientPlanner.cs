@@ -435,8 +435,8 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{namer.NameOf(key, seen)} always comes in the same moment as {(partner.Kind == AmbientKind.Spell ? spells.Named(partner.Spell) : partner.Kind == AmbientKind.Emotes ? "the emotes" : "the lines")}: one event does both");
         }
         // (a random one of several spells is cast by a list)
-        var takesAny = key.Kind == AmbientKind.Spell && choice == null && seen.TakesAnyTarget(unit => creatures.Any(c => c.GuidString == unit && c.Moves == 0));
-        if (takesAny)
+        var takesAny = key.Kind == AmbientKind.Spell && choice == null && (seen.Scattered?.IsAnyOfSeveral ?? seen.TakesAnyTarget(unit => creatures.Any(c => c.GuidString == unit && c.Moves == 0)));
+        if (takesAny && seen.Scattered == null)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: the same creature cast it on one {CreatureNamed(seen.MostFrequentTarget!.Value)} and then on another, though it stood: a random one of them and not the closest");
         var emotes = seen.FindOneGesture() is { } gesture ? gesture.EmotesOfOthers : seen.Emotes;
         plan.Actions.Add(new AmbientAction
@@ -444,7 +444,8 @@ internal sealed class AmbientPlanner
             Together = together, TakesAnyTarget = takesAny,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
             Emotes = MostFrequent(emotes), EmoteTimes = emotes, Sound = seen.Sound,
-            TargetEntry = key.Kind == AmbientKind.Spell ? AimOf(key.Spell, seen) : seen.MostFrequentTarget, TargetYards = seen.TargetYards, NeedsTarget = key.Kind == AmbientKind.Spell && spells.NeedsTarget(key.Spell), RepeatMin = min, RepeatMax = max,
+            TargetEntry = key.Kind == AmbientKind.Spell ? AimOf(key.Spell, seen) : seen.MostFrequentTarget, TargetYards = seen.Scattered?.Yards.Max ?? seen.TargetYards,
+            NeedsTarget = key.Kind == AmbientKind.Spell && (seen.Scattered != null || spells.NeedsTarget(key.Spell)), RepeatMin = min, RepeatMax = max,
             OrElse = choice == null ? [] : [.. choice.Spells.Skip(1).Select(s => new AmbientSpell(s, TargetOf(s), spells.NeedsTarget(s)) { TargetYards = YardsOf(s) })],
             // (when it is later than the pauses, something else held it up)
             First = seen.FirstAfterSpawn is { } first && first.Max <= max ? Rounded(first) : null,
@@ -461,12 +462,12 @@ internal sealed class AmbientPlanner
         TellWho(key, seen, key.Kind == AmbientKind.Spell && spells.IsAroundCaster(key.Spell));
     }
 
-    private float? YardsOf(uint spell) => isDrafted[AmbientKey.Of(spell)].TargetYards;
+    private float? YardsOf(uint spell) => isDrafted[AmbientKey.Of(spell)] is var seen && seen.Scattered is { } scattered ? scattered.Yards.Max : seen.TargetYards;
 
     private uint? TargetOf(uint spell) => AimOf(spell, isDrafted[AmbientKey.Of(spell)]);
 
     /// <summary>A creature which the script names, but none is near, prevents the cast. So it is only named when the spell does not find it.</summary>
-    private uint? AimOf(uint spell, AmbientObservation seen) => spells.IsAroundCaster(spell) ? null : seen.MostFrequentTarget;
+    private uint? AimOf(uint spell, AmbientObservation seen) => spells.IsAroundCaster(spell) ? null : seen.Scattered?.Target ?? seen.MostFrequentTarget;
 
     /// <summary>The most frequent line, with the others.</summary>
     private SceneStep LineOf(AmbientObservation seen) => SceneStep.Saying(record.Entry, seen.Lines.Values.OrderByDescending(l => l.Count).Select(l => l.First));
@@ -494,7 +495,13 @@ internal sealed class AmbientPlanner
         if (seen.UnitsWithOwnLines() is { Count: > 0 } different)
             plan.Notes.Add($"{what}: the creatures {string.Join(", ", different.Take(MaxTargetsTold))} have no line in common, " +
                            "with the draft each of them says all. Give each spawn a script with its own lines, or keep them apart with a condition");
-        if (target == null && SeenAim.Of(seen.Aimed, creatures) is { } aim)
+        if (seen.Scattered is { } scattered)
+        {
+            plan.Notes.Add(scattered.Describe(what, CreatureNamed(scattered.Target)));
+            if (SeenAim.Of(seen.Aimed, creatures) is { InFront: >= MostlyInFront and var inFront })
+                plan.Notes.Add($"{what}: {inFront} % of the casts went to the front. When such creatures stand behind the caster as well, the draft hits them, too: give the spawns scripts with a target of their own then");
+        }
+        else if (target == null && SeenAim.Of(seen.Aimed, creatures) is { } aim)
             plan.Notes.Add(DraftQuestion.Of(aim.Describe(what)));
         else if (seen.TargetEntries.Count > 1)
         {
@@ -502,6 +509,9 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{what}: {(findsTarget ? "the spell finds its targets, in the sniff they" : $"the draft casts it on {target?.ToString() ?? "itself"}, but the targets")} were {string.Join(", ", targets)}");
         }
     }
+
+    /// <summary>In percent of the casts.</summary>
+    private const int MostlyInFront = 80;
 
     private string CreatureNamed(uint entry) => $"{entry} {database.GetCachedCreatureTemplate(entry)?.Name}";
 

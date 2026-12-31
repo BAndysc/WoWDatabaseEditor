@@ -689,6 +689,20 @@ public class CreatureVerifierTests
         Assert.That(CreatureVerifier.Verify(script, fights, record, spells, emotes).Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    [TestCase(null, VerificationResult.Differs)]
+    [TestCase(9u, VerificationResult.Confirmed, Description = "whom it hit there only stood in the way")]
+    public void WhatLandsFarAwayIsNotCastOnItself(uint? target, VerificationResult expected)
+    {
+        var seen = new AmbientObservation { Count = 4, OnSelf = 4, AimedYards = { 80, 100, 162, 90 }, TargetEntries = { [10] = 1 } };
+        seen.Intervals.AddRange([5000, 6000, 5500]);
+        var record = new AmbientRecord { Entry = Entry, Actions = { [AmbientKey.Of(Bolt)] = seen } };
+        spells.Exists(Bolt).Returns(true);
+        spells.GetSpellEffectsCount(Bolt).Returns(1);
+        spells.GetSpellEffectTargetType(Bolt, 0).Returns((SpellTarget.DestDest, SpellTarget.DestDestRandom));
+        script.Ambient.Add(new ScriptedAmbient(new ScriptPlace(ScriptPart.Event, 0), new AmbientAction { Kind = AmbientKind.Spell, Spell = Bolt, TargetEntry = target, RepeatMin = 5000, RepeatMax = 6000 }, true) { KnowsTarget = true });
+        Assert.That(CreatureVerifier.Verify(script, fights, record, spells, emotes).Checks.Single().Result, Is.EqualTo(expected));
+    }
+
     [TestCase(70000, VerificationResult.CantTell, Description = "one fight tells too little, but it is told")]
     [TestCase(21000, VerificationResult.Plausible)]
     public void OneMuchLaterCastIsNotConfirmed(int first, VerificationResult expected)

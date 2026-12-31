@@ -99,6 +99,16 @@ public sealed class AmbientRecord
     public EmoteAnswer? EmotesOfHits { get; internal set; }
     /// <summary>null = no spell makes them speak</summary>
     public HitLines? LinesOfHits { get; internal set; }
+    /// <summary>Finds at whom the spells are thrown whose packets have only a place.</summary>
+    /// <param name="all">the creatures of the sniffs</param>
+    /// <param name="spells">of the client</param>
+    internal void FindScattered(IReadOnlyList<SniffedObject> all, IDbcSpellService spells)
+    {
+        foreach (var (key, seen) in Actions)
+            if (key.Kind == AmbientKind.Spell && seen.Aimed.Count >= ScatteredAim.MinCasts && spells.NeedsPlace(key.Spell))
+                seen.Scattered = ScatteredAim.Find(seen.Aimed, all);
+    }
+
     /// <summary>The spells which end the creature when they hit it.</summary>
     public IReadOnlyList<HitEnd> EndsOfHits { get; internal set; } = [];
     internal SpellReactions Hits { get; } = new();

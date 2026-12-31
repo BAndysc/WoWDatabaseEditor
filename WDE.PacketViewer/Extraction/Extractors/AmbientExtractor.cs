@@ -127,7 +127,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
         if (actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).ToHashSet() is { Count: > 0 } casts && SynchronousGesture.FindCasts(context.Casts, entry, casts) is { } duet)
             notes.Insert(0, DraftQuestion.Of(duet.DescribeCasts(duet.Partner == entry ? "Another one of the entry" : $"{database.GetCachedCreatureTemplate(duet.Partner)?.Name ?? "Another creature"} ({duet.Partner})")));
         foreach (var spell in actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell).Distinct().Where(spells.NeedsConditions))
-            notes.Add($"{spells.Named(spell)}: conditions of the database choose whom it hits or where it goes, check that they are there. Without them it takes anything which is near, or fails");
+            notes.Add($"{SpellTargetCheck.AskForConditions(spells.Named(spell), "whom it hits or where it goes")}. Without them it takes anything which is near, or fails");
         if (CoverageExtractor.RoundOf(context, context.Creatures.Where(c => c.Entry == entry)) is { } round)
             notes.Insert(0, DraftQuestion.Of(round.Describe()));
         foreach (var (spell, cause) in causes)
@@ -170,6 +170,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
             var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
             record.TakeOutCastsOf(auras, spells);
             await TakeOutChannelsOfSpawns(context, record);
+            record.FindScattered(context.Creatures, spells);
             // (a scene has the lines and all what comes then)
             if (context.HitScenes.Of(entry) != null)
                 record.LinesOfHits = null;

@@ -107,6 +107,19 @@ public class SpellTargetCheck
         return notes;
     }
 
+    /// <param name="spell">the name</param>
+    /// <param name="chosen">what they choose</param>
+    /// <returns>a hint for who can't look into the database</returns>
+    public static string AskForConditions(string spell, string chosen) => $"{spell}{ConditionsChoose}{chosen}, check that they are there";
+    private const string ConditionsChoose = ": conditions of the database choose ";
+
+    /// <summary>What the database has was looked up: nobody has to check it.</summary>
+    /// <param name="note">one of <see cref="AskForConditions"/> or any other</param>
+    /// <param name="lookedUp">of <see cref="NotesOf"/></param>
+    /// <param name="names">of the spells of the script</param>
+    public static bool IsAnswered(string note, IReadOnlyList<string> lookedUp, IEnumerable<string> names) =>
+        names.Any(name => note.StartsWith(name + ConditionsChoose, StringComparison.Ordinal) && lookedUp.Any(n => n.Contains(name, StringComparison.Ordinal)));
+
     /// <summary>What the server does without the rows.</summary>
     public static string EffectOf(SpellTargetSearch search) => search.IsNearby ? "on the server it takes the closest one of all around, or nothing" : "on the server it hits everything around, or nothing";
 

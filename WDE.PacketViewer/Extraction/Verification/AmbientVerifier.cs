@@ -224,7 +224,12 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
 
     private string? WrongTarget(AmbientAction action, AmbientObservation seen)
     {
-        if (action.Kind != AmbientKind.Spell || seen.TargetEntries.Count == 0)
+        if (action.Kind != AmbientKind.Spell)
+            return null;
+        // (whom it hits there only stood in the way)
+        if (seen.ThrownYards is { } yards && spells.NeedsPlace(action.Spell))
+            return action.TargetEntry == null ? $"The script casts it on itself, but it landed {yards.Min} - {yards.Max} yd away from the creature" : null;
+        if (seen.TargetEntries.Count == 0)
             return null;
         var others = $"it was cast on {string.Join(", ", seen.TargetEntries.OrderByDescending(t => t.Value).Take(ShownTexts).Select(t => t.Key))}";
         if (action.TargetEntry is { } target)
