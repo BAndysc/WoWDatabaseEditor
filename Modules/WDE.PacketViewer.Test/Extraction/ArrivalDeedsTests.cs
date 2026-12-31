@@ -14,7 +14,7 @@ public class ArrivalDeedsTests
     private static SniffEvent Of(long time, SniffEventType type) => new() { Packet = (int)time, TimeMs = time, Type = type, Guid = "a" };
 
     /// <summary>It goes from place to place, and sleeps at each third one.</summary>
-    private static List<SniffEvent> Worker(int rounds, int stayMs = 25_000, int everyMs = 0)
+    private static List<SniffEvent> Worker(int rounds, int stayMs = 25_000, int everyMs = 0, uint? emote = null, int afterMs = WalkMs)
     {
         List<SniffEvent> events = [Of(0, SniffEventType.InRange)];
         for (int i = 0; i < rounds * 3; ++i)
@@ -22,7 +22,7 @@ public class ArrivalDeedsTests
             long start = 1000 + i * (WalkMs + stayMs);
             events.Add(new SniffEvent { Packet = (int)start, TimeMs = start, Type = SniffEventType.Move, Guid = "a", DurationMs = WalkMs });
             if (i % 3 == 0)
-                events.Add(new SniffEvent { Packet = (int)start + 1, TimeMs = start + WalkMs + (everyMs * i % stayMs), Type = SniffEventType.SpellCast, Guid = "a", Spell = Sleep });
+                events.Add(new SniffEvent { Packet = (int)start + 1, TimeMs = start + afterMs + (everyMs * i % stayMs), Type = emote == null ? SniffEventType.SpellCast : SniffEventType.Emote, Guid = "a", Spell = emote == null ? Sleep : null, Emote = (int?)emote });
         }
         events.Add(Of(1000 + rounds * 3 * (WalkMs + stayMs), SniffEventType.OutOfRange));
         return events;
@@ -40,5 +40,12 @@ public class ArrivalDeedsTests
     public void OneCreatureIsNotEnough() => Assert.That(CountOf(Worker(6)), Is.Zero);
 
     [Test]
-    public void WhoHardlyStandsDoesAllAfterAnArrival() => Assert.That(CountOf(Worker(3, 5000), Worker(3, 5000)), Is.Zero);
+    public void WhoHardlyStandsDoesAllGesturesAfterAnArrival() => Assert.That(CountOf(Worker(3, 5000, emote: 5), Worker(3, 5000, emote: 5)), Is.Zero);
+
+    [Test]
+    public void ACastWouldComeOnTheWayAsWell()
+    {
+        Assert.That(CountOf(Worker(3, 5000), Worker(3, 5000)), Is.EqualTo(6));
+        Assert.That(CountOf(Worker(3, 5000), Worker(3, 5000, afterMs: 1500)), Is.Zero, "it casts on its way");
+    }
 }

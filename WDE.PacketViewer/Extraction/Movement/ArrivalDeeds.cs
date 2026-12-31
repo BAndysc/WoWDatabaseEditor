@@ -15,7 +15,7 @@ internal static class ArrivalDeeds
     private const int FewestCreatures = 2;
     /// <summary>In percent: so often it comes soon after the arrival.</summary>
     private const int MostTimes = 80;
-    /// <summary>In percent of the time in which they stand: with more of it a timer meets the arrivals as well.</summary>
+    /// <summary>In percent of the time in which they stand, or for casts also walk: with more of it a timer meets the arrivals as well.</summary>
     private const int MostOfStay = 40;
     private const int SoonMs = 3000;
     /// <summary>The packets come a bit too early.</summary>
@@ -37,17 +37,18 @@ internal static class ArrivalDeeds
     public static IReadOnlyList<SniffPacket> Find(IEnumerable<SeenCreature> creatures)
     {
         var deeds = new List<Deed>();
-        long soon = 0, stay = 0;
+        long soon = 0, stay = 0, walk = 0;
         foreach (var (sniff, creature, events) in creatures)
         {
             // when it came, null = nobody saw it, or it still walks
-            long? came = null;
+            long? came = null, sets = null;
             foreach (var e in events)
             {
                 if (e.Type == SniffEventType.Move)
                 {
                     Leave(e.TimeMs);
                     came = e.DurationMs is { } duration && e.InCombat != true ? e.TimeMs + duration : null;
+                    sets = e.TimeMs;
                 }
                 else if (e.Type is SniffEventType.Spawn or SniffEventType.InRange or SniffEventType.OutOfRange or SniffEventType.Despawn or SniffEventType.Death or SniffEventType.CombatEnter)
                 {
@@ -60,15 +61,19 @@ internal static class ArrivalDeeds
 
             void Leave(long time)
             {
+                if (came is { } arrival && sets is { } start)
+                    walk += Math.Max(Math.Min(time, arrival) - start, 0);
                 if (time - came is not (> 0 and var stood))
                     return;
                 stay += stood;
                 soon += Math.Min(stood, SoonMs);
             }
         }
-        if (stay == 0 || Amounts.IsAtLeast(soon, stay, MostOfStay))
+        // (a creature can keep its gestures for its stops, but the timer of a spell meets it on its way as often as there)
+        var onlyCasts = stay == 0 || Amounts.IsAtLeast(soon, stay, MostOfStay);
+        if (onlyCasts && Amounts.IsAtLeast(soon, stay + walk, MostOfStay))
             return [];
-        return [.. deeds.GroupBy(d => d.Step).Where(IsOfArrival).SelectMany(same => same).Select(d => d.Packet)];
+        return [.. deeds.Where(d => !onlyCasts || d.Step.Kind == SceneStepKind.Cast).GroupBy(d => d.Step).Where(IsOfArrival).SelectMany(same => same).Select(d => d.Packet)];
     }
 
     private static bool IsOfArrival(IEnumerable<Deed> same)
