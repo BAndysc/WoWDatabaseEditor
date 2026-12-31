@@ -116,7 +116,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var (unit, path) = (walker.Unit, walker.Path);
         if (walkTogether.IsFollower(spawn.Guid) || context.OnlyEntry == null && (IsProbablyNoPath(path, spawn) || IsPartOfWandering(path, context.CreatureSpawns[spawn.Entry])))
             return null;
-        if (context.OnlyEntry == null && path.IsRunTo(new Vector3(spawn.X, spawn.Y, spawn.Z)))
+        var home = new Vector3(spawn.X, spawn.Y, spawn.Z);
+        if (context.OnlyEntry == null && path.IsRunTo(home) || path.Shape == PatrolShape.Partial && WayHome.AreAll(context.Sniffs, walker.Units, home))
             return null;
         var existing = (await paths.Of(spawn, walkTogether))?.Points;
         if (existing is { Count: > 1 } && !context.IncludeExisting)
