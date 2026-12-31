@@ -68,6 +68,16 @@ public class AmbientObservationTests
         Assert.That(seen.FindDifferentTimers()?.Slow.Count, Is.EqualTo(areDifferent ? slow : null));
     }
 
+    [TestCase(6000, true, Description = "until the next cast")]
+    [TestCase(2000, false, Description = "something took it away")]
+    public void ACastCanReplaceTheAuraOfTheLastOne(int kept, bool replaces)
+    {
+        var seen = new AmbientObservation();
+        seen.Intervals.AddRange([6000, 6050, 6020]);
+        seen.AuraKept.AddRange([kept, kept + 50]);
+        Assert.That(seen.ReplacesItsAura, Is.EqualTo(replaces));
+    }
+
     [Test]
     public void RandomLinesAreNoScene() => Assert.That(Said("a", "b", "a", "c", "c", "b", "c", "a", "a", "b").IsScene, Is.False);
 

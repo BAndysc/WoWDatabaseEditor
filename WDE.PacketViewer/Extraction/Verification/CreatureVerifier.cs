@@ -75,6 +75,14 @@ public static class CreatureVerifier
 
         var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
         // nothing of a scene: whenever it is gone they do it again
+        foreach (var again in others.ToList())
+            if (spells.IsOnlyEndlessAura(again.Spell) && comparison.Ambient?.Actions.GetValueOrDefault(AmbientKey.Of(again.Spell)) is { ReplacesItsAura: true, Intervals: { Count: >= EnoughRenewals } pauses } seen
+                && AmbientPlanner.TimerOf(pauses) is var timer && timer.Max <= timer.Min * AmbientObservation.MaxSpread)
+            {
+                comparison.AddNote($"Casts {spells.Named(again.Spell)} on itself every {timer}, {seen.Count} times by {seen.Units.Count.Creatures()} (packet {again.Packets[0]}), though the aura never ends: " +
+                                   "each cast shows its effect again, so a timer outside of fights does it, and it is no aura of creature_template_addon");
+                others.Remove(again);
+            }
         if (others.Where(c => c.Packets.Count >= EnoughRenewals && spells.IsOnlyEndlessAura(c.Spell) && spells.IsOnCaster(c.Spell)).ToList() is { Count: > 0 } renewed)
         {
             comparison.AddNote($"Casts on itself, and never ends: {string.Join(", ", renewed.Select(c => $"{spells.Named(c.Spell)} {c.Packets.Count} times (packet {c.Packets[0]})"))}. " +

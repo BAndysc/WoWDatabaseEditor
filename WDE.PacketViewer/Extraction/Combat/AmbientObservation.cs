@@ -340,6 +340,10 @@ public sealed class AmbientObservation
 
     /// <summary>How long it kept the aura of each of its casts, when something ended it, in milliseconds.</summary>
     internal List<int> AuraKept { get; } = [];
+    /// <summary>In percent of the pauses between the casts.</summary>
+    private const int UntilNextCast = 95;
+    /// <summary>The aura goes away only when the next cast brings it again.</summary>
+    public bool ReplacesItsAura => AuraKept.Count == 0 || Intervals.Count > 0 && Amounts.IsAtLeast(CombatTimes.Median(AuraKept), CombatTimes.Median(Intervals), UntilNextCast);
     private const int EnoughEnds = 2;
     /// <summary>In percent of the casts. (the last one can still go on)</summary>
     private const int MostEnd = 60;
