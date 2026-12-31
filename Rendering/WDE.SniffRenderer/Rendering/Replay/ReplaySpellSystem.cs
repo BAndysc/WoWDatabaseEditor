@@ -67,6 +67,8 @@ public sealed class ReplaySpellSystem : IDisposable
     private readonly M2EffectsManager effects;
     private readonly Entity[] areaEntities;
     private readonly AnimKitStore animKits;
+    private readonly ReplayCastFilter filter;
+    private bool classSpellsShown;
     // casts are taken in time order while the replay plays forward
     private readonly List<CastInProgress> castsInProgress = new();
     private int nextCast;
@@ -76,9 +78,11 @@ public sealed class ReplaySpellSystem : IDisposable
     private int nextVisual;
     private int updates;
 
-    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext)
+    public ReplaySpellSystem(ReplayScene scene, IGameContext gameContext, ReplayCastFilter filter)
     {
         this.scene = scene;
+        this.filter = filter;
+        classSpellsShown = filter.ShowClassSpells;
         animKits = gameContext.DbcManager.AnimKitStore;
         visuals = gameContext.SpellVisualManager;
         areas = gameContext.SpellAreas;
@@ -119,6 +123,11 @@ public sealed class ReplaySpellSystem : IDisposable
 
     public void Update(in ReplayClock clock, bool isOnMap)
     {
+        if (classSpellsShown != filter.ShowClassSpells)
+        {
+            classSpellsShown = filter.ShowClassSpells;
+            Restart(clock.Time);
+        }
         updates++;
         foreach (var index in scene.Units)
             UpdateAuras(index, clock.Time);
@@ -274,7 +283,7 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             if (link.From > time)
                 break; // they are in the order of their start
-            if (!link.IsOnAt(time) || !chainsDrawn.Add((link.Caster, link.Owner, link.Spell)))
+            if (!link.IsOnAt(time) || filter.Hides(link.Caster, link.Spell) || !chainsDrawn.Add((link.Caster, link.Owner, link.Spell)))
                 continue;
             if (scene.GetShownUnit(link.Caster) is { } from && scene.GetShownUnit(link.Owner) is { } to)
                 DrawChain(kit, visual, from, to, time);
@@ -283,7 +292,7 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             if (channel.From > time)
                 break; // these are too
-            if (!channel.IsOnAt(time) || scene.GetShownUnit(channel.Caster) is not { } from)
+            if (!channel.IsOnAt(time) || filter.Hides(channel.Caster, channel.Spell) || scene.GetShownUnit(channel.Caster) is not { } from)
                 continue;
             foreach (var target in channel.Targets)
             {
@@ -295,7 +304,7 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             if (cast.StartTime > time)
                 break;
-            if (cast.GoTime > time)
+            if (cast.GoTime > time || filter.Hides(cast.Caster, cast.Spell))
                 continue;
             if (shown == ChainTime.Cast)
             {
@@ -346,7 +355,7 @@ public sealed class ReplaySpellSystem : IDisposable
         {
             if (data.TryGetKit(visual.PrecastKit, out var kit) && visuals.GetLastingAnimation(kit) is >= 0 and var ofKit)
                 animation = ofKit;
-            if (scene.GetShownUnit(caster) is { } unit)
+            if (!filter.Hides(cast.Caster, cast.Spell) && scene.GetShownUnit(caster) is { } unit)
                 group = visuals.PlayKit(visual.PrecastKit, unit, true);
         }
         castsInProgress.Add(new CastInProgress(cast, caster, animation, group));
@@ -359,10 +368,14 @@ public sealed class ReplaySpellSystem : IDisposable
         if (visuals.Data is not { } data || !data.TryGetSpell(cast.Spell, out var visual, out var missileSpeed))
             return;
         var caster = scene.GetShownUnit(cast.Caster);
+        bool isHidden = filter.Hides(cast.Caster, cast.Spell);
         if (caster != null)
         {
-            visuals.PlayKit(visual.CastKit, caster, false);
-            visuals.PlayKit(visual.CasterImpactKit, caster, false);
+            if (!isHidden)
+            {
+                visuals.PlayKit(visual.CastKit, caster, false);
+                visuals.PlayKit(visual.CasterImpactKit, caster, false);
+            }
             if (data.TryGetKit(visual.CastKit, out var castKit))
             {
                 if (castKit.Animation > 0)
@@ -372,6 +385,8 @@ public sealed class ReplaySpellSystem : IDisposable
             }
         }
 
+        if (isHidden)
+            return; // only the caster moves
         var mainTarget = !cast.Target.IsEmpty() ? cast.Target : cast.HitTargets.Length > 0 ? cast.HitTargets[0] : default;
         if (caster != null && visual.MissileModel != 0 && (missileSpeed > 0 || cast.MissileTravelTime != 0) && mainTarget != cast.Caster)
         {
@@ -449,7 +464,7 @@ public sealed class ReplaySpellSystem : IDisposable
         }
         for (int i = 0; i < auras.Count; ++i)
         {
-            if (HasVisual(in shown, auras[i]) || !data.TryGetSpell(auras[i], out var visual, out _) || visual.StateKit == 0)
+            if (HasVisual(in shown, auras[i]) || !data.TryGetSpell(auras[i], out var visual, out _) || visual.StateKit == 0 || filter.HidesAura(scene.GetGuid(index), auras[i]))
                 continue;
             int group = shown.VisualsCount < ReplayAuras.MaxVisuals ? visuals.PlayKit(visual.StateKit, unit, true) : 0;
             if (group == 0)
@@ -482,7 +497,7 @@ public sealed class ReplaySpellSystem : IDisposable
             if (shown.ChannelSpell != 0)
                 scene.Get<ReplayAnimation>(index).Cast = -1;
             shown.ChannelSpell = spell;
-            shown.ChannelGroup = spell != 0 && data.TryGetSpell(spell, out var visual, out _)
+            shown.ChannelGroup = spell != 0 && !filter.Hides(scene.GetGuid(index), spell) && data.TryGetSpell(spell, out var visual, out _)
                 ? visuals.PlayKit(visual.ChannelKit, scene.GetUnit(index), true)
                 : 0;
         }
@@ -524,7 +539,7 @@ public sealed class ReplaySpellSystem : IDisposable
         for (int i = 0; i < areaEntities.Length; ++i)
         {
             var area = scene.Replay.SpellAreas[i];
-            bool exists = visible && area.ExistsAt(time);
+            bool exists = visible && area.ExistsAt(time) && !filter.HidesArea(area.Spell);
             if (exists == (areaEntities[i] != Entity.Empty))
                 continue;
             if (exists)

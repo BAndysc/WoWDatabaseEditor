@@ -27,6 +27,7 @@ public sealed class SniffReplayControlRequest
     public DatabaseSpawnsShown? DatabaseSpawns { get; init; }
     public bool? VisibilityRing { get; init; }
     public bool? FightTexts { get; init; }
+    public bool? ClassSpells { get; init; }
     public FilterChange? ChangeFilter { get; init; }
     public bool PlayFiltered { get; init; }
     public int Nearby { get; init; }
@@ -140,6 +141,9 @@ public sealed class SniffReplayControlInput
     [Description("false = nothing is written above the units of a fight (the health of the hurt, the spell which is cast, the hits which are taken), e.g. for a clean screenshot; true = it is written again")]
     public bool? FightTexts { get; init; }
 
+    [Description("false = the spells of classes which players and their pets cast (attacks, heals, talents) are hidden, what items and quests cast stays; true = they are shown again")]
+    public bool? ClassSpells { get; init; }
+
     [Description("Changes the filter of the sniff with the selected object (selectEntry / selectGuid can be in the same call): only_this, only_entry (all with its entry), add_this, add_entry (besides what the filter shows), hide_this, hide_entry. The replay goes on as it is until playFiltered")]
     public FilterChange? ChangeFilter { get; init; }
 
@@ -242,6 +246,7 @@ public class SniffReplayControlTool : McpTool<SniffReplayControlInput, SniffRepl
             DatabaseSpawns = input.DatabaseSpawns,
             VisibilityRing = input.VisibilityRing,
             FightTexts = input.FightTexts,
+            ClassSpells = input.ClassSpells,
             ChangeFilter = input.ChangeFilter,
             PlayFiltered = input.PlayFiltered,
             Nearby = input.Nearby

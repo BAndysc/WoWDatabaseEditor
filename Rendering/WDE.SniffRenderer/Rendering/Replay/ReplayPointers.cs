@@ -54,6 +54,7 @@ public sealed class ReplayPointers
 
     private readonly ReplayScene scene;
     private readonly ReplayNames names;
+    private readonly ReplayCastFilter filter;
     private readonly IGameContext gameContext;
     private readonly ISpellService spells;
     private readonly Dictionary<uint, SpellSide> sides = new();
@@ -66,8 +67,9 @@ public sealed class ReplayPointers
     /// <summary>A ring around whom the player has selected in the game, a line to whom the selected one has</summary>
     public bool ShowSelections = true;
 
-    public ReplayPointers(ReplayScene scene, ReplayNames names, IGameContext gameContext, ISpellService spells)
+    public ReplayPointers(ReplayScene scene, ReplayNames names, IGameContext gameContext, ISpellService spells, ReplayCastFilter filter)
     {
+        this.filter = filter;
         this.scene = scene;
         this.names = names;
         this.gameContext = gameContext;
@@ -124,7 +126,7 @@ public sealed class ReplayPointers
         {
             var cast = casts[i];
             bool isCasting = cast.IsCastingAt(time);
-            if (!isCasting && (!cast.Went || time - cast.GoTime >= HitMs))
+            if (!isCasting && (!cast.Went || time - cast.GoTime >= HitMs) || filter.Hides(cast.Caster, cast.Spell))
                 continue;
             if (SpellTargets != SpellTargetsShown.Everybody && !IsWanted(cast.Caster, selected) && !IsWanted(cast.Target, selected))
                 continue;
@@ -165,7 +167,7 @@ public sealed class ReplayPointers
         for (int i = channels.LastUntil(time, static channel => channel.From); i >= 0 && channels[i].From > time - LongestChannel; --i)
         {
             var channel = channels[i];
-            if (!channel.IsOnAt(time) || !TryFind(channel.Caster, time, out var caster))
+            if (!channel.IsOnAt(time) || filter.Hides(channel.Caster, channel.Spell) || !TryFind(channel.Caster, time, out var caster))
                 continue;
             foreach (var guid in channel.Targets)
             {

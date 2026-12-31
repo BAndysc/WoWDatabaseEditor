@@ -53,6 +53,7 @@ public sealed class ReplayStatusSystem
     private readonly IEntityManager entityManager;
     private readonly IUIManager ui;
     private readonly ReplayNames names;
+    private readonly ReplayCastFilter filter;
     // the casts with a cast time of each object, in the order of their start
     private readonly Dictionary<int, List<SniffSpellCast>> casts = new();
     // all the casts of each object which went off, in the order of their going
@@ -68,10 +69,11 @@ public sealed class ReplayStatusSystem
     /// <summary>Off = no names of units which have nothing to draw (triggers): a script can have a crowd of them in one place</summary>
     public bool ShowNamesOfUnseen = true;
 
-    public ReplayStatusSystem(ReplayScene scene, IGameContext gameContext, ReplayNames names)
+    public ReplayStatusSystem(ReplayScene scene, IGameContext gameContext, ReplayNames names, ReplayCastFilter filter)
     {
         this.scene = scene;
         this.names = names;
+        this.filter = filter;
         entityManager = gameContext.EntityManager;
         ui = gameContext.UiManager;
         gameView = gameContext.Engine.GameView;
@@ -212,6 +214,11 @@ public sealed class ReplayStatusSystem
             bool hurt = health > 0 && health < maxHealth;
             var cast = ShowCasts ? GetCastAt(index, time) : null;
             uint channel = ShowCasts && cast == null ? obj.ChannelSpell.GetValueAt(time) : 0;
+            var guid = scene.GetGuid(index);
+            if (cast != null && filter.Hides(guid, cast.Spell))
+                cast = null;
+            if (channel != 0 && filter.Hides(guid, channel))
+                channel = 0;
             int lastHit = ShowHits && obj.HitsTaken.Count > 0 ? obj.HitsTaken.GetIndexAt(time) : -1;
             if (lastHit >= 0 && time - obj.HitsTaken.GetEntry(lastHit).Time >= HitTextMs)
                 lastHit = -1;
@@ -280,6 +287,8 @@ public sealed class ReplayStatusSystem
                 long age = time - wentOff![i].GoTime;
                 if (age >= CastTextMs)
                     break;
+                if (filter.Hides(guid, wentOff[i].Spell))
+                    continue;
                 // the parts of one spell go off at once and have its name
                 if (newer >= 0 && wentOff[newer].GoTime - wentOff[i].GoTime <= SameCastMs && GetSpellName(wentOff[newer].Spell) == GetSpellName(wentOff[i].Spell))
                     continue;

@@ -38,6 +38,7 @@ public sealed class ReplayWindow
     public ReplayActionBar? ActionBar { get; set; }
     public ReplayUnitFrames? UnitFrames { get; set; }
     public ReplayPointers? Pointers { get; set; }
+    public ReplayCastFilter? CastFilter { get; set; }
     private static ReadOnlySpan<byte> SpellTargetsNames => "Nobody\0Player and selected\0Everybody\0"u8;
     private readonly ReplayDatabaseSpawns databaseSpawns;
     // in the order of DatabaseSpawnsShown
@@ -229,6 +230,13 @@ public sealed class ReplayWindow
         {
             ImGui.Checkbox("Health above those who are hurt"u8, ref status.ShowHealth);
             ImGui.Checkbox("Spells above those who cast them"u8, ref status.ShowCasts);
+            if (CastFilter != null)
+            {
+                // a paused replay shows the change at once, too
+                clock.Refresh |= ImGui.Checkbox("Class spells of players"u8, ref CastFilter.ShowClassSpells);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Attacks, heals, talents and forms of players and their pets: effects, names and lines to the targets.\nSpells of items, quests, races and professions are always shown"u8);
+            }
             ImGui.Checkbox("Hits above those who take them"u8, ref status.ShowHits);
             if (QuestMarks != null)
             {

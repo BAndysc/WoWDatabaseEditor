@@ -62,6 +62,7 @@ public class SniffGameModule : IGameModule
     private ReplaySpellIcons spellIcons = null!;
     private ReplayUnitFrames unitFrames = null!;
     private ReplayPointers pointers = null!;
+    private ReplayCastFilter castFilter = null!;
     private ReplayDatabaseSpawns databaseSpawns = null!;
     private readonly ISpawnsContainer spawnsContainer;
     private readonly ReplacedSpawns replacedSpawns;
@@ -138,10 +139,11 @@ public class SniffGameModule : IGameModule
         var journal = new ReplayJournal(scene.Replay, names);
         chat = new ReplayChatWindow(journal, sniffDocument.HasPacketDocument, sniffDocument.SniffName, windowPlaces, windowNumber);
         speech = new ReplaySpeechSystem(scene, journal);
-        spells = new ReplaySpellSystem(scene, gameContext);
-        status = new ReplayStatusSystem(scene, gameContext, names);
+        castFilter = new ReplayCastFilter(scene.Replay, clientSpells);
+        spells = new ReplaySpellSystem(scene, gameContext, castFilter);
+        status = new ReplayStatusSystem(scene, gameContext, names, castFilter);
         questMessages = new ReplayQuestMessages(scene, names, gameContext.Engine.GameView);
-        pointers = new ReplayPointers(scene, names, gameContext, spellService);
+        pointers = new ReplayPointers(scene, names, gameContext, spellService, castFilter);
         spellIcons = new ReplaySpellIcons(gameContext, spellButtons);
         actionBar = new ReplayActionBar(scene, names, gameContext, spellButtons, spellIcons);
         unitFrames = new ReplayUnitFrames(scene, names, status, spellIcons, clientSpells, gameContext, windowNumber);
@@ -161,6 +163,7 @@ public class SniffGameModule : IGameModule
         window.ActionBar = actionBar;
         window.UnitFrames = unitFrames;
         window.Pointers = pointers;
+        window.CastFilter = castFilter;
         mapDots = new ReplayMapDots(scene, names, camera, selection);
         worldMapLayers.Add(mapDots);
         mcpBroker.Opened(this, sniffDocument.SniffName);
@@ -375,6 +378,11 @@ public class SniffGameModule : IGameModule
                 visibilityRing.Enabled = showVisibilityRing;
             if (request.DatabaseSpawns is { } showDatabaseSpawns)
                 databaseSpawns.Shown = showDatabaseSpawns;
+            if (request.ClassSpells is { } classSpells)
+            {
+                castFilter.ShowClassSpells = classSpells;
+                clock.Refresh = true;
+            }
             if (request.FightTexts is { } fightTexts)
                 status.ShowHealth = status.ShowCasts = status.ShowHits = fightTexts;
 
