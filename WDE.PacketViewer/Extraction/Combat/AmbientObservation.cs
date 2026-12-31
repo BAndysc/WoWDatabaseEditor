@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -342,6 +344,9 @@ public sealed class AmbientObservation
     internal List<int> AuraKept { get; } = [];
     /// <summary>In percent of the pauses between the casts.</summary>
     private const int UntilNextCast = 95;
+    /// <summary>It has the aura all the time: no timer of a script casts it.</summary>
+    public bool OnlyRenewsItsAura(IDbcSpellService spells, uint spell) => OnSelf == Count && Intervals.Count > 0 && AuraEnds == null && spells.IsOnlyEndlessAura(spell);
+
     /// <summary>The aura goes away only when the next cast brings it again.</summary>
     public bool ReplacesItsAura => AuraKept.Count == 0 || Intervals.Count > 0 && Amounts.IsAtLeast(CombatTimes.Median(AuraKept), CombatTimes.Median(Intervals), UntilNextCast);
     private const int EnoughEnds = 2;

@@ -292,7 +292,7 @@ internal sealed class AmbientPlanner
     {
         if (record.OnceAfterSpawn(key, seen, spells) != null)
             return null;
-        if (key.Kind == AmbientKind.Spell && seen.OnSelf == seen.Count && seen.Intervals.Count > 0 && seen.AuraEnds == null && spells.IsOnlyEndlessAura(key.Spell))
+        if (key.Kind == AmbientKind.Spell && seen.OnlyRenewsItsAura(spells, key.Spell))
             return seen.AuraKept.Count > 1
                 ? $"It casts it on itself again and again after something took the aura away ({seen.AuraKept.Count} times): a step of what it does then, and no timer. See sniff_events for the whole order"
                 : $"It casts it on itself again, {seen.Count} times with pauses of {TimeRange.Of(seen.Intervals)}, but the aura has no end: the server only renews it. " +

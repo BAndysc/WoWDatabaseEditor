@@ -289,6 +289,12 @@ internal sealed class AmbientVerifier(CreatureComparison comparison)
                                    "the event of that one casts both now and then, so it needs no timer of its own");
                 continue;
             }
+            if (key.Kind == AmbientKind.Spell && !isBuff && once == null && seen.OnlyRenewsItsAura(spells, key.Spell))
+            {
+                comparison.AddNote($"Casts {spells.Named(key.Spell)} on itself again and again ({seen.Count} times, packet {seen.Packets[0]}), but the aura has no end: the server only renews it. " +
+                                   "It belongs to the auras of the creature (creature_template_addon), and no timer casts it");
+                continue;
+            }
             var when = isBuff ? " on itself, a long buff"
                 : once is { } after ? $" once, {after} after its spawn"
                 : seen.AnswersPlayers ? $" when a spell of a player hits it ({spells.Named(seen.HitsOfPlayers.Keys)})" : " again and again";
