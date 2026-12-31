@@ -24,7 +24,8 @@ namespace WoWDatabaseEditorCore.Services.AnalyticsUsage;
 /// events that still couldn't be sent (offline) are persisted and retried on the next run.
 /// Builds without release build data (self-compiled, development) report as debug,
 /// so Aptabase shows them in its Debug view instead of the production statistics.
-/// There is no user nor device identifier, only a random per-run session id.
+/// The events carry a random per-run session id and an anonymous installation identifier, nothing about the user.
+/// On by default, the user can turn it off in the general settings.
 /// </summary>
 [AutoRegister]
 [SingleInstance]
@@ -63,7 +64,7 @@ public class AptabaseAnalyticsService : IAnalyticsService, IDisposable
     private readonly IDisposable flushTimer;
     private HttpClient? client;
 
-    public bool Enabled => configService.Enabled ?? false;
+    public bool Enabled => configService.Enabled;
 
     public AptabaseAnalyticsService(IUserSettings userSettings,
         UsageConfigService configService,

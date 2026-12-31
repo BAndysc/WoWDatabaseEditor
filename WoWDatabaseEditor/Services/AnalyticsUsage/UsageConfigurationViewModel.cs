@@ -20,8 +20,8 @@ public class UsageConfigurationViewModel : ObservableBase, IGeneralSettingsGroup
     {
         this.configService = configService;
         sendUsageStatistics = new BoolGenericSetting("Send anonymous usage statistics",
-            configService.Enabled ?? false,
-            "If enabled, the editor sends anonymous usage statistics: which editors and tools are opened and how much time is spent in them, together with a random installation identifier. No database content, queries, file paths nor any personal data is ever sent.");
+            configService.Enabled,
+            "If enabled, the editor sends anonymous usage statistics: which editors and tools are opened and how much time is spent in them, together with an anonymous installation identifier. No database content, queries, file paths nor any personal data is ever sent.");
         Settings = new List<IGenericSetting>() { sendUsageStatistics };
     }
 

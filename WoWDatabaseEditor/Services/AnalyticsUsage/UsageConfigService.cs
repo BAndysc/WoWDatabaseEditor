@@ -14,10 +14,10 @@ public class UsageConfigService
 
     public event Action? EnabledChanged;
 
-    /// <summary>null means the user was not asked for consent yet</summary>
-    public bool? Enabled
+    /// <summary>On, unless the user turned it off.</summary>
+    public bool Enabled
     {
-        get => config.Enabled;
+        get => config.Enabled ?? true;
         set
         {
             config.Enabled = value;
@@ -56,6 +56,7 @@ public class UsageConfigService
 
     public struct Config : ISettings
     {
+        /// <summary>null = the user never chose</summary>
         public bool? Enabled { get; set; }
         public Guid InstallId { get; set; }
     }
