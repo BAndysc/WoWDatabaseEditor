@@ -8,9 +8,25 @@ namespace WDE.PacketViewer.Extraction;
 /// <summary>Finds creatures which talk with each other by gestures: they stand close together, and never both of them play one at the same time,
 /// except when they nod together. Two timers would not do that.</summary>
 /// <param name="sniffs">all of them</param>
-/// <param name="creatures">in the sniffs</param>
-internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffedObject> creatures)
+/// <param name="creatures">whose partners are looked for</param>
+/// <param name="nameOf">an entry</param>
+internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffedObject> creatures, Func<uint, string?> nameOf)
 {
+    /// <summary>A creature which gestures or speaks.</summary>
+    private readonly record struct Speaker(string Guid, uint Entry, int Map, Vector3 At);
+
+    /// <summary>Of each sniff. (The partner can be of an entry nobody asked for, so it is not among the creatures.)</summary>
+    private readonly List<Speaker>[] speakers = [.. sniffs.Select(SpeakersOf)];
+
+    private static List<Speaker> SpeakersOf(SniffEventCollector sniff)
+    {
+        var found = new List<Speaker>();
+        foreach (var (guid, info) in sniff.Objects)
+            if (info is { IsCreature: true, HomePosition: { } at } && (info.EventCounts.ContainsKey(SniffEventType.Emote) || info.EventCounts.ContainsKey(SniffEventType.Chat)))
+                found.Add(new Speaker(info.Guid, info.Entry, MissingMaps.MapOf(guid, info), new Vector3(at[0], at[1], at[2])));
+        return found;
+    }
+
     private const float TalkYards = 5;
     /// <summary>One lets the other one finish.</summary>
     private const int TurnMs = 1200;
@@ -42,34 +58,32 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
         foreach (var unit in ofEntry[entry])
         {
             var isAnswering = false;
-            foreach (var other in creatures)
-            {
-                if (other == unit || other.IsGameObject || other.Map != unit.Map || other.Position is not { } at || Vector3.Distance(at, unit.Position!.Value) is not (<= TalkYards and var yards))
-                    continue;
-                foreach (var sniff in unit.Sightings.Select(s => s.Sniff).Distinct())
+            foreach (var sniff in unit.Sightings.Select(s => s.Sniff).Distinct())
+                foreach (var other in speakers[sniff])
                 {
-                    if (MeetingsWhenIndependent(EmotesOf(sniff, unit), EmotesOf(sniff, other)) is { } meetings && meetings > bestMeetings)
-                        (best, bestMeetings) = (new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString, TalkRole.TakesTurns), meetings);
-                    if (!isAnswering && other.Entry != entry && AreAnswers(EmotesOf(sniff, unit), DeedsOf(sniff, other)))
+                    if (other.Guid == unit.GuidString || other.Map != unit.Map || Vector3.Distance(other.At, unit.Position!.Value) is not (<= TalkYards and var yards))
+                        continue;
+                    if (MeetingsWhenIndependent(EmotesOf(sniff, unit.GuidString), EmotesOf(sniff, other.Guid)) is { } meetings && meetings > bestMeetings)
+                        (best, bestMeetings) = (new TalkPartner(other.Entry, nameOf(other.Entry), yards, unit.GuidString, other.Guid, TalkRole.TakesTurns), meetings);
+                    if (!isAnswering && other.Entry != entry && AreAnswers(EmotesOf(sniff, unit.GuidString), DeedsOf(sniff, other.Guid)))
                     {
                         isAnswering = true;
-                        answers ??= new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString, TalkRole.Answers);
+                        answers ??= new TalkPartner(other.Entry, nameOf(other.Entry), yards, unit.GuidString, other.Guid, TalkRole.Answers);
                     }
-                    if (answered == null && other.Entry != entry && AreAnswers(EmotesOf(sniff, other), DeedsOf(sniff, unit)))
-                        answered = new TalkPartner(other.Entry, other.Name, yards, unit.GuidString, other.GuidString, TalkRole.IsAnswered);
+                    if (answered == null && other.Entry != entry && AreAnswers(EmotesOf(sniff, other.Guid), DeedsOf(sniff, unit.GuidString)))
+                        answered = new TalkPartner(other.Entry, nameOf(other.Entry), yards, unit.GuidString, other.Guid, TalkRole.IsAnswered);
                 }
-            }
             if (isAnswering)
                 ++answering;
-            if (isAnswering || unit.Sightings.Exists(s => EmotesOf(s.Sniff, unit).Count >= FewestAnswers))
+            if (isAnswering || unit.Sightings.Exists(s => EmotesOf(s.Sniff, unit.GuidString).Count >= FewestAnswers))
                 ++gesturing;
         }
         return answering > 0 && Amounts.IsAtLeast(answering, gesturing, MostAnswer) ? answers : best ?? answered;
     }
 
-    /// <summary>All that it says, with and without words.</summary>
-    private List<long> DeedsOf(int sniff, SniffedObject unit) =>
-        [.. sniffs[sniff].EventsByGuid[unit.GuidString].Where(e => e.Type is SniffEventType.Emote or SniffEventType.Chat && e.InCombat != true).Select(e => e.TimeMs)];
+    /// <summary>All that it says, with and without words. (A line and its gesture are one.)</summary>
+    private List<long> DeedsOf(int sniff, string guid) =>
+        [.. sniffs[sniff].EventsByGuid[guid].Where(e => e.Type is SniffEventType.Emote or SniffEventType.Chat && e.InCombat != true).Select(e => e.TimeMs).Distinct()];
 
     /// <summary>Most of the gestures come exactly as long after something which the other one did as another gesture does.</summary>
     /// <param name="gestures">times in ms, in order</param>
@@ -128,8 +142,8 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
         return true;
     }
 
-    private List<long> EmotesOf(int sniff, SniffedObject unit) =>
-        [.. sniffs[sniff].EventsByGuid[unit.GuidString].Where(e => e.Type == SniffEventType.Emote && e.InCombat != true).Select(e => e.TimeMs)];
+    private List<long> EmotesOf(int sniff, string guid) =>
+        [.. sniffs[sniff].EventsByGuid[guid].Where(e => e.Type == SniffEventType.Emote && e.InCombat != true).Select(e => e.TimeMs)];
 
     /// <param name="first">times of the gestures in ms, in order</param>
     /// <param name="second">the same of the other one</param>

@@ -158,7 +158,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
-        var partners = new TalkPartners(context.Sniffs, context.Creatures);
+        var partners = new TalkPartners(context.Sniffs, context.Creatures, entry => database.GetCachedCreatureTemplate(entry)?.Name);
         var atStops = new PathStopReader(context.Sniffs, spells, context.StopHabitsOf).PacketsOf(context.Creatures);
         var records = observer.Observe(context.Sniffs, context.OnlyEntry, atStops);
         await CoreSpellScripts.TakeOut(records, database);

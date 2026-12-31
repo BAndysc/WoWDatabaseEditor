@@ -100,7 +100,7 @@ public class CoverageExtractor : ISniffCandidateExtractor
             (deeds ??= new SeenDeeds()).Add(e);
         }
 
-        var known = new Knowledge(context, new PathStopReader(context.Sniffs, spells, context.StopHabitsOf), new TalkPartners(context.Sniffs, context.Creatures));
+        var known = new Knowledge(context, new PathStopReader(context.Sniffs, spells, context.StopHabitsOf), new TalkPartners(context.Sniffs, context.Creatures, entry => database.GetCachedCreatureTemplate(entry)?.Name));
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
             // the core resurrects the players
