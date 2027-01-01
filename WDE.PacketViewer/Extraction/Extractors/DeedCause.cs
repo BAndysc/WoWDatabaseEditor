@@ -43,7 +43,7 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
             long? last = null;
             foreach (var e in events)
             {
-                if (e.Entry != entry || !e.IsOfCreature || e.Guid == null || !types.Contains(e.Type) || e.InCombat == true)
+                if (e.Entry != entry || !e.IsOfCreature || e.Guid == null || !types.Contains(e.Type) || e.InCombat == true && e.Type != SniffEventType.EntryChanged)
                     continue;
                 if (last is not { } before || e.TimeMs - before > SameDeedMs)
                 {
@@ -112,8 +112,8 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
         trigger = trigger with { DelayMs = deed.TimeMs - trigger.TimeMs };
         if (trigger is not { Kind: SceneTriggerKind.UseItem, HitsMainActor: true })
             return trigger;
-        // the player only attacks it
-        return StartsFight(events, trigger.TimeMs, deed) ? null : trigger with { Description = $"{(trigger.IsOfVehicle ? "what the player controls" : "the player")} casts {trigger.Id} on it" };
+        // the player only attacks it. (but that alone makes no other creature of it)
+        return deed.Type != SniffEventType.EntryChanged && StartsFight(events, trigger.TimeMs, deed) ? null : trigger with { Description = $"{(trigger.IsOfVehicle ? "what the player controls" : "the player")} casts {trigger.Id} on it" };
     }
 
     private static bool StartsFight(IReadOnlyList<SniffEvent> events, long hitMs, SniffEvent deed)

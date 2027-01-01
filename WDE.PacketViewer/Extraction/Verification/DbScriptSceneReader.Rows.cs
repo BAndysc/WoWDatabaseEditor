@@ -254,6 +254,8 @@ public partial class DbScriptSceneReader
                     return step with { Kind = SceneStepKind.CompleteQuest, Ids = [Id(DbScriptParameters.Quest)] };
                 case DbScriptCommand.Faction:
                     return step with { Kind = SceneStepKind.Faction, Ids = [Id(DbScriptParameters.Faction)] };
+                case DbScriptCommand.UpdateTemplate:
+                    return step with { Kind = SceneStepKind.UpdateTemplate, Ids = [Id(DbScriptParameters.NewCreature)] };
                 case DbScriptCommand.StandState:
                     return step with { Kind = SceneStepKind.StandState, Ids = [Id(DbScriptParameters.StandState)] };
                 case DbScriptCommand.NpcFlags:

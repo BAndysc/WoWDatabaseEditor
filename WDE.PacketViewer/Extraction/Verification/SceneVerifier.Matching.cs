@@ -12,13 +12,13 @@ public sealed partial class SceneVerifier
 
     /// <summary>There is no other one like it: it tells which moment of the script it is.</summary>
     private static bool IsDistinctive(SceneStepKind kind) => kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Summon or SceneStepKind.Jump or SceneStepKind.Teleport
-        or SceneStepKind.Faction or SceneStepKind.Despawn or SceneStepKind.KillCredit or SceneStepKind.CompleteQuest or SceneStepKind.SummonObject;
+        or SceneStepKind.Faction or SceneStepKind.UpdateTemplate or SceneStepKind.Despawn or SceneStepKind.KillCredit or SceneStepKind.CompleteQuest or SceneStepKind.SummonObject;
 
     private static bool IsEmote(SceneStepKind kind) => kind is SceneStepKind.Emote or SceneStepKind.EmoteState;
 
     private static bool IsState(SceneStepKind kind) => kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKitState
         or SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags
-        or SceneStepKind.Faction or SceneStepKind.RemoveAura or SceneStepKind.Equip;
+        or SceneStepKind.Faction or SceneStepKind.UpdateTemplate or SceneStepKind.RemoveAura or SceneStepKind.Equip;
 
     /// <summary>One change in the sniff can be several steps of the script.</summary>
     private static bool IsOfFlags(SceneStepKind kind) => kind is SceneStepKind.AddNpcFlags or SceneStepKind.RemoveNpcFlags or SceneStepKind.AddUnitFlags or SceneStepKind.RemoveUnitFlags;

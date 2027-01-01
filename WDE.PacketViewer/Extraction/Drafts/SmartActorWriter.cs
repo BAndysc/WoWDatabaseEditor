@@ -372,6 +372,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.Faction:
                 Add(SmartActionType.SetFaction, [step.Id]);
                 break;
+            case SceneStepKind.UpdateTemplate:
+                Add(SmartActionType.UpdateTemplate, [step.Id]);
+                break;
             case SceneStepKind.KillCredit:
                 // the editor writes the one who gets it as the source
                 actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = Rewarded });

@@ -137,6 +137,8 @@ public enum SceneStepKind
     RemoveUnitFlags,
     /// <summary>0 = back to its own.</summary>
     Faction,
+    /// <summary>It becomes another creature, with the name, the look, the faction and the flags of that one.</summary>
+    UpdateTemplate,
     /// <summary>The actor summons another one.</summary>
     Summon,
     /// <summary>The player gets the credit for a creature.</summary>

@@ -376,7 +376,7 @@ public class MangosScriptDraftWriterTests
         {
             Step(SceneStepKind.Turn, facing: 1.5f), Step(SceneStepKind.Turn, target: 8), Step(SceneStepKind.Turn, 8, target: 7), Step(SceneStepKind.Turn, 8, target: 9, facing: 2),
             Step(SceneStepKind.Turn, onPlayer: true, facing: 3), Step(SceneStepKind.StandState, id: 8), Step(SceneStepKind.EmoteState, 8, 69), Step(SceneStepKind.RemoveNpcFlags, id: 3),
-            Step(SceneStepKind.Faction, id: 14), Step(SceneStepKind.KillCredit, 8, 77, onPlayer: true),
+            Step(SceneStepKind.Faction, id: 14), Step(SceneStepKind.UpdateTemplate, id: 42034), Step(SceneStepKind.KillCredit, 8, 77, onPlayer: true),
             Step(SceneStepKind.Attack, onPlayer: true)
         };
         var draft = (await Writer(new OpenRelays()).Scene(7, steps, null, null, new List<string>())).Single();
@@ -386,7 +386,7 @@ public class MangosScriptDraftWriterTests
         {
             "3 OriginalSource>OriginalTarget - O=1.5", "36 OriginalSource>Buddy 8", "36 Buddy>OriginalSource 8", "3 Buddy>OriginalTarget 8 O=2",
             "3 OriginalSource>OriginalTarget - O=3", "28 OriginalSource>OriginalTarget - Stand state=8", "1 Buddy>OriginalTarget 8 Emote=69",
-            "29 OriginalSource>OriginalTarget - NPC flags=3,Mode=0", "22 OriginalSource>OriginalTarget - Faction=14",
+            "29 OriginalSource>OriginalTarget - NPC flags=3,Mode=0", "22 OriginalSource>OriginalTarget - Faction=14", "44 OriginalSource>OriginalTarget - New creature=42034",
             "8 Buddy>OriginalTarget 8 Creature=77", "26 OriginalSource>OriginalTarget -"
         }));
     }

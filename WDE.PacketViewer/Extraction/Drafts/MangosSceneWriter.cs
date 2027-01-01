@@ -183,6 +183,9 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             case SceneStepKind.Faction:
                 Add(roles, DbScriptCommand.Faction, [new(DbScriptParameters.Faction, step.Id)]);
                 break;
+            case SceneStepKind.UpdateTemplate:
+                Add(roles, DbScriptCommand.UpdateTemplate, [new(DbScriptParameters.NewCreature, step.Id)]);
+                break;
             case SceneStepKind.KillCredit:
                 if (!hasPlayer)
                     notes.Add($"The credit {step.Id} needs the player as the target of the script: start the relay from what the player does");

@@ -14,4 +14,13 @@ public static class SniffEventSearch
 
     /// <returns>when the packet came, null = it is after the last event</returns>
     public static long? TimeOfPacket(this IReadOnlyList<SniffEvent> events, int packet) => events.FirstOfPacket(packet) is var i && i < events.Count ? events[i].TimeMs : null;
+
+    /// <summary>The creature becomes another one in the packet of the event: the new template brings its look, faction and flags along.</summary>
+    public static bool BecomesAnotherAt(this IReadOnlyList<SniffEvent> events, SniffEvent change)
+    {
+        for (int i = events.FirstOfPacket(change.Packet); i < events.Count && events[i].Packet == change.Packet; ++i)
+            if (events[i].Type == SniffEventType.EntryChanged && events[i].Guid == change.Guid)
+                return true;
+        return false;
+    }
 }

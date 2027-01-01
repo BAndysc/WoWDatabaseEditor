@@ -44,7 +44,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         this.spells = spells;
         this.database = database;
         starts = new SceneStartReader(database, spells);
-        silentAnswers = new SilentAnswerReader(database, spells, questSpells.FirstOrDefault());
+        silentAnswers = new SilentAnswerReader(database, spells, questSpells.FirstOrDefault(), scripts.FirstOrDefault());
         surrenders = new SurrenderReader(database, new CombatObserver(database, spells), scripts.FirstOrDefault());
         departures = new DepartureReader(database, spells);
         hits = new HitSceneReader(database, spells);

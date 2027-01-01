@@ -83,6 +83,7 @@ public static class SceneBuilder
         SniffEventType.UnitFlagsChanged => SceneStepKind.AddUnitFlags,
         SniffEventType.FactionChanged => SceneStepKind.Faction,
         SniffEventType.EquipmentChanged => SceneStepKind.Equip,
+        SniffEventType.EntryChanged => SceneStepKind.UpdateTemplate,
         _ => null
     };
 

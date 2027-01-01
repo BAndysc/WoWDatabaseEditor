@@ -507,6 +507,15 @@ public class SmartScriptDraftWriterTests
     }
 
     [Test]
+    public async Task WhoIsHitBecomesAnotherCreature()
+    {
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 78348, Entry = 1, HitsMainActor = true, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.UpdateTemplate, Entry = 1, Time = 0, Id = 42034 }], null, trigger, new List<string>());
+        var e = Json(drafts.Single()).SelectToken("script.events[0]")!;
+        Assert.That($"{e["id"]} {e["params"]![0]}: {string.Join("; ", e["actions"]!.Select(a => $"{a["id"]} {a["params"]![0]}"))}", Is.EqualTo("8 78348: 36 42034"));
+    }
+
+    [Test]
     public async Task VoiceIsAPartOfTheNewText()
     {
         var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a", Voice = 5, Others = [new SpokenLine("b"), new SpokenLine("c", 3, 6)] };

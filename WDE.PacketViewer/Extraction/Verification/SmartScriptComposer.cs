@@ -128,6 +128,7 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         SmartActionType.Despawn => new SceneDeed(SceneStepKind.Despawn),
         // (another faction can be friendly as well)
         SmartActionType.SetFaction => new SceneDeed(SceneStepKind.Faction),
+        SmartActionType.UpdateTemplate => new SceneDeed(SceneStepKind.UpdateTemplate, action.Params[0]),
         SmartActionType.CombatStop or SmartActionType.AutoAttack when action.Params[0] == 0 => EndOfFight,
         _ => null
     };

@@ -195,6 +195,8 @@ internal sealed class SmartEventReader
         if (action.Id != SmartActionType.CallKilledMonster || e.Actions!.Count > 1)
             creature.EventsWithMore.Add(place.Index);
         creature.Dies |= action.Id == SmartActionType.Die;
+        if (action.Id == SmartActionType.UpdateTemplate)
+            creature.Becomes.Add((uint)action.Params[0]);
         if (action.Id == SmartActionType.Despawn && IsAlways && creature.AwaitedHits.TryGetValue(place.Index, out var hit))
             creature.EndsOfHits.Add(new ScriptedHitEnd(place, hit, listTime.Max + (int)action.Params[0]));
         int? comesAfter = chance != Always || !IsPlain ? null : e.Id switch
@@ -235,6 +237,9 @@ internal sealed class SmartEventReader
                 break;
             case SmartActionType.Die when action.Source.SpeakerOf(0) == 0:
                 creature.Dies = true;
+                break;
+            case SmartActionType.UpdateTemplate when action.Source.SpeakerOf(0) == 0:
+                creature.Becomes.Add((uint)action.Params[0]);
                 break;
         }
     }

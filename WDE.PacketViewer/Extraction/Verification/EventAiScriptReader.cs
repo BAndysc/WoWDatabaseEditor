@@ -252,6 +252,8 @@ public class EventAiScriptReader : ISniffScriptReader
         if (action.Id != EventAiActionType.KillCredit || e.Actions!.Count(a => a.Id != EventAiActionType.None) > 1)
             creature.EventsWithMore.Add(place.Index);
         creature.Dies |= action.Id == EventAiActionType.Die;
+        if (action.Id == EventAiActionType.UpdateTemplate)
+            creature.Becomes.Add((uint)action.Params[0]);
         if (action.Id == EventAiActionType.Despawn && placed.IsPlain && placed.Chance == EventAiEvent.Always && creature.AwaitedHits.TryGetValue(place.Index, out var hit))
             creature.EndsOfHits.Add(new ScriptedHitEnd(place, hit, (int)action.Params[0]));
         int? comesAfter = !placed.IsPlain || placed.Chance != EventAiEvent.Always ? null : e.Id switch

@@ -98,6 +98,19 @@ public class SceneStepReaderTests
             new Dictionary<string, SniffObjectInfo> { ["a"] = info }, 0, 10000, spells, null), Has.Count.EqualTo(steps));
     }
 
+    [Test]
+    public void ANewTemplateBringsItsFactionAndFlags()
+    {
+        SniffEvent[] events =
+        [
+            Change(SniffEventType.UnitFlagsChanged, 1000, 256, 0), Change(SniffEventType.FactionChanged, 1000, 7, 1097), Change(SniffEventType.EntryChanged, 1000, 7, 42034),
+            Change(SniffEventType.FactionChanged, 3000, 1097, 35)
+        ];
+        var read = SceneStepReader.Read(events, new HashSet<string> { "a" }, new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature } },
+            0, 10000, Substitute.For<IDbcSpellService>(), null);
+        Assert.That(read.Select(s => (s.Kind, s.Id)), Is.EqualTo(new[] { (SceneStepKind.UpdateTemplate, 42034u), (SceneStepKind.Faction, 35u) }));
+    }
+
     private static SniffEvent Change(SniffEventType type, int timeMs, uint before, uint after) => new()
     {
         Packet = timeMs, TimeMs = timeMs, Type = type, Guid = "a", Entry = 7, Id = after, OldValue = before, ObjectType = UniversalHighGuid.Creature

@@ -147,6 +147,7 @@ internal sealed class SceneStepReader
         switch (endsAura ? SceneStepKind.RemoveAura : SceneBuilder.KindOf(e))
         {
             case null:
+            case SceneStepKind.Faction or SceneStepKind.AddNpcFlags or SceneStepKind.AddUnitFlags when events.BecomesAnotherAt(e):
             case SceneStepKind.Despawn when LeavesWithVehicle(e):
             case SceneStepKind.Faction when ChangesHands(e):
             case SceneStepKind.Turn when !Turns(e, actor):
@@ -364,7 +365,7 @@ internal sealed class SceneStepReader
         SceneStepKind.Emote or SceneStepKind.Talk => (uint)(e.Emote ?? 0),
         SceneStepKind.Sound => e.Sound ?? 0,
         SceneStepKind.Teleport => (uint)Math.Max(actor?.Map ?? 0, 0),
-        SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState => e.Id ?? 0,
+        SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState or SceneStepKind.UpdateTemplate => e.Id ?? 0,
         // (0 = back to its own: the one at first sight, a later one can be of the scene)
         SceneStepKind.Faction => actor?.Look?.Faction == e.Id ? 0 : e.Id ?? 0,
         _ => 0

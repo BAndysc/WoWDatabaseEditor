@@ -169,6 +169,8 @@ public sealed class ScriptedCreature
     public List<ScriptedOther> Others { get; } = new();
     public List<ScriptedCredit> Credits { get; } = new();
     public List<ScriptedHitEnd> EndsOfHits { get; } = new();
+    /// <summary>The creatures which the script makes of it.</summary>
+    public HashSet<uint> Becomes { get; } = new();
     /// <summary>The spells whose hits its events wait for, by the event.</summary>
     public Dictionary<int, uint> AwaitedHits { get; } = new();
     public Dictionary<int, DeadEventReason> EventsWhichNeverRun { get; } = new();
@@ -245,6 +247,7 @@ public sealed class ScriptedCreature
         foreach (var (index, own) in EventModes)
             part.EventModes[index] = own;
         part.Auras.UnionWith(Auras);
+        part.Becomes.UnionWith(Becomes);
         part.LimitedEvents.UnionWith(LimitedEvents);
         part.ConditionalEvents.UnionWith(ConditionalEvents);
         part.SummonEvents.UnionWith(SummonEvents);

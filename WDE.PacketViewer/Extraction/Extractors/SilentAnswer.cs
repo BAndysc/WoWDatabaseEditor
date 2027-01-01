@@ -7,12 +7,13 @@ using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
 
-/// <summary>A creature casts something right after a deed of the player, and says nothing.</summary>
+/// <summary>A creature casts something right after a deed of the player or becomes another one, and says nothing.</summary>
 /// <param name="Guid">of the creature</param>
 /// <param name="FromPacket">the first thing which it does</param>
 /// <param name="ToPacket">the last one</param>
 /// <param name="Spells">which it casts</param>
-internal readonly record struct SilentAnswer(string Guid, int FromPacket, int ToPacket, IReadOnlyList<uint> Spells)
+/// <param name="Becomes">the entry of the creature which it is from then on, null = it stays the same</param>
+internal readonly record struct SilentAnswer(string Guid, int FromPacket, int ToPacket, IReadOnlyList<uint> Spells, uint? Becomes = null)
 {
     /// <summary>What comes after a longer pause is something else.</summary>
     private const int MaxPause = 3000;
@@ -24,15 +25,18 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
     /// <param name="events">of the sniff, in the order of time</param>
     /// <param name="entry">of the creature</param>
     /// <param name="deed">of the player</param>
-    /// <param name="withinMs">the first cast comes that soon</param>
+    /// <param name="withinMs">the first cast or change comes that soon</param>
     /// <returns>null = it does nothing, or it speaks as well: that is a scene</returns>
     public static SilentAnswer? Find(IReadOnlyList<SniffEvent> events, uint entry, SceneTrigger deed, int withinMs)
     {
         var start = events.FirstAt(deed.TimeMs);
-        var guid = events.Skip(start).TakeWhile(e => e.TimeMs <= deed.TimeMs + withinMs).FirstOrDefault(e => e.Entry == entry && IsCast(e))?.Guid;
+        var guid = events.Skip(start).TakeWhile(e => e.TimeMs <= deed.TimeMs + withinMs).FirstOrDefault(e => e.Entry == entry && IsDeed(e))?.Guid;
         if (guid == null)
             return null;
         var habits = HabitsOf(events, guid, deed.TimeMs);
+        // (it can fight already when it changes, but what it does in the fight after that is no answer)
+        var change = events.Skip(start).TakeWhile(e => e.TimeMs <= deed.TimeMs + withinMs).FirstOrDefault(e => e.Guid == guid && IsChange(e));
+        var fights = false;
         SniffEvent? first = null, last = null, credit = null;
         var spells = new List<uint>();
         for (int i = start; i < events.Count && events[i].TimeMs <= (last?.TimeMs + MaxPause ?? deed.TimeMs + withinMs); ++i)
@@ -42,8 +46,11 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
                 credit ??= e;
             if (e.Guid != guid)
                 continue;
-            if (e.Type is SniffEventType.Chat or SniffEventType.CombatEnter)
+            if (e.Type == SniffEventType.Chat || e.Type == SniffEventType.CombatEnter && change == null)
                 return null;
+            fights |= e.Type == SniffEventType.CombatEnter;
+            if (fights && e.Packet > change!.Packet)
+                break;
             if (!SceneBuilder.IsStep(e) || habits.Contains(ActorHabit.Of(guid, e)))
                 continue;
             first ??= e;
@@ -51,7 +58,7 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
             if (IsCast(e) && !spells.Contains(e.Spell!.Value))
                 spells.Add(e.Spell.Value);
         }
-        return spells.Count == 0 ? null : new SilentAnswer(guid, (credit ?? first)!.Packet, (DespawnAfter(events, guid, last!) ?? last)!.Packet, spells);
+        return spells.Count == 0 && change == null || last == null ? null : new SilentAnswer(guid, (credit ?? first)!.Packet, (DespawnAfter(events, guid, last) ?? last).Packet, spells, change?.Id);
     }
 
     /// <returns>null = it does something else before, or it stays</returns>
@@ -71,6 +78,10 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
                 habits.Add(ActorHabit.Of(guid, events[i]));
         return habits;
     }
+
+    private static bool IsDeed(SniffEvent e) => IsCast(e) || IsChange(e);
+
+    private static bool IsChange(SniffEvent e) => e is { Type: SniffEventType.EntryChanged, Id: > 0 };
 
     private static bool IsCast(SniffEvent e) => e is { Type: SniffEventType.SpellCast, Spell: > 0, IsOfCreature: true };
 }

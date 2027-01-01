@@ -47,6 +47,21 @@ public class SilentAnswerTests
     [Test]
     public void ALateCastIsNoAnswer() => Assert.That(Find(Event(11, 203_000, SniffEventType.SpellCast, Spell)), Is.Null);
 
+    [TestCase(200_100, 200_400, Description = "it attacks after it has changed")]
+    [TestCase(200_400, 200_100, Description = "it attacks, and then it changes")]
+    public void WhoBecomesAnotherCreatureCanFight(long change, long fight)
+    {
+        var changed = Event(change < fight ? 11 : 12, change, SniffEventType.EntryChanged);
+        changed.Id = 42034;
+        SniffEvent[] events = [changed, Event(change < fight ? 12 : 11, fight, SniffEventType.CombatEnter), Event(13, 200_600, SniffEventType.SpellCast, Spell)];
+        var answer = Find([.. events.OrderBy(e => e.Packet)])!.Value;
+        Assert.That((answer.Becomes, answer.Spells.Count), Is.EqualTo((42034u, 0)), "its cast is of the fight");
+        Assert.That((answer.FromPacket, answer.ToPacket), Is.EqualTo((changed.Packet, changed.Packet)));
+    }
+
+    [Test]
+    public void AFightAloneIsNoAnswer() => Assert.That(Find(Event(11, 200_100, SniffEventType.SpellCast, Spell), Event(12, 200_200, SniffEventType.CombatEnter)), Is.Null);
+
     /// <summary>It casts all the time in its fights as well, but at once after its option there is a cast each time.</summary>
     [Test]
     public void TheOwnOptionsCountHoweverOftenItCasts()

@@ -477,7 +477,7 @@ public static class SceneNotes
         select DraftQuestion.Of($"the quest {e.Quest} is complete at {e.TimeMs - startMs} ms (packet {e.Packet}), and no credit of a kill came with it. The draft does not do it: " +
             "when neither an item nor an area of the quest explains it, a step of the scene has to complete the quest, and its template has to allow that");
 
-    /// <summary>The actors which change how they look, e.g. to an invisible trigger: that is no step of a draft.</summary>
+    /// <summary>The actors which change how they look, e.g. to an invisible trigger: that is no step of a draft. Who becomes another creature looks like that one.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="actors">their guids</param>
     /// <param name="fromPacket">the first packet</param>
@@ -485,7 +485,7 @@ public static class SceneNotes
     /// <param name="startMs">when the scene starts</param>
     public static IEnumerable<string> OfLooks(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
         (from e in events
-        where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type == SniffEventType.DisplayChanged && e.Guid != null && actors.Contains(e.Guid)
+        where e.Packet >= fromPacket && e.Packet <= toPacket && e.Type == SniffEventType.DisplayChanged && e.Guid != null && actors.Contains(e.Guid) && !events.BecomesAnotherAt(e)
         select $"{e.Entry} looks like display {e.Id} from {e.TimeMs - startMs} ms on (packet {e.Packet}): the draft doesn't change it, find out which aura or script does").Take(MaxShown);
 
     /// <summary>The actors which get on or off a vehicle: that is no step of a draft.</summary>
