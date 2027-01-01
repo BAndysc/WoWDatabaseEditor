@@ -27,7 +27,13 @@ public sealed record StoryChapter(string Title, IReadOnlyList<string> Facts, IRe
 {
     /// <summary>Where it begins, null = it is no moment</summary>
     public PacketOfSniff? At { get; init; }
+    /// <summary>What was seen of the first time, null = nobody did anything</summary>
+    public SniffSceneRange? Seen { get; init; }
 }
+
+/// <param name="Stories">with suggestions</param>
+/// <param name="Known">quests where something was seen, but without any suggestion: the database has scripts for it, which can still do something else</param>
+public sealed record StoriesOfSniffs(List<SniffStory> Stories, List<SniffStory> Known);
 
 /// <summary>Suggestions which only make sense together, in the order in which the player sees them happen.</summary>
 /// <param name="Kind">what it is about</param>

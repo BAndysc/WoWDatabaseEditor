@@ -21,7 +21,7 @@ public class SniffStories(ICachedDatabaseProvider database, IDbcSpellService spe
 {
     private readonly ScriptedLines scriptedLines = new(database, scriptUsage.FirstOrDefault(), linesOfOthers.FirstOrDefault());
 
-    public async Task<List<SniffStory>> Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, CancellationToken token)
+    public async Task<StoriesOfSniffs> Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, CancellationToken token)
     {
         var quests = new Dictionary<uint, string>();
         foreach (var quest in sniffs.SelectMany(s => s.Events).Select(e => e.Quest).Concat(candidates.Select(c => c.Quest)).OfType<uint>().Distinct())

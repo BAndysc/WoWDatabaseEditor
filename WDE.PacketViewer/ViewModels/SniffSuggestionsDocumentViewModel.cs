@@ -225,7 +225,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
                     if (!isBulkCheck && e.PropertyName == nameof(SniffSuggestionRow.IsChecked))
                         UpdateStatus();
                 };
-            stories = await sniffStories.Build(sniffs, candidates, closed.Token);
+            stories = (await sniffStories.Build(sniffs, candidates, closed.Token)).Stories;
             var known = candidates.ToHashSet();
             ofStories = [.. stories.SelectMany(s => s.Chapters).SelectMany(c => c.Parts).Where(p => !known.Contains(p.Candidate))
                 .Select(p => new SniffSuggestionViewModel(p.Candidate, kinds.GetValueOrDefault(p.Candidate.Kind) ?? new SniffSuggestionCategory(p.Candidate.Kind, null)))];

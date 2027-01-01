@@ -19,13 +19,13 @@ public sealed class StoryBuilder(IStoryDatabase database)
         public StepReveals Reveals { get; } = new(Events);
     }
 
-    private readonly List<SniffStory> stories = [];
+    private readonly List<SniffStory> stories = [], known = [];
     private readonly HashSet<SniffCandidate> left = [];
 
     /// <param name="sniffs">which were compared</param>
     /// <param name="candidates">what was found in them</param>
     /// <param name="database">of what the stories are about</param>
-    public static List<SniffStory> Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, IStoryDatabase database) =>
+    public static StoriesOfSniffs Build(IReadOnlyList<SniffEventCollector> sniffs, IReadOnlyList<SniffCandidate> candidates, IStoryDatabase database) =>
         new StoryBuilder(database).Build([.. sniffs.Select((sniff, i) =>
         {
             var related = RelatedSceneFinder.Of(sniff);
@@ -37,16 +37,16 @@ public sealed class StoryBuilder(IStoryDatabase database)
     /// <param name="objects">of it</param>
     /// <param name="findScene">what belongs to an action of the player</param>
     /// <param name="candidates">to sort</param>
-    internal List<SniffStory> Build(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, Func<SniffEvent, RelatedScene?> findScene, IReadOnlyList<SniffCandidate> candidates) =>
+    internal StoriesOfSniffs Build(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo> objects, Func<SniffEvent, RelatedScene?> findScene, IReadOnlyList<SniffCandidate> candidates) =>
         Build([new Sniff(0, events, objects.ToDictionary(o => o.Guid), new QuestScenes(events, findScene))], candidates);
 
-    private List<SniffStory> Build(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
+    private StoriesOfSniffs Build(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
     {
         left.UnionWith(candidates);
         AddQuests(sniffs, candidates);
         AddScenes(sniffs, candidates);
         AddRest(candidates);
-        return stories;
+        return new StoriesOfSniffs(stories, known);
     }
 
     private void AddQuests(IReadOnlyList<Sniff> sniffs, IReadOnlyList<SniffCandidate> candidates)
@@ -79,7 +79,11 @@ public sealed class StoryBuilder(IStoryDatabase database)
                     if (reveals.Count > 0)
                         revealed.Add(new RevealedBy(reveals, parts));
                     if (facts.Count > 0 || parts.Count > 0)
-                        chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts) { At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet) });
+                        chapters[quest].Add(new StoryChapter(TitleOf(scene), scene.Why.Length > 0 ? [.. facts, $"Of this quest: {scene.Why}"] : facts, parts)
+                        {
+                            At = new PacketOfSniff(sniff.Index, scene.Trigger.Packet),
+                            Seen = scene.FirstActors.Count > 0 ? new SniffSceneRange(sniff.Index, scene.Ranges[0].From, scene.Ranges[0].To, scene.FirstActors) : null
+                        });
                 }
         foreach (var quest in quests)
             foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) is > 0).Select(e => (s.Index, e))).DistinctBy(t => WantedBy(t.e)))
@@ -106,9 +110,13 @@ public sealed class StoryBuilder(IStoryDatabase database)
         foreach (var ofQuest in chapters.Values)
             KeepWithItsStep(ofQuest);
         foreach (var quest in quests)
+        {
+            var hasNews = chapters[quest].Any(c => c.Parts.Count > 0);
             // nothing to do and nothing to know: only somebody who gives a quest
-            if (chapters[quest].Any(c => c.Parts.Count > 0))
-                stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), [.. chapters[quest].Select(WithOtherSpawns)]) { Quest = quest });
+            List<StoryChapter> ofStory = hasNews ? chapters[quest] : [.. chapters[quest].Where(c => c is { Seen: not null, Facts.Count: > 0 })];
+            if (ofStory.Count > 0)
+                (hasNews ? stories : known).Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), [.. ofStory.Select(WithOtherSpawns)]) { Quest = quest });
+        }
     }
 
     /// <summary>The answer to a spell of the player belongs to the step in which it is cast, and not to the quest as a whole.</summary>

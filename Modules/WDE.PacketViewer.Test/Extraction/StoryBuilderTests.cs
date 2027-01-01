@@ -53,7 +53,9 @@ public class StoryBuilderTests
         Id = $"{kind}:{entry}:{quest}", Kind = kind, Title = kind, Confidence = ExtractionConfidence.High, Entry = entry, Quest = quest, DatabaseGuid = ofSpawn ? 1u : null
     };
 
-    private List<SniffStory> Build(params SniffCandidate[] candidates) =>
+    private List<SniffStory> Build(params SniffCandidate[] candidates) => Sort(candidates).Stories;
+
+    private StoriesOfSniffs Sort(params SniffCandidate[] candidates) =>
         new StoryBuilder(new Names()).Build(events, objects, e => scenes.GetValueOrDefault(e.Packet), candidates);
 
     private static string Describe(SniffStory story) =>
@@ -75,6 +77,17 @@ public class StoryBuilderTests
             $"Creature npc{Wolf}: npc{Wolf} [combat {Wolf}]"
         }));
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
+    }
+
+    [Test]
+    public void AQuestWithScriptsForEverythingIsToldApart()
+    {
+        Scene(Add(1000, SniffEventType.QuestAccept, Giver, Quest), Add(6000, SniffEventType.Chat, Driver, text: $"{Known} line"), Giver, Driver);
+
+        var sorted = Sort();
+
+        Assert.That(sorted.Stories, Is.Empty);
+        Assert.That(sorted.Known.Single().Chapters.Single(), Has.Property(nameof(StoryChapter.Seen)).Property(nameof(SniffSceneRange.Actors)).EqualTo(new[] { Guid(Giver), Guid(Driver) }));
     }
 
     [Test]

@@ -45,7 +45,11 @@ public sealed record StorySceneDto(int DocumentIndex, int FromPacket, int ToPack
     /// <param name="documents">the indexes of the compared documents</param>
     /// <returns>null = it is no scene</returns>
     internal static StorySceneDto? Of(SniffCandidate candidate, IReadOnlyList<int> documents) =>
-        candidate.Scene is { } scene ? new StorySceneDto(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors) : null;
+        candidate.Scene is { } scene ? Of(scene, documents) : null;
+
+    /// <param name="scene">in the compared documents</param>
+    /// <param name="documents">the indexes of them</param>
+    internal static StorySceneDto Of(SniffSceneRange scene, IReadOnlyList<int> documents) => new(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors);
 }
 
 public sealed class StoryChapterDto
@@ -63,8 +67,16 @@ public sealed class StoryChapterDto
 
 public sealed record StoryDto(StoryKind Kind, string Name, IReadOnlyList<StoryChapterDto> Chapters);
 
+/// <summary>A step of a quest for which the database has scripts already.</summary>
+public sealed record KnownStepDto(string Title, IReadOnlyList<string> Facts, StorySceneDto Scene);
+
+public sealed record KnownQuestDto(string Name, IReadOnlyList<KnownStepDto> Steps);
+
 public sealed record SniffStoriesOutput(int Total, IReadOnlyList<StoryDto> Stories)
 {
+    [Description("Quests where something was seen, but there is no candidate: the database has scripts of these creatures. Whether they do the same was NOT compared. " +
+        "Give the scene to sniff_verify_scene before you call it done")]
+    public IReadOnlyList<KnownQuestDto>? HaveScripts { get; init; }
     [Description("Why there is no story of the quest, or what it needs first")]
     public string? Note { get; init; }
 }
@@ -86,8 +98,11 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
         candidates.RemoveAll(c => c.Confidence < input.MinConfidence);
         var news = input.IncludeExisting ? (await SniffCandidateHelpers.Extract(sniffs, service.Value, null, null, false, token)).Select(c => c.Id).ToHashSet() : null;
         bool IsKnown(StoryPart part) => news != null && part.Candidate.Scene == null && !news.Contains(part.Candidate.Id);
-        var found = (await stories.Value.Build(sniffs, candidates, token)).Where(s => input.Quest is { } quest ? s.Quest == quest
-            : input.Kind is { } kind ? s.Kind == kind : s.Kind is StoryKind.Quest or StoryKind.Scene).ToList();
+        bool IsWanted(SniffStory s) => input.Quest is { } quest ? s.Quest == quest
+            : input.Kind is { } kind ? s.Kind == kind : s.Kind is StoryKind.Quest or StoryKind.Scene;
+        var sorted = await stories.Value.Build(sniffs, candidates, token);
+        var found = sorted.Stories.Where(IsWanted).ToList();
+        var known = input.Offset > 0 ? [] : sorted.Known.Where(IsWanted).Select(s => new KnownQuestDto(s.Name, [.. s.Chapters.Select(c => new KnownStepDto(c.Title, c.Facts, StorySceneDto.Of(c.Seen!, documents)))])).ToList();
         return new SniffStoriesOutput(found.Count, [.. found.Skip(input.Offset).Take(input.Limit).Select(s => new StoryDto(s.Kind, s.Name, [.. s.Chapters.Select(c => new StoryChapterDto
         {
             Title = c.Title, Facts = c.Facts.Count > 0 ? c.Facts : null,
@@ -99,7 +114,8 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
             })] : null
         })]))])
         {
-            Note = input.Quest is { } wanted ? NoteOf(wanted, await database.GetQuestTemplate(wanted) != null, found.Count > 0, input.IncludeExisting) : null
+            HaveScripts = known.Count > 0 ? known : null,
+            Note = input.Quest is { } wanted ? NoteOf(wanted, await database.GetQuestTemplate(wanted) != null, found.Count + known.Count > 0, input.IncludeExisting) : null
         };
     }
 
