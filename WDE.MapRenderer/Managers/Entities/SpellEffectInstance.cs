@@ -8,6 +8,9 @@ using WDE.MpqReader.Structures;
 
 namespace WDE.MapRenderer.Managers.Entities;
 
+/// <summary>On the entity of a spell effect: it is kept below the unit on which it plays, but it is no part of that one.</summary>
+public struct SpellEffectTag : IComponentData;
+
 /// <summary>
 /// A spell effect model (SpellVisualEffectName) in the world: its mesh, if it has one, plus its particle
 /// and ribbon emitters. Unlike creatures and gameobjects a model with emitters only is fine here.
@@ -77,6 +80,7 @@ public sealed class SpellEffectInstance : WorldObjectInstance
         var entityManager = gameContext.EntityManager;
         var archetypes = gameContext.Archetypes;
         CreateEntity(mesh != null ? archetypes.AnimatedWorldObjectArchetype : archetypes.WorldObjectArchetype, "Spell effect", 1);
+        entityManager.AddComponent(objectEntity, new SpellEffectTag());
 
         HasMesh = mesh != null;
         if (mesh != null)

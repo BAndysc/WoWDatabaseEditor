@@ -10,6 +10,7 @@ using TheEngine.Utils;
 using TheMaths;
 using Veldrid;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Managers.Entities;
 using WDE.Module.Attributes;
 
 namespace WDE.MapRenderer.Utils;
@@ -153,9 +154,11 @@ public class HighlightPostProcess : IPostProcess, System.IDisposable
 
     // Draws the entity's own mesh renderers, then the whole hierarchy below it (Relationship
     // component): mounts, item attachments etc. are child entities with their own renderers
-    // and must glow together with the selected object.
+    // and must glow together with the selected object. The spell effects on it are not a part of it.
     private void RenderRecursive(IEntityManager entityManager, Entity entity)
     {
+        if (entityManager.HasComponent<SpellEffectTag>(entity))
+            return;
         RenderEntityRenderers(entityManager, entity);
         var relationship = entityManager.GetComponent<Relationship>(entity);
         for (var child = relationship.FirstChild; child != Entity.Empty;
