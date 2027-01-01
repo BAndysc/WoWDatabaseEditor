@@ -157,12 +157,13 @@ public class SpellListWriterTests
     public void AnEmptyScriptReplacesTheOneOfTheUser() => Assert.That(HasScript(Move([Timer(Bolt)], new NativeRequest(Creature, true))));
 
     /// <summary>A list which casts <see cref="Bolt"/> and <see cref="Heal"/>.</summary>
-    private static IMySqlExecutor ExistingList(int users = 1, int rangedChance = 0)
+    private static IMySqlExecutor ExistingList(int users = 1, int rangedChance = 0, bool hasUnused = false)
     {
         static object[] Row(int position, uint spell, params object[] more) => [500L, position, spell, 0, -1, 1, 0, 100, 0, 1000, 2000, 3000, 4000, .. more];
         var executor = Substitute.For<IMySqlExecutor>();
         executor.ExecuteSelectSql(default!).ReturnsForAnyArgs(call => call.Arg<string>() switch
         {
+            var sql when sql.Contains("NOT IN") => hasUnused ? DbScriptSceneReaderTests.Table([905L, 3, Shield, 0, -1, 0, 0, 100, 0, 0, 0, 15000, 16000]) : EmptyDatabaseSelectResult.Instance,
             var sql when sql.Contains("JOIN") => DbScriptSceneReaderTests.Table(Row(1, Bolt, 9u), Row(2, Heal, 9u)),
             var sql when sql.StartsWith("SELECT `SpellList`") => DbScriptSceneReaderTests.Table([500L]),
             var sql when sql.StartsWith("SELECT COUNT") => DbScriptSceneReaderTests.Table([users]),
@@ -197,6 +198,10 @@ public class SpellListWriterTests
 
     [Test]
     public void TheUserIsToldWhoElseCastsFromTheList() => Assert.That(MoveToExisting(ExistingList(users: 3), [Timer(Shield)], 0).Notes.Single(), Does.Contain("3 creatures"));
+
+    [Test]
+    public void AListWhichNobodyUsesIsTold() =>
+        Assert.That(MoveToExisting(ExistingList(hasUnused: true), [Timer(Shield)], 0).Notes.Single(), Does.Contain("spell list 905").And.Contain("every 15 - 16 s"));
 
     [Test]
     public async Task OthersWhoCastFromListsArePrecedents()

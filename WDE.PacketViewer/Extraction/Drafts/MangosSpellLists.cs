@@ -19,6 +19,8 @@ internal sealed class MangosSpellLists(IMySqlExecutor executor)
     public const string CreatureTemplate = "creature_template", SpellList = "SpellList";
     /// <summary>The lists of a creature have ids from its entry * 100, the first one is made of the spells for players who control it.</summary>
     private const int IdsOfCreature = 100, FirstId = 1;
+    /// <summary>In the spell lists it is only the attack itself.</summary>
+    public const uint SpellAttack = 2;
     private const string Columns = "l.`Id`, l.`Position`, l.`SpellId`, l.`Flags`, l.`CombatCondition`, l.`TargetId`, l.`ScriptId`, l.`Availability`, l.`Probability`, " +
         "l.`InitialMin`, l.`InitialMax`, l.`RepeatMin`, l.`RepeatMax`";
     private const int ColumnsCount = 13;
@@ -72,6 +74,16 @@ internal sealed class MangosSpellLists(IMySqlExecutor executor)
             if (SpellListSpells.Read(Read(rows, row)) is { } cast)
                 result.Add(new CombatPrecedent(Convert.ToUInt32(rows.Value(row, ColumnsCount)), cast));
         return result;
+    }
+
+    /// <summary>The lists which were made for the creature, but no template has them. Many have the times of a lot of sniffs.</summary>
+    public async Task<IReadOnlyList<MangosSpellList>> UnusedOf(uint entry)
+    {
+        var first = (long)entry * IdsOfCreature + FirstId;
+        var ofCreature = $"BETWEEN {first} AND {first + IdsOfCreature - FirstId - 1}";
+        var rows = await executor.ExecuteSelectSql($"SELECT {Columns} FROM `{CreatureSpellListRow.Table}` l WHERE l.`Id` {ofCreature} AND l.`SpellId` <> {SpellAttack} " +
+            $"AND l.`Id` NOT IN (SELECT `{SpellList}` FROM `{CreatureTemplate}` WHERE `{SpellList}` {ofCreature}) ORDER BY l.`Id`, l.`Position`");
+        return [.. Read(rows).GroupBy(row => row.Id).Select(list => new MangosSpellList(list.Key, [.. list]))];
     }
 
     /// <summary>How many creatures cast from the list.</summary>

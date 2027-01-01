@@ -17,9 +17,6 @@ namespace WDE.PacketViewer.Extraction.Verification;
 [RequiresCore("CMaNGOS-WoTLK", "CMaNGOS-TBC", "CMaNGOS-Classic")]
 public class EventAiScriptReader : ISniffScriptReader
 {
-    /// <summary>In the spell lists it is only the attack itself.</summary>
-    private const uint SpellAttack = 2;
-
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
     private readonly IMcpToolCaller tools;
@@ -346,7 +343,7 @@ public class EventAiScriptReader : ISniffScriptReader
     {
         if (await lists.Find(entry, drafts) is not { } list)
             return;
-        foreach (var row in list.Rows.Where(row => row.SpellId != SpellAttack))
+        foreach (var row in list.Rows.Where(row => row.SpellId != MangosSpellLists.SpellAttack))
             creature.Casts.Add(new ScriptedCast(new ScriptPlace(ScriptPart.SpellList, row.Position), row.Availability, row.SpellId, SpellListSpells.Read(row), SpellListSpells.IsKnown(row.TargetId))
                 { IsOnPlayers = row.TargetId.IsRandomPlayer() });
     }

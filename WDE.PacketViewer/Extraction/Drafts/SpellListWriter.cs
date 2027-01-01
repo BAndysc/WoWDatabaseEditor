@@ -114,10 +114,22 @@ internal sealed class SpellListWriter(MangosSpellLists lists, IDbcSpellService s
         var notes = new List<string>();
         if (list != null && await lists.UsersOf(list.Id) is > 1 and var users)
             notes.Add($"The spell list {list.Id} is the one of {users} creatures: the changes are for all of them");
+        if (!request.IgnoresTables)
+            notes.AddRange(await UnusedOf(request.Entry));
         // what the user did not ask for, but both at once would be hard to follow
         var untouched = request.Changed is { } changed ? moved.Where(m => !changed.Contains(m.Event)).Select(m => spells.Named(m.Spell.Spell)).ToList() : [];
         if (untouched.Count > 0)
             notes.Add($"Moved from the script to the spell list as they were, so that all timers of the fight are in one place: {string.Join(", ", untouched)}");
         return notes;
     }
+
+    /// <summary>The lists of the creature which it doesn't cast from.</summary>
+    private async Task<IReadOnlyList<string>> UnusedOf(uint entry) =>
+    [
+        .. (await lists.UnusedOf(entry)).Select(list => $"The database has the spell list {list.Id} of it, too, which no {MangosSpellLists.CreatureTemplate} uses: " +
+            $"{string.Join(", ", list.Rows.Select(Describe))}. Such lists mostly have the times of many sniffs: compare them, this sniff can have too few fights")
+    ];
+
+    private string Describe(CreatureSpellListRow row) =>
+        $"{spells.Named(row.SpellId)}{(row.RepeatMax > 0 ? $" every {new TimeRange(row.RepeatMin, row.RepeatMax)}" : "")}";
 }
