@@ -276,14 +276,14 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             return scene;
         }
 
-        var ofOthers = CreditsOfOthers.Of(window, windowQuest);
+        var repeated = RepeatedCredits.Of(window, windowQuest);
         foreach (var e in window)
         {
-            if (ofOthers.IsRepeated(e))
+            if (repeated.IsHidden(e))
                 continue;
             string? what = e.Type switch
             {
-                SniffEventType.QuestKillCredit when e.Quest != null => await Credit(e) + ofOthers.RestOf(e),
+                SniffEventType.QuestKillCredit when e.Quest != null => await Credit(e) + repeated.RestOf(e),
                 SniffEventType.QuestObjectivesComplete => $"quest {QuestName(e.Quest)} complete",
                 SniffEventType.QuestReward => $"quest {QuestName(e.Quest)} rewarded",
                 SniffEventType.QuestAccept => $"quest {QuestName(e.Quest)} taken",
