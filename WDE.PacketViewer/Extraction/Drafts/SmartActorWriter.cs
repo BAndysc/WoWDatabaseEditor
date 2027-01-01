@@ -382,7 +382,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 actions.Add(new SmartAction(SmartActionType.CallKilledMonster, [step.Id]) { Source = Rewarded });
                 break;
             case SceneStepKind.CompleteQuest:
-                actions.Add(new SmartAction(SmartActionType.CallEventHappens, [step.Id]) { Source = Rewarded });
+                actions.Add(scene.Dialect.CompleteQuest(step.Id, Rewarded));
                 break;
             case SceneStepKind.Summon when step.Position != null:
                 actions.Add(Summon(step));

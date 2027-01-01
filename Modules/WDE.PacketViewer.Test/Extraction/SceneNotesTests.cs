@@ -142,6 +142,18 @@ public class SceneNotesTests
     public void AFightInTheMiddleIsTold(long fight, int notes, bool isPet = false) =>
         Assert.That(SceneNotes.OfFights([Of(1, 0, SniffEventType.Chat), Of(2, fight, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0, _ => isPet).Count(), Is.EqualTo(notes));
 
+    [TestCase(5000, 1)]
+    [TestCase(null, 0, Description = "nobody has to die")]
+    [TestCase(20000, 0, Description = "it has its flags back before")]
+    public void FlagsWhichWaitForADeathAreTold(int? death, int notes)
+    {
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.RemoveNpcFlags, Entry = 1, Actor = "a", Time = 0 }, new() { Kind = SceneStepKind.AddNpcFlags, Entry = 1, Actor = "a", Time = 9000 }];
+        List<SniffEvent> events = [Of(1, 0, SniffEventType.Chat)];
+        if (death is { } at)
+            events.Add(Of(2, at, SniffEventType.Death, "b"));
+        Assert.That(SceneNotes.OfFlagsAfterFights(events, steps, new HashSet<string> { "a", "b" }, 1, 100, 0).Count(), Is.EqualTo(notes));
+    }
+
     [Test]
     public void AfterTheFightOfAPetNothingComesAtAFixedTime() => Assert.That(SceneNotes.OfFights([Of(2, 5000, SniffEventType.CombatEnter)],
         [new SceneStep { Kind = SceneStepKind.Cast, Entry = 1, Actor = "a", Time = 44_000 }], new HashSet<string> { "a" }, 1, 100, 0, _ => true).Single(), Does.Contain("fixed time"));

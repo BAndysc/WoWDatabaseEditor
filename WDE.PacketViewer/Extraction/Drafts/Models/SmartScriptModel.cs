@@ -150,6 +150,8 @@ public enum SmartActionType
     SetImmuneToPlayers = 144,
     SetImmuneToCreatures = 145,
     SetUninteractible = 146,
+    /// <summary>Only TrinityCore master, see <see cref="ISmartScriptDialect.CompleteQuest"/>.</summary>
+    CompleteQuest = 152,
     /// <summary>Only AzerothCore: the path is one which creatures walk without a script, too.</summary>
     MovementPathStart = 232,
     /// <summary>Only AzerothCore.</summary>

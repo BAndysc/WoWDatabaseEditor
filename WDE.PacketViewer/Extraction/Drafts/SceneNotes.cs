@@ -518,6 +518,25 @@ public static class SceneNotes
                 : "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction"));
     }
 
+    /// <summary>Who gives its flags away until somebody else is dead: when that doesn't come, nobody can use it any more.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="steps">of the scene</param>
+    /// <param name="actors">their guids</param>
+    /// <param name="fromPacket">the first packet</param>
+    /// <param name="toPacket">the last packet</param>
+    /// <param name="startMs">when the scene starts</param>
+    public static IEnumerable<string> OfFlagsAfterFights(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs) =>
+        from lost in steps
+        where lost is { Kind: SceneStepKind.RemoveNpcFlags, Actor: not null }
+        let back = steps.FirstOrDefault(s => s.Kind == SceneStepKind.AddNpcFlags && s.Actor == lost.Actor && s.Time > lost.Time)
+        where back != null
+        let death = events.LastOrDefault(e => e.Type == SniffEventType.Death && e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && e.Guid != lost.Actor && actors.Contains(e.Guid) &&
+            e.TimeMs - startMs > lost.Time && e.TimeMs - startMs <= back.Time + SceneBuilder.SameMomentMs)
+        where death != null
+        let isSummoned = steps.Any(s => s.Kind == SceneStepKind.Summon && s.Id == death.Entry)
+        select DraftQuestion.Of($"{lost.Entry} loses its npc flags at {lost.Time} ms and gets them back at {back.Time} ms, after {death.Entry} is dead (packet {death.Packet}). When the fight is lost{(isSummoned ? "" : $", or {death.Entry} is still dead when the next player starts the scene")}, " +
+            $"nobody can use {lost.Entry} any more: give the flags back when {death.Entry} evades, too{(isSummoned ? "" : $", and let {death.Entry} be there again before {lost.Entry} gets them")}");
+
     /// <summary>Quests which are complete in the scene, and neither a credit nor a step of the draft tells why.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="steps">of the scene</param>

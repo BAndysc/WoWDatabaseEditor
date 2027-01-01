@@ -68,6 +68,8 @@ public interface ISmartScriptDialect
     bool TellsDeathsOfSummons { get; }
     /// <summary>A quest waits for a script because of <see cref="WDE.Common.Database.QuestFlags"/> of its template. false = because of its special flags.</summary>
     bool HasEventInQuestFlags { get; }
+    /// <summary>The quest of the player is done, only because the script says so.</summary>
+    SmartAction CompleteQuest(uint quest, SmartTarget player);
     /// <summary>An event which a spell or an object sends can have a SmartScript.</summary>
     bool HasScriptsOfEvents { get; }
     /// <summary>What <see cref="SmartActionType.WaypointStart"/> says about it, null = it moves as before.</summary>
@@ -137,6 +139,9 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     public virtual bool HasEventInQuestFlags => false;
     public virtual bool HasScriptsOfEvents => false;
     public virtual SmartEventType PathPointReached => SmartEventType.WaypointReached;
+
+    // (the editor writes the one who gets it as the source)
+    public virtual SmartAction CompleteQuest(uint quest, SmartTarget player) => new(SmartActionType.CallEventHappens, [quest]) { Source = player };
 
     public virtual bool ListsDifficulties => false;
     public virtual bool KeepsWalkersActive => false;
@@ -267,6 +272,8 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
     public override bool HasAnimKits => true;
     public override PathPointColumns PointColumns => WaypointPathNodeRow.Columns;
     public override bool ListsDifficulties => true;
+    /// <summary>It skips rows with the action of the other cores.</summary>
+    public override SmartAction CompleteQuest(uint quest, SmartTarget player) => new(SmartActionType.CompleteQuest, [quest]) { Target = player };
     public override SmartAction JumpTo(float[] to, JumpSpeed speed) => new(SmartActionType.Jump, [Yards(speed.Horizontal), Yards(speed.Height), Yards(speed.Height)])
     {
         Source = new SmartTarget(SmartTargetType.Self), Target = SmartTarget.At(to[0], to[1], to[2], 0)

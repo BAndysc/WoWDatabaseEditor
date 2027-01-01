@@ -305,6 +305,18 @@ public class SmartScriptDraftWriterTests
         Assert.That(actions[^1], Is.EqualTo(atEnd == SceneStepKind.CompleteQuest ? "15 12688 12 " : "5 12688 1 "));
     }
 
+    /// <summary>TrinityCore master has no action 15 any more.</summary>
+    [TestCase(true, "152 12688  7")]
+    [TestCase(false, "15 12688 7 ")]
+    public async Task EachCoreCompletesAQuestInItsOwnWay(bool isMaster, string expected)
+    {
+        var writer = new SmartScriptDraftWriter(DispatchProxy.Create<IDatabaseProvider, EmptyDatabase>(), new NoMcpToolCaller(), isMaster ? new MasterSmartScriptDialect() : new WrathSmartScriptDialect());
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.QuestAccept, Id = 12688, Entry = 1, TimeMs = 0, Description = "" };
+        var steps = new SceneStep[] { new() { Kind = SceneStepKind.Emote, Entry = 1, Time = 1000, Id = 1 }, new() { Kind = SceneStepKind.CompleteQuest, Entry = 1, Time = 5000, Id = 12688, TargetsPlayer = true } };
+        var last = Json((await writer.Scene(1, steps, null, trigger, []))[^1]).SelectToken("script.events")!.SelectMany(e => e["actions"]!).Last();
+        Assert.That($"{last["id"]} {last["params"]![0]} {last.SelectToken("source.id")} {last.SelectToken("target.id")}", Is.EqualTo(expected));
+    }
+
     /// <summary>The place is only the one of this play, and the reader of the scripts knows the action again.</summary>
     [Test]
     public async Task WhoComesToThePlayerNeedsNoPlace()

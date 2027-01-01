@@ -176,6 +176,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     {
         var (input, events, actors, notes) = (scene.Input, scene.Sniff.Events, scene.Actors, scene.Notes);
         notes.AddRange(SceneNotes.OfFights(events, scene.Steps, actors, input.FromPacket, input.ToPacket, scene.StartMs, e => scene.Content.Objects[e.Guid!].IsControlledAt(e.TimeMs)));
+        notes.AddRange(SceneNotes.OfFlagsAfterFights(events, scene.Steps, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfCompletedQuests(events, scene.Steps, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfUnclearLines(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfLinesOfPlayer(events, input.FromPacket, input.ToPacket, scene.StartMs));
