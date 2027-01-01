@@ -152,6 +152,25 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
 
     private const int MaxShownStarts = 3;
 
+    /// <summary>The creatures can answer the same spell in several ways: tells what decides.</summary>
+    /// <param name="scene">gets the notes</param>
+    /// <param name="trigger">of the draft, null = none was found</param>
+    /// <returns>the start, with the aura on which it depends</returns>
+    public SceneTrigger? CompareWithOtherHits(DraftedScene scene, SceneTrigger? trigger)
+    {
+        if (trigger is not { Kind: SceneTriggerKind.UseItem, HitsMainActor: true })
+            return trigger;
+        var results = HitResults.Of(scene.Sniff.Events, scene.Content.Objects, scene.MainEntry, trigger.Id);
+        var hasCredit = scene.Steps.Any(s => s.Kind == SceneStepKind.KillCredit && s.Entry == scene.MainEntry);
+        scene.Notes.AddRange(results.Describe(scene.MainEntry, trigger.Id, hasCredit, spells));
+        if (results.AuraOfCredit is { } aura)
+            return hasCredit ? trigger with { WhileAura = aura } : trigger;
+        if (HitOutcomes.Of(scene.Sniff.Events, scene.Content.Objects, scene.MainEntry, trigger.Id) is { IsChoice: true } outcomes)
+            scene.Notes.Add(DraftQuestion.Of($"After the spell {trigger.Id} of the player {scene.MainEntry} does not always do the same: {outcomes.Describe()}. " +
+                "The draft has only this scene: draft the other one, too, and let the script choose a random one"));
+        return trigger;
+    }
+
     /// <summary>One play can't tell a start from a coincidence, or a pause from something which happened by chance after that time: the other plays can.</summary>
     /// <param name="scene">gets a note when another event has a better pause</param>
     /// <param name="trigger">of the draft, null = none was found</param>
@@ -163,9 +182,6 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
                 variants.Merge();
                 scene.Notes.Add(variants.Note);
             }
-        if (trigger is { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } && HitOutcomes.Of(scene.Sniff.Events, scene.Content.Objects, scene.MainEntry, trigger.Id) is { IsChoice: true } outcomes)
-            scene.Notes.Add(DraftQuestion.Of($"After the spell {trigger.Id} of the player {scene.MainEntry} does not always do the same: {outcomes.Describe()}. " +
-                "The draft has only this scene: draft the other one, too, and let the script choose a random one"));
         // (the health tells when it gives up, and not the time)
         if (trigger?.Kind == SceneTriggerKind.LowHealth || scene.Steps.Find(s => s.Kind == SceneStepKind.Talk && s.Entry == scene.MainEntry && !string.IsNullOrEmpty(s.Text)) is not { Text: { } line })
             return;

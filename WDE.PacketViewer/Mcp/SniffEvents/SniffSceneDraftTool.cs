@@ -88,6 +88,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
                                   "and no actors of this draft");
             return draft;
         }
+        trigger = starts.CompareWithOtherHits(scene, trigger);
         starts.CompareWithOtherPlays(scene, trigger);
         trigger = await loader.WithSpawn(scene, trigger, token);
         if (trigger is { Kind: SceneTriggerKind.Spawn, Before: { } cause } && await NoteOfCalled(scene, cause) is { } calledSpawns)

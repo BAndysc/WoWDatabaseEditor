@@ -65,7 +65,9 @@ internal static class StoryFacts
             facts.AddRange([.. Describe(before).Select(line => $"Before it: {line}"), .. Describe([.. lines.Except(before)])]);
         if (scene.Trigger.Spell is > 0 and var spell)
             foreach (var entry in scene.Actors.Select(a => objects.GetValueOrDefault(a)).Where(o => o is { IsCreature: true }).Select(o => o!.Entry).Distinct())
-                if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)
+                if (HitResults.Of(events, objects, entry, spell).AuraOfCredit is { } aura)
+                    facts.Add($"{database.Object(entry, false)} gives a credit for {database.Spell(spell)} only while it has the aura {database.Spell(aura)}");
+                else if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)
                     facts.Add($"{database.Object(entry, false)} answers {database.Spell(spell)} in two ways: {outcomes.Describe()}");
         return facts;
     }

@@ -82,12 +82,18 @@ public static class SceneFights
         var fights = FightsOf(steps, kind => kind == SceneStepKind.Cast, events);
         foreach (var step in steps)
             step.IsOfFight = step.Kind == SceneStepKind.Cast && IsInFight(step, fights, startMs) && !spells.IsNoCombatSpell(step.Id) && !LeadsToFight(step) && !IsOfSurrender(step) &&
-                             !steps.Any(line => line.Kind == SceneStepKind.Talk && line.Actor == step.Actor && step.Time - line.Time is >= 0 and <= WithLineMs);
+                             !steps.Any(line => line.Kind == SceneStepKind.Talk && line.Actor == step.Actor && step.Time - line.Time is >= 0 and <= WithLineMs) && !IsWithCredit(step);
+
+        // (it answers the player)
+        bool IsWithCredit(SceneStep cast) => steps.Any(s => s.Kind == SceneStepKind.KillCredit && s.Actor == cast.Actor && Math.Abs(s.Time - cast.Time) <= WithCreditMs);
 
         bool LeadsToFight(SceneStep cast) => fights[cast.Actor!].Exists(f => cast.Time + startMs >= f.FromMs && cast.Packet < f.Packet) &&
             (spells.SummonedBy(cast.Id).Any() || spells.Exists(cast.Id) && !spells.IsOnCaster(cast.Id) && !spells.NeedsEnemy(cast.Id) && !spells.Damages(cast.Id));
         bool IsOfSurrender(SceneStep cast) => (spells.IsHeal(cast.Id) || spells.IsOnCaster(cast.Id)) && steps.Any(s => s.Kind == SceneStepKind.Faction && s.Actor == cast.Actor && Math.Abs(s.Time - cast.Time) <= SceneBuilder.SameMomentMs);
     }
+
+    /// <summary>What comes in the very moment of a credit is of the same script.</summary>
+    private const int WithCreditMs = 10;
 
     /// <summary>A cast so soon after a line belongs to it.</summary>
     private const int WithLineMs = 1500;

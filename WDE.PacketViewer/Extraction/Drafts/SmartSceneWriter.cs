@@ -160,7 +160,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             var hasEvent = IsStartedByTrigger || IsStartedByAnother;
             var before = $"Right before the scene: {trigger.Description}. ";
             notes.Add(hasEvent ? before + "The draft starts with it, check that it is the real trigger" : DraftQuestion.Of($"{before}The draft can't start with it, it starts with {signal}: set it from the real trigger"));
-            if ((trigger.Summon?.Cause ?? trigger) is { Quest: { } quest } start && EventOf(start)?.Conditions != null)
+            if ((trigger.Summon?.Cause ?? trigger) is { Quest: { } quest, WhileAura: null } start && EventOf(start)?.Conditions != null)
                 notes.Add($"The player gets something for the quest {quest} in the scene: the draft starts only for a player who has it and has not finished it");
             if (trigger is { Kind: SceneTriggerKind.Spawn, Summon: null, IsOfSummon: false, IsOfDatabaseSpawn: false } && hasEvent)
                 notes.Add("'Just summoned' is only for summons: a creature with a row in the creature table needs 'on respawn' (11)");
@@ -291,7 +291,8 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         SceneTriggerKind.UseGameObject => new SmartEvent { Id = SmartEventType.GossipHello, Params = [0] },
         SceneTriggerKind.SpellClick => new SmartEvent { Id = SmartEventType.SpellClick },
         SceneTriggerKind.TextEmote => new SmartEvent { Id = SmartEventType.ReceiveEmote, Params = [trigger.Id], Conditions = OnlyWithQuest(trigger) },
-        SceneTriggerKind.UseItem when trigger.HitsMainActor => new SmartEvent { Id = SmartEventType.SpellHit, Params = [trigger.Id] },
+        SceneTriggerKind.UseItem when trigger.HitsMainActor => new SmartEvent { Id = SmartEventType.SpellHit, Params = [trigger.Id],
+            Conditions = trigger.WhileAura is { } aura ? [SmartCondition.HasAuraItself(aura).ToJson()] : null },
         SceneTriggerKind.AreaTrigger => new SmartEvent { Id = SmartEventType.AreaTrigger, Params = [0], Conditions = OnlyWithQuest(trigger) },
         SceneTriggerKind.Death => new SmartEvent { Id = SmartEventType.Death },
         SceneTriggerKind.LowHealth => new SmartEvent { Id = SmartEventType.Health, Params = [0, trigger.HealthPct] },

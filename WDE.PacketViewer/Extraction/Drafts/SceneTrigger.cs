@@ -85,6 +85,8 @@ public sealed record SceneTrigger
     public bool IsOfVehicle { get; init; }
     /// <summary>In percent, the most health it has at such a start.</summary>
     public int HealthPct { get; init; }
+    /// <summary>The creature which is hit only answers while it has this aura, null = always</summary>
+    public uint? WhileAura { get; init; }
     /// <summary>The main actor is a summon, of anybody.</summary>
     public bool IsOfSummon { get; init; }
     /// <summary>The main actor is in the database: its spawn is a respawn, and nobody summons it.</summary>

@@ -49,6 +49,15 @@ public class SceneFightsTests
         Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
     }
 
+    [TestCase(8000, false)]
+    [TestCase(8300, true)]
+    public void WhatComesWithACreditIsAnAnswer(long castAt, bool isOfFight)
+    {
+        List<SceneStep> steps = [Step(SceneStepKind.KillCredit, 8000), Step(SceneStepKind.Cast, castAt)];
+        SceneFights.MarkCasts(steps, [Of(SniffEventType.CombatEnter, 5000), Of(SniffEventType.CombatExit, 10000)], 0, Substitute.For<IDbcSpellService>());
+        Assert.That(steps[1].IsOfFight, Is.EqualTo(isOfFight));
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void WhoComesIntoSightCanFightAlready(bool inCombat)
