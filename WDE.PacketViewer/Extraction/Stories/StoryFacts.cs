@@ -11,6 +11,8 @@ internal static class StoryFacts
     private const int MaxNames = 4;
     /// <summary>A shorter move is only a step.</summary>
     private const uint LongMoveMs = 5000;
+    /// <summary>A line which was said longer before has nothing to do with what the player does.</summary>
+    private const int RightBeforeMs = 5000;
 
     public static bool IsLongMove(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: >= LongMoveMs };
 
@@ -25,7 +27,7 @@ internal static class StoryFacts
     {
         var (from, to) = scene.Ranges[0];
         var (come, lines, boards) = (new List<uint>(), new List<SniffEvent>(), new List<string>());
-        var moves = new Dictionary<uint, uint>();
+        var moves = new Dictionary<(uint Entry, string Guid), long>();
         for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
         {
             var e = events[i];
@@ -39,7 +41,7 @@ internal static class StoryFacts
             else if (e.Type == SniffEventType.Chat)
                 lines.Add(e);
             else if (IsLongMove(e) && e.DurationMs is { } ms)
-                moves[entry] = moves.GetValueOrDefault(entry) + ms;
+                moves[(entry, guid)] = moves.GetValueOrDefault((entry, guid)) + ms;
         }
 
         var facts = new List<string>();
@@ -54,9 +56,11 @@ internal static class StoryFacts
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
         if (scene.Step == QuestStep.Action && ItemsOf(events, scene.Trigger) is { Count: > 0 } items)
             facts.Add($"It gives the player {Join(items.Select(database.Item))}");
-        facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
+        facts.AddRange(moves.GroupBy(m => m.Key.Entry, m => m.Value).OrderByDescending(ways => ways.Max()).Take(MaxNames).Select(ways => DescribeWays(database.Object(ways.Key, false), [.. ways])));
         // (the end of a fight, or a talk of others: it only happened to be then)
-        var before = scene.Step == QuestStep.Action ? [] : lines.Where(l => l.TimeMs < scene.Trigger.TimeMs - SceneBuilder.SameMomentMs).ToList();
+        if (scene.Step == QuestStep.Action)
+            lines.RemoveAll(l => l.TimeMs < scene.Trigger.TimeMs - RightBeforeMs);
+        var before = lines.Where(l => l.TimeMs < scene.Trigger.TimeMs - SceneBuilder.SameMomentMs).ToList();
         if (hasLines)
             facts.AddRange([.. Describe(before).Select(line => $"Before it: {line}"), .. Describe([.. lines.Except(before)])]);
         if (scene.Trigger.Spell is > 0 and var spell)
@@ -65,6 +69,11 @@ internal static class StoryFacts
                     facts.Add($"{database.Object(entry, false)} answers {database.Spell(spell)} in two ways: {outcomes.Describe()}");
         return facts;
     }
+
+    /// <param name="who">all of them</param>
+    /// <param name="ways">how long each is on its way</param>
+    private static string DescribeWays(string who, IReadOnlyList<long> ways) =>
+        ways.Count == 1 ? $"{who} is on its way for {ways[0].Seconds()}" : $"{who} ×{ways.Count} are on their way, the longest one for {ways.Max().Seconds()}";
 
     /// <summary>What a script gives comes that soon.</summary>
     private const int GivesAfterMs = 1000;

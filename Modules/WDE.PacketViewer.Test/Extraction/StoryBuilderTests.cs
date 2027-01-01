@@ -372,6 +372,39 @@ public class StoryBuilderTests
         Assert.That(Build(Suggest("vehicle", Wagon)).Single().Chapters.Single().Title, Is.EqualTo($"Click on npc{Wagon}, 4 times"));
     }
 
+    [TestCase(1000, null, Description = "it was over long before")]
+    [TestCase(18_000, "Before it: 1 line")]
+    [TestCase(21_000, "1 line")]
+    public void OnlyALineRightBeforeAnActionIsTold(int lineMs, string? told)
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        int click, line = 0;
+        if (lineMs < 20_000)
+            line = Add(lineMs, SniffEventType.Chat, Driver, text: "Hold on");
+        click = Add(20_000, SniffEventType.PlayerSpellClick, Wagon);
+        if (line == 0)
+            line = Add(lineMs, SniffEventType.Chat, Driver, text: "Hold on");
+        scenes[click] = new RelatedScene { FromPacket = Math.Min(line, click), ToPacket = Math.Max(line, click), Actors = [Guid(Wagon), Guid(Driver)], Packets = [] };
+
+        var facts = Build(Suggest("vehicle", Wagon)).SelectMany(s => s.Chapters).SelectMany(c => c.Facts).Where(f => f.Contains("line"));
+        Assert.That(facts.Select(f => f.Split(',')[0]), Is.EqualTo(told == null ? [] : new[] { told }));
+    }
+
+    [Test]
+    public void TheWaysOfSeveralCreaturesAreNoSum()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(1000, SniffEventType.PlayerSpellClick, Wagon);
+        foreach (var (guid, ms) in new[] { ("a", 6000u), ("a", 7000u), ("b", 8000u) })
+        {
+            events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = 1000, Type = SniffEventType.Move, Entry = Wolf, Guid = guid, ObjectType = UniversalHighGuid.Creature, DurationMs = ms });
+            if (!objects.Exists(o => o.Guid == guid))
+                objects.Add(new SniffObjectInfo { Guid = guid, Entry = Wolf, ObjectType = UniversalHighGuid.Creature });
+        }
+        scenes[click] = new RelatedScene { FromPacket = click, ToPacket = events.Count, Actors = [Guid(Wagon), "a", "b"], Packets = [] };
+        Assert.That(Build(Suggest("vehicle", Wagon)).SelectMany(s => s.Chapters).SelectMany(c => c.Facts), Does.Contain($"npc{Wolf} ×2 are on their way, the longest one for 13 s"));
+    }
+
     /// <summary>The player gave up the first time.</summary>
     [Test]
     public void TheTimeWithTheCreditStandsForTheOthers()
