@@ -29,6 +29,7 @@ internal sealed class ScriptedLines(ICachedDatabaseProvider database, ISniffScri
             return scripted;
         }
         var emptyScripts = await EmptyScripts.Load(database);
+        var ofOthers = linesOfOthers == null ? null : await linesOfOthers.Of([.. lines.Select(l => l.Entry).Distinct()]);
         foreach (var ofEntry in lines.GroupBy(l => l.Entry))
         {
             var texts = await database.GetCreatureTextsByEntryAsync(ofEntry.Key);
@@ -37,8 +38,8 @@ internal sealed class ScriptedLines(ICachedDatabaseProvider database, ISniffScri
                 continue;
             if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && (!string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName)) && !await emptyScripts.Has(template))
                 scripted.UnionWith(known.Select(l => l.Line));
-            else if (linesOfOthers != null && await linesOfOthers.Of(ofEntry.Key) is { Count: > 0 } others)
-                scripted.UnionWith(known.Where(l => others.Any(other => l.Groups.Contains(other.Group))).Select(l => l.Line));
+            else if (ofOthers != null)
+                scripted.UnionWith(known.Where(l => ofOthers[ofEntry.Key].Any(other => l.Groups.Contains(other.Group))).Select(l => l.Line));
         }
         return scripted;
     }

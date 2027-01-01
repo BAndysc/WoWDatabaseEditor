@@ -144,7 +144,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var home = new Vector3(spawn.X, spawn.Y, spawn.Z);
         if (context.OnlyEntry == null && path.IsRunTo(home) || path.Shape == PatrolShape.Partial && WayHome.AreAll(context.Sniffs, walker.Units, home))
             return null;
-        var existing = (await paths.Of(spawn, walkTogether))?.Points;
+        var existing = (await paths.Of(spawn, walkTogether, context.Addons))?.Points;
         if (existing is { Count: > 1 } && !context.IncludeExisting)
             return null;
 
@@ -248,7 +248,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var events = walker.Units.SelectMany(u => u.Sightings).SelectMany(s => context.Sniffs[s.Sniff].EventsByGuid[s.Info.Guid]).Where(e => e.InCombat != true).ToList();
         if (events.Where(e => e is { Type: SniffEventType.Jump, Position: not null }).ToList() is { Count: > 0 } jumps)
             notes.Add($"It jumps on its way: {jumps.DistinctBy(e => ScenePosition.Of(e.Position)).ToList().First(ShownItems.InNote, e => $"at {ScenePosition.Of(e.Position)} (packet {e.Packet})", ", ")}. A path only walks there: the points need a jump of a script");
-        var always = ((IBaseCreatureAddon?)await database.GetCreatureAddon(spawn.Entry, spawn.Guid) ?? await database.GetCreatureTemplateAddon(spawn.Entry)).AuraSpells();
+        var always = (await context.Addons.Of(spawn)).AuraSpells();
         always.IntersectWith(context.SwitchedAuras.Of(walker.Units));
         if (events.Where(e => e is { Type: SniffEventType.AuraRemoved, Spell: { } spell } && always.Contains(spell)).ToList() is { Count: > 0 } lost)
             notes.Add($"It has {spells.Named(lost.Select(e => e.Spell!.Value).Distinct())} only on a part of its way (it loses it in the packets {lost.First(ShownItems.InNote, e => $"{e.Packet}", ", ")}), but the addon gives it for always: " +
@@ -276,13 +276,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private async Task<SpawnWithPath?> OtherWithPath(SniffExtractionContext context, Walker walker, SpawnFormations walkTogether)
     {
         foreach (var guid in walker.Unit.AlternativeSpawns)
-            if (context.CreatureSpawns[walker.Unit.Entry].FirstOrDefault(s => s.Guid == guid) is { } spawn && await paths.Of(spawn, walkTogether) is { Points.Count: > 1 } path)
+            if (context.CreatureSpawns[walker.Unit.Entry].FirstOrDefault(s => s.Guid == guid) is { } spawn && await paths.Of(spawn, walkTogether, context.Addons) is { Points.Count: > 1 } path)
                 return new SpawnWithPath(guid, IsSamePath(guid, path));
         // (one on a big circle can be seen far away from its spawn; a part of a path is on others by chance)
         if (walker.Path.Shape != PatrolShape.Partial)
             foreach (var spawn in context.CreatureSpawns[walker.Unit.Entry].Where(s => s.Guid != walker.Unit.DatabaseGuid && s.Map == walker.Unit.Map && s.MovementType.HasPath() && walker.Unit.CanBeIn(s.PhaseId)
                          && PathOwner.YardsBeside(walker.Path, new Vector3(s.X, s.Y, s.Z)) == null))
-                if (await paths.Of(spawn, walkTogether) is { Points.Count: > 1 } path && IsSamePath(spawn.Guid, path))
+                if (await paths.Of(spawn, walkTogether, context.Addons) is { Points.Count: > 1 } path && IsSamePath(spawn.Guid, path))
                     return new SpawnWithPath(spawn.Guid, true, false);
         return null;
 

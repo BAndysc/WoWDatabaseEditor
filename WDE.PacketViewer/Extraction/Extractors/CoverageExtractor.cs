@@ -100,7 +100,8 @@ public class CoverageExtractor : ISniffCandidateExtractor
             (deeds ??= new SeenDeeds()).Add(e);
         }
 
-        var known = new Knowledge(context, new PathStopReader(context.Sniffs, spells, context.StopHabitsOf), new TalkPartners(context.Sniffs, context.Creatures, entry => database.GetCachedCreatureTemplate(entry)?.Name));
+        var known = new Knowledge(context, new PathStopReader(context.Sniffs, spells, context.StopHabitsOf), new TalkPartners(context.Sniffs, context.Creatures, entry => database.GetCachedCreatureTemplate(entry)?.Name),
+            linesOfOthers == null ? null : await linesOfOthers.Of([.. deedsOf.Where(d => d.Value.Lines.Count > 0).Select(d => d.Key)]));
         foreach (var group in context.Creatures.GroupBy(c => c.Entry))
         {
             // the core resurrects the players
@@ -112,7 +113,11 @@ public class CoverageExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>What is known about all creatures.</summary>
-    private sealed record Knowledge(SniffExtractionContext Context, PathStopReader Stops, TalkPartners Partners);
+    /// <param name="Context">the sniffs</param>
+    /// <param name="Stops">of their paths</param>
+    /// <param name="Partners">who speaks with whom</param>
+    /// <param name="LinesOfOthers">which other scripts make them say, null = the core has none</param>
+    private sealed record Knowledge(SniffExtractionContext Context, PathStopReader Stops, TalkPartners Partners, ILookup<uint, LineOfOther>? LinesOfOthers);
 
     /// <param name="known">of the sniffs</param>
     /// <param name="template">of the entry</param>
@@ -122,14 +127,14 @@ public class CoverageExtractor : ISniffCandidateExtractor
     private async Task<SniffCandidate?> OfEntry(Knowledge known, ICreatureTemplate template, List<SniffedObject> creatures, SeenDeeds deeds)
     {
         var (context, entry) = (known.Context, template.Entry);
-        var ofOthers = await SpellsWithoutScript(entry, deeds);
+        var ofOthers = await SpellsWithoutScript(entry, context.Addons, deeds);
         var counts = CountsOf(context, creatures, deeds, ofOthers);
-        if (counts.ContainsKey(SniffEventType.Chat) && await AreLinesOfOthers(entry, deeds.Lines))
+        if (counts.ContainsKey(SniffEventType.Chat) && await AreLinesOfOthers(entry, known.LinesOfOthers, deeds.Lines))
             counts.Remove(SniffEventType.Chat);
         if (counts.Count == 0)
             return null;
         var summon = context.PlayerSummons.Of(entry);
-        var causes = DeedCause.Find(context.Sniffs.Select(s => s.Events), entry, Interesting);
+        var causes = DeedCause.Find(context.Sniffs.Select(s => s.EventsOf(entry)), Interesting);
         var notes = await NotesOf(known, creatures, deeds, counts, causes);
         if (AtStops(known, creatures, ofOthers) is > 0 and var atStops)
             notes.Add($"It does {atStops} of these things at stops of its path, each time the same: scripts of the points do that (kind '{PathScriptExtractor.KindName}'), and no timer. When that has nothing for it, what it does there is a scene");
@@ -157,11 +162,11 @@ public class CoverageExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>Scripts of others make it say all of that.</summary>
-    private async Task<bool> AreLinesOfOthers(uint entry, IReadOnlyCollection<string> lines)
+    private async Task<bool> AreLinesOfOthers(uint entry, ILookup<uint, LineOfOther>? ofOthers, IReadOnlyCollection<string> lines)
     {
-        if (linesOfOthers == null || lines.Count == 0 || await linesOfOthers.Of(entry) is not { Count: > 0 } scripts)
+        if (ofOthers == null || lines.Count == 0 || !ofOthers.Contains(entry))
             return false;
-        var groups = scripts.Select(s => s.Group).ToHashSet();
+        var groups = ofOthers[entry].Select(s => s.Group).ToHashSet();
         var texts = (await database.GetCreatureTextsByEntryAsync(entry)).Where(t => groups.Contains(t.GroupId)).Select(t => t.Text).ToList();
         return lines.All(line => texts.Exists(text => SceneText.IsSameLine(text, line)));
     }
@@ -174,10 +179,10 @@ public class CoverageExtractor : ISniffCandidateExtractor
         : creatures.SelectMany(c => c.Sightings).Select(s => s.Sniff).Distinct().Select(i => context.Sniffs[i].ObjectsByGuid().SummonerOf(creatures[0].Entry)).FirstOrDefault(s => s != null);
 
     /// <summary>What the core makes the creatures cast.</summary>
-    private async Task<HashSet<uint>> SpellsWithoutScript(uint entry, SeenDeeds deeds)
+    private async Task<HashSet<uint>> SpellsWithoutScript(uint entry, CreatureAddons addons, SeenDeeds deeds)
     {
         // the auras of the database
-        var result = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
+        var result = (await addons.OfEntry(entry)).AuraSpells().ToHashSet();
         result.UnionWith(result.SelectMany(spells.TriggeredSpells).ToList());
         result.Add(Dazed);
         result.UnionWith(deeds.RenewedAuras(spells));

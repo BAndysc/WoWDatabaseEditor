@@ -198,7 +198,7 @@ public class CreatureDrafter
         var swapped = ignoreExisting ? null
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
         var saidTwice = linesOfOthers == null ? null : LineOfOther.NoteOf(ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Where(d => d.EntryOrGuid == entry && d.ScriptType == SmartScriptType.Creature)
-            .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), await linesOfOthers.Of(entry));
+            .SelectMany(d => d.Script.Events).Where((_, i) => draftedPlaces?.Contains(new ScriptPlace(ScriptPart.Event, i)) != false), [.. (await linesOfOthers.Of([entry]))[entry]]);
         var ofLines = ignoreExisting ? null : await EmotesOfLines(entry, existing, final);
         // (what other scripts cast already has to be decided, the rest is only good to know)
         var beside = ignoreExisting || others.Text is not { } text ? null : others.Scripts is { Casts.Count: > 0 } or { Spawns.Count: > 0, RunsBoth: false } ? DraftQuestion.Of(text) : text;

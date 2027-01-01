@@ -29,14 +29,12 @@ public class VisibilityExtractor : ISniffCandidateExtractor
     /// <summary>Each one is a query.</summary>
     private const int MostSpawnsToLook = 50;
 
-    private readonly ICachedDatabaseProvider database;
     private readonly IQueryGenerator<CreatureAddonUpdate> addons;
     private readonly bool hasColumn;
 
-    public VisibilityExtractor(ICachedDatabaseProvider database, IQueryGenerator<CreatureAddonUpdate> addons,
+    public VisibilityExtractor(IQueryGenerator<CreatureAddonUpdate> addons,
         IEnumerable<ICreatureAddonSchemaInfoProvider> schema)
     {
-        this.database = database;
         this.addons = addons;
         hasColumn = schema.Any(s => (s.Columns & CreatureAddonColumns.VisibilityDistance) != 0);
     }
@@ -58,21 +56,21 @@ public class VisibilityExtractor : ISniffCandidateExtractor
             var told = creatures.SelectMany(c => c.Sightings).Select(s => s.Info.ToldVisibility).FirstOrDefault(v => v != null);
             if ((told ?? seen?.Distance) is not { } distance)
                 continue;
-            var current = await database.GetCreatureTemplateAddon(creatures.Key);
+            var current = await context.Addons.OfEntry(creatures.Key);
             if (!IsEnough(current, distance) || context.IncludeExisting)
-                result.Add(Suggest([.. creatures], distance, seen, told != null, current, await FindOwnRows(context.CreatureSpawns.GetValueOrDefault(creatures.Key) ?? [])));
+                result.Add(Suggest([.. creatures], distance, seen, told != null, current, await FindOwnRows(context.Addons, context.CreatureSpawns.GetValueOrDefault(creatures.Key) ?? [])));
         }
     }
 
     /// <summary>The rows of single spawns, for which the one of the entry does not count.</summary>
     /// <returns>null = there are too many spawns to look</returns>
-    private async Task<IReadOnlyList<ICreatureAddon>?> FindOwnRows(IReadOnlyList<ICreature> spawns)
+    private static async Task<IReadOnlyList<ICreatureAddon>?> FindOwnRows(CreatureAddons addons, IReadOnlyList<ICreature> spawns)
     {
         if (spawns.Count > MostSpawnsToLook)
             return null;
         var rows = new List<ICreatureAddon>();
         foreach (var spawn in spawns)
-            if (await database.GetCreatureAddon(spawn.Entry, spawn.Guid) is { } row)
+            if (await addons.OfSpawn(spawn) is { } row)
                 rows.Add(row);
         return rows;
     }

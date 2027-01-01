@@ -80,11 +80,11 @@ public class SpawnExtractor : ISniffCandidateExtractor
         SpawnPools? creaturePools = null, gameObjectPools = null;
         var places = SeenPlaces.Find(context, token);
         var spots = await SharedSpots.Find(context, database, places);
-        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations), scripts);
+        var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations), context.Addons, scripts);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
         var events = await context.SpawnEventsOf(database);
         var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load(), locks), new WrongPhases(context.SpawnsOf), new SpawnPhases(context, phaseStore), events, await EventCompany.Find(context, database, places, events, token),
-            new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
+            new NewSpawnLooks(lookReader, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots, new EquipmentSets(equipment));
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
         var sources = new SourcePoints(places);
@@ -140,11 +140,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="Misplaced">spawns which only have a wrong position</param>
     /// <param name="Paths">the paths which are added with the spawns</param>
     /// <param name="Spots">where the database has another creature</param>
-    private sealed record Knowledge(SpawnDoubts Doubts, WrongPhases WrongPhases, SpawnPhases Phases, SpawnEvents Events, EventCompany Company, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
+    /// <param name="Equipment">of the entries</param>
+    private sealed record Knowledge(SpawnDoubts Doubts, WrongPhases WrongPhases, SpawnPhases Phases, SpawnEvents Events, EventCompany Company, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots, EquipmentSets Equipment);
 
     private async Task<(SniffCandidate Suggestion, NoNewSpawn? Why)> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, _, _, events, company, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
+        var (doubts, _, _, events, company, looks, usualRespawns, misplaced, newPaths, spots, equipmentSets) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? doubts.HomeOf(place) ?? place.Position;
@@ -193,7 +194,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
             verdict.AtMost(ExtractionConfidence.Medium);
         doubts.JudgeSpot(place, verdict);
 
-        var row = await FindRow(context, place, area, walks, siblings, notesOfRow);
+        var row = await FindRow(context, place, area, walks, siblings, equipmentSets, notesOfRow);
         if (pool is { } found)
             notes.Add(found.Note);
         if (!verdict.IsOnlyTold && shared is null or { IsReplaced: false } && sharedSpots.NoteOfPartners(spots, item.IsGameObject, spot?.Entries ?? [item.Entry]) is { } partners)
@@ -345,14 +346,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
             guid => all.Any(o => o.DatabaseGuid == guid && SniffExtractionContext.Overlap(o, item)));
     }
 
-    private async Task<SpawnRow> FindRow(SniffExtractionContext context, SeenPlace place, WanderArea? area, bool hasPath, SiblingSpawns siblings, List<string> notes)
+    private async Task<SpawnRow> FindRow(SniffExtractionContext context, SeenPlace place, WanderArea? area, bool hasPath, SiblingSpawns siblings, EquipmentSets equipmentSets, List<string> notes)
     {
         if (siblings.Respawn == null)
             notes.Add(UnknownRespawn);
         var item = place.Units[0];
         return item.IsGameObject
             ? new SpawnRow(siblings, 0, 0)
-            : new SpawnRow(siblings, hasPath ? 0 : FindWanderDistance(context, place, area, siblings, notes), await FindEquipment(item, siblings, notes));
+            : new SpawnRow(siblings, hasPath ? 0 : FindWanderDistance(context, place, area, siblings, notes), await FindEquipment(item, siblings, equipmentSets, notes));
     }
 
     /// <summary>The phases the spawn can be of, as far as they can be told apart.</summary>
@@ -439,15 +440,15 @@ public class SpawnExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>The set with the things it held.</summary>
-    private async Task<int> FindEquipment(SniffedObject item, SiblingSpawns siblings, List<string> notes)
+    private async Task<int> FindEquipment(SniffedObject item, SiblingSpawns siblings, EquipmentSets ofEntries, List<string> notes)
     {
-        if (equipment is not { Rules.HasManySets: true })
+        if (!ofEntries.AreNamed)
             return 0;
         if (item.First.Look is not { } look)
             return siblings.EquipmentId ?? 0;
         if (look.Equipment.IsEmpty)
             return 0;
-        var sets = await equipment.GetSets(item.Entry);
+        var sets = await ofEntries.Of(item.Entry);
         foreach (var (id, items) in sets)
             if (items == look.Equipment)
                 return (int)id;

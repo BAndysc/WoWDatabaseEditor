@@ -11,7 +11,7 @@ namespace WDE.PacketViewer.Extraction;
 
 /// <summary>Tells the creatures without a spawn next to them which the database has nevertheless: it walks the path of a spawn, or another creature of a
 /// spawn with several stands there.</summary>
-internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, SharedSpots spots, SpawnPaths paths, SpawnFormations formations, ScriptedPaths? scripts = null)
+internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> spawnsOfEntry, SharedSpots spots, SpawnPaths paths, SpawnFormations formations, CreatureAddons addons, ScriptedPaths? scripts = null)
 {
     /// <summary>So close to the path it is on it.</summary>
     private const float OnPath = 3;
@@ -86,7 +86,7 @@ internal sealed class KnownElsewhere(IReadOnlyList<SniffedObject> creatures, IRe
     {
         var result = new List<WalkedPath>();
         foreach (var spawn in spawnsOfEntry.GetValueOrDefault(entry) ?? [])
-            if (spawn.MovementType.HasPath() && await paths.Of(spawn, formations) is { Points: { Count: > 1 } points })
+            if (spawn.MovementType.HasPath() && await paths.Of(spawn, formations, addons) is { Points: { Count: > 1 } points })
                 result.Add(new WalkedPath(spawn, [.. points.Select(p => new TrackPoint(p.Position)), new TrackPoint(points[0].Position)]));
         // (whoever was seen is not the one which waits somewhere on such a path)
         var unseen = (spawnsOfEntry.GetValueOrDefault(entry) ?? []).Where(s => !unitsOfSpawn.Contains(s.Guid)).ToList();

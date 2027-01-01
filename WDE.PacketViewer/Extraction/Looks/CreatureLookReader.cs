@@ -42,7 +42,7 @@ public class CreatureLookReader
 
     public bool HasScript(uint entry) => database.GetCachedCreatureTemplate(entry) is { } creature && (!string.IsNullOrEmpty(creature.AIName) || !string.IsNullOrEmpty(creature.ScriptName));
 
-    public async Task<List<CreatureLook>> LooksOf(IEnumerable<SniffedObject> units, IBaseCreatureAddon? template, SwitchedAuras switchedAuras)
+    public async Task<List<CreatureLook>> LooksOf(IEnumerable<SniffedObject> units, IBaseCreatureAddon? template, SniffExtractionContext context)
     {
         var looks = new List<CreatureLook>();
         IReadOnlySet<uint>? ofScript = null;
@@ -50,12 +50,12 @@ public class CreatureLookReader
         foreach (var unit in units)
             if (unit.Sightings.Select(s => s.Info.State).FirstOrDefault(s => s != null) is { StandState: not StandStateDead } state)
                 seen.Add((unit, state));
-        var switched = switchedAuras.Of(seen.Select(s => s.Unit));
+        var switched = context.SwitchedAuras.Of(seen.Select(s => s.Unit));
         var changing = new ChangingPose(SwitchedBy(seen, s => s.StandStates), SwitchedBy(seen, s => s.Emotes));
         var shared = new Pose(SharedBy(seen, s => s.StandStates), SharedBy(seen, s => s.Emotes));
         foreach (var (unit, state) in seen)
         {
-            var own = unit.DatabaseCreature is { } spawn ? await database.GetCreatureAddon(unit.Entry, spawn.Guid) : null;
+            var own = unit.DatabaseCreature is { } spawn ? await context.Addons.OfSpawn(spawn) : null;
             if (state.Auras.Count > 0)
                 ofScript ??= await CastsOfScript(unit.Entry);
             looks.Add(new CreatureLook(unit, state, own, Compare(state, own ?? template, ofScript, switched, WalksAround(unit) ? shared : null, changing)));

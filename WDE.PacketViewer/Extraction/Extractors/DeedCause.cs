@@ -29,21 +29,20 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
     public async Task<string> Describe(ICachedDatabaseProvider database, IDbcSpellService spells) =>
         $"It comes when {await Trigger.Describe(database, spells)} ({Times} of {All} times): maybe the script belongs there";
 
-    /// <param name="sniffs">the events of each, in the order of time</param>
-    /// <param name="entry">of the creatures</param>
+    /// <param name="sniffs">the events of each</param>
     /// <param name="types">of the events which count</param>
     /// <returns>the one which comes before most of them, or the quests which explain them together. Empty = nothing does</returns>
-    public static IReadOnlyList<DeedCause> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, IReadOnlyCollection<SniffEventType> types)
+    public static IReadOnlyList<DeedCause> Find(IEnumerable<EventsOfEntry> sniffs, IReadOnlyCollection<SniffEventType> types)
     {
         var causes = new List<SceneTrigger?>();
         // (when the quest is complete there are no more: such a play lacks a step)
         var credited = new HashSet<SceneTrigger>();
-        foreach (var events in sniffs)
+        foreach (var (events, own) in sniffs)
         {
             long? last = null;
-            foreach (var e in events)
+            foreach (var e in own)
             {
-                if (e.Entry != entry || !e.IsOfCreature || e.Guid == null || !types.Contains(e.Type) || e.InCombat == true && e.Type != SniffEventType.EntryChanged || IsBackAgain(e))
+                if (e.Guid == null || !types.Contains(e.Type) || e.InCombat == true && e.Type != SniffEventType.EntryChanged || IsBackAgain(e))
                     continue;
                 if (last is not { } before || e.TimeMs - before > SameDeedMs)
                 {
@@ -84,15 +83,14 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
     }
 
     /// <summary>The gossip options of the creatures after which they cast at once, whatever else they cast at other times.</summary>
-    /// <param name="events">of the sniff, in the order of time</param>
-    /// <param name="entry">of the creatures</param>
+    /// <param name="creatures">what they do</param>
     /// <param name="withinMs">the cast comes that soon</param>
     /// <returns>counted are the times when the option was selected</returns>
-    public static IEnumerable<DeedCause> OfOwnOptions(IReadOnlyList<SniffEvent> events, uint entry, int withinMs)
+    public static IEnumerable<DeedCause> OfOwnOptions(EventsOfEntry creatures, int withinMs)
     {
-        var selected = events.Where(e => e is { Type: SniffEventType.GossipSelect, IsOfCreature: true, Guid: not null } && e.Entry == entry).Select(e => SceneTrigger.Of(e)!).GroupBy(t => t.Deed);
+        var selected = creatures.Own.Where(e => e is { Type: SniffEventType.GossipSelect, Guid: not null }).Select(e => SceneTrigger.Of(e)!).GroupBy(t => t.Deed);
         foreach (var option in selected)
-            if (option.Where(t => IsAnsweredWithCast(events, t, withinMs)).ToList() is { Count: > 0 } answered)
+            if (option.Where(t => IsAnsweredWithCast(creatures.All, t, withinMs)).ToList() is { Count: > 0 } answered)
                 yield return new DeedCause(answered[^1], answered.Count, option.Count()) { IsOfDeeds = true };
     }
 
@@ -108,20 +106,19 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
     private const int CreditMs = 300;
 
     /// <summary>The spells of the player, or of what the player drives, which the creatures answer with a cast while the player gets a credit. Also in fights: e.g. a hit of a cannon ends them.</summary>
-    /// <param name="events">of the sniff, in the order of time</param>
-    /// <param name="entry">of the creatures</param>
+    /// <param name="creatures">what they do</param>
     /// <param name="ownCredits">which the player gets for their death anyway</param>
     /// <returns>counted are the casts</returns>
-    public static IEnumerable<DeedCause> OfCreditedHits(IReadOnlyList<SniffEvent> events, uint entry, IReadOnlySet<uint> ownCredits)
+    public static IEnumerable<DeedCause> OfCreditedHits(EventsOfEntry creatures, IReadOnlySet<uint> ownCredits)
     {
         var hits = new Dictionary<uint, List<SceneTrigger>>();
         var casts = new Dictionary<uint, int>();
-        foreach (var cast in events)
+        foreach (var cast in creatures.Own)
         {
-            if (cast is not { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } spell, Guid: { } guid } || cast.Entry != entry)
+            if (cast is not { Type: SniffEventType.SpellCast, Spell: { } spell, Guid: { } guid })
                 continue;
             casts[spell] = casts.GetValueOrDefault(spell) + 1;
-            if (CreditedHitOn(events, guid, cast.TimeMs, ownCredits) is { } hit)
+            if (CreditedHitOn(creatures.All, guid, cast.TimeMs, ownCredits) is { } hit)
             {
                 if (!hits.TryGetValue(spell, out var ofSpell))
                     hits[spell] = ofSpell = [];

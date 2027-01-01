@@ -50,11 +50,11 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
         for (int i = 0; i < context.Sniffs.Count; ++i)
         {
             var (sniff, entry) = (context.Sniffs[i], template.Entry);
-            var causes = DeedCause.Find([sniff.Events], entry, types).Where(c => IsAnswer(c, entry, types == Changes)).ToList();
+            var causes = DeedCause.Find([sniff.EventsOf(entry)], types).Where(c => IsAnswer(c, entry, types == Changes)).ToList();
             if (existing == null)
             {
-                causes.AddRange(DeedCause.OfOwnOptions(sniff.Events, entry, AtOnceMs).Where(own => !causes.Exists(c => c.Trigger.Deed == own.Trigger.Deed)));
-                causes.AddRange(DeedCause.OfCreditedHits(sniff.Events, entry, new HashSet<uint> { entry, template.KillCredit1, template.KillCredit2 })
+                causes.AddRange(DeedCause.OfOwnOptions(sniff.EventsOf(entry), AtOnceMs).Where(own => !causes.Exists(c => c.Trigger.Deed == own.Trigger.Deed)));
+                causes.AddRange(DeedCause.OfCreditedHits(sniff.EventsOf(entry), new HashSet<uint> { entry, template.KillCredit1, template.KillCredit2 })
                     .Where(c => c.Times >= FewestOfOthers && !causes.Exists(known => known.Trigger.Deed == c.Trigger.Deed)));
             }
             // (the spell which the click casts is the same deed)

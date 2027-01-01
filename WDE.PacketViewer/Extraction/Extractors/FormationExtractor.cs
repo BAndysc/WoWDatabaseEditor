@@ -56,7 +56,7 @@ public class FormationExtractor : ISniffCandidateExtractor
     private async Task<SniffCandidate?> ToCandidate(SniffExtractionContext context, SeenFormation seen, SpawnFormations known, List<uint> inFormation)
     {
         var (group, leader) = (seen.Group, seen.SpawnOf(seen.Group.Leader));
-        var hasPath = await paths.Of(leader, known) is { Points.Count: > 1 };
+        var hasPath = await paths.Of(leader, known, context.Addons) is { Points.Count: > 1 };
         var path = hasPath ? null : seen.Path;
         if (!hasPath && path == null)
             return null;

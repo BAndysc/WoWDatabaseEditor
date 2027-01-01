@@ -77,7 +77,7 @@ public class SilentAnswerTests
     public void TheOwnOptionsCountHoweverOftenItCasts()
     {
         List<SniffEvent> events = [Event(1, 1000, SniffEventType.SpellCast, 5), Event(2, 9000, SniffEventType.SpellCast, 5), Option(3, 20_000, "Take me back."), Event(4, 20_100, SniffEventType.SpellCast, Spell), Option(5, 90_000, "Who are you?")];
-        var cause = DeedCause.OfOwnOptions(events, Entry, 1000).Single();
+        var cause = DeedCause.OfOwnOptions(EventsOfEntry.Of(events, Entry), 1000).Single();
         Assert.That((cause.Trigger.OptionText, cause.Times, cause.All), Is.EqualTo(("Take me back.", 1, 1)));
 
         static SniffEvent Option(int packet, long time, string text)

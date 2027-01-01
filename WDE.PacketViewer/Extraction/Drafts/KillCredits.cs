@@ -222,10 +222,17 @@ public static class KillCredits
             return false;
         return SpellOf(e, credit, events, spells) == null &&
             // (not every packet tells who died)
-            !events.Any(cause => cause.Type == SniffEventType.Death && IsCause(cause, e) && (e.Guid != null ? cause.Guid == e.Guid : IsDeathBefore(cause, e) && (cause.Entry == credit || shared.Contains(new SharedKill(cause.Entry!.Value, credit)))));
+            !CausesOf(e, events).Any(cause => cause.Type == SniffEventType.Death && (e.Guid != null ? cause.Guid == e.Guid : IsDeathBefore(cause, e) && (cause.Entry == credit || shared.Contains(new SharedKill(cause.Entry!.Value, credit)))));
     }
 
     private static bool IsCause(SniffEvent cause, SniffEvent credit) => cause.TimeMs - credit.TimeMs is >= -CauseBeforeMs and <= CauseAfterMs;
+
+    /// <summary>What happens so close to the credit that it can be the reason.</summary>
+    private static IEnumerable<SniffEvent> CausesOf(SniffEvent credit, IReadOnlyList<SniffEvent> events)
+    {
+        for (int i = events.FirstAt(credit.TimeMs - CauseBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs + CauseAfterMs; ++i)
+            yield return events[i];
+    }
 
     /// <summary>A spell gives it.</summary>
     /// <param name="credit">the event</param>
@@ -235,7 +242,7 @@ public static class KillCredits
 
     /// <returns>the spell which gives the credit, null = none</returns>
     private static uint? SpellOf(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells) =>
-        events.FirstOrDefault(cause => cause.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart && IsCause(cause, e) && cause.Spell is { } spell && spells.GivesCredit(spell, credit))?.Spell;
+        CausesOf(e, events).FirstOrDefault(cause => cause.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart && cause.Spell is { } spell && spells.GivesCredit(spell, credit))?.Spell;
 
     /// <summary>All credits in the range, whoever gives them.</summary>
     /// <param name="events">of the sniff</param>

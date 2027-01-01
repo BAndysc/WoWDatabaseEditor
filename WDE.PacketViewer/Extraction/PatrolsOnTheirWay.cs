@@ -41,7 +41,7 @@ internal sealed class PatrolsOnTheirWay(SniffExtractionContext context, SpawnPat
             {
                 var home = new Vector3(spawn.X, spawn.Y, spawn.Z);
                 var near = walkers.Where(w => w.Unit.Map == spawn.Map && w.Unit.CanBeIn(spawn.PhaseId) && Vector3.Distance(w.Places[0], home) <= Farthest).ToList();
-                if (near.Count == 0 || await paths.Of(spawn, formations) is not { Points.Count: > 1 } path)
+                if (near.Count == 0 || await paths.Of(spawn, formations, context.Addons) is not { Points.Count: > 1 } path)
                     continue;
                 var points = path.Points.Select(p => p.Position).ToList();
                 pairs.AddRange(near.Select(w => (w.Unit, Yards: YardsFrom(w.Places, points))).Where(w => w.Yards != null).Select(w => new Pair(w.Unit, spawn, w.Yards!.Value)));

@@ -15,7 +15,7 @@ namespace WDE.PacketViewer.Extraction.Looks;
 public sealed record NewSpawnLook(LookDifference Difference, SniffCreatureState State, ICreatureTemplateAddon? Template, IReadOnlyList<uint> LeftOut);
 
 /// <summary>Finds what new spawns have for themselves. Used for one extraction.</summary>
-public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProvider database, SniffExtractionContext context)
+public sealed class NewSpawnLooks(CreatureLookReader reader, SniffExtractionContext context)
 {
     private readonly Dictionary<uint, List<CreatureLook>> ofEntries = new();
 
@@ -25,8 +25,8 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
     public async Task<NewSpawnLook?> Of(IReadOnlyList<SniffedObject> units, bool hasRow)
     {
         var entry = units[0].Entry;
-        var template = await database.GetCreatureTemplateAddon(entry);
-        var own = await reader.LooksOf(units, template, context.SwitchedAuras);
+        var template = await context.Addons.OfEntry(entry);
+        var own = await reader.LooksOf(units, template, context);
         if (own.Count == 0)
             return null;
         var difference = own.Select(l => l.Difference).Aggregate(LookDifference.Common);
@@ -35,7 +35,7 @@ public sealed class NewSpawnLooks(CreatureLookReader reader, ICachedDatabaseProv
             return null;
 
         if (!ofEntries.TryGetValue(entry, out var all))
-            all = ofEntries[entry] = await reader.LooksOf(context.Creatures.Where(c => c.Entry == entry && !c.IsSummon && !c.IsPassenger), template, context.SwitchedAuras);
+            all = ofEntries[entry] = await reader.LooksOf(context.Creatures.Where(c => c.Entry == entry && !c.IsSummon && !c.IsPassenger), template, context);
         // (its next one will look different)
         if (own.Count == 1 && CreatureLook.AreRandom(all))
             return null;

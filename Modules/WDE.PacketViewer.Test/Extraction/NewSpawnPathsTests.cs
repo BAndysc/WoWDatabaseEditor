@@ -42,7 +42,7 @@ public class NewSpawnPathsTests
         List<SniffedObject> creatures = [.. places.SelectMany(p => p.Units)];
         return new NewSpawnPaths(new SniffExtractionContext
         {
-            Sniffs = [], Creatures = creatures, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>> { [Entry] = [] }, GameObjectSpawns = new GameObjectSpawns(),
+            Sniffs = [], Creatures = creatures, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>> { [Entry] = [] }, GameObjectSpawns = new GameObjectSpawns(), Addons = new CreatureAddons(Substitute.For<IDatabaseProvider>(), true),
             OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances(creatures)
         }, PatrolPathWriterTests.Writer(WaypointColumns.None));
     }

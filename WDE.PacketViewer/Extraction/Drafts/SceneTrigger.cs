@@ -347,9 +347,22 @@ public sealed record SceneTrigger
     /// <summary>From now on players can't attack it, before they could.</summary>
     internal static bool StopsAttacks(SniffEvent flags) => IsAttackImpossible(flags) && ((GameDefines.UnitFlags)(long)(flags.OldValue ?? 0) & NotAttackable) == 0;
 
+    private static bool IsEndOfAttacks(SniffEvent e) => e.Type == SniffEventType.FactionChanged || e.Type == SniffEventType.UnitFlagsChanged && StopsAttacks(e);
+
+    /// <summary>Most never do: then nothing has to be known of the time before.</summary>
+    private static bool MayGiveUp(IReadOnlyList<SniffEvent> events, string mainActor, long start)
+    {
+        for (int i = events.FirstAt(start - MaxAnswerMs); i < events.Count && events[i].TimeMs <= start + MaxAnswerMs; ++i)
+            if (events[i].Guid == mainActor && IsEndOfAttacks(events[i]))
+                return true;
+        return false;
+    }
+
     /// <summary>The main actor changes its faction in a fight or can't be attacked any more, with hardly any health left.</summary>
     private static SceneTrigger? FindSurrender(IReadOnlyList<SniffEvent> events, string mainActor, long start)
     {
+        if (!MayGiveUp(events, mainActor, start))
+            return null;
         SniffEvent? change = null;
         float? health = null;
         long? healthAt = null, healedAt = null;
@@ -360,7 +373,7 @@ public sealed record SceneTrigger
                 break;
             if (e.Guid != mainActor)
                 continue;
-            if (change == null && fights && e.TimeMs >= start - MaxAnswerMs && (e.Type == SniffEventType.FactionChanged || e.Type == SniffEventType.UnitFlagsChanged && StopsAttacks(e)))
+            if (change == null && fights && e.TimeMs >= start - MaxAnswerMs && IsEndOfAttacks(e))
                 change = e;
             if (change != null && change.TimeMs - healedAt <= SceneBuilder.SameMomentMs)
                 return HealedUp(change);

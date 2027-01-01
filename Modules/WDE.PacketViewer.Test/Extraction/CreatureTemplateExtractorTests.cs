@@ -83,7 +83,7 @@ public class CreatureTemplateExtractorTests
         List<SniffedObject> creatures = [new() { Guid = new UniversalGuid { Entry = 5, Type = UniversalHighGuid.Vehicle }, GuidString = "wagon", Map = 1, Sightings = { new Sighting(0, info) } }];
         var context = new SniffExtractionContext
         {
-            Sniffs = [SceneDoubtsTests.NewSniff()], Creatures = creatures, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(),
+            Sniffs = [SceneDoubtsTests.NewSniff()], Creatures = creatures, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(), Addons = new CreatureAddons(database, true),
             OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances(creatures)
         };
         var core = Substitute.For<ICurrentCoreVersion>();

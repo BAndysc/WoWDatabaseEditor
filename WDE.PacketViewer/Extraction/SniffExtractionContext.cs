@@ -112,6 +112,7 @@ public sealed class SniffExtractionContext
     /// <summary>Entries the database has no template for, e.g. of a newer expansion. Their objects are left out.</summary>
     public required IReadOnlyCollection<UnknownEntry> UnknownEntries { get; init; }
     public required IReadOnlyDictionary<uint, IReadOnlyList<ICreature>> CreatureSpawns { get; init; }
+    public required CreatureAddons Addons { get; init; }
     public required GameObjectSpawns GameObjectSpawns { get; init; }
     /// <summary>Scripts which make creatures act though they have no script of their own.</summary>
     public required CreatureScriptUses OtherScripts { get; init; }
@@ -314,7 +315,7 @@ public sealed class SniffExtractionContext
             DifficultiesOfSpawns = await LoadDifficulties(sniffs, objects.Where(o => o is { DatabaseCreature: null, DatabaseGameObject: null, IsSummon: false }), database),
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Spells = spells, CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
-            GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry, MissingMaps = missingMaps
+            Addons = new CreatureAddons(database, onlyEntry == null), GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry, MissingMaps = missingMaps
         };
     }
 

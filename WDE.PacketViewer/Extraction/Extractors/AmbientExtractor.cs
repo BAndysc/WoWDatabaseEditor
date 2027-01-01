@@ -211,7 +211,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
         {
             var entry = record.Entry;
             token.ThrowIfCancellationRequested();
-            var auras = (await database.GetCreatureTemplateAddon(entry)).AuraSpells().ToHashSet();
+            var auras = (await context.Addons.OfEntry(entry)).AuraSpells().ToHashSet();
             record.TakeOutCastsOf(auras, spells);
             await TakeOutChannelsOfSpawns(context, record);
             record.FindScattered(context.Creatures, spells);

@@ -33,8 +33,10 @@ public readonly record struct LineOfOther(long Group, SmartScriptType ScriptType
 [NonUniqueProvider]
 public interface ILinesOfOthersProvider
 {
-    /// <summary>What the scripts of others make the creature say.</summary>
-    Task<IReadOnlyList<LineOfOther>> Of(uint entry);
+    /// <summary>What the scripts of others make the creatures say.</summary>
+    /// <param name="entries">of the creatures</param>
+    /// <returns>by the entry of who speaks</returns>
+    Task<ILookup<uint, LineOfOther>> Of(IReadOnlyCollection<uint> entries);
 }
 
 [AutoRegister]
@@ -42,11 +44,16 @@ public interface ILinesOfOthersProvider
 [RequiresCore("TrinityMaster", "TrinityCata", "TrinityWrath", "Azeroth")]
 internal class SmartLinesOfOthersProvider(IMySqlExecutor executor) : ILinesOfOthersProvider
 {
-    public async Task<IReadOnlyList<LineOfOther>> Of(uint entry)
+    public async Task<ILookup<uint, LineOfOther>> Of(IReadOnlyCollection<uint> entries)
     {
-        var rows = await executor.ExecuteSelectSql($"SELECT DISTINCT `action_param1`, `source_type`, `entryorguid` FROM `smart_scripts` WHERE `action_type` = {(int)SmartActionType.Talk} AND (" +
-            $"`target_type` IN ({(int)SmartTargetType.CreatureRange}, {(int)SmartTargetType.CreatureDistance}, {(int)SmartTargetType.ClosestCreature}) AND `target_param1` = {entry} OR " +
-            $"`target_type` = {(int)SmartTargetType.CreatureGuid} AND `target_param2` = {entry}) AND NOT (`source_type` = {(int)SmartScriptType.Creature} AND `entryorguid` = {entry})");
-        return [.. rows.Select(row => new LineOfOther(Convert.ToInt64(rows.Value(row, 0)), (SmartScriptType)Convert.ToInt32(rows.Value(row, 1)), Convert.ToInt64(rows.Value(row, 2))))];
+        if (entries.Count == 0)
+            return Enumerable.Empty<LineOfOther>().ToLookup(_ => 0u);
+        var speakers = string.Join(", ", entries);
+        var rows = await executor.ExecuteSelectSql("SELECT DISTINCT `speaker`, `action_param1`, `source_type`, `entryorguid` FROM (" +
+            $"SELECT IF(`target_type` = {(int)SmartTargetType.CreatureGuid}, `target_param2`, `target_param1`) AS `speaker`, `action_param1`, `source_type`, `entryorguid` FROM `smart_scripts` WHERE `action_type` = {(int)SmartActionType.Talk} AND (" +
+            $"`target_type` IN ({(int)SmartTargetType.CreatureRange}, {(int)SmartTargetType.CreatureDistance}, {(int)SmartTargetType.ClosestCreature}) AND `target_param1` IN ({speakers}) OR " +
+            $"`target_type` = {(int)SmartTargetType.CreatureGuid} AND `target_param2` IN ({speakers}))) AS `lines` WHERE NOT (`source_type` = {(int)SmartScriptType.Creature} AND `entryorguid` = `speaker`)");
+        return rows.ToLookup(row => Convert.ToUInt32(rows.Value(row, 0)),
+            row => new LineOfOther(Convert.ToInt64(rows.Value(row, 1)), (SmartScriptType)Convert.ToInt32(rows.Value(row, 2)), Convert.ToInt64(rows.Value(row, 3))));
     }
 }

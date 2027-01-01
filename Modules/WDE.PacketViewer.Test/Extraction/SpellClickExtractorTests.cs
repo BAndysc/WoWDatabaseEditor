@@ -25,7 +25,7 @@ public class SpellClickExtractorTests
     /// <summary>Without any objects.</summary>
     internal static SniffExtractionContext ContextOf(SniffEventCollector sniff) => new()
     {
-        Sniffs = [sniff], Creatures = [], GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(),
+        Sniffs = [sniff], Creatures = [], GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(), Addons = new CreatureAddons(Substitute.For<IDatabaseProvider>(), true),
         OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances([])
     };
 

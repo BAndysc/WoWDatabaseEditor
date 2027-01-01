@@ -64,7 +64,7 @@ public class KnownElsewhereTests
         var place = new SeenPlace(new Vector3(unit.First.FirstPosition![0], 0, height), [unit]);
         var spots = new SharedSpots();
         spots.Add([.. seen, unit], [OwnedSpot.Of(spawn)], Array.Empty<SpawnChoice<ICreature>>().ToLookup(c => c.Spawn.Guid, c => c.Entry), item => SiblingSpawns.Of(spawns.GetValueOrDefault(item.Entry) ?? [], 0), [place]);
-        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, [walks]), new SpawnFormations(new Dictionary<uint, FormationPlace>()),
+        var elsewhere = new KnownElsewhere([.. seen, unit], spawns, spots, new SpawnPaths(database, [walks]), new SpawnFormations(new Dictionary<uint, FormationPlace>()), new CreatureAddons(database, false),
             new ScriptedPaths(database, new WrathSmartScriptDialect()));
         return await elsewhere.Find(place);
     }

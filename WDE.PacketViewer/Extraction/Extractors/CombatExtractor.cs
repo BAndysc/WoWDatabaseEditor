@@ -78,7 +78,7 @@ public class CombatExtractor : ISniffCandidateExtractor
             token.ThrowIfCancellationRequested();
             if (context.HasNothingToScript(record.Entry))
                 continue;
-            var moments = await MomentsOf(record, precedents);
+            var moments = await MomentsOf(record, context.Addons, precedents);
             if (record.Spells.Count == 0 && moments.IsEmpty && record.Lines.Count == 0 || database.GetCachedCreatureTemplate(record.Entry) is not { } template)
                 continue;
             bool hasScript = !context.EntriesWithEmptyScript.Contains(record.Entry) && (!string.IsNullOrEmpty(template.AIName) || !string.IsNullOrEmpty(template.ScriptName));
@@ -88,11 +88,11 @@ public class CombatExtractor : ISniffCandidateExtractor
         }
     }
 
-    private async Task<Moments> MomentsOf(CombatRecord record, ILookup<uint, CombatPrecedent>? precedents)
+    private async Task<Moments> MomentsOf(CombatRecord record, CreatureAddons addons, ILookup<uint, CombatPrecedent>? precedents)
     {
         // what many creatures cast when they die can come from the player, but not when a script does it, too
         var ofMany = record.UsualSpellsOfMany.ToLookup(d => precedents?[d.Spell].Any(p => p.Entry != record.Entry && p.Cast.Cast == CombatCast.Death) == true);
-        var auras = (await database.GetCreatureTemplateAddon(record.Entry)).AuraSpells().ToHashSet();
+        var auras = (await addons.OfEntry(record.Entry)).AuraSpells().ToHashSet();
         return new Moments([.. record.DeathSpells.Because(DeathSpellReason.Death), .. ofMany[true]], [.. ofMany[true]], [.. ofMany[false]],
             [.. record.SpawnSpells.Values.Where(s => s.Kind == SpawnSpellKind.Script && !auras.Contains(s.Spell)).Select(s => s.Spell)], auras);
     }

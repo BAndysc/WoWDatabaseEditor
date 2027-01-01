@@ -64,6 +64,11 @@ IDespawnDetector, ISpellCastProcessor>
 
     /// <summary>The events of each object, by its guid.</summary>
     public ILookup<string, SniffEvent> EventsByGuid => field ??= Events.Where(e => e.Guid != null).ToLookup(e => e.Guid!);
+
+    private ILookup<uint, SniffEvent> EventsOfCreatures => field ??= Events.Where(e => e is { IsOfCreature: true, Entry: not null }).ToLookup(e => e.Entry!.Value);
+
+    /// <param name="entry">of creatures</param>
+    public EventsOfEntry EventsOf(uint entry) => new(Events, EventsOfCreatures[entry]);
     public Dictionary<UniversalGuid, SniffObjectInfo> Objects { get; } = new();
 
     /// <summary>Who was hit by a spell before the client knew it, or without that at all: only the guid tells what it is.</summary>

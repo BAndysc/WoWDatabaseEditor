@@ -71,7 +71,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
             {
                 List<SniffedObject> units = [.. spawn];
                 var (stops, stays) = (reader.Read(units), reader.StaysOf(units));
-                if (stops.Count == 0 && stays.Count == 0 || await paths.Of(units[0].DatabaseCreature!, walkTogether) is not { } path)
+                if (stops.Count == 0 && stays.Count == 0 || await paths.Of(units[0].DatabaseCreature!, walkTogether, context.Addons) is not { } path)
                     continue;
                 var onPath = OnPath(path, stops, stays);
                 if (onPath.Count > 0)

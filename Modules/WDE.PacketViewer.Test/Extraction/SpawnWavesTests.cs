@@ -58,7 +58,7 @@ public class SpawnWavesTests
 
     private static SniffExtractionContext ContextOf(SniffEventCollector sniff, List<SniffedObject> units, IReadOnlyList<ICreature> spawns) => new()
     {
-        Sniffs = [sniff], Creatures = units, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>> { [Attacker] = spawns }, GameObjectSpawns = new GameObjectSpawns(),
+        Sniffs = [sniff], Creatures = units, GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>> { [Attacker] = spawns }, GameObjectSpawns = new GameObjectSpawns(), Addons = new CreatureAddons(Substitute.For<IDatabaseProvider>(), true),
         OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances([])
     };
 

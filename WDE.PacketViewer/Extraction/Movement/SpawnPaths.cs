@@ -40,16 +40,15 @@ internal sealed class SpawnPaths(IDatabaseProvider database, IReadOnlyList<ICrea
 
     /// <param name="spawn">whose path it is</param>
     /// <param name="formations">of the database: some give a path to their leader</param>
+    /// <param name="addons">of the database</param>
     /// <returns>null = it has none</returns>
-    public async Task<SpawnPath?> Of(ICreature spawn, SpawnFormations formations)
+    public async Task<SpawnPath?> Of(ICreature spawn, SpawnFormations formations, CreatureAddons addons)
     {
         if (formations.Of(spawn.Guid) is { PathId: { } shared } place && place.Leader == spawn.Guid && await database.GetMangosWaypoints(shared) is { Count: > 0 } ofFormation)
             return new SpawnPath(WaypointTables.MangosWaypointPath, shared, [.. ofFormation.Select(p => new SpawnPathPoint(p.PointId, new Vector3(p.X, p.Y, p.Z), p.ScriptId != 0, p is { Orientation: NoFacing, WaitTime: > 0 }, (uint)p.WaitTime, p.Orientation != NoFacing))]);
         foreach (var attachment in attachments)
         {
-            IBaseCreatureAddon? addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
-            addon ??= await database.GetCreatureTemplateAddon(spawn.Entry);
-            if (attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) is not { } id)
+            if (attachment.ResolveAttachedPathId(spawn.Guid, await addons.Of(spawn), spawn.MovementType) is not { } id)
                 continue;
             if (attachment.PathTable != WaypointTables.MangosCreatureMovement)
                 return await database.GetWaypointData(id) is { Count: > 0 } data
