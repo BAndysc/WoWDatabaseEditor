@@ -36,6 +36,9 @@ internal sealed class MangosFreeIds(IMySqlExecutor executor, IMcpToolCaller tool
     public Task<long> FindPath(uint entry, long from = 0) =>
         Find(MangosWaypointRow.Table, nameof(MangosWaypointRow.PathId), Math.Max(from, FirstOf(entry)));
 
+    /// <summary>Of dbscript_random_templates.</summary>
+    public Task<long> FindTemplate(long from) => Find(MangosRandomTemplateRow.Table, MangosRandomTemplateRow.IdColumn, from);
+
     /// <returns>the first free id from the given one</returns>
     public Task<long> Find(DbScriptTable table, long from) => Find(table.TableName(), "id", from);
 

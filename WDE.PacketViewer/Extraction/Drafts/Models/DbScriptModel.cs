@@ -202,3 +202,27 @@ public sealed record DbScriptContent(IReadOnlyList<DbScriptRow>? Rows);
 
 /// <summary>The arguments of dbscript_get.</summary>
 public sealed record DbScriptReference(DbScriptTable Type, long Id);
+
+/// <summary>One of the texts or relays of a template, of which a script takes a random one.</summary>
+public sealed record MangosRandomTemplateRow
+{
+    public const string Table = "dbscript_random_templates", IdColumn = "id";
+
+    [JsonPropertyName(IdColumn)]
+    public required long Id { get; init; }
+    [JsonPropertyName("type")]
+    public required RandomTemplate Type { get; init; }
+    /// <summary>The broadcast text or the relay.</summary>
+    [JsonPropertyName("target_id")]
+    public required long Target { get; init; }
+    [JsonPropertyName("comments")]
+    public string? Comment { get; init; }
+}
+
+/// <summary>What the targets of a row of dbscript_random_templates are.</summary>
+[JsonConverter(typeof(JsonNumberEnumConverter<RandomTemplate>))]
+public enum RandomTemplate
+{
+    Text = 0,
+    Relay = 1
+}

@@ -100,7 +100,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         var ai = await ReadEvents(content.MainEntry, scripts.Drafts);
         var relayTargets = new Dictionary<long, EventAiTarget>();
         foreach (var action in ai.Events.SelectMany(e => e.Actions ?? []).Where(a => a.Id == EventAiActionType.StartRelayScript))
-            foreach (var relay in await executor.RelaysOf(action))
+            foreach (var relay in await executor.RelaysOf(scripts.Drafts, action))
                 relayTargets.TryAdd(relay, (EventAiTarget)action.Params[1]);
         return new Reading(scripts, content, drafts, ai, EventAiScriptReader.DeadEventsOf(ai.Events).ToDictionary(e => e.Index, e => e.Reason), relayTargets);
     }
@@ -268,7 +268,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
                 .Select(s => new DbScriptReference(s.Key.Table!.Value, s.Key.Id)));
         }
         foreach (var action in events.SelectMany(e => e.Actions ?? []))
-            found.AddRange((await executor.RelaysOf(action)).Select(id => new DbScriptReference(DbScriptTable.Relay, id)));
+            found.AddRange((await executor.RelaysOf(ScriptDrafts.None, action)).Select(id => new DbScriptReference(DbScriptTable.Relay, id)));
         if (usage != null)
             found.AddRange((await usage.FindScripts([content.MainEntry])).Of(content.MainEntry).Where(s => s.Table.HasValue).Select(s => new DbScriptReference(s.Table!.Value, s.Id)));
         return found.Distinct().ToList();
@@ -278,9 +278,9 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     internal static IEnumerable<long> TextIdsOf(DbScriptRow row) =>
         Enumerable.Range(2, DbScriptParameters.MaxTexts - 1).Select(DbScriptParameters.RandomText).Prepend(DbScriptParameters.Text).Select(name => (long)row[name]).Where(id => id != 0);
 
-    private async Task<IReadOnlyList<string>> TextsOf(DbScriptRow row, ScriptedScene scene)
+    private async Task<IReadOnlyList<string>> TextsOf(DbScriptRow row, ScriptedScene scene, ScriptDrafts scriptDrafts)
     {
-        IEnumerable<long> ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await executor.TargetsOf(RandomTemplate.Text, (long)template)
+        IEnumerable<long> ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await executor.TargetsOf(scriptDrafts, RandomTemplate.Text, (long)template)
             : TextIdsOf(row);
         var texts = new List<string>();
         foreach (var id in ids)

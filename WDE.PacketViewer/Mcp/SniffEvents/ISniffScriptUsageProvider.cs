@@ -209,7 +209,7 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
             $"SELECT `action{i}_param1` FROM `creature_ai_scripts` WHERE `creature_id` = {entry} AND `event_type` = {(int)EventAiEventType.Spawned} AND `action{i}_type` = {(int)EventAiActionType.StartRelayScript}")));
         var relays = new HashSet<long>();
         foreach (var row in started)
-            relays.UnionWith(await executor.RelaysOf(new EventAiAction(EventAiActionType.StartRelayScript, [Convert.ToInt64(started.Value(row, 0))])));
+            relays.UnionWith(await executor.RelaysOf(ScriptDrafts.None, new EventAiAction(EventAiActionType.StartRelayScript, [Convert.ToInt64(started.Value(row, 0))])));
         if (relays.Count == 0)
             return new HashSet<EquipmentItems>();
         var rows = await executor.ExecuteSelectSql($"SELECT `dataint`, `dataint2`, `dataint3` FROM `{DbScriptTable.Relay.TableName()}` " +

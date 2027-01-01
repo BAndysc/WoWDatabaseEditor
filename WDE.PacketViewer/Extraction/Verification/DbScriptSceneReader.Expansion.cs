@@ -140,7 +140,7 @@ public partial class DbScriptSceneReader
             var starting = new List<int>();
             for (int i = 0; i < events.Count; ++i)
                 foreach (var action in events[i].Actions ?? [])
-                    if ((await reader.executor.RelaysOf(action)).Contains(relay))
+                    if ((await reader.executor.RelaysOf(allDrafts, action)).Contains(relay))
                     {
                         starting.Add(i);
                         break;
@@ -197,7 +197,7 @@ public partial class DbScriptSceneReader
             {
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
                     var texts = new List<string>();
-                    foreach (var id in await reader.executor.TextIdsOf(action))
+                    foreach (var id in await reader.executor.TextIdsOf(allDrafts, action))
                         texts.AddRange(await reader.database.TextsOf(id));
                     if (texts.Count > 0)
                         scene.Steps.Add(step with { Kind = SceneStepKind.Talk, Texts = texts });
@@ -224,7 +224,7 @@ public partial class DbScriptSceneReader
                         await Hit(actor, actor, (uint)action.Params[0], step.Time, step.IsOptional, depth);
                     break;
                 case EventAiActionType.StartRelayScript:
-                    var relays = await reader.executor.RelaysOf(action);
+                    var relays = await reader.executor.RelaysOf(allDrafts, action);
                     var actors = Actors.OfRelay((EventAiTarget)action.Params[1], actor, other);
                     foreach (var relay in relays)
                         await Add(new DbScriptReference(DbScriptTable.Relay, relay), actors, step.Time, step.IsOptional || relays.Count > 1, depth + 1);

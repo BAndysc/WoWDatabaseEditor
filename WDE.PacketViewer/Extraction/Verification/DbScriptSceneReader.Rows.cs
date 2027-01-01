@@ -76,7 +76,7 @@ public partial class DbScriptSceneReader
                 if (lost != LostReason.None)
                     return;
                 var template = (long)row[DbScriptParameters.RandomTemplate];
-                var relays = template != 0 ? await reader.executor.TargetsOf(RandomTemplate.Relay, template) : [(long)row[DbScriptParameters.Relay]];
+                var relays = template != 0 ? await reader.executor.TargetsOf(allDrafts, RandomTemplate.Relay, template) : [(long)row[DbScriptParameters.Relay]];
                 foreach (var relay in relays)
                     await Add(new DbScriptReference(DbScriptTable.Relay, relay), new Actors(source, target, areSame), time, isOptional || relays.Count > 1, depth + 1);
                 return;
@@ -201,7 +201,7 @@ public partial class DbScriptSceneReader
             switch (row.Command)
             {
                 case DbScriptCommand.Talk:
-                    var texts = await reader.TextsOf(row, scene);
+                    var texts = await reader.TextsOf(row, scene, allDrafts);
                     var line = await reader.OnlyTextOf(row);
                     return texts.Count == 0 ? null : step with { Kind = SceneStepKind.Talk, Texts = texts,
                         LineEmotes = line == null ? null : line.EmoteId1 != 0 ? [line.EmoteId1] : [], LineType = line == null ? null : ((MangosChatType)line.ChatTypeId).InPackets };

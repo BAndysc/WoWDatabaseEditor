@@ -10,7 +10,7 @@ using static WDE.PacketViewer.Extraction.Drafts.MangosDrafts;
 namespace WDE.PacketViewer.Extraction.Drafts;
 
 /// <summary>Writes the steps of a scene as a relay. When its source leaves before the end, the rest is a relay of another actor.</summary>
-internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, SceneBroadcastTexts texts, MangosFreeIds freeIds, List<string> notes)
+internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, MangosLines lines, MangosFreeIds freeIds, List<string> notes)
 {
     /// <summary>One of the actors: several can have the same entry.</summary>
     private readonly record struct Actor(uint Entry, int Number)
@@ -131,7 +131,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
         switch (step.Kind)
         {
             case SceneStepKind.Talk:
-                Talk(step, roles);
+                await Talk(step, roles);
                 break;
             // the command knows which emotes are states, and 0 resets them
             case SceneStepKind.Emote or SceneStepKind.EmoteState:
@@ -261,12 +261,12 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private void Despawn(Roles roles) =>
         Add(roles with { Source = DbScriptObject.OriginalSource, Target = roles.Source }, DbScriptCommand.Despawn, [new(DbScriptParameters.DespawnDelay, 0)]);
 
-    private void Talk(SceneStep step, Roles roles)
+    private async Task Talk(SceneStep step, Roles roles)
     {
         var hasVoice = false;
-        if (texts.Of(step.Text ?? "") is { } text)
+        if (lines.Texts.Of(step.Text ?? "") is { } text && await lines.ParametersOf(step) is { } said)
         {
-            Add(roles, DbScriptCommand.Talk, TextParameters(step, texts, notes)!);
+            Add(roles, DbScriptCommand.Talk, said);
             hasVoice = text.SoundEntriesId != 0 || text.Sound1 != 0 || text.Sound2 != 0;
             if (step.Id != 0 && text.EmoteId1 == 0)
                 Add(roles, DbScriptCommand.Emote, [new(DbScriptParameters.Emote, step.Id)]);

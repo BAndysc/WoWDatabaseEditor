@@ -150,7 +150,7 @@ public class EventAiScriptReader : ISniffScriptReader
                     creature.EmotesOfHits.Add(new ScriptedEmoteAnswer(place, (uint)hit, EmotesOf(action)));
                     break;
                 case EventAiActionType.Text or EventAiActionType.TextOfTemplate:
-                    AddLine(creature, placed, await TextsOf(creature, place, action));
+                    AddLine(creature, placed, await TextsOf(creature, place, action, drafts));
                     break;
                 case EventAiActionType.Flee:
                     creature.Flights.Add(new ScriptedFlight(place, e.Id == EventAiEventType.Health ? (int)e.Params[0] : 0));
@@ -185,10 +185,10 @@ public class EventAiScriptReader : ISniffScriptReader
         _ => ScriptedSpells.Read(e, cast)
     };
 
-    private async Task<IReadOnlyList<string>> TextsOf(ScriptedCreature creature, ScriptPlace place, EventAiAction action)
+    private async Task<IReadOnlyList<string>> TextsOf(ScriptedCreature creature, ScriptPlace place, EventAiAction action, ScriptDrafts drafts)
     {
         var texts = new List<string>();
-        var ids = await executor.TextIdsOf(action);
+        var ids = await executor.TextIdsOf(drafts, action);
         if (ids.Count == 0)
             creature.Notes.Add($"Event {place.Index} has a text action without a text: the row can be broken");
         foreach (var id in ids)
@@ -312,7 +312,7 @@ public class EventAiScriptReader : ISniffScriptReader
     {
         if (relay < 0)
         {
-            foreach (var target in await executor.TargetsOf(RandomTemplate.Relay, -relay))
+            foreach (var target in await executor.TargetsOf(drafts, RandomTemplate.Relay, -relay))
                 await ReadRelay(started, target, drafts, read);
             return;
         }
@@ -329,7 +329,7 @@ public class EventAiScriptReader : ISniffScriptReader
                     started.Emotes.UnionWith(OneOf(row, DbScriptParameters.Emote, DbScriptParameters.RandomEmote));
                     break;
                 case DbScriptCommand.Talk:
-                    var ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await executor.TargetsOf(RandomTemplate.Text, (long)template) : DbScriptSceneReader.TextIdsOf(row);
+                    var ids = row[DbScriptParameters.RandomTemplate] is not 0 and var template ? await executor.TargetsOf(drafts, RandomTemplate.Text, (long)template) : DbScriptSceneReader.TextIdsOf(row);
                     foreach (var id in ids)
                         started.Lines.AddRange(await database.TextsOf(id));
                     break;

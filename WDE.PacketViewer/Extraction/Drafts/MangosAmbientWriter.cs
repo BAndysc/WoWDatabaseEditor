@@ -13,9 +13,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// </summary>
 /// <param name="entry">the creature</param>
 /// <param name="freeIds">for the relays</param>
-/// <param name="texts">of the lines</param>
+/// <param name="lines">what it says</param>
 /// <param name="notes">gets what the draft can't do</param>
-internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, SceneBroadcastTexts texts, List<string> notes)
+internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, MangosLines lines, List<string> notes)
 {
     private const int MaxRandomEmotes = 3;
     private const int MaxEmotesOfEvent = MaxRandomEmotes * EventAiEvent.MaxActions;
@@ -54,7 +54,7 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                         Params = [action.First?.Min ?? action.RepeatMin, action.First?.Max ?? action.RepeatMax, action.RepeatMin, action.RepeatMax], Actions = does
                     });
         }
-        return events.Count > 0 ? [.. relays, EventAi(entry, events)] : relays;
+        return events.Count > 0 ? [.. lines.Templates, .. relays, EventAi(entry, events)] : relays;
     }
 
     /// <returns>one of them is done. Empty = the database lacks something for it</returns>
@@ -73,9 +73,9 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
         return action switch
         {
             { Kind: AmbientKind.End } => [],
-            { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After: var after } } => TextParameters(action.Line!, texts, notes) is { } said
+            { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After: var after } } => await lines.ParametersOf(action.Line!) is { } said
                 ? [await StartRelay([DbScriptRow.Wait(after.Middle), new DbScriptRow { Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Talk, Source = DbScriptObject.OriginalSource, Params = said }])] : [],
-            { Kind: AmbientKind.Lines } => Say(action.Line!, texts, notes) is { } line ? [line] : [],
+            { Kind: AmbientKind.Lines } => await lines.Say(action.Line!, action.Answers != null ? EventAiTarget.Invoker : EventAiTarget.Self) is { } line ? [line] : [],
             { Kind: AmbientKind.Emotes, Emotes: [var only] } => [new EventAiAction(EventAiActionType.Emote, [only])],
             { Kind: AmbientKind.Emotes } => [RandomEmote(EmoteShares.Spread(action.Emotes, action.EmoteTimes, MaxRandomEmotes))],
             _ when NeedsRelay(spell) || action.Then.Count > 0 || action.Answers is { IsAtOnce: false } => [await StartRelay(RowsOf(action, spell))],
