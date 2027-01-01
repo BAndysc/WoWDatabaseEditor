@@ -109,7 +109,7 @@ public class CombatExtractor : ISniffCandidateExtractor
         AddNotes(record, combat, notes);
         AddNotes(record, moments, notes);
         await AddQuestsOfDeaths(context, record, notes);
-        if (await withoutScript.NoteOf(combat.Select(s => s.Spell), context.HitLines) is { } idle)
+        if (await withoutScript.NoteOf(combat.Select(s => s.Spell), context.HitLines, record) is { } idle)
             notes.Add(idle);
         // (when something changes the creature right before its fights, the notes tell that already)
         if (casts.Count > 0 && record.Enablers.Describe(record.SpawnFaction?.Faction) == null && fightStarts.NoteOf(template, record.TargetEntries.Values.SelectMany(creatures => creatures)) is { } starts)

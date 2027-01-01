@@ -70,6 +70,8 @@ public sealed class CombatRecord
     public IReadOnlyList<uint> UnexplainedCasts { get; internal set; } = [];
     /// <summary>The spell which made it cast the other one, as the packets tell it.</summary>
     public Dictionary<uint, uint> Causes { get; } = new();
+    /// <summary>The ones of them which a script of the server made, and this core has none: see <see cref="EffectsOfScripts"/>.</summary>
+    public IReadOnlyDictionary<uint, uint> LostEffects { get; internal set; } = new Dictionary<uint, uint>();
     /// <summary>All auras which were on it, of anybody.</summary>
     public HashSet<uint> Auras { get; } = new();
     /// <summary>The ones which it got in the moment of its spawn, and of nobody else. (its cast is not in the sniff: nobody saw the creature yet)</summary>

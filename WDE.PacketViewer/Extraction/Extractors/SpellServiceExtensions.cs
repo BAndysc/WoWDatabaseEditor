@@ -59,6 +59,9 @@ internal static class SpellServiceExtensions
             or SpellEffectType.WeaponDamageNoschool or SpellEffectType.WeaponPercentDamage or SpellEffectType.NormalizedWeaponDmg)
         || spells.HasAura(cast, a => a is SpellAuraType.PeriodicDamage or SpellAuraType.PeriodicDamagePercent or SpellAuraType.PeriodicLeech));
 
+    /// <summary>One of its effects is left to a script of the server.</summary>
+    public static bool HasEffectOfScript(this IDbcSpellService spells, uint spell) => spells.HasEffect(spell, e => e is SpellEffectType.Dummy or SpellEffectType.ScriptEffect);
+
     /// <summary>All of its effects are dummies: what it does only a script of the server knows.</summary>
     public static bool IsOnlyDummy(this IDbcSpellService spells, uint spell) =>
         spells.HasEffect(spell, e => e is SpellEffectType.Dummy) && !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Dummy));

@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -69,11 +70,24 @@ public class SpellsWithoutScript(IDatabaseProvider database, IDbcSpellService sp
 
     /// <param name="casts">new ones</param>
     /// <param name="answers">of the creatures in the sniffs</param>
+    /// <param name="record">the sniffs show more there: what came of the spells</param>
     /// <returns>null = all of them do something</returns>
-    internal async Task<string?> NoteOf(IEnumerable<uint> casts, HitLineFinder answers)
+    internal async Task<string?> NoteOf(IEnumerable<uint> casts, HitLineFinder answers, CombatRecord? record = null)
+    {
+        var lost = record == null ? [] : await EffectsOfScripts.Find(record, HasScript, spells);
+        var more = casts.Distinct().Select(s => (Spell: s, Effects: EffectsOfScripts.After(s, lost))).Where(s => s.Effects.Count > 0).ToList();
+        var ofIdle = await NoteOfIdle(casts.Except(more.Select(m => m.Spell)), answers);
+        if (more.Count == 0)
+            return ofIdle;
+        var ofLost = DraftQuestion.Of(string.Join(". ", more.Select(m => $"{spells.Named(m.Spell)}: in the sniff a script of the server casts {spells.Named(m.Effects)} right after it, and this core has " +
+            "no script for the spell: alone it does nothing here. Add these casts to the event, triggered and on the same target (packets: sniff_events)")));
+        return ofIdle == null ? ofLost : $"{ofLost}. {ofIdle}";
+    }
+
+    private async Task<string?> NoteOfIdle(IEnumerable<uint> casts, HitLineFinder answers)
     {
         var idle = new List<uint>();
-        foreach (var spell in casts.Distinct().Where(s => spells.IsOnlyForScripts(s)))
+        foreach (var spell in casts.Where(s => spells.IsOnlyForScripts(s)))
             if (hitScripts != null && !await HasScript(spell) && (await WaitingFor(spell)).Count == 0)
                 idle.Add(spell);
         if (idle.Count == 0)

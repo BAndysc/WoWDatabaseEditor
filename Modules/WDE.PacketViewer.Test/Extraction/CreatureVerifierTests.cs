@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Parameters;
@@ -911,6 +912,30 @@ public class CreatureVerifierTests
         spells.GetSpellEffectTriggerSpell(Shield, 0).Returns(castsInCore ? Bolt : 0u);
         Casts(Timed(4000, 6000, 5000, 5000));
         Assert.That(Verify().Checks.First().Result, Is.EqualTo(expected));
+    }
+
+    [TestCase(false, VerificationResult.Confirmed)]
+    [TestCase(true, VerificationResult.Differs, Description = "the script of the core casts it a second time")]
+    public async Task AnEffectOfAScriptBelongsToTheCreatureWhenTheCoreHasNone(bool hasScript, VerificationResult expected)
+    {
+        Fought(Shield, [5000, 10000, 15000]);
+        fights.TriggeredCasts.Add(Bolt, 5);
+        fights.Causes[Bolt] = Shield;
+        spells.Exists(Bolt).Returns(true);
+        spells.GetSpellEffectsCount(Shield).Returns(1);
+        spells.GetSpellEffectType(Shield, 0).Returns(SpellEffectType.Dummy);
+        fights.LostEffects = await EffectsOfScripts.Find(fights, _ => Task.FromResult(hasScript), spells);
+        Casts(Timed(4000, 6000, 5000, 5000));
+        Casts(Timed(4000, 6000, 5000, 5000) with { Spell = Shield });
+        Assert.That(Verify().Checks.First().Result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void EffectsOfScriptsFollowEachOther()
+    {
+        var lost = new Dictionary<uint, uint> { [2] = 1, [3] = 2, [1] = 3, [9] = 8 };
+        Assert.That(EffectsOfScripts.After(1, lost), Is.EqualTo(new uint[] { 2, 3 }));
+        Assert.That(EffectsOfScripts.After(5, lost), Is.Empty);
     }
 
     [Test]

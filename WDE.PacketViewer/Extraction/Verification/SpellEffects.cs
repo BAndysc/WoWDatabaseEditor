@@ -22,8 +22,10 @@ internal static class SpellEffects
                   $"{(cause is { } known ? comparison.Spells.Named(known) : "an aura or of another spell")}: that one belongs to the script";
         if (cause == null && isCauseSeen)
             return false;
+        if (fights.LostEffects.TryGetValue(spell, out var lostBy) && comparison.Script.Casts.Exists(c => c.Spell == lostBy))
+            part.Confirm($"In the sniff a script of the server makes it out of {comparison.Spells.Named(lostBy)}. This core has no script for that spell, so this one has to cast it", effects);
         // (newer clients gave many spells other effects)
-        if (cause is { } newer && fights.Spells.ContainsKey(newer) && comparison.Spells.CastsNothing(newer))
+        else if (cause is { } newer && fights.Spells.ContainsKey(newer) && comparison.Spells.CastsNothing(newer))
             part.StandsFor(newer, $"In the sniff it is the effect of {comparison.Spells.Named(newer)}, but in the client data of the core that one casts nothing: there this one has to stay", effects);
         else if (cause is { } right && fights.Spells.ContainsKey(right))
             part.Differ(why, effects, faults: ScriptFaults.Action | ScriptFaults.Target | (LastsLonger(right) ? ScriptFaults.Repeat : ScriptFaults.None), rightSpell: right);

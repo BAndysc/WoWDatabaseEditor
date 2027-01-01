@@ -50,6 +50,8 @@ public sealed class CreatureChecker
             foreach (var record in ambient)
                 record.SpellsOfArrivals = ofArrivals.GetValueOrDefault(record.Entry) ?? record.SpellsOfArrivals;
             await CoreSpellScripts.TakeOut(ambient, database);
+            foreach (var record in fights.Values)
+                record.LostEffects = await EffectsOfScripts.Find(record, async spell => (await database.GetSpellScriptNames((int)spell)).Count > 0, spells);
             return new CreatureChecker(fights, ambient.ToDictionary(r => r.Entry), reader, database, spells, emotes,
                 SpellsOfDifficulties.NormalOf([.. spells.SpellDifficulties, .. await database.GetSpellDifficultiesAsync()]),
                 await ScriptsOfOthers.Load(scriptUsage, ambient, fights.Values.SelectMany(r => r.Said.Keys)),
