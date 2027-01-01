@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -16,7 +17,7 @@ namespace WDE.PacketViewer.Extraction.Stories;
 /// <summary>Sorts the suggestions of sniffs into stories, with the names of the database.</summary>
 [AutoRegister]
 [SingleInstance]
-public class SniffStories(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers)
+public class SniffStories(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers, IParameterFactory parameters)
 {
     private readonly ScriptedLines scriptedLines = new(database, scriptUsage.FirstOrDefault(), linesOfOthers.FirstOrDefault());
 
@@ -32,7 +33,7 @@ public class SniffStories(ICachedDatabaseProvider database, IDbcSpellService spe
                 objects[entry] = $"{name} ({entry})";
         var lines = sniffs.SelectMany(s => s.Events).Where(e => e is { Type: SniffEventType.Chat, IsOfCreature: true, Entry: not null, Text: not null }).Select(e => new LineOfCreature(e.Entry!.Value, e.Text!)).ToHashSet();
         var scripted = await scriptedLines.Find(lines);
-        return await Task.Run(() => StoryBuilder.Build(sniffs, candidates, new Database(database, spells, sniffs, quests, objects, scripted)), token);
+        return await Task.Run(() => StoryBuilder.Build(sniffs, candidates, new Database(database, spells, sniffs, quests, objects, scripted, parameters.Factory("ItemParameter"))), token);
     }
 
     // what is new to the database has a name in the sniff
@@ -46,7 +47,7 @@ public class SniffStories(ICachedDatabaseProvider database, IDbcSpellService spe
     }
 
     private sealed class Database(ICachedDatabaseProvider database, IDbcSpellService spells, IReadOnlyList<SniffEventCollector> sniffs,
-        IReadOnlyDictionary<uint, string> quests, IReadOnlyDictionary<uint, string> objects, IReadOnlySet<LineOfCreature> scripted) : IStoryDatabase
+        IReadOnlyDictionary<uint, string> quests, IReadOnlyDictionary<uint, string> objects, IReadOnlySet<LineOfCreature> scripted, IParameter<long> items) : IStoryDatabase
     {
         public string Quest(uint quest) => quests.GetValueOrDefault(quest) ?? $"Quest {quest}";
 
@@ -55,6 +56,7 @@ public class SniffStories(ICachedDatabaseProvider database, IDbcSpellService spe
             : database.GetCachedCreatureTemplate(entry)?.Name is { Length: > 0 } name || NameIn(sniffs, s => s.CreatureNames, entry, out name) ? $"{name} ({entry})" : $"Creature {entry}";
 
         public string Spell(uint spell) => spells.Named(spell);
+        public string Item(uint item) => items.Items is { } names && names.TryGetValue(item, out var name) ? $"{name.Name} ({item})" : $"item {item}";
         public string Kind(string kind) => SniffSuggestionCategory.NameOf(kind);
         public bool IsScripted(LineOfCreature line) => scripted.Contains(line);
     }

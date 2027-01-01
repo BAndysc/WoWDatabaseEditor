@@ -52,6 +52,8 @@ internal static class StoryFacts
             facts.Add(Describe(ride, name, scene.Quest, database));
         }
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
+        if (scene.Step == QuestStep.Action && ItemsOf(events, scene.Trigger) is { Count: > 0 } items)
+            facts.Add($"It gives the player {Join(items.Select(database.Item))}");
         facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
         // (the end of a fight, or a talk of others: it only happened to be then)
         var before = scene.Step == QuestStep.Action ? [] : lines.Where(l => l.TimeMs < scene.Trigger.TimeMs - SceneBuilder.SameMomentMs).ToList();
@@ -62,6 +64,21 @@ internal static class StoryFacts
                 if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)
                     facts.Add($"{database.Object(entry, false)} answers {database.Spell(spell)} in two ways: {outcomes.Describe()}");
         return facts;
+    }
+
+    /// <summary>What a script gives comes that soon.</summary>
+    private const int GivesAfterMs = 1000;
+
+    /// <returns>none when the player loots something or gets a reward in that time</returns>
+    private static IReadOnlyList<uint> ItemsOf(IReadOnlyList<SniffEvent> events, SniffEvent deed)
+    {
+        var items = new List<uint>();
+        for (int i = events.FirstAt(deed.TimeMs); i < events.Count && events[i].TimeMs <= deed.TimeMs + GivesAfterMs; ++i)
+            if (events[i].Type is SniffEventType.Loot or SniffEventType.QuestReward or SniffEventType.QuestAccept)
+                return [];
+            else if (events[i] is { Type: SniffEventType.ItemReceived, Id: { } item } && !items.Contains(item))
+                items.Add(item);
+        return items;
     }
 
     private static string Describe(PlayerRide ride, string vehicle, uint quest, IStoryDatabase database)

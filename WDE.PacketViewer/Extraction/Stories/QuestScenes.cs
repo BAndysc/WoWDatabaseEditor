@@ -235,7 +235,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         var (_, to) = TimeOf(scene, action);
         uint? credited = null;
         for (int i = events.FirstAt(action.TimeMs); i < events.Count && events[i].TimeMs <= to + CreditAfterMs; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene))
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene) && !IsOfItemOfAnother(i, action))
             {
                 // two quests at once: it can be for either
                 if (credited is { } other && other != quest)
@@ -268,6 +268,26 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
                 isOfOther = true;
             }
         return isOfOther;
+    }
+
+    /// <summary>The last item comes that soon after what gives it.</summary>
+    private const int ItemAfterMs = 1500;
+
+    /// <summary>The quest is complete with an item which the player gets for something that it did later.</summary>
+    /// <param name="credit">the index of its event</param>
+    /// <param name="action">of the player</param>
+    private bool IsOfItemOfAnother(int credit, SniffEvent action)
+    {
+        var (done, hasItem) = (events[credit], false);
+        if (done.Type != SniffEventType.QuestObjectivesComplete)
+            return false;
+        for (int i = credit - 1; i >= 0 && events[i].TimeMs > action.TimeMs && done.TimeMs - events[i].TimeMs <= ItemAfterMs; --i)
+        {
+            hasItem |= events[i].Type == SniffEventType.ItemReceived && done.TimeMs - events[i].TimeMs <= AfterDeathMs;
+            if (hasItem && events[i].Type is (SniffEventType.PlayerSpellClick or SniffEventType.GossipSelect) && !IsSame(events[i], action))
+                return true;
+        }
+        return false;
     }
 
     private (long From, long To) TimeOf(RelatedScene scene, SniffEvent trigger)

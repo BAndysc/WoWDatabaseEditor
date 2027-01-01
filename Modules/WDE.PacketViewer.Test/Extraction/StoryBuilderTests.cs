@@ -22,6 +22,7 @@ public class StoryBuilderTests
         public string Quest(uint quest) => $"quest{quest}";
         public string Object(uint entry, bool isGameObject) => $"npc{entry}";
         public string Spell(uint spell) => $"spell{spell}";
+        public string Item(uint item) => $"item{item}";
         public string Kind(string kind) => kind;
         public bool IsScripted(LineOfCreature line) => line.Text.StartsWith(Known);
     }
@@ -281,6 +282,24 @@ public class StoryBuilderTests
         Add(6000, SniffEventType.QuestKillCredit, quest: OtherQuest);
 
         Assert.That(Build(Suggest("vehicle", Wagon)).Single().Kind, Is.EqualTo(StoryKind.Creature));
+    }
+
+    [Test]
+    public void AQuestIsCompleteWithTheLastItemItWants()
+    {
+        const uint item = 45043;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(0, SniffEventType.QuestAccept, Giver, OtherQuest);
+        Scene(Add(5000, SniffEventType.PlayerUseItem), 6, Wolf);
+        Add(7000, SniffEventType.PlayerSpellClick, Wagon);
+        Scene(4, 6, Wagon);
+        Add(7600, SniffEventType.ItemReceived);
+        events[^1].Id = item;
+        Add(7600, SniffEventType.QuestObjectivesComplete, quest: Quest);
+
+        var quest = Build(Suggest("spellclick", Wagon), Suggest("vehicle", Wolf)).Single(s => s.Kind == StoryKind.Quest);
+        Assert.That(Describe(quest), Is.EqualTo($"Quest quest7: Click on npc{Wagon} [spellclick {Wagon}]"));
+        Assert.That(quest.Chapters.Single().Facts, Has.Some.EqualTo($"It gives the player item{item}"));
     }
 
     [Test]

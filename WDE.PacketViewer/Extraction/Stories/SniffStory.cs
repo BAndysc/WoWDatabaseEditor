@@ -46,6 +46,7 @@ public interface IStoryDatabase
     string Quest(uint quest);
     string Object(uint entry, bool isGameObject);
     string Spell(uint spell);
+    string Item(uint item);
     /// <summary>Of a kind of suggestions</summary>
     string Kind(string kind);
     /// <summary>A script of the database says the line already.</summary>
