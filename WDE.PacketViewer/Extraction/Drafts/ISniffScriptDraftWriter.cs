@@ -114,7 +114,9 @@ public readonly record struct AmbientFollower(uint Spell, int DelayMs, uint? Tar
     public uint? Emote { get; private init; }
     /// <summary>The creature loses the aura of the spell.</summary>
     public bool EndsAura { get; private init; }
-    public static AmbientFollower OfAuraEnd(uint spell, int delayMs) => new(spell, delayMs, null, false) { EndsAura = true };
+    /// <summary>It comes at a random time of these, and <see cref="DelayMs"/> is the usual one. null = always at that one</summary>
+    public TimeRange? Between { get; private init; }
+    public static AmbientFollower OfAuraEnd(uint spell, int delayMs, TimeRange? between = null) => new(spell, delayMs, null, false) { EndsAura = true, Between = between };
     public static AmbientFollower OfEmote(uint emote, int delayMs) => new(0, delayMs, null, false) { Emote = emote };
 }
 

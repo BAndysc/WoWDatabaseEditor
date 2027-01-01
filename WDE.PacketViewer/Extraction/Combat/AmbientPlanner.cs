@@ -399,13 +399,18 @@ internal sealed class AmbientPlanner
     /// <param name="spell">which the creature casts on itself</param>
     /// <param name="beforeMs">the next step</param>
     /// <returns>after the cast, null = never</returns>
-    private int? EndOfAura(uint spell, int beforeMs)
+    private AuraEnd? EndOfAura(uint spell, int beforeMs)
     {
         if (isDrafted[AmbientKey.Of(spell)] is not { AuraEnds: { } ends } seen || CombatTimes.Median(seen.AuraKept) is var kept && kept >= beforeMs)
             return null;
         plan.Notes.Add($"{spells.Named(spell)}: the aura has no end of its own, but it was gone {ends} after the cast ({seen.AuraKept.Count} of {seen.Count} times): the draft removes it then");
-        return (int)TimeRounding.Pause(kept);
+        var between = new TimeRange((int)TimeRounding.Pause(ends.Min), (int)TimeRounding.Pause(Math.Min(ends.Max, beforeMs)));
+        return new AuraEnd((int)TimeRounding.Pause(kept), between.Max > between.Min ? between : null);
     }
+
+    /// <param name="UsualMs">after the cast</param>
+    /// <param name="Between">null = always at the usual time</param>
+    private readonly record struct AuraEnd(int UsualMs, TimeRange? Between);
 
     /// <summary>The same casts in the same order again and again: one list does all of them.</summary>
     private void AddRound(SpellChoice choice)
@@ -416,7 +421,7 @@ internal sealed class AmbientPlanner
         var steps = choice.Round.Skip(1).Select((spell, i) => new AmbientFollower(spell, pause * (i + 1), TargetOf(spell), spells.NeedsTarget(spell)) { TargetYards = YardsOf(spell) }).ToList();
         for (int i = 0; i < choice.Round.Count; ++i)
             if (EndOfAura(choice.Round[i], pause) is { } kept)
-                steps.Add(AmbientFollower.OfAuraEnd(choice.Round[i], pause * i + kept));
+                steps.Add(AmbientFollower.OfAuraEnd(choice.Round[i], pause * i + kept.UsualMs));
         plan.Actions.Add(new AmbientAction
         {
             Kind = AmbientKind.Spell, Spell = first, TargetEntry = TargetOf(first), TargetYards = YardsOf(first), NeedsTarget = spells.NeedsTarget(first), First = AfterBegin, RepeatMin = length, RepeatMax = length,
@@ -455,7 +460,7 @@ internal sealed class AmbientPlanner
         if (rounds is { } steps)
             after = [.. after.Concat(Enumerable.Range(1, steps.Times - 1).Select(step => AgainAfter(key, seen, steps.DelayOf(step)))).OrderBy(a => a.DelayMs)];
         if (key.Kind == AmbientKind.Spell && choice == null && EndOfAura(key.Spell, min) is { } kept)
-            after = [.. after.Append(AmbientFollower.OfAuraEnd(key.Spell, kept)).OrderBy(a => a.DelayMs)];
+            after = [.. after.Append(AmbientFollower.OfAuraEnd(key.Spell, kept.UsualMs, kept.Between)).OrderBy(a => a.DelayMs)];
         var together = record.TogetherOf(key);
         if (together != null && plan.Actions.Find(a => a.Together == together) is { } partner)
         {

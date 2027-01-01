@@ -203,6 +203,16 @@ public class SmartScriptDraftWriterTests
             Assert.That(actions.Single(a => (int)a["id"]! == (int)id)["target"], Is.Null, id.ToString());
     }
 
+    [TestCase(false, "9997 2 0; 11 10; 9996 7500 18000; 28 10")]
+    [TestCase(true, "9997 2 0; 11 10; 9996 11000 11000; 28 10; 9996 9000 9000; 5 15", Description = "the emote would come at another time")]
+    public async Task AnAuraEndsAtARandomTime(bool hasEmote, string expected)
+    {
+        var end = AmbientFollower.OfAuraEnd(10, 11000, new TimeRange(7500, 18000));
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 30000, RepeatMax = 40000, Then = hasEmote ? [end, AmbientFollower.OfEmote(15, 20000)] : [end] };
+        var actions = Json((await Writer.Ambient(7, [action], new List<string>())).Single()).SelectToken("script.events[0].actions")!;
+        Assert.That(string.Join("; ", actions.Select(a => $"{a["id"]} {string.Join(" ", a["params"]!)}")), Is.EqualTo(expected));
+    }
+
     private static IEnumerable<TestCaseData> LongWays()
     {
         yield return new TestCaseData(new WrathSmartScriptDialect(), "38 1 1 9997 5 53 | 40 1 100 9997 5 | 40 3 100 9997 5 | 58 4 100 9997 5 9996 5").SetName("LongWayOnTrinity");

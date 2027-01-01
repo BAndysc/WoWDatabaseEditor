@@ -111,10 +111,13 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
     {
         var list = new List<SmartAction> { BeginList, first };
         var time = 0;
-        foreach (var next in followers)
+        for (int i = 0; i < followers.Count; ++i)
         {
-            if (next.DelayMs - time is > 0 and var pause)
-                list.Add(After(new TimeRange(pause, pause)));
+            var next = followers[i];
+            // (a random pause would move the steps after it, too)
+            var (min, max) = i == followers.Count - 1 && next.Between is { } between && between.Min >= time ? between : new TimeRange(next.DelayMs, next.DelayMs);
+            if (max > time)
+                list.Add(After(new TimeRange(min - time, max - time)));
             time = next.DelayMs;
             list.Add(next.Emote is { } emote ? Action(SmartActionType.Emote, null, [emote]) : next.EndsAura ? Action(SmartActionType.RemoveAura, null, [next.Spell]) : CastOn(next.Spell, next.TargetEntry, next.SearchDistance));
         }
