@@ -37,8 +37,12 @@ public enum SceneTriggerKind
 /// <summary>A script summons the main actor of a scene after something which the player did.</summary>
 /// <param name="Cause">what the player did</param>
 /// <param name="Event">which the spell of the used item sends, null = another cause</param>
-/// <param name="Step">the summon: its time counts from the cause</param>
-public sealed record SceneSummon(SceneTrigger Cause, uint? Event, SceneStep Step);
+/// <param name="Step">the summon, or the cast of the player which does it: its time counts from the cause</param>
+public sealed record SceneSummon(SceneTrigger Cause, uint? Event, SceneStep Step)
+{
+    /// <summary>The script only makes the player cast the spell which summons it.</summary>
+    public bool IsCastOfPlayer => Step.Kind == SceneStepKind.PlayerCast;
+}
 
 /// <summary>What happened right before a scene, so what probably starts it.</summary>
 public sealed record SceneTrigger

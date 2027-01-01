@@ -101,7 +101,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     }
 
     /// <summary>The core sends a whisper only to the one who caused the event, and takes the name in a text from there. Nobody caused a respawn, a summon has its summoner.</summary>
-    private static bool IsForPlayer(SceneStep line) => line.Lines.Any(l => (CreatureTextType?)l.ChatType is CreatureTextType.Whisper or CreatureTextType.BossWhisper || SceneText.HasPlayerVariable(l.Text));
+    internal static bool IsForPlayer(SceneStep line) => line.Lines.Any(l => (CreatureTextType?)l.ChatType is CreatureTextType.Whisper or CreatureTextType.BossWhisper || SceneText.HasPlayerVariable(l.Text));
 
     private static IEnumerable<SmartAction> WaitFor(TimeRange? pause) => pause is { } after
         ? [Meta(SmartActionType.BeginInlineActionList, [(long)SmartActionListTimer.Always, 0]), Meta(SmartActionType.After, [after.Min, after.Max])] : [];

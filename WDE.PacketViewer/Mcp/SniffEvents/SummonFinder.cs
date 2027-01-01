@@ -3,7 +3,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 
@@ -30,6 +32,8 @@ internal static class SummonFinder
     {
         var objects = scene.Content.Objects;
         var summoned = objects[scene.MainActor];
+        if (summoned.CreatedBySpell is > 0 and var creates && cause is { Kind: SceneTriggerKind.GossipSelect, Entry: { } speaker, IsGameObject: false })
+            return await FindCast(scene, spawn, cause, creates, speaker, database, spells);
         if (summoned is { SummonedByPlayer: true } or { CreatedBySpell: > 0 } or { IsPassenger: true } || ScenePosition.Of(summoned.FirstPosition) is not { } place ||
             summoned.SummonedBy is { } summoner && objects.GetValueOrDefault(summoner)?.Entry != cause.Entry)
             return null;
@@ -54,6 +58,24 @@ internal static class SummonFinder
             StaysMs = isDespawnedByScene ? null : SceneStepReader.StayOf(spawn.TimeMs, scene.Sniff.Events.LastOrDefault(e => e.Type == SniffEventType.Despawn && e.Guid == scene.MainActor)?.TimeMs),
             FromMain = objects.Values.Where(o => o.Entry == cause.Entry).Select(o => ScenePosition.Of(o.FirstPosition)?.DistanceTo(place)).Min()
         });
+    }
+
+    /// <summary>The player casts the spell only because the option was selected: the script of the gossip has to make the player do it.</summary>
+    /// <returns>null = somebody else casts it, or the database does it already</returns>
+    private static async Task<SceneSummon?> FindCast(DraftedScene scene, SceneTrigger spawn, SceneTrigger cause, uint spell, uint speaker, IDatabaseProvider database, IDbcSpellService spells)
+    {
+        if (LastCast(scene.Sniff.Events, spell, spawn.TimeMs) is not { } castMs || castMs < cause.TimeMs)
+            return null;
+        if (await IsCastBySmartScript(database, spell))
+            return null;
+        scene.Notes.Add($"The player casts {spells.Named(spell)}, which summons {scene.MainEntry}, right after {cause.Description}: the draft makes the player do it with the script of {speaker}");
+        return new SceneSummon(cause, null, new SceneStep { Kind = SceneStepKind.PlayerCast, Entry = speaker, Id = spell, Time = castMs - cause.TimeMs, TargetsPlayer = true });
+    }
+
+    private static async Task<bool> IsCastBySmartScript(IDatabaseProvider database, uint spell)
+    {
+        SmartActionType[] casts = [SmartActionType.Cast, SmartActionType.SelfCast, SmartActionType.CrossCast, SmartActionType.InvokerCast];
+        return (await database.FindSmartScriptLinesBy(casts.Select(action => (IDatabaseProvider.SmartLinePropertyType.Action, (int)action, 1, (long)spell)))).Count > 0;
     }
 
     private static long? LastCast(IReadOnlyList<SniffEvent> events, uint spell, long beforeMs)

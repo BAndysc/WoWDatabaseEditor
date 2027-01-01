@@ -147,8 +147,11 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         }
         if (EventOf(summon.Cause) is not { } cause)
             return null;
-        notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft does it when {summon.Cause.Description}");
-        List<SmartAction> actions = summon.Step.Time < SceneBuilder.SameMomentMs ? [Summon(summon.Step)] : [BeginList(), Pause(summon.Step.Time), Summon(summon.Step)];
+        if (!summon.IsCastOfPlayer)
+            notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft does it when {summon.Cause.Description}");
+        var brings = summon.IsCastOfPlayer
+            ? new SmartAction(SmartActionType.CrossCast, [summon.Step.Id]) { Source = new SmartTarget(SmartTargetType.Invoker), Target = new SmartTarget(SmartTargetType.Invoker) } : Summon(summon.Step);
+        List<SmartAction> actions = summon.Step.Time < SceneBuilder.SameMomentMs ? [brings] : [BeginList(), Pause(summon.Step.Time), brings];
         return ScriptOf(summon.Cause, cause with { Actions = AnswerTo(summon.Cause, actions) });
     }
 

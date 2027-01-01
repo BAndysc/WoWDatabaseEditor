@@ -685,6 +685,20 @@ public class SmartScriptDraftWriterTests
         Assert.That(scripts, expected == null ? Has.Count.EqualTo(1) : Has.One.EqualTo(expected));
     }
 
+    /// <summary>The option makes the player cast the spell which summons the main actor.</summary>
+    [Test]
+    public async Task TheOptionLetsThePlayerSummonTheActor()
+    {
+        var cause = new SceneTrigger { Kind = SceneTriggerKind.GossipSelect, Id = 4, Option = 1, Entry = 9, TimeMs = 0, Description = "", ClosesGossip = true };
+        var cast = new SceneStep { Kind = SceneStepKind.PlayerCast, Entry = 9, Id = 82852, Time = 0, TargetsPlayer = true };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = 1, TimeMs = 0, Description = "", SummonedByPlayer = true, Summon = new SceneSummon(cause, null, cast) };
+        var notes = new List<string>();
+        var drafts = await Writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 1, Time = 0, Id = 5 }], null, trigger, notes);
+        var script = drafts.Select(Json).Single(d => $"{d["entryOrGuid"]}" == "9");
+        Assert.That(string.Join(" ", script.SelectTokens("script.events[0].actions[*].id")), Is.EqualTo("72 86"));
+        Assert.That(notes, Has.None.Contains("a script has to do it"));
+    }
+
     /// <summary>Everybody can walk there: without the condition each one starts the scene.</summary>
     [TestCase(SceneTriggerKind.AreaTrigger, null, 28176u, "9 28176")]
     [TestCase(SceneTriggerKind.AreaTrigger, null, null, "")]

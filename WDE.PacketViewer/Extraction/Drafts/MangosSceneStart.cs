@@ -34,12 +34,14 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
 
         switch (trigger.Kind)
         {
+            case SceneTriggerKind.Spawn when SummonOf(trigger) is { IsCastOfPlayer: true } called:
+                return [.. await OfCause(called.Cause, null, [.. Pause(called.Step.Time), CastOfPlayer(called.Step.Id)]), StartWithSpawn()];
             case SceneTriggerKind.Spawn when SummonOf(trigger) is { } summon:
                 notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft lets {summon.Cause.Description} summon it, " +
                           "and that script starts the relay with the player as its target");
                 return await OfCause(summon.Cause, summon.Event, [.. Pause(summon.Step.Time), SummonRow(summon.Step), StartRelay(summon.Cause, summon.Event != null, summon.Step.SearchDistance)]);
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:
-                return [EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self)];
+                return [StartWithSpawn()];
             case SceneTriggerKind.Death when trigger.Entry == mainEntry:
                 return [EventStartsRelay(mainEntry, relay, EventAiEventType.Death, EventAiEventFlags.None, [0, 0], EventAiTarget.Invoker)];
             case SceneTriggerKind.LowHealth:
@@ -132,6 +134,15 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
     }
 
     private static IEnumerable<DbScriptRow> Pause(long milliseconds) => milliseconds >= SceneBuilder.SameMomentMs ? [DbScriptRow.Wait(milliseconds)] : [];
+
+    private SniffScriptDraft StartWithSpawn() =>
+        EventStartsRelay(mainEntry, relay, EventAiEventType.Spawned, EventAiEventFlags.None, [0, 0], trigger!.SummonedByPlayer ? EventAiTarget.Spawner : EventAiTarget.Self);
+
+    /// <summary>The player is the target of the script of a gossip option.</summary>
+    private static DbScriptRow CastOfPlayer(uint spell) => new()
+    {
+        Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalTarget, Target = DbScriptObject.OriginalTarget, Params = [new(DbScriptParameters.Spell, spell)]
+    };
 
     private static DbScriptRow SummonRow(SceneStep summon) => new()
     {

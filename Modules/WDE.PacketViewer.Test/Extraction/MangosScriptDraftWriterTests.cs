@@ -438,6 +438,19 @@ public class MangosScriptDraftWriterTests
         Assert.That(notes, Has.None.Contains("needs the player"));
     }
 
+    /// <summary>The script of the option lets the player cast the spell which summons the creature, and that one starts the relay itself.</summary>
+    [Test]
+    public async Task TheOptionLetsThePlayerSummonTheActor()
+    {
+        var cause = new SceneTrigger { Kind = SceneTriggerKind.GossipSelect, Id = 4, Entry = 9, TimeMs = 0, Description = "" };
+        var cast = new SceneStep { Kind = SceneStepKind.PlayerCast, Entry = 9, Id = 82852, Time = 0, TargetsPlayer = true };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = 7, TimeMs = 0, Description = "", SummonedByPlayer = true, Summon = new SceneSummon(cause, null, cast) };
+        var drafts = await Writer(new OpenRelays()).Scene(7, [new SceneStep { Kind = SceneStepKind.KillCredit, Entry = 7, Time = 0, Id = 5 }], null, trigger, []);
+        var ofOption = drafts.Select(Json).Single(d => $"{d["type"]} {d["id"]}" == "Gossip 4");
+        Assert.That(string.Join("; ", ofOption["rows"]!.Select(r => $"{r["command"]} {r["source"]} {r["target"]}")), Is.EqualTo("15 OriginalTarget OriginalTarget"));
+        Assert.That(drafts, Has.Count.GreaterThan(2), "and the creature starts its relay");
+    }
+
     [TestCase(true, "action_script_id action_menu_id")]
     [TestCase(false, "action_script_id")]
     public async Task TheOptionClosesTheWindow(bool closes, string expected)
