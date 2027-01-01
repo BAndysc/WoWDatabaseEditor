@@ -21,6 +21,9 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
     public virtual bool HasCurrencies => false;
     public virtual bool KnowsQuestItems => true;
     public virtual bool ReferencesTakeItemNumbers => false;
+    public bool HasDifficulties => DifficultyColumn != null;
+    /// <summary>The column of <see cref="CreatureTable"/>, null = it has none.</summary>
+    protected virtual string? DifficultyColumn => null;
 
     protected abstract object Convert(uint lootId, LootRow row);
     protected virtual string[] RowKey => ["Entry", "Reference", "Item"];
@@ -118,29 +121,34 @@ internal abstract class BaseLootRowProvider : ILootRowProvider
         return transaction.Close();
     }
 
-    public async Task<uint> GetMaxMoney(uint entry)
+    public async Task<uint> GetMaxMoney(uint entry, uint? difficulty)
     {
-        var rows = await executor.ExecuteSelectSql($"SELECT MAX(`{MoneyColumns.Max}`) FROM `{CreatureTable.Table}` WHERE `entry` = {entry}");
+        var ofDifficulty = difficulty is { } id && DifficultyColumn is { } column ? $" AND `{column}` = {id}" : "";
+        var rows = await executor.ExecuteSelectSql($"SELECT MAX(`{MoneyColumns.Max}`) FROM `{CreatureTable.Table}` WHERE `entry` = {entry}{ofDifficulty}");
         return rows.Rows == 0 || rows.IsNull(0, 0) ? 0 : System.Convert.ToUInt32(rows.Value(0, 0));
     }
 
-    public IQuery SetMoney(uint entry, uint min, uint max) =>
-        WithRow(entry, Queries.Table(CreatureTable)
-            .Where(row => row.Column<uint>("entry") == entry)
+    private IWhere RowsOf(uint entry, uint? difficulty)
+    {
+        var rows = Queries.Table(CreatureTable).Where(row => row.Column<uint>("entry") == entry);
+        return difficulty is { } id && DifficultyColumn is { } column ? rows.Where(row => row.Column<uint>(column) == id) : rows;
+    }
+
+    public IQuery SetMoney(uint entry, uint min, uint max, uint? difficulty) =>
+        WithRow(entry, difficulty, RowsOf(entry, difficulty)
             .Set(MoneyColumns.Min, min)
             .Set(MoneyColumns.Max, max)
             .Update());
 
     /// <summary>The update, after a query which makes the row when it can be missing.</summary>
-    protected virtual IQuery WithRow(uint entry, IQuery update) => update;
+    protected virtual IQuery WithRow(uint entry, uint? difficulty, IQuery update) => update;
 
     /// <summary>The table with the loot ids and with the money. Trinity master has a row per difficulty there.</summary>
     protected virtual DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template");
     protected virtual (string Min, string Max) MoneyColumns => ("mingold", "maxgold");
 
-    public IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId) =>
-        WithRow(entry, Queries.Table(CreatureTable)
-            .Where(row => row.Column<uint>("entry") == entry)
+    public IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId, uint? difficulty) =>
+        WithRow(entry, difficulty, RowsOf(entry, difficulty)
             .Set(LootIdColumn(type), lootId)
             .Update());
 }
@@ -212,15 +220,15 @@ internal class TrinityMasterLootRowProvider : BaseLootRowProvider
     protected override string[] RowKey => ["Entry", "ItemType", "Item"];
     protected override DropColumns Drops => new("Item", "Chance", $"`ItemType` = {ItemTypeItem}", "`QuestRequired` <> 0");
 
-    // every difficulty is written: it is only done when none of them has loot
     protected override DatabaseTable CreatureTable => DatabaseTable.WorldTable("creature_template_difficulty");
+    protected override string DifficultyColumn => "DifficultyID";
     protected override (string Min, string Max) MoneyColumns => ("GoldMin", "GoldMax");
 
     // a creature without a row is the same as a row with the default values
-    protected override IQuery WithRow(uint entry, IQuery update)
+    protected override IQuery WithRow(uint entry, uint? difficulty, IQuery update)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
-        transaction.Table(CreatureTable).InsertIgnore(new { Entry = entry, DifficultyID = 0 });
+        transaction.Table(CreatureTable).InsertIgnore(new { Entry = entry, DifficultyID = difficulty ?? 0 });
         transaction.Add(update);
         return transaction.Close();
     }

@@ -13,6 +13,9 @@ public sealed record SniffedLoot(int Packet, long TimeMs, uint Entry, bool IsGam
     /// <summary>The difficulty of the dungeon it was in, null = not known.</summary>
     public DungeonModes? Mode { get; init; }
 
+    /// <summary>The same as an id of Difficulty.db2, 0 = in no dungeon, null = not known.</summary>
+    public uint? Difficulty { get; init; }
+
     public const uint ReasonCorpse = 1;
     public const uint ReasonPickpocketing = 2;
     public const uint ReasonFishing = 3;

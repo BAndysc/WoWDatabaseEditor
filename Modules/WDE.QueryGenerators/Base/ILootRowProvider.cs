@@ -25,6 +25,8 @@ public interface ILootRowProvider
     bool HasCurrencies { get; }
     /// <summary>False: <see cref="GetQuestItems"/> only knows that a quest wants the item, others may loot it as well.</summary>
     bool KnowsQuestItems { get; }
+    /// <summary>The difficulties of a dungeon are rows of the same creature, each with its own loot and money. Other cores have a template for each.</summary>
+    bool HasDifficulties { get; }
     /// <summary>True: a loot can't have both an item and a reference with the same number in the item column.</summary>
     bool ReferencesTakeItemNumbers { get; }
     /// <summary>Which of the items are dropped only for those who have the quest. How others drop them tells more.</summary>
@@ -36,8 +38,12 @@ public interface ILootRowProvider
     /// <summary>Adds rows, the same ones are replaced. Only for creature, skinning, pickpocketing and gameobject.</summary>
     IQuery Insert(LootSourceType type, uint lootId, IReadOnlyList<LootRow> rows);
     /// <summary>Gives a creature which has no loot of this type a loot id.</summary>
-    IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId);
-    /// <summary>The most copper a creature can have, 0 = it has no money.</summary>
-    Task<uint> GetMaxMoney(uint entry);
-    IQuery SetMoney(uint entry, uint min, uint max);
+    /// <param name="type">of the loot</param>
+    /// <param name="entry">of the creature</param>
+    /// <param name="lootId">the new one</param>
+    /// <param name="difficulty">only in this one, when the core has rows for each. null = in all of them</param>
+    IQuery SetCreatureLootId(LootSourceType type, uint entry, uint lootId, uint? difficulty = null);
+    /// <summary>The most copper a creature can have in the difficulty (null = in all of them), 0 = it has no money.</summary>
+    Task<uint> GetMaxMoney(uint entry, uint? difficulty = null);
+    IQuery SetMoney(uint entry, uint min, uint max, uint? difficulty = null);
 }

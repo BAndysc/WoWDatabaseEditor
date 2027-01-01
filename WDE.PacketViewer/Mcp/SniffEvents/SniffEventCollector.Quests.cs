@@ -244,6 +244,9 @@ public unsafe partial class SniffEventCollector
     public DungeonModes? ModeOf(SniffEvent e) =>
         e.Map is { } map && maps.GetMapById((uint)map) is { Type: InstanceType.RegularMap } ? DungeonModes.Outside : DifficultyAt(e.Packet)?.Mode;
 
+    /// <returns>an id of Difficulty.db2, 0 = in no dungeon, null = the client was not told</returns>
+    private uint? DifficultyOf(SniffEvent e) => e.Map is not { } map ? null : IsDungeon(map) ? DifficultyAt(e.Packet)?.IdOn(IsRaid(map)) : 0;
+
     public bool IsInDungeon(SniffEvent e) => e.Map is { } map && IsDungeon(map);
 
     public bool IsRaid(int map) => maps.GetMapById((uint)map) is { Type: InstanceType.Raid };
@@ -278,8 +281,10 @@ public unsafe partial class SniffEventCollector
         e.Value = packet.Coins;
         e.Count = (uint)items.Count;
         e.Options = items.Count == 0 ? null : items.Select(i => $"{(i.IsCurrency ? "currency" : "item")} {i.Item} x{i.Quantity}").ToList();
-        Loots.Add(new SniffedLoot(basePacket.Number, e.TimeMs, packet.Owner.Entry, packet.Owner.Type == UniversalHighGuid.GameObject,
-            packet.Owner.ToHexString(), packet.LootObject.ToHexString(), packet.Reason, packet.Coins, items) { Mode = ModeOf(e) });
+        // the guid keeps the first entry of who became another one in the fight
+        var owner = IsCreature(packet.Owner) ? (uint)updateObjectFollower.GetIntOrDefault(packet.Owner, UpdateFields.ObjectEntry, packet.Owner.Entry) : packet.Owner.Entry;
+        Loots.Add(new SniffedLoot(basePacket.Number, e.TimeMs, owner, packet.Owner.Type == UniversalHighGuid.GameObject,
+            packet.Owner.ToHexString(), packet.LootObject.ToHexString(), packet.Reason, packet.Coins, items) { Mode = ModeOf(e), Difficulty = DifficultyOf(e) });
         return base.Process(in basePacket, in packet);
     }
 

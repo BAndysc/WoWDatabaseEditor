@@ -57,7 +57,8 @@ public class LootExtractor : ISniffCandidateExtractor
     }
 
     /// <summary>What a creature or a chest dropped, compared with its loot in the database.</summary>
-    private sealed record Findings(uint Entry, LootSourceType Type, string Name, SeenLoot Seen)
+    // (no difficulty: the core has no loot for each, or it is not known)
+    private sealed record Findings(uint Entry, LootSourceType Type, uint? Difficulty, string Name, SeenLoot Seen)
     {
         public bool IsGameObject => Type == LootSourceType.GameObject;
         /// <summary>The ids of its loot in the database. Empty = it has none.</summary>
@@ -79,6 +80,9 @@ public class LootExtractor : ISniffCandidateExtractor
 
         public uint LootId => LootIds.Count > 0 ? LootIds[0] : Entry;
         public bool SetLootId => LootIds.Count == 0 && Missing.Count > 0;
+        /// <summary>Outside of dungeons the core takes the row without a difficulty for all.</summary>
+        public uint? OnlyIn => IsOfDungeon ? Difficulty : null;
+        public bool IsOfDungeon => Difficulty > 0;
         public bool HasNews => Missing.Count > 0 || SetMoney;
     }
 
@@ -105,13 +109,14 @@ public class LootExtractor : ISniffCandidateExtractor
         var dropLevels = new DropLevels(database);
         var loots = context.Sniffs.SelectMany((s, i) => s.Loots.Select(l => (Sniff: i, Loot: l, Type: TypeOf(l))))
             .Where(l => l.Type != null && l.Loot.Entry != 0 && (context.OnlyEntry is not { } only || only == l.Loot.Entry))
-            .GroupBy(l => (Entry: l.Loot.IsGameObject ? l.Loot.Entry : EntryIn(l.Loot.Entry, l.Loot.Mode), Type: l.Type!.Value));
+            .GroupBy(l => (Entry: l.Loot.IsGameObject ? l.Loot.Entry : EntryIn(l.Loot.Entry, l.Loot.Mode), Type: l.Type!.Value,
+                Difficulty: rows.HasDifficulties && !l.Loot.IsGameObject ? l.Loot.Difficulty : null));
         foreach (var group in loots)
         {
             token.ThrowIfCancellationRequested();
             var ofSniffs = group.GroupBy(l => l.Sniff).Select(g => (IReadOnlyList<SniffedLoot>)g.Select(l => l.Loot).ToList());
             var isNewer = group.Any(l => new SniffAge(context.Sniffs[l.Sniff].ClientMajorVersion, context.CoreMajorVersion).IsNewer);
-            if (await Compare(rows, group.Key.Entry, group.Key.Type, ofSniffs, isNewer ? dropLevels : null) is { } findings && (findings.HasNews || context.IncludeExisting))
+            if (await Compare(rows, group.Key.Entry, group.Key.Type, group.Key.Difficulty, ofSniffs, isNewer ? dropLevels : null) is { } findings && (findings.HasNews || context.IncludeExisting))
             {
                 var notes = await NotesOf(findings);
                 if (group.First().Loot.Entry is var normal && normal != group.Key.Entry)
@@ -139,14 +144,15 @@ public class LootExtractor : ISniffCandidateExtractor
     /// <param name="rows">of the core</param>
     /// <param name="entry">whose loot it is</param>
     /// <param name="type">of the loot</param>
+    /// <param name="difficulty">in which it was seen, null = not known</param>
     /// <param name="loots">of each sniff</param>
     /// <param name="levelsOfNewer">null = no sniff is of a newer client</param>
     /// <returns>null = it is not in the database, or can't have loot</returns>
-    private async Task<Findings?> Compare(ILootRowProvider rows, uint entry, LootSourceType type, IEnumerable<IReadOnlyList<SniffedLoot>> loots, DropLevels? levelsOfNewer)
+    private async Task<Findings?> Compare(ILootRowProvider rows, uint entry, LootSourceType type, uint? difficulty, IEnumerable<IReadOnlyList<SniffedLoot>> loots, DropLevels? levelsOfNewer)
     {
         var isGameObject = type == LootSourceType.GameObject;
         var name = isGameObject ? database.GetCachedGameObjectTemplate(entry)?.Name : database.GetCachedCreatureTemplate(entry)?.Name;
-        if (name == null || await GetLootIds(entry, type) is not { } ids)
+        if (name == null || await GetLootIds(entry, type, difficulty) is not { } ids)
             return null;
         var seen = SeenLoot.Count(loots, isGameObject);
         var known = new HashSet<DroppedItem>();
@@ -176,12 +182,12 @@ public class LootExtractor : ISniffCandidateExtractor
         var items = missing.Where(i => !i.Key.IsCurrency).Select(i => i.Key.Id).ToList();
         var ofQuests = items.Count == 0 ? new HashSet<int>() : await rows.GetQuestItemsOf(type, entry);
         var wanted = (await rows.GetQuestItems(items)).Where(i => !usual.ContainsKey(i) && !ofQuests.Contains(i)).ToList();
-        return new Findings(entry, type, name, seen)
+        return new Findings(entry, type, difficulty, name, seen)
         {
             LootIds = ids, Known = known, Missing = missing, LeftOut = new LeftOutItems(unknown, taken, currencies, everywhere, ofHigherLevels), Usual = usual, Replaced = replaced,
             QuestItems = items.Where(i => ofQuests.Contains(i) || usual.GetValueOrDefault(i).ForQuest || rows.KnowsQuestItems && wanted.Contains(i)).ToHashSet(),
             WantedItems = rows.KnowsQuestItems ? [] : wanted,
-            SetMoney = type == LootSourceType.Creature && seen.Money.Corpses > 0 && await rows.GetMaxMoney(entry) == 0
+            SetMoney = type == LootSourceType.Creature && seen.Money.Corpses > 0 && await rows.GetMaxMoney(entry, difficulty) == 0
         };
     }
 
@@ -201,7 +207,10 @@ public class LootExtractor : ISniffCandidateExtractor
         if (loot.WantedItems.Count > 0)
             notes.Add($"Quests want {NamesOf(loot.WantedItems)}: set QuestRequired when only those who have the quest get it");
         if (loot.LootIds.Count > 1)
-            notes.Add($"{(loot.IsGameObject ? "The chest has several kinds of loot" : "The difficulties have loot of their own")} ({string.Join(", ", loot.LootIds)}) and the sniff does not tell which one it is: the rows go to {loot.LootId}");
+            notes.Add($"{(loot.IsGameObject ? "The chest has several kinds of loot" : "The difficulties have loot of their own")} ({string.Join(", ", loot.LootIds)}) and {(loot.IsOfDungeon
+                ? $"none is for the difficulty {loot.Difficulty}, the one of the sniff" : "the sniff does not tell which one it is")}: the rows go to {loot.LootId}");
+        else if (loot.IsOfDungeon)
+            notes.Add($"Seen in the difficulty {loot.Difficulty}: {(loot.SetLootId || loot.SetMoney ? "what is new is only set there" : $"the rows go to its loot, {loot.LootId}")}");
         if (loot.LeftOut.Unknown > 0)
             notes.Add($"{loot.LeftOut.Unknown} items left out, the editor does not have them");
         if (loot.LeftOut.Taken > 0)
@@ -232,7 +241,7 @@ public class LootExtractor : ISniffCandidateExtractor
         var typeName = type.ToString().ToLowerInvariant();
         return new SniffCandidate
         {
-            Id = $"loot:{typeName}:{entry}", Kind = Kind, Entry = entry, Notes = notes,
+            Id = $"loot:{typeName}:{entry}{(loot.IsOfDungeon ? $":{loot.Difficulty}" : "")}", Kind = Kind, Entry = entry, Notes = notes,
             Packets = seen.Packets.Take(SniffCandidate.MaxPackets).ToList(),
             Confidence = loot.Replaced.Count > 0 ? ExtractionConfidence.Low
                 // (one drop tells that it drops, but not how often)
@@ -254,11 +263,11 @@ public class LootExtractor : ISniffCandidateExtractor
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
         if (loot.SetLootId)
-            transaction.Add(rows.SetCreatureLootId(loot.Type, loot.Entry, loot.LootId));
+            transaction.Add(rows.SetCreatureLootId(loot.Type, loot.Entry, loot.LootId, loot.OnlyIn));
         if (loot.SetMoney)
         {
             var (min, max) = loot.Seen.Money.Range();
-            transaction.Add(rows.SetMoney(loot.Entry, min, max));
+            transaction.Add(rows.SetMoney(loot.Entry, min, max, loot.OnlyIn));
         }
         if (loot.Missing.Count > 0)
             transaction.Add(rows.Insert(loot.Type, loot.LootId, loot.Missing.Select(i => new LootRow(i.Key.Id, i.Key.IsCurrency,
@@ -302,7 +311,7 @@ public class LootExtractor : ISniffCandidateExtractor
     private static float WeightOf(float usual) => usual > 0 ? MathF.Max(UsualWeight, 100 / usual) : UsualWeight;
 
     /// <summary>Null = it can't have loot, empty = it has none yet.</summary>
-    private async Task<List<uint>?> GetLootIds(uint entry, LootSourceType type)
+    private async Task<List<uint>?> GetLootIds(uint entry, LootSourceType type, uint? difficulty)
     {
         if (type == LootSourceType.GameObject)
             return database.GetCachedGameObjectTemplate(entry) is { } chest && chest.GetLootId() != null ? chest.GetLootIds().ToList() : null;
@@ -314,13 +323,18 @@ public class LootExtractor : ISniffCandidateExtractor
                 ids.Add(template.GetLootId(i));
         else
             ids.Add(type == LootSourceType.Skinning ? template.SkinningLootId : template.PickpocketLootId);
-        foreach (var difficulty in await database.GetCreatureTemplateDifficulties(entry))
-            ids.Add(type switch
+        foreach (var row in await database.GetCreatureTemplateDifficulties(entry))
+        {
+            var id = type switch
             {
-                LootSourceType.Creature => difficulty.LootId,
-                LootSourceType.Skinning => difficulty.SkinningLootId,
-                _ => difficulty.PickpocketLootId
-            });
+                LootSourceType.Creature => row.LootId,
+                LootSourceType.Skinning => row.SkinningLootId,
+                _ => row.PickpocketLootId
+            };
+            if (id != 0 && row.DifficultyId == difficulty)
+                return [id];
+            ids.Add(id);
+        }
         return ids.Where(i => i != 0).Distinct().ToList();
     }
 

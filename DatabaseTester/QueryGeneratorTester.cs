@@ -431,7 +431,7 @@ public class QueryGeneratorTester
             yield return () =>
             {
                 loot.GetMaxMoney(1).GetAwaiter().GetResult();
-                return loot.SetMoney(0xFFFFFF - 1, 1, 2);
+                return loot.SetMoney(0xFFFFFF - 1, 1, 2, 2);
             };
         foreach (var loot in lootRows)
             foreach (var type in new[] { LootSourceType.Creature, LootSourceType.Skinning, LootSourceType.Pickpocketing, LootSourceType.GameObject })
@@ -443,7 +443,7 @@ public class QueryGeneratorTester
                     return loot.Insert(type, 0xFFFFFF - 1, new[] { new LootRow(1, false, 12.5f, true, 1, 2, "it's"), new LootRow(2, loot.HasCurrencies, 100, false, 1, 1) });
                 };
                 if (type != LootSourceType.GameObject)
-                    yield return () => loot.SetCreatureLootId(type, 0xFFFFFF - 1, 1);
+                    yield return () => loot.SetCreatureLootId(type, 0xFFFFFF - 1, 1, 2);
             }
         foreach (var questText in questTexts)
             foreach (var kind in new[] { QuestTextKind.Details, QuestTextKind.OfferReward })

@@ -1,7 +1,14 @@
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.Common.Parameters;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -59,5 +66,42 @@ public class LootExtractorTests
         var loot = SeenLoot.Count(new[] { loots }, true);
         Assert.That(loot.Openings, Is.EqualTo(2));
         Assert.That(loot.Items.Values.Select(i => i.Times), Is.EqualTo(new[] { 1, 1 }));
+    }
+
+    private const uint Boss = 5, NormalLoot = 100, HeroicLoot = 200, Heroic = 2;
+    private const int Sword = 33;
+
+    /// <summary>Each difficulty has loot of its own, or none of them.</summary>
+    [TestCase(Heroic, HeroicLoot, false, HeroicLoot, Description = "seen in a heroic dungeon")]
+    [TestCase(null, HeroicLoot, false, NormalLoot, Description = "not known")]
+    [TestCase(Heroic, 0u, false, NormalLoot, Description = "it only has loot in others")]
+    [TestCase(Heroic, 0u, true, Boss)]
+    public async Task TheLootGoesToTheSeenDifficulty(uint? seen, uint ofHeroic, bool hasNone, uint expected)
+    {
+        var database = Substitute.For<ICachedDatabaseProvider>();
+        database.GetCachedCreatureTemplate(Boss).Returns(new AbstractCreatureTemplate { Entry = Boss, Name = "Boss" });
+        var (normal, heroic) = (Substitute.For<ICreatureTemplateDifficulty>(), Substitute.For<ICreatureTemplateDifficulty>());
+        normal.DifficultyId.Returns(1u);
+        normal.LootId.Returns(hasNone ? 0 : NormalLoot);
+        heroic.DifficultyId.Returns(Heroic);
+        heroic.LootId.Returns(ofHeroic);
+        database.GetCreatureTemplateDifficulties(Boss).Returns([normal, heroic]);
+        database.GetLoot(Arg.Any<LootSourceType>(), Arg.Any<uint>()).Returns([]);
+        var parameters = Substitute.For<IParameterFactory>();
+        parameters.Factory(Arg.Any<string>()).Returns(Substitute.For<IParameter<long>>());
+        var rows = Substitute.For<ILootRowProvider>();
+        rows.HasDifficulties.Returns(true);
+        rows.GetUsualDrops(default, null!).ReturnsForAnyArgs([]);
+        rows.GetQuestItems(null!).ReturnsForAnyArgs(new HashSet<int>());
+        rows.GetQuestItemsOf(default, 0).ReturnsForAnyArgs(new HashSet<int>());
+
+        var sniff = SceneDoubtsTests.NewSniff();
+        sniff.Loots.Add(Loot(1, 0, "corpse", "100", 0, Item(Sword, 1, 1)) with { Difficulty = seen });
+        List<SniffCandidate> found = [];
+        await new LootExtractor(database, parameters, [rows]).Extract(SpellClickExtractorTests.ContextOf(sniff), found, default);
+        await found[0].CreateQuery!(false);
+
+        rows.Received().Insert(LootSourceType.Creature, expected, Arg.Any<IReadOnlyList<LootRow>>());
+        rows.Received(hasNone ? 1 : 0).SetCreatureLootId(LootSourceType.Creature, Boss, Boss, Heroic);
     }
 }

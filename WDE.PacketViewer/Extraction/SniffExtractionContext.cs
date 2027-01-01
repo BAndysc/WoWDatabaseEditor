@@ -194,9 +194,16 @@ public sealed class SniffExtractionContext
     /// <summary>The spawn at the spot can't be the one of the object: another entry stood exactly there at the same time.</summary>
     public bool IsSpotTakenFrom(SniffedObject item, Vector3 spot) => (item.IsGameObject ? ObjectsOnSpots : CreaturesOnSpots).IsTakenFrom(item, spot);
 
-    /// <summary>What the known spawns of each map have, of the seen entries.</summary>
-    private ILookup<int, MapDifficulties.OfSpawn> DifficultiesOfSpawns => field ??= CreatureSpawns.Values.SelectMany(s => s).Select(s => (s.Map, Of: new MapDifficulties.OfSpawn(s.SpawnMask, s.Difficulties)))
-        .Concat(GameObjectSpawns.All.Select(s => (s.Map, Of: new MapDifficulties.OfSpawn(s.SpawnMask, s.Difficulties)))).ToLookup(s => s.Map, s => s.Of);
+    /// <summary>What the spawns of each seen dungeon have, also those of entries which were not seen.</summary>
+    internal ILookup<int, MapDifficulties.OfSpawn> DifficultiesOfSpawns { private get; init; } = Enumerable.Empty<MapDifficulties.OfSpawn>().ToLookup(_ => 0);
+
+    private static async Task<ILookup<int, MapDifficulties.OfSpawn>> LoadDifficulties(IReadOnlyList<SniffEventCollector> sniffs, IEnumerable<SniffedObject> missing, IDatabaseProvider database)
+    {
+        var result = new List<(int Map, MapDifficulties.OfSpawn Spawn)>();
+        foreach (var map in missing.Where(o => sniffs[o.Sightings[0].Sniff].IsDungeon(o.Map)).Select(o => o.Map).Distinct())
+            result.AddRange((await database.GetCreaturesByMapAsync(map)).Select(s => (map, new MapDifficulties.OfSpawn(s.SpawnMask, s.Difficulties))));
+        return result.ToLookup(s => s.Map, s => s.Spawn);
+    }
 
     /// <returns>null = it is in no dungeon, or the client was not told the difficulty</returns>
     internal MapDifficulties? DifficultiesOf(SniffedObject item) =>
@@ -304,6 +311,7 @@ public sealed class SniffExtractionContext
         return new SniffExtractionContext
         {
             EntriesWithEmptyScript = withEmptyScript,
+            DifficultiesOfSpawns = await LoadDifficulties(sniffs, objects.Where(o => o is { DatabaseCreature: null, DatabaseGameObject: null, IsSummon: false }), database),
             OtherScripts = scriptUsage == null ? CreatureScriptUses.None : await scriptUsage.FindScripts(creatureSpawns.Keys),
             Spells = spells, CoreMajorVersion = coreMajorVersion, Sniffs = sniffs, UnknownEntries = unknownEntries, Creatures = creatures, GameObjects = gameObjects, CreatureSpawns = creatureSpawns,
             GameObjectSpawns = gameObjectSpawns, WanderDistances = wanderDistances, IncludeExisting = includeExisting, OnlyEntry = onlyEntry, MissingMaps = missingMaps

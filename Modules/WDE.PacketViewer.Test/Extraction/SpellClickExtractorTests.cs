@@ -22,6 +22,13 @@ public class SpellClickExtractorTests
 {
     private const uint Clucker = 38111, Fireworks = 71170;
 
+    /// <summary>Without any objects.</summary>
+    internal static SniffExtractionContext ContextOf(SniffEventCollector sniff) => new()
+    {
+        Sniffs = [sniff], Creatures = [], GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(),
+        OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances([])
+    };
+
     [TestCase(false, 0u, "npc_spellclick_spells")]
     [TestCase(true, 0u, "npc flag")]
     [TestCase(true, 628u, null, Description = "a vehicle gets the flag by itself")]
@@ -50,13 +57,8 @@ public class SpellClickExtractorTests
         player.PlayerGuid.Returns(new UniversalGuid { Type = UniversalHighGuid.Player, KindCase = UniversalGuid.KindOneofCase.Guid64, Guid64 = new UniversalGuid64 { Low = 1 } });
         var sniff = SceneDoubtsTests.NewSniff(player);
         sniff.Events.Add(new SniffEvent { Type = SniffEventType.PlayerSpellClick, Entry = Clucker, Guid = "clucker", ObjectType = UniversalHighGuid.Creature, Packet = 1 });
-        var context = new SniffExtractionContext
-        {
-            Sniffs = [sniff], Creatures = [], GameObjects = [], UnknownEntries = [], CreatureSpawns = new Dictionary<uint, IReadOnlyList<ICreature>>(), GameObjectSpawns = new GameObjectSpawns(),
-            OtherScripts = CreatureScriptUses.None, Spells = Substitute.For<IDbcSpellService>(), CoreMajorVersion = 0, WanderDistances = new SeenWanderDistances([])
-        };
         List<SniffCandidate> found = [];
-        await new SpellClickExtractor(database, Substitute.For<IParameterFactory>(), [clicks]).Extract(context, found, default);
+        await new SpellClickExtractor(database, Substitute.For<IParameterFactory>(), [clicks]).Extract(ContextOf(sniff), found, default);
         Assert.That(found.Select(c => c.Title), Is.EqualTo(isTold ? ["Clucker (38111) can't be clicked: its template lacks the npc flag"] : Array.Empty<string>()));
         if (isTold)
             Assert.That(await found[0].CreateQuery!(false), Is.EqualTo(query));
