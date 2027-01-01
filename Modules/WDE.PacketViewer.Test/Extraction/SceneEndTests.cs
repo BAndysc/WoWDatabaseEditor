@@ -4,6 +4,7 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -91,6 +92,25 @@ public class SceneEndTests
         List<SceneStep> steps = [Step(1, A), Step(2, A, SceneStepKind.Move), Step(3, A, SceneStepKind.Turn)];
         var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = A, SummonedByPlayer = isOfPlayer } };
         SceneFollowers.RemoveMoves(steps, [Event(2, SniffEventType.Move), .. Enumerable.Range(10, otherMoves).Select(i => Event(i, SniffEventType.Move))], objects, 1, 5);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
+    /// <summary>The player goes 10 yd per second along the x axis, and the creature with it.</summary>
+    [TestCase(-10, 0, 1, 1)]
+    [TestCase(10, 0, 1, 2, Description = "it shows the way")]
+    [TestCase(-10, 60, 1, 2, Description = "it is somewhere else")]
+    [TestCase(-10, 0, 0, 2, Description = "one order for all of the way")]
+    public void WhoFliesBehindThePlayerFollowsIt(float ahead, float beside, int waits, int left)
+    {
+        List<SceneStep> steps = [Step(1, A), new() { Kind = SceneStepKind.Move, Entry = A, Actor = "a", Time = 0, Packet = 2 }];
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = A, SummonedByPlayer = true } };
+        var move = Event(2, SniffEventType.Move);
+        (move.TimeMs, move.DurationMs, move.From, move.Position) = (10_000, 8000, [100 + ahead, beside, 0], [180 + ahead, beside, 0]);
+        move.Waits = [.. Enumerable.Repeat(343u, waits)];
+        var player = new PlayerTrack();
+        for (int time = 0; time <= 30_000; time += 500)
+            player.Add(time, new ScenePosition(time / 100f, 0, 0));
+        SceneFollowers.RemoveMoves(steps, [move], objects, 1, 5, player);
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
