@@ -40,4 +40,41 @@ public class SummonedTwinsTests
             Assert.That(notes.Single(), Does.Contain($"{Slow}"));
         }
     }
+
+    /// <summary>One of many went a way of its own at the end, the longest of all.</summary>
+    [TestCase(4, true)]
+    [TestCase(2, false, Description = "one of three is not a few")]
+    public void AStrayDoesNotNeedAScriptOfItsOwn(int alike, bool isOneScript)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Entry = Controller }, ["stray"] = new() { Entry = Hatchling, CreatedBySpell = Summons } };
+        List<SceneStep> steps = [Goes("stray", 400, 40_000)];
+        for (int i = 0; i < alike; ++i)
+        {
+            objects[$"{i}"] = new() { Entry = Hatchling, CreatedBySpell = Summons };
+            steps.Add(Goes($"{i}", 100, 10_000));
+        }
+        List<string> actors = [.. objects.Keys];
+        SummonedTwins.Remove(steps, actors, objects, Substitute.For<IDbcSpellService>());
+        Assert.That(actors, isOneScript ? Is.EqualTo(new[] { "main", "0" }) : Has.Count.EqualTo(alike + 2));
+    }
+
+    /// <summary>They run in all directions and are gone.</summary>
+    [TestCase(true, 2)]
+    [TestCase(false, 4, Description = "each has a place where it stays")]
+    public void WhoScattersDoesTheSame(bool areGone, int left)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Entry = Controller } };
+        List<SceneStep> steps = [];
+        for (int i = 1; i <= 3; ++i)
+        {
+            objects[$"{i}"] = new() { Entry = Hatchling, CreatedBySpell = Summons };
+            steps.Add(Goes($"{i}", 100 * i, 10_000));
+            if (areGone)
+                steps.Add(new() { Kind = SceneStepKind.Despawn, Entry = Hatchling, Actor = $"{i}", Time = 13_000 });
+        }
+        List<string> actors = [.. objects.Keys];
+        var notes = SummonedTwins.Remove(steps, actors, objects, Substitute.For<IDbcSpellService>());
+        Assert.That(actors, Has.Count.EqualTo(left));
+        Assert.That(notes.Exists(n => n.Contains("somewhere else")), Is.EqualTo(areGone));
+    }
 }

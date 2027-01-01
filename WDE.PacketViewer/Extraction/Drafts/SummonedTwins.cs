@@ -14,6 +14,8 @@ public static class SummonedTwins
 {
     /// <summary>In percent of what they do: one of them can choose another spell of the same kind.</summary>
     private const int MostlySame = 50;
+    /// <summary>In percent: one of many can take another way, e.g. when it meets an enemy.</summary>
+    private const int MostOfThem = 75;
     /// <summary>So close to the way of the other one it is the same way.</summary>
     private const float SameWayYards = 8;
 
@@ -29,30 +31,47 @@ public static class SummonedTwins
         {
             var parts = together.Select(actor => steps.Where(s => s.Actor == actor).ToList()).Where(part => part.Count > 0)
                 .OrderByDescending(part => part.Sum(s => s.MovesMs)).ThenByDescending(part => part.Count).ToList();
-            if (parts.Count < 2 || !parts.Skip(1).All(part => IsSame(parts[0], part)))
+            if (parts.Count < 2)
                 continue;
-            var kept = parts[0][0].Actor;
-            var casts = CastsOf(parts[0]);
-            var others = parts.Skip(1).SelectMany(CastsOf).Except(casts).ToList();
+            // (the one who went the longest way can be the one who lost its way)
+            var best = parts.MaxBy(one => parts.Count(part => IsSame(one, part)))!;
+            var strays = parts.Where(part => part != best && !IsSame(best, part)).ToList();
+            if (!Amounts.IsAtLeast(parts.Count - strays.Count, parts.Count, MostOfThem))
+                continue;
+            var kept = best[0].Actor;
+            var casts = CastsOf(best);
+            var others = parts.SelectMany(CastsOf).Except(casts).ToList();
             actors.RemoveAll(a => a != kept && together.Contains(a));
             steps.RemoveAll(s => s.Actor is { } actor && actor != kept && together.Contains(actor));
+            if (FlightOf(best) is { } flight && parts.Exists(part => FlightOf(part) is { } its && !IsOnWay(flight, ScenePosition.Of(its.Position)!.Value)))
+                notes.Add($"At the end each of the creatures {together.Key.Entry} goes somewhere else before it is gone (packet {flight.Packet}): the draft sends all of them to the place of one, let them flee or choose a random place instead");
             notes.Add($"{parts.Count} creatures {together.Key.Entry} are summoned together by {spells.Named(together.Key.CreatedBySpell!.Value)} and do the same: the draft has one script for all of them, with the steps of {kept}" +
-                      (others.Count > 0 ? $". Others cast {string.Join(", ", others.Select(spells.Named))} instead: let the script choose between them" : ""));
+                      (others.Count > 0 ? $". Others cast {string.Join(", ", others.Select(spells.Named))} instead: let the script choose between them" : "") +
+                      (strays.Count > 0 ? $". {strays.Count} of them did something else as well, first in packet {strays.Min(part => FirstOwn(best, part))}: that is not in the draft" : ""));
         }
         return notes;
     }
 
     private static HashSet<uint> CastsOf(IEnumerable<SceneStep> part) => part.Where(s => s.Kind == SceneStepKind.Cast).Select(s => s.Id).ToHashSet();
 
+    /// <summary>The first packet which the other one does not have.</summary>
+    private static int FirstOwn(List<SceneStep> one, List<SceneStep> other) => (other.Find(step => !IsSame(one, [step])) ?? other[0]).Packet;
+
     private static bool IsSame(List<SceneStep> one, List<SceneStep> other)
     {
         var ways = one.Where(s => s.Kind == SceneStepKind.Move).ToList();
+        // they scatter and are gone: where each of them goes is chance
+        var flight = FlightOf(one) is { } way && FlightOf(other) is { } its && Math.Abs(way.Time - its.Time) <= SceneBuilder.SameMomentMs ? its : null;
         // (nobody goes to a place of its own)
-        if (!other.Where(s => s.Kind == SceneStepKind.Move).All(move => ScenePosition.Of(move.Position) is { } end && ways.Exists(way => IsOnWay(way, end))))
+        if (!other.Where(s => s.Kind == SceneStepKind.Move).All(move => move == flight || ScenePosition.Of(move.Position) is { } end && ways.Exists(way => IsOnWay(way, end))))
             return false;
         var deeds = other.Where(s => s.Kind != SceneStepKind.Move).ToList();
         return Amounts.IsAtLeast(deeds.Count(d => one.Exists(s => s.Kind == d.Kind && (s.Id == d.Id || s.Kind == SceneStepKind.Talk))), deeds.Count, MostlySame);
     }
+
+    /// <summary>Its last way, after which it only despawns.</summary>
+    private static SceneStep? FlightOf(List<SceneStep> part) =>
+        part is [.., { Kind: SceneStepKind.Move } way, { Kind: SceneStepKind.Despawn }] ? way : null;
 
     private static bool IsOnWay(SceneStep way, ScenePosition place)
     {
