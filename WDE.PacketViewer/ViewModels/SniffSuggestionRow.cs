@@ -241,14 +241,31 @@ public partial class SniffSuggestionGroup : SniffSuggestionParent
 
     private static string WithoutPlace(string finding) => OwnNumbers().Replace(Place().Replace(finding, ""), "…");
 
+    /// <summary>Longer lists, e.g. of guids, tell nothing.</summary>
+    private const int LongestNumbers = 12;
+
+    /// <summary>One text for findings which only differ in their numbers and places: "is in phase 181/182, and its spawn in 179".</summary>
+    private static string Together(IReadOnlyCollection<string> alike)
+    {
+        List<string> texts = [.. alike.Select(f => Place().Replace(f, ""))];
+        var numbers = texts.Select(t => OwnNumbers().Matches(t)).ToList();
+        var position = 0;
+        return OwnNumbers().Replace(texts[0], _ =>
+        {
+            var values = string.Join('/', numbers.Select(n => n[position].Value).Distinct());
+            ++position;
+            return values.Length <= LongestNumbers ? values : "…";
+        });
+    }
+
     internal static string Summarize(IReadOnlyList<string> findings)
     {
         if (findings.Count == 1)
             return findings[0];
         // "can appear at the spawn 5 of Wolf (7) (1 2 3, map 0)": what they have in common does not tell whose spawns it are
         var arePlaces = findings.All(f => Place().IsMatch(f));
-        if (arePlaces && findings.Select(WithoutPlace).Distinct().ToList() is [var same])
-            return same;
+        if (arePlaces && findings.Select(WithoutPlace).Distinct().ToList() is [_])
+            return Together(findings);
         // "is not in the database (1 2 3)" and "... (4 5 6)": what they have in common says enough
         var common = findings[0].Length;
         foreach (var finding in findings)
@@ -269,7 +286,7 @@ public partial class SniffSuggestionGroup : SniffSuggestionParent
         var different = findings.Where(f => !findings.Any(other => other.StartsWith(f + ", ", StringComparison.Ordinal))).ToList();
         // "is not in the database (1 2 3, map 0)" three times and something else once: count what is only at another place
         different = [.. different.GroupBy(f => Place().IsMatch(f) ? WithoutPlace(f) : f).OrderByDescending(alike => alike.Count())
-            .Select(alike => alike.Count() > 1 ? $"{alike.Key} ×{alike.Count()}" : alike.First())];
+            .Select(alike => alike.Count() > 1 ? $"{(Place().IsMatch(alike.First()) ? Together([.. alike]) : alike.Key)} ×{alike.Count()}" : alike.First())];
         return string.Join(" / ", different.Take(MaxFindings)) + (different.Count > MaxFindings ? " / ..." : "");
     }
 }
