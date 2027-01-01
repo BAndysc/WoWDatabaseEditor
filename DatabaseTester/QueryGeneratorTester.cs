@@ -484,6 +484,9 @@ public class QueryGeneratorTester
                     spellClick.GetSpells(1).GetAwaiter().GetResult();
                     return spellClick.Add(0xFFFFFF - 1, [new ClickedSpell(46598, NpcSpellClickFlags.CasterClicker, quests), new ClickedSpell(46599, NpcSpellClickFlags.CasterClicker, [3])], "it's");
                 };
+        foreach (var spellClick in spellClicks)
+            if (spellClick.LetClick(0xFFFFFF - 1, "it's") is { } letClick)
+                yield return () => letClick;
         const uint unusedMenu = ushort.MaxValue - 1;
         foreach (var gossipCondition in gossipConditions)
             foreach (var states in new[] { QuestStates.Taken, QuestStates.Rewarded, QuestStates.NotTaken })

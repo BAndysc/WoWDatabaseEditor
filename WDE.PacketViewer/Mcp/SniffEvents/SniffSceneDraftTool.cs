@@ -26,6 +26,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private readonly Lazy<SpellTargetCheck> spellTargets;
     private readonly ICachedDatabaseProvider database;
     private readonly IMcpToolCaller tools;
+    private readonly ClickCheck clicks;
     /// <summary>null = the core has no script system</summary>
     private readonly Lazy<Stages>? stages;
 
@@ -34,9 +35,10 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets,
         IEnumerable<ISniffScriptDraftWriter> writers, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders,
-        IEnumerable<ISniffScriptComposer> composers, IEnumerable<ICreatureGossipMenusProvider> gossipMenus, IMcpToolCaller tools)
+        IEnumerable<ISniffScriptComposer> composers, IEnumerable<ICreatureGossipMenusProvider> gossipMenus, IMcpToolCaller tools, ClickCheck clicks)
     {
         this.tools = tools;
+        this.clicks = clicks;
         this.database = database;
         this.spells = spells;
         this.spellTargets = spellTargets;
@@ -92,6 +94,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             scene.Notes.Add(calledSpawns);
         if (trigger != null && await gossipOptions.NoteOf(trigger) is { } otherNumbers)
             scene.Notes.Add(otherNumbers);
+        if (trigger is { Kind: SceneTriggerKind.SpellClick, Entry: { } clicked } && await clicks.WhatIsMissing(clicked) is { } missingForClick)
+            scene.Notes.Insert(0, DraftQuestion.Of(missingForClick));
         if (trigger != null && scene.Steps.Count > 0)
             GossipCasts.Add(scene.Steps, scene.StartMs, trigger, scene.Sniff.Events, spells.Value, scene.Notes);
         scene.Notes.AddRange(SpawnAuras.Remove(scene.Steps, scene.Sniff.Events, spells.Value));
@@ -127,6 +131,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var questions = DraftQuestion.In(scene.Notes);
         return new SniffSceneDraftOutput
         {
+            State = SceneDraftStates.Of(doNotApply, problems, questions),
             DoNotApply = doNotApply,
             RandomOrder = random,
             Existing = existing,

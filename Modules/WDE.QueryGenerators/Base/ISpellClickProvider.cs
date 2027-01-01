@@ -16,6 +16,11 @@ public interface ISpellClickProvider
     /// <param name="spells">which the click casts</param>
     /// <param name="comment">for the reader</param>
     IQuery Add(uint entry, IReadOnlyList<ClickedSpell> spells, string? comment);
+    /// <summary>Lets a creature be clicked which has its spells already.</summary>
+    /// <param name="entry">of the creature</param>
+    /// <param name="comment">for the reader</param>
+    /// <returns>null = the core does it for every creature with a spell</returns>
+    IQuery? LetClick(uint entry, string? comment);
 }
 
 /// <summary>A spell which a click casts.</summary>

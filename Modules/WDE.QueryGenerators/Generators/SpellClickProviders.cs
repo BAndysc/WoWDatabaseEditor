@@ -45,6 +45,8 @@ internal class MangosSpellClickProvider : ISpellClickProvider
         return transaction.Close();
     }
 
+    public virtual IQuery? LetClick(uint entry, string? comment) => null;
+
     protected static void Delete(IMultiQuery query, uint entry, uint spell) =>
         query.Table(Table).Where(row => row.Column<uint>("npc_entry") == entry && row.Column<uint>("spell_id") == spell).Delete();
 
@@ -71,16 +73,26 @@ internal class TrinitySpellClickProvider : MangosSpellClickProvider
             Delete(transaction, entry, spell);
             InsertRow(transaction, entry, spell, flags, comment);
         }
-        transaction.Table(DatabaseTable.WorldTable("creature_template"))
-            .Where(row => row.Column<uint>("entry") == entry)
-            .ToUpdateQuery()
-            .SetOr("npcflag", (uint)GameDefines.NpcFlags.SpellClick)
-            .Update(comment);
+        AddFlag(transaction, entry, comment);
         foreach (var (spell, _, quests) in spells)
             if (quests.Count > 0)
                 AddConditions(transaction, entry, spell, quests, comment);
         return transaction.Close();
     }
+
+    public override IQuery LetClick(uint entry, string? comment)
+    {
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        AddFlag(transaction, entry, comment);
+        return transaction.Close();
+    }
+
+    private static void AddFlag(IMultiQuery query, uint entry, string? comment) =>
+        query.Table(DatabaseTable.WorldTable("creature_template"))
+            .Where(row => row.Column<uint>("entry") == entry)
+            .ToUpdateQuery()
+            .SetOr("npcflag", (uint)GameDefines.NpcFlags.SpellClick)
+            .Update(comment);
 
     /// <summary>One of the quests is enough: each is an own group.</summary>
     private static void AddConditions(IMultiQuery query, uint entry, uint spell, IReadOnlyList<uint> quests, string? comment)
