@@ -21,6 +21,8 @@ public sealed record PathStop(Vector3 Position, int Visits, IReadOnlyList<SceneS
     /// <summary>When the last thing happens, since it came.</summary>
     public long LastStepMs => Steps.Count == 0 ? 0 : Steps.Max(s => s.Time);
 
+    public string DescribeSteps() => string.Join(", ", Steps.Select(s => $"{s.Kind}{(s.Kind == SceneStepKind.Talk ? "" : $" {s.Id}")} after {s.Time.Seconds()}"));
+
     /// <summary>With round times, and with the end of what it does as long as it stays: it walks on like it came, and not kneeling or working.</summary>
     /// <param name="waitMs">the stay at the point in the database</param>
     internal PathStop ForScript(uint waitMs)

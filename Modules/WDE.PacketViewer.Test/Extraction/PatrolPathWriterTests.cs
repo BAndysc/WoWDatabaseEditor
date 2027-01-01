@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Threading.Tasks;
 using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.CoreVersion;
@@ -12,23 +14,24 @@ namespace WDE.PacketViewer.Test.Extraction;
 
 public class PatrolPathWriterTests
 {
-    private const uint Drake = 7;
+    private const uint Drake = 7, Guid = 5;
     private const float Walk = 6, Run = 3;
 
-    internal static PatrolPathWriter Writer(WaypointColumns columns, bool canRunFromSpawn = false)
+    internal static PatrolPathWriter Writer(WaypointColumns columns, bool canRunFromSpawn = false, ICreaturePathAttachmentProvider? attachment = null)
     {
         var database = Substitute.For<ICachedDatabaseProvider>();
         var template = Substitute.For<ICreatureTemplate>();
         template.SpeedWalk.Returns(Walk);
         template.SpeedRun.Returns(Run);
         database.GetCachedCreatureTemplate(Drake).Returns(template);
-        var attachment = Substitute.For<ICreaturePathAttachmentProvider>();
+        attachment ??= Substitute.For<ICreaturePathAttachmentProvider>();
         attachment.BackAndForth.Returns(MovementType.LinearPath);
         attachment.ClosedSpline(true).Returns(MovementType.SplinePath);
         attachment.ClosedSpline(false).Returns(MovementType.Waypoint);
         attachment.RunFromSpawn(default).ReturnsForAnyArgs(canRunFromSpawn ? Substitute.For<IQuery>() : null);
         var schema = Substitute.For<IWaypointSchemaInfoProvider>();
         schema.Columns(Arg.Any<WaypointTables>()).Returns(columns);
+        schema.FirstPointId(Arg.Any<WaypointTables>()).Returns(1u);
         return new PatrolPathWriter(database, [attachment], [schema], Substitute.For<IQueryGenerator<IWaypointData>>(), Substitute.For<IQueryGenerator<IMangosCreatureMovement>>(),
             Substitute.For<IQueryGenerator<IMangosCreatureMovementTemplate>>(), Substitute.For<IQueryGenerator<IMangosWaypoint>>(), Substitute.For<IQueryGenerator<IMangosWaypointsPathName>>(),
             Substitute.For<IQueryGenerator<IWaypointPathHeader>>(), Substitute.For<IQueryGenerator<CreatureAddonUpdate>>());
@@ -44,6 +47,24 @@ public class PatrolPathWriterTests
         Assert.That(writer.MovementOf(Path(5)), Is.EqualTo(MovementType.SplinePath));
         Assert.That(writer.MovementOf(Path(5, flies: false)), Is.EqualTo(MovementType.Waypoint));
         Assert.That(writer.MovementOf(Path(5, shape: PatrolShape.BackAndForth, isCyclic: false)), Is.EqualTo(MovementType.LinearPath));
+    }
+
+    /// <summary>The scripts of its points need the ids which the path gets.</summary>
+    [TestCase(false, 70u)]
+    [TestCase(true, 700u)]
+    public async Task ThePathIsKnownBeforeItIsWritten(bool ofEntry, uint expected)
+    {
+        var attachment = Substitute.For<ICreaturePathAttachmentProvider>();
+        attachment.PathTable.Returns(WaypointTables.WaypointData);
+        attachment.EntryPathTable.Returns(WaypointTables.WaypointData);
+        attachment.ResolveAttachedPathId(default, default, default).ReturnsForAnyArgs((uint?)null);
+        attachment.PathIdsOf(Guid).Returns(new PathIdRange(70, 1));
+        attachment.EntryPathIdsOf(Drake).Returns(new PathIdRange(700, 1));
+        var spawn = Substitute.For<ICreature>();
+        spawn.Guid.Returns(Guid);
+        spawn.Entry.Returns(Drake);
+        var path = await Writer(WaypointColumns.None, attachment: attachment).AfterWrite(spawn, [new TrackPoint(Vector3.One, 4900)], ofEntry);
+        Assert.That((path!.Id, path.Points[0].Id, path.Points[0].WaitMs), Is.EqualTo((expected, 1u, 5000u)));
     }
 
     [TestCase(21, false, "has to let it run")]

@@ -341,7 +341,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     /// <returns>the scripts of the points</returns>
     private async Task<IReadOnlyList<SniffScriptDraft>> AtStops(Walker walker, ICreature spawn, List<TrackPoint> points, bool ofEntry, PathStopReader stops, bool isOnlyTold, List<string> notes)
     {
-        if (stops.Read(walker.Units) is not { Count: > 0 } busy)
+        // (where it only looks to one side the points have that)
+        if (stops.Read(walker.Units).Where(s => s.Steps.Count > 0).ToList() is not { Count: > 0 } busy)
             return [];
         var told = $"It does something at {busy.Count} of its stops";
         if (!isOnlyTold && scriptWriter != null && await writer.AfterWrite(spawn, points, ofEntry) is { } path
@@ -355,7 +356,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                 return drafts;
             }
         }
-        notes.Add($"{told}: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
+        notes.Add(isOnlyTold ? $"{told}, compare them with its script: {busy.First(ShownItems.InNote, s => $"at {s.Position.X:0.#} {s.Position.Y:0.#} {s.Position.Z:0.#} {s.DescribeSteps()}, it stays {s.StayMs.Seconds()}", "; ")}"
+            : $"{told}: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
         return [];
     }
 

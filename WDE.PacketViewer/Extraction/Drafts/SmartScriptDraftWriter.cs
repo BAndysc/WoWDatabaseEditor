@@ -203,7 +203,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private static string NoteOfKnown(uint point, uint path, PathStop stop, IReadOnlyList<PathPointEvent> known)
     {
-        var note = $"Not in the draft: the script has an event for the point {point} of the path {path} already. In the sniff it does there: {string.Join(", ", stop.Steps.Select(s => $"{s.Kind}{(s.Id == 0 && s.Kind == SceneStepKind.Talk ? "" : $" {s.Id}")} after {s.Time.Seconds()}"))}";
+        var note = $"Not in the draft: the script has an event for the point {point} of the path {path} already. In the sniff it does there: {stop.DescribeSteps()}";
         return stop.Steps.FirstOrDefault(s => s.Kind == SceneStepKind.EmoteState && s.Id != 0 && known.Any(e => e.Emote == s.Id)) is { } held
             ? DraftQuestion.Of($"the event for the point {point} of the path {path} plays the emote {held.Id} once (action {(int)SmartActionType.Emote}), but the sniff shows it as a state, which is kept until the next one: " +
                                $"set it with the action {(int)SmartActionType.SetEmoteState}. {note}") : note;
