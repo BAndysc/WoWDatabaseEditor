@@ -18,6 +18,8 @@ internal readonly record struct SynchronousGesture(uint Partner, int Times, int 
     private const int FewestTimes = 4;
     /// <summary>In percent.</summary>
     private const int NearlyAll = 80;
+    /// <summary>In percent of the creatures of the entry.</summary>
+    private const int MostUnits = 50;
 
     /// <summary>Two creatures.</summary>
     private readonly record struct Pair(string Unit, string Partner);
@@ -65,7 +67,12 @@ internal readonly record struct SynchronousGesture(uint Partner, int Times, int 
                 }
             }
         }
-        return meetings.Where(m => m.Value.Times >= FewestTimes && Amounts.IsAtLeast(m.Value.Times, timesOf[m.Key.Unit], NearlyAll) && areNear(m.Key.Unit, m.Key.Partner))
+        List<KeyValuePair<Pair, Meeting>> together = [.. meetings.Where(m => m.Value.Times >= FewestTimes && Amounts.IsAtLeast(m.Value.Times, timesOf[m.Key.Unit], NearlyAll) && areNear(m.Key.Unit, m.Key.Partner))];
+        // two of the entry can have the same timer which began in the same moment, when most of the others play alone
+        var ofEntry = together.Where(m => m.Value.Entry == entry).Select(m => m.Key.Unit).ToHashSet();
+        if (!Amounts.IsAtLeast(ofEntry.Count, timesOf.Values.Count(times => times >= FewestTimes), MostUnits))
+            together.RemoveAll(m => m.Value.Entry == entry);
+        return together
             .Select(m => (SynchronousGesture?)new SynchronousGesture(m.Value.Entry, m.Value.Times, timesOf[m.Key.Unit], m.Value.Packet))
             .MaxBy(g => g!.Value.Times);
     }

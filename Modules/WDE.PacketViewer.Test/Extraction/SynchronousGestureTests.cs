@@ -48,6 +48,15 @@ public class SynchronousGestureTests
     public void AnotherOneOfTheEntryCanBeThePartner() =>
         Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 5).SelectMany(i => new[] { Emote(Goma, i * EveryMs, "a"), Emote(Goma, i * EveryMs, "b") })]], Goma, Near)?.Partner, Is.EqualTo(Goma));
 
+    /// <summary>Two of the twelve Snowplain Shamans 27279.</summary>
+    [Test]
+    public void TwoTimersOfAnEntryCanBeginTogether()
+    {
+        const int ofOthers = 400;
+        SniffEvent[] events = [.. Enumerable.Range(0, 5).SelectMany(i => Enumerable.Range(0, 6).Select(unit => Emote(Goma, i * EveryMs + (unit < 2 ? 0 : unit * ofOthers), $"{unit}")))];
+        Assert.That(SynchronousGesture.Find([events], Goma, Near), Is.Null);
+    }
+
     [Test]
     public void PartnersWhichChangeAreChance() =>
         Assert.That(SynchronousGesture.Find([[.. Enumerable.Range(0, 8).SelectMany(i => new[] { Emote(Goma, i * EveryMs), Emote(Zazo, i * EveryMs, $"{i % 4}") })]], Goma, Near), Is.Null);
