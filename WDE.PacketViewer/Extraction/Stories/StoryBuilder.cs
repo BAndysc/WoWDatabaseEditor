@@ -95,7 +95,17 @@ public sealed class StoryBuilder(IStoryDatabase database)
         foreach (var quest in quests)
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
-                stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), chapters[quest]) { Quest = quest });
+                stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), [.. chapters[quest].Select(WithOtherSpawns)]) { Quest = quest });
+    }
+
+    /// <summary>Only the spawns which were seen to take part are of the chapter, the others of the same creature are missing just as well.</summary>
+    private StoryChapter WithOtherSpawns(StoryChapter chapter)
+    {
+        List<string> facts = [.. chapter.Facts];
+        foreach (var entry in chapter.Parts.Where(p => p.Candidate is { Kind: SpawnExtractor.KindName, IsGameObject: false }).Select(p => p.Candidate.Entry).OfType<uint>().Distinct())
+            if (left.Count(c => c is { Kind: SpawnExtractor.KindName, IsGameObject: false } && c.Entry == entry) is > 0 and var others)
+                facts.Add($"{others} more {(others == 1 ? "spawn" : "spawns")} of {database.Object(entry, false)} {(others == 1 ? "is" : "are")} missing in the database, see the suggestions of the creature");
+        return facts.Count == chapter.Facts.Count ? chapter : chapter with { Facts = facts };
     }
 
     /// <summary>A script gives the credit: the scene of its creature begins in the same moment.</summary>

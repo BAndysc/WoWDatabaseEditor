@@ -76,6 +76,16 @@ public class StoryBuilderTests
         Assert.That(story[0].Chapters[2].Facts, Does.Contain("1 line, the first one: \"Hold on\""));
     }
 
+    [Test]
+    public void TheOtherMissingSpawnsOfAnActorAreCounted()
+    {
+        Scene(Add(5000, SniffEventType.QuestAccept, Giver, Quest), Add(6000, SniffEventType.Chat, Driver, text: "Hold on"), Giver, Driver);
+        SniffCandidate SpawnOf(ulong low) => new() { Id = $"spawn:{low}", Kind = "spawn", Title = "spawn", Confidence = ExtractionConfidence.High, Entry = Driver, DatabaseGuid = 1, SniffGuids = [low == 0 ? Guid(Driver) : $"other {low}"] };
+
+        var facts = Build(SpawnOf(0), SpawnOf(1), SpawnOf(2))[0].Chapters.SelectMany(c => c.Facts);
+        Assert.That(facts, Does.Contain($"2 more spawns of npc{Driver} are missing in the database, see the suggestions of the creature"));
+    }
+
     [TestCase(Driver, true)]
     [TestCase(Giver, false, Description = "the giver goes on with the talk")]
     public void TheAnswerToAnAcceptEndsWithTheNextDeed(uint speaker, bool isCut)
