@@ -74,7 +74,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             JudgeRespawn(place, verdict);
         if (revealed.TryGetValue(place.Units[0].GuidString, out var how))
             verdict.AtMost(ExtractionConfidence.Medium, invisibility.Describe(how, place.Units[0].IsGameObject));
-        if (summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry))
+        if (summons.FindAt(place.Units[0].IsGameObject, place.Units[0].Entry, place.Position) is { } script)
+            verdict.IsKnown($"{script} summons it on this very place: nothing is written, with a spawn it would be there twice");
+        else if (summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry))
             verdict.AtMost(context.SpawnsOf(place.Units[0]).Any() ? ExtractionConfidence.Medium : ExtractionConfidence.Low, "A script of the database summons creatures or objects of the entry: check that this one is not from there");
         if (path == null && area == null && place.Units[0].Moves > 0 && summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry) && IsOnTheWay(place))
             verdict.IsKnown("It came from somewhere else, as those do which that script summons: nothing is written for it");
@@ -246,8 +248,13 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             verdict.AtMost(ExtractionConfidence.Low, reason);
         if (NextWaveAt(item) is { Count: > 0 } wave)
             verdict.HasNoHome($"A corpse, and {wave.Count} others of the entry appeared around it soon after (packets {wave.First(ShownItems.InNote, one => $"{one.First.FirstPacket}")}): a wave, which a script or a quest sends");
-        else if (visitors.Of(item.Entry) is { } visits)
-            verdict.AtMost(ExtractionConfidence.Low, $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay");
+        else if (visitors.Of(item.Entry) is { } visits && $"{visits.Left} of the {visits.All} seen ones left without dying: rather a script or an event brings them, a spawn would stay" is var guests)
+        {
+            if (item.Moves > 0 && !hasHome)
+                verdict.HasNoHome(new NoNewSpawn(NoSpawnReason.OnTheWay), $"{guests}, and this one was under way");
+            else
+                verdict.AtMost(ExtractionConfidence.Low, guests);
+        }
         else if (!hasHome && item.Moves > 0 && SpawnOfSameOne(place) is { } origin)
             verdict.IsKnown($"The entry has a single spawn ({origin.Guid}), {origin.Yards:0} yd away, never two were seen at once, and this one was under way: it is the same one, after a respawn or brought here by a script or a fight");
         else if (SpawnOfSameOne(place) is { Yards: > WanderingDistance } home)
