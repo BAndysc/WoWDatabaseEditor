@@ -51,6 +51,32 @@ public class SilentRoutineTests
         Assert.That((routine.Plays.Count, routine.Plays[0].FromPacket, routine.Plays[0].ToPacket), Is.EqualTo((4, 1, 6)), "with the way on");
     }
 
+    private static readonly float[] Home = [0, 0, 0], Butt = [3, 0, 0];
+
+    /// <summary>It goes to a place, shoots there and comes back: a timer sends it when its stays at home differ, and a path when they don't.</summary>
+    [TestCase(20_000, true)]
+    [TestCase(0, false)]
+    public void AnErrandIsARoutineWhenItsPausesDiffer(int more, bool isRoutine)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            var start = 10_000 + i * 100_000 + i * i * more;
+            events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = start, Type = SniffEventType.Move, Guid = Bear, Position = Butt, DurationMs = 1200 });
+            Add(start + 5000, SniffEventType.SpellCast, Cast);
+            events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = start + 6000, Type = SniffEventType.Move, Guid = Bear, Position = Home, DurationMs = 1200 });
+            Add(start + 7200, SniffEventType.Turn);
+        }
+        var routine = SilentRoutine.Find([new DeedsOfUnit(0, Bear, events) { Trips = HomeTrips.Of(events) }]);
+        if (!isRoutine)
+        {
+            Assert.That(routine, Is.Null);
+            return;
+        }
+        Assert.That(routine!.First, Is.EqualTo(new StepKind(SceneStepKind.Move, 1)));
+        Assert.That(routine.Steps.Select(s => s.Step), Is.EqualTo(new StepKind[] { new(SceneStepKind.Cast, Cast), new(SceneStepKind.Move, HomeTrips.Home) }));
+        Assert.That((routine.Plays.Count, routine.Plays[0].FromPacket, routine.Plays[0].ToPacket), Is.EqualTo((4, 1, 4)), "with the turn at home");
+    }
+
     [Test]
     public void ACatchDoesNotComeEachTime()
     {

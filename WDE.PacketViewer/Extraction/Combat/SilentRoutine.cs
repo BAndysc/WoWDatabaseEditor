@@ -13,7 +13,11 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="Sniff">which one it is</param>
 /// <param name="Guid">of the creature</param>
 /// <param name="Events">of the creature, in order</param>
-internal readonly record struct DeedsOfUnit(int Sniff, string Guid, IReadOnlyList<SniffEvent> Events);
+internal readonly record struct DeedsOfUnit(int Sniff, string Guid, IReadOnlyList<SniffEvent> Events)
+{
+    /// <summary>Its ways away from home and back. null = it stays where it is, or its ways have nothing to do with what it does</summary>
+    public HomeTrips? Trips { get; init; }
+}
 
 /// <summary>A step which comes always as long after the first one.</summary>
 /// <param name="Step">what it does</param>
@@ -62,6 +66,8 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
     private const int SameMomentMs = 300;
     /// <summary>The same step of a script comes so exactly, and a cast or a way in between adds a tenth of the time.</summary>
     private const int SameDelayMs = 700, PartOfDelay = 10;
+    /// <summary>The server looks only now and then if a creature has arrived.</summary>
+    private const int SameDelayOfErrandMs = 1500;
     private const int LeastPlays = 3;
     /// <summary>In percent, of the times at which it was in sight long enough.</summary>
     private const int NearlyAlways = 75;
@@ -92,8 +98,22 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
 
     /// <param name="units">the creatures of an entry</param>
     /// <returns>null = they do nothing like that</returns>
-    public static SilentRoutine? Find(IEnumerable<DeedsOfUnit> units)
+    public static SilentRoutine? Find(IReadOnlyList<DeedsOfUnit> units) => FindSame(units) ?? FindErrand([.. units.Where(u => u.Trips != null)]);
+
+    /// <summary>It leaves its home, does something somewhere else, and comes back.</summary>
+    private static SilentRoutine? FindErrand(IReadOnlyList<DeedsOfUnit> units)
     {
+        var watches = units.SelectMany(WatchesOf).ToList();
+        return watches.SelectMany((watch, index) => watch.Deeds.Select((deed, i) => (deed.Step, Start: new Start(index, i))))
+            .Where(d => d.Step is { Kind: SceneStepKind.Move, Id: not HomeTrips.Home }).GroupBy(d => d.Step, d => d.Start).Where(starts => starts.Count() >= LeastPlays)
+            .Select(starts => Of(starts.Key, [.. starts], watches)).Where(found => found is { Deeds.Count: > 0 } && found.Steps[^1].Step == WayHome).MaxBy(found => found!.Plays.Count);
+    }
+
+    private static readonly StepKind WayHome = new(SceneStepKind.Move, HomeTrips.Home);
+
+    private static SilentRoutine? FindSame(IEnumerable<DeedsOfUnit> all)
+    {
+        var units = all.Select(u => u with { Trips = null });
         var watches = units.SelectMany(WatchesOf).ToList();
         SilentRoutine? best = null;
         foreach (var starts in watches.SelectMany((watch, index) => watch.Deeds.Select((deed, i) => (deed.Step, Start: new Start(index, i)))).GroupBy(d => d.Step, d => d.Start))
@@ -120,7 +140,7 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
         }
         var steps = new List<RoutineStep>();
         foreach (var (step, times) in delays)
-            if (MostAlike(times) is { Times: >= LeastPlays } alike && Math.Max(watched, times.Count) is var all && (Amounts.IsAtLeast(alike.Times, all, NearlyAlways) ||
+            if (MostAlike(times, first.Kind == SceneStepKind.Move ? SameDelayOfErrandMs : SameDelayMs) is { Times: >= LeastPlays } alike && Math.Max(watched, times.Count) is var all && (Amounts.IsAtLeast(alike.Times, all, NearlyAlways) ||
                     Amounts.IsAtLeast(alike.Times, all, Often) && Amounts.IsAtLeast(alike.Times, times.Count, SamePause)))
                 steps.Add(alike with { Step = step });
         steps.Sort((a, b) => a.After.Min.CompareTo(b.After.Min));
@@ -148,13 +168,13 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
     }
 
     /// <returns>the most delays which are nearly the same</returns>
-    private static RoutineStep MostAlike(List<int> delays)
+    private static RoutineStep MostAlike(List<int> delays, int same)
     {
         delays.Sort();
         var best = default(RoutineStep);
         for (int first = 0, last = 0; last < delays.Count; ++last)
         {
-            while (delays[last] - delays[first] > Math.Max(SameDelayMs, delays[last] / PartOfDelay))
+            while (delays[last] - delays[first] > Math.Max(same, delays[last] / PartOfDelay))
                 ++first;
             if (last - first + 1 > best.Times)
                 best = new RoutineStep(default, new TimeRange(delays[first], delays[last]), last - first + 1);
@@ -180,7 +200,9 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
                 break;
             (more, last) = (more + 1, next);
         }
-        var wayOn = watch.Of.Events.FirstOrDefault(e => e.TimeMs > last.TimeMs && e.TimeMs - last.TimeMs <= WayOnMs && e.Type == SniffEventType.Move);
+        // (at home it turns to where it looked before)
+        var goesOn = last.Step == WayHome ? SniffEventType.Turn : SniffEventType.Move;
+        var wayOn = watch.Of.Events.FirstOrDefault(e => e.TimeMs > last.TimeMs && e.TimeMs - last.TimeMs <= WayOnMs && e.Type == goesOn);
         return new RoutinePlay(watch.Of.Sniff, watch.Of.Guid, first.Packet, wayOn?.Packet ?? last.Packet, seen) { More = more, Lines = After(watch, start).Count(d => d.IsLine && d.Packet <= last.Packet) };
 
         bool HasAfter(Start other, Deed deed, long delay) => After(watches[other.Watch], other).Any(d =>
@@ -199,7 +221,7 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
                     yield return new Watch(unit, deeds, e.TimeMs);
                 deeds = [];
             }
-            else if (StepOf(e) is { } step)
+            else if ((unit.Trips is { } trips && trips.Places.TryGetValue(e.Packet, out var place) ? new StepKind(SceneStepKind.Move, place) : StepOf(e)) is { } step)
                 deeds.Add(new Deed(step, e.TimeMs, e.Packet, e.Emote ?? 0));
             last = e.TimeMs;
         }

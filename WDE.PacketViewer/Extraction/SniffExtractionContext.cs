@@ -219,8 +219,12 @@ public sealed class SniffExtractionContext
     internal SilentRoutine? RoutineOf(uint entry)
     {
         if (!routines.TryGetValue(entry, out var routine))
-            routine = routines[entry] = SilentRoutine.Find(Creatures.Where(c => c.Entry == entry && !c.IsPassenger).SelectMany(c => c.Sightings).DistinctBy(s => (s.Sniff, s.Info.Guid))
-                .Select(s => new DeedsOfUnit(s.Sniff, s.Info.Guid, [.. Sniffs[s.Sniff].EventsByGuid[s.Info.Guid]])));
+            routine = routines[entry] = SilentRoutine.Find([.. Creatures.Where(c => c.Entry == entry && !c.IsPassenger)
+                .SelectMany(c => c.Sightings.Select(s => (s.Sniff, s.Info.Guid, HasPath: c.DatabaseCreature?.MovementType.HasPath() == true))).DistinctBy(s => (s.Sniff, s.Guid)).Select(s =>
+                {
+                    IReadOnlyList<SniffEvent> events = [.. Sniffs[s.Sniff].EventsByGuid[s.Guid]];
+                    return new DeedsOfUnit(s.Sniff, s.Guid, events) { Trips = s.HasPath ? null : HomeTrips.Of(events) };
+                })]);
         return routine;
     }
     internal HitScenes HitScenes => field ??= new HitScenes(Sniffs, HitLines);

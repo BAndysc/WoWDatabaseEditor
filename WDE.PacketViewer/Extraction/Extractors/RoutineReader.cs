@@ -84,6 +84,7 @@ internal sealed class RoutineReader(ICachedDatabaseProvider database, IDbcSpellS
         SceneStepKind.Emote => $"emote {emotes.Of(step.Id)}",
         SceneStepKind.EmoteState => step.Id == 0 ? "no emote state" : $"emote state {emotes.Of(step.Id)}",
         SceneStepKind.StandState => $"stand state {step.Id}",
+        SceneStepKind.Move => step.Id == HomeTrips.Home ? "its way back home" : "its way to another place",
         _ => "a line"
     };
 }
