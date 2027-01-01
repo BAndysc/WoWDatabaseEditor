@@ -136,6 +136,9 @@ public sealed class CreatureScriptMerger
             limited.Add(new LimitedEvent(index, others));
             notes.Add($"Event {index} is limited to the other difficulties, in {modes.Describe()} a new event does it: {why}");
         }
+        // (with the right spell both events would cast the same)
+        else if (right.Where(r => !subjects.Contains(r)).SelectMany(r => known[r]).FirstOrDefault(e => e is { } own && own != index) is { } other)
+            notes.Add($"Event {index} has to go, and the draft still has it: {why}. Event {other} casts that spell already");
         // (its new times would not let it run)
         else if (script.EventsWhichNeverRun.TryGetValue(index, out var reason) && reason is not (DeadEventReason.NoPhases or DeadEventReason.EmptyRange))
             notes.Add($"Event {index} is kept, change it by hand: {why}");

@@ -231,7 +231,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         else if ((faults & Times) != 0)
         {
             var (values, better) = (ParametersOf(old), ParametersOf(draft));
-            if ((faults & ScriptFaults.FirstTime) != 0 && !IsOnlyOfPauses(values, better, seen))
+            if ((faults & ScriptFaults.FirstTime) != 0 && HasFirstTime(old) && !IsOnlyOfPauses(values, better, seen))
                 values = WithRange(values, FirstMin, isOnlyOtherStart ? Around(seen!.First!.Value) : BetterOf(RangeAt(values, FirstMin), RangeAt(better, FirstMin), seen?.First, seen?.FirstCount ?? 0));
             if ((faults & ScriptFaults.Repeat) != 0)
                 values = WithRange(values, RepeatMin, BetterOf(RangeAt(values, RepeatMin), RangeAt(better, RepeatMin), seen?.Repeat, seen?.RepeatCount ?? 0));
@@ -261,7 +261,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         (faults & (ScriptFaults.Moment | ScriptFaults.Repeat | ScriptFaults.Health)) == 0 && (faults & ScriptFaults.FirstTime) != 0 && HasRepeat(old);
 
     /// <summary>The script casts it once, at the beginning of the fight, and the draft again and again. No fight was seen from its beginning, so that one stays.</summary>
-    private bool IsAggroWithRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen) => (int)old[Id]! == AggroEvent && (int)draft[Id]! != HealthEvent &&
+    private bool IsAggroWithRepeat(JsonObject old, JsonObject draft, ScriptFaults faults, SeenTimes? seen) => (int)old[Id]! == AggroEvent && (int)draft[Id]! != HealthEvent && HasFirstTime(draft) &&
         (faults & (ScriptFaults.Repeat | ScriptFaults.Moment | ScriptFaults.FirstTime | ScriptFaults.Chance)) == ScriptFaults.Repeat && seen is { FirstCount: 0 } && HasRepeat(draft);
 
     /// <summary>Without a second cast in the sniff the pauses of the draft are a guess, and the user knows better. So does one whose pauses can be the seen ones.</summary>
@@ -287,6 +287,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         (faults & ~InAllTimers) == 0 && HasRepeat(old) && HasRepeat(draft) ||
         // (one cast at the beginning tells nothing against a timer whose target is wrong)
         faults != ScriptFaults.None && (faults & ~(ScriptFaults.Target | ScriptFaults.CastFlags)) == 0 && HasRepeat(old) && (int)draft[Id]! == AggroEvent;
+
+    /// <summary>The distance is in the slots of the first time.</summary>
+    private bool HasFirstTime(JsonObject e) => (int)e[Id]! != RangeEvent;
 
     /// <summary>It comes again and again, with the times in the usual slots.</summary>
     private bool HasRepeat(JsonObject e) => HasUsualSlots((int)e[Id]!) && RangeAt(ParametersOf(e), RepeatMin).Max > 0;
@@ -346,6 +349,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     protected abstract string PhasesOfEvent { get; }
     /// <summary>The event of the health of the creature, and its parameter with the limit.</summary>
     protected abstract int HealthEvent { get; }
+
+    /// <summary>When the victim is so far away.</summary>
+    protected abstract int RangeEvent { get; }
     protected abstract int HighestHealthSlot { get; }
     /// <summary>The event of the beginning of a fight.</summary>
     protected abstract int AggroEvent { get; }

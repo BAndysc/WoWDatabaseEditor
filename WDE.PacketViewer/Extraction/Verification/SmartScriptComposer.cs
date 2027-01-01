@@ -84,6 +84,8 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
 
     protected override string PhasesOfEvent => ScriptJson.Phases;
     protected override int HealthEvent => (int)SmartEventType.Health;
+
+    protected override int RangeEvent => (int)SmartEventType.Range;
     protected override int HighestHealthSlot => 1;
     protected override int AggroEvent => (int)SmartEventType.Aggro;
     protected override int DeathEvent => (int)SmartEventType.Death;

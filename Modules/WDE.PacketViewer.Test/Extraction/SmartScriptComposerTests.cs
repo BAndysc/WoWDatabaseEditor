@@ -232,7 +232,19 @@ public class SmartScriptComposerTests
         var aggro = new EventAiEvent { Id = EventAiEventType.Aggro, Flags = EventAiEventFlags.CombatAction, Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])] };
         var e = await Corrected(ScriptFaults.FirstTime, new SeenTimes { Count = 6, First = new SeenRange(0, 0, null), FirstCount = 6 }, aggro);
         Assert.That(e.Id, Is.EqualTo(EventAiEventType.Range));
-        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 0, 1000, 2000 }));
+        Assert.That(e.Params, Is.EqualTo(new long[] { 0, 40, 1000, 2000 }), "the first two are a distance, and no time");
+    }
+
+    /// <summary>The script casts it once at the beginning of the fight, and the sniff again and again while the enemy is in range.</summary>
+    [Test]
+    public async Task TheDistanceOfTheDraftIsNoFirstTime()
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs(new JsonObject { ["script"] = DraftJson.ToJson(new EventAiScript([
+            new EventAiEvent { Id = EventAiEventType.Aggro, Flags = EventAiEventFlags.CombatAction, Actions = [new EventAiAction(EventAiActionType.Cast, [Bolt, 1, 0])] }])) }.ToJsonString());
+        var draft = new SniffScriptDraft { Tool = ScriptTools.EventAiUpdate, Arguments = new EventAiDraft(1, new EventAiScript([RangeEvent(7000, 9000)])) };
+        var plan = new MergePlan([new TakenEvent(0, 0, [], "why", ScriptFaults.Repeat) { Seen = new SeenTimes { Count = 3, Repeat = new SeenRange(7000, 9000, null), RepeatCount = 2 } }], []);
+        var e = EventsOf((await EventAiComposerTests.Composer(tools).Merge(1, [draft], plan)).Single()).Single()!;
+        Assert.That(DraftJson.Read<EventAiEvent>(e.ToJsonString()).Params, Is.EqualTo(new long[] { 5, 30, 7000, 9000 }));
     }
 
     /// <summary>It was seen once, at the beginning of a fight: only the target of the timer is wrong.</summary>

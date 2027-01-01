@@ -101,6 +101,17 @@ public class CreatureScriptMergerTests
         Assert.That(Taken(CreatureScriptMerger.Plan(script, check, Script((0, Shield)))), Is.EqualTo("0->1"));
     }
 
+    /// <summary>The script casts the effect of the spell in one event, and the spell itself in another one.</summary>
+    [Test]
+    public void TheRightSpellIsNotCastTwice()
+    {
+        var check = Check((Event(0), VerificationResult.Differs), (Event(1), VerificationResult.Confirmed));
+        check = check with { Checks = [check.Checks[0] with { RightSpell = Shield, Faults = ScriptFaults.Action }, check.Checks[1]] };
+        var plan = CreatureScriptMerger.Plan(Script((0, Bolt), (1, Shield)), check, Script((0, Shield)));
+        Assert.That(plan.Taken, Is.Empty);
+        Assert.That(plan.Notes.Single(), Does.Contain("has to go"));
+    }
+
     [Test]
     public void AnEventWithSeveralSpellsIsLeftToTheAuthor()
     {

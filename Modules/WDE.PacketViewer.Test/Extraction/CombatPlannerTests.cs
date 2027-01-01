@@ -496,4 +496,14 @@ public class CombatPlannerTests
         Assert.That(Plan(seen).Cast, Is.EqualTo(CombatCast.LowHealth));
         Assert.That(notes.Count(n => n.Contains("a guess")), Is.EqualTo(expected));
     }
+
+    /// <summary>A busy creature is late, but no timer is early.</summary>
+    [TestCase(9700, 9500)]
+    [TestCase(3000, 10500, Description = "something else")]
+    public void TheShortestPauseBelongsToTheTimer(int shortest, int repeatMin)
+    {
+        var seen = new CombatObservation { Spell = 1, OnOthers = 14, First = { 4000, 5000, 6000 }, Repeat = { shortest } };
+        seen.Repeat.AddRange(Enumerable.Range(0, 12).Select(i => 10700 + i * 100));
+        Assert.That(Plan(seen).RepeatMin, Is.EqualTo(repeatMin));
+    }
 }

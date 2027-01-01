@@ -63,6 +63,8 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
 
     protected override string PhasesOfEvent => PhaseMask;
     protected override int HealthEvent => (int)EventAiEventType.Health;
+
+    protected override int RangeEvent => (int)EventAiEventType.Range;
     protected override int HighestHealthSlot => 0;
     protected override int AggroEvent => (int)EventAiEventType.Aggro;
     protected override int DeathEvent => (int)EventAiEventType.Death;
