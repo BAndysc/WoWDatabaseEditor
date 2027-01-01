@@ -601,10 +601,10 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         var box = new MessageBoxFactory<DraftChoice>().SetTitle("The draft must not be used as it is").SetMainInstruction("The draft must not be used as it is")
             .SetContent(NoteForPeople.Of(objection.Why) + (objection.Corrections.Count > 0 ? $"\n\nIts pauses are other ones than in the sniff:\n{string.Join("\n", objection.Corrections)}" : ""));
         if (objection.Corrections.Count > 0)
-            box = box.WithButton("Open it with the times of the sniff", DraftChoice.CorrectedScripts, isDefault: true);
+            box = box.WithButton("Correct the pauses", DraftChoice.CorrectedScripts, isDefault: true);
         if (objection.HasScripts)
-            box = box.WithButton("Open the existing script", DraftChoice.ExistingScripts, isDefault: objection.Corrections.Count == 0);
-        return messageBoxService.ShowDialog(box.WithButton("Open the draft anyway", DraftChoice.DraftAnyway).WithButton("Cancel", DraftChoice.Nothing, isCancel: true).Build());
+            box = box.WithButton("Open that script", DraftChoice.ExistingScripts, isDefault: objection.Corrections.Count == 0);
+        return messageBoxService.ShowDialog(box.WithButton("Open the draft", DraftChoice.DraftAnyway).WithButton("Cancel", DraftChoice.Nothing, isCancel: true).Build());
     }
 
     private Task Message(string title, string content) => messageBoxService.ShowDialog(new MessageBoxFactory<bool>()

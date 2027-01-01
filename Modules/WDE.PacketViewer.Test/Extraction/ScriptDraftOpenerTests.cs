@@ -77,7 +77,7 @@ public class ScriptDraftOpenerTests
 
     [TestCase(DraftChoice.Nothing)]
     [TestCase(DraftChoice.ExistingScripts, OpensScript)]
-    [TestCase(DraftChoice.CorrectedScripts, OpensScript, """smart_script_open {"entryOrGuid":700}""", """smart_script_update {"entryOrGuid":700,"script":{"events":[]}}""")]
+    [TestCase(DraftChoice.CorrectedScripts, """smart_script_open {"entryOrGuid":700}""", """smart_script_update {"entryOrGuid":700,"script":{"events":[]}}""")]
     public async Task TheScriptWhichPlaysTheSceneIsOpenedInsteadOfTheDraft(DraftChoice choice, params string[] expected)
     {
         var tools = new Tools(5);

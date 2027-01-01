@@ -23,7 +23,7 @@ public enum DraftChoice
     Nothing,
     /// <summary>The scripts as they are in the database, to change them by hand.</summary>
     ExistingScripts,
-    /// <summary>The same, with the waits of the sniff.</summary>
+    /// <summary>Only the lists of them whose waits are wrong, with the waits of the sniff.</summary>
     CorrectedScripts,
     DraftAnyway
 }
@@ -49,7 +49,8 @@ public interface IScriptDraftOpener
 [SingleInstance]
 public class ScriptDraftOpener : IScriptDraftOpener
 {
-    private static readonly TimeSpan LoadingPatience = TimeSpan.FromSeconds(20), LoadingCheck = TimeSpan.FromMilliseconds(50);
+    // (a script can ask something while it loads, e.g. whether to merge its timed list)
+    private static readonly TimeSpan LoadingPatience = TimeSpan.FromMinutes(2), LoadingCheck = TimeSpan.FromMilliseconds(50);
 
     private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors, bool DraftsAnyway);
     private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts, string? DoNotApply, IReadOnlyList<string>? OpenQuestions, IReadOnlyList<string>? Notes, ExistingScript? Existing);
@@ -91,11 +92,13 @@ public class ScriptDraftOpener : IScriptDraftOpener
                     case DraftChoice.Nothing:
                         return null;
                     case DraftChoice.ExistingScripts or DraftChoice.CorrectedScripts:
-                        foreach (var (tool, script) in existing)
-                            await OpenEditor(tool, script);
                         if (choice == DraftChoice.CorrectedScripts)
+                            // only these: the script which calls a list can have it merged into itself, then two documents would write the same rows
                             foreach (var (tool, list) in corrected.Drafts)
                                 await Open(tool, list, true);
+                        else
+                            foreach (var (tool, script) in existing)
+                                await OpenEditor(tool, script);
                         var told = choice == DraftChoice.CorrectedScripts ? "Corrected with the times of the sniff, not saved yet" : "Another time in the sniff";
                         return new OpenedDraft("", [.. corrected.Changes.Select(change => $"{told}: {change}"), .. answer.Existing is { Missing: { Count: > 0 } missing } known ? missing.Select(step => $"In the sniff, but not in {known.Script}: {step.What}") : [], .. answer.Notes ?? []]);
                 }

@@ -21,17 +21,23 @@ public enum StepTiming
 public readonly record struct SeenRow(int Row, TimeRange At, long SeenMs)
 {
     public int Width => At.Max - At.Min;
+    /// <summary>From 0, when the row has several.</summary>
+    public int Action { get; init; }
 }
 
 /// <summary>Another wait for a row of a list.</summary>
 /// <param name="Row">from 0</param>
 /// <param name="Before">what it waits now</param>
 /// <param name="After">what it has to wait</param>
-public readonly record struct CorrectedWait(int Row, TimeRange Before, TimeRange After);
+public readonly record struct CorrectedWait(int Row, TimeRange Before, TimeRange After)
+{
+    /// <summary>Only the later actions of the row wait: they have to be a row of their own.</summary>
+    public bool IsSplit { get; init; }
+}
 
 /// <summary>A list whose waits were compared with the sniff.</summary>
 /// <param name="Script">the name of the list, as the checks tell it</param>
-/// <param name="Rows">in the order of the list</param>
+/// <param name="Rows">in the order of the list, a row with several actions can be there several times</param>
 /// <param name="StartsAt">when the script starts, from the start of the scene. null = only its first row tells it</param>
 public sealed record SeenList(string Script, IReadOnlyList<SeenRow> Rows, long? StartsAt);
 
@@ -44,7 +50,7 @@ public static class ListWaits
         foreach (var steps in verification.Steps.Where(s => ScriptedScene.IsList(s.Place.Script)).GroupBy(s => s.Place.Script))
             if (steps.Any(s => s.Timing == StepTiming.Wrong))
                 yield return new SeenList(steps.Key, [.. steps.Where(s => s is { SeenAt: not null, Timing: not StepTiming.HeldUp }).OrderBy(s => s.Place.Row).ThenBy(s => s.Place.Action ?? 0)
-                    .DistinctBy(s => s.Place.Row).Select(s => new SeenRow(s.Place.Row, s.At, s.SeenAt!.Value))], verification.Trigger is { Result: VerificationResult.Confirmed } ? verification.StartsAt : null);
+                    .DistinctBy(s => s.Place).Select(s => new SeenRow(s.Place.Row, s.At, s.SeenAt!.Value) { Action = s.Place.Action ?? 0 })], verification.Trigger is { Result: VerificationResult.Confirmed } ? verification.StartsAt : null);
     }
 
     /// <param name="waits">of all rows of the list</param>
@@ -58,7 +64,7 @@ public static class ListWaits
         // when the script starts, as far as its rows tell it
         var start = list.StartsAt ?? list.Rows[0].SeenMs - list.Rows[0].At.Middle;
         var (last, lastWidth) = (-1, 0);
-        foreach (var row in list.Rows)
+        foreach (var row in list.Rows.DistinctBy(r => r.Row))
         {
             var late = row.SeenMs - start - row.At.Middle;
             var slack = Math.Max(0, row.Width - lastWidth) / 2;

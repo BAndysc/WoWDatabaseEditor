@@ -51,7 +51,8 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         if (!list.Script.StartsWith(ListPrefix, StringComparison.Ordinal) || !long.TryParse(list.Script.AsSpan(ListPrefix.Length), out var id))
             return null;
         var events = await ReadEvents(new SmartScriptReference(id, SmartScriptType.TimedActionList));
-        var changes = ListWaits.Correct([.. events.Select(e => RangeAt(ParametersOf(e!.AsObject()), FirstMin))], list);
+        var rows = SplitRows(events, list.Rows);
+        var changes = ListWaits.Correct([.. events.Select(e => RangeAt(ParametersOf(e!.AsObject()), FirstMin))], list with { Rows = rows.Seen });
         if (changes.Count == 0)
             return null;
         var before = StartsOf(events);
@@ -61,7 +62,55 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         // (the reference and the script are the arguments of the update tool)
         var arguments = DraftJson.ToJson(new SmartScriptReference(id, SmartScriptType.TimedActionList));
         arguments[Script] = new JsonObject { [Events] = events };
-        return new CorrectedList(list.Script, new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments }, changes, pauses);
+        return new CorrectedList(list.Script, new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments }, [.. changes.Select(OfOldRow)], [.. pauses.Select(OfOldRow)]);
+
+        // (the reader knows the list as it was)
+        CorrectedWait OfOldRow(CorrectedWait change) => change with { Row = rows.OldRows[change.Row], IsSplit = change.Row > 0 && rows.OldRows[change.Row - 1] == rows.OldRows[change.Row] };
+    }
+
+    /// <param name="Seen">with the places in the split list</param>
+    /// <param name="OldRows">of each row, the one from which it is</param>
+    private readonly record struct SplitList(IReadOnlyList<SeenRow> Seen, IReadOnlyList<int> OldRows);
+
+    /// <summary>Actions with the same time are one row. The ones which were seen later need a wait of their own.</summary>
+    /// <param name="events">of the list, they are split</param>
+    /// <param name="seen">all actions which were seen</param>
+    private static SplitList SplitRows(JsonArray events, IReadOnlyList<SeenRow> seen)
+    {
+        var (split, oldRows, places) = (new List<JsonNode>(), new List<int>(), new List<SeenRow>());
+        for (int row = 0; row < events.Count; ++row)
+        {
+            var e = events[row]!;
+            split.Add(e);
+            oldRows.Add(row);
+            var ofRow = seen.Where(s => s.Row == row).OrderBy(s => s.Action).ToList();
+            if (ofRow.Count == 0)
+                continue;
+            places.Add(ofRow[0] with { Row = split.Count - 1 });
+            // (with a wait between them they have their own times already)
+            if (ActionsOf(e).Any(a => a.Id >= SmartActionType.AfterMovement))
+                continue;
+            var (last, taken) = (ofRow[0], 0);
+            foreach (var later in ofRow.Where(s => s.SeenMs - ofRow[0].SeenMs > SceneVerifier.TimeTolerance))
+            {
+                if (later.SeenMs - last.SeenMs <= SceneVerifier.TimeTolerance)
+                    continue;
+                var actions = split[^1][Actions]!.AsArray();
+                var rest = split[^1].DeepClone();
+                rest[Actions] = new JsonArray([.. actions.Skip(later.Action - taken).Select(a => a!.DeepClone())]);
+                rest[Params] = WithRange(ParametersOf(rest.AsObject()), FirstMin, default).ToIndexedJson();
+                while (actions.Count > later.Action - taken)
+                    actions.RemoveAt(actions.Count - 1);
+                (last, taken) = (later, later.Action);
+                split.Add(rest);
+                oldRows.Add(row);
+                places.Add(later with { Row = split.Count - 1 });
+            }
+        }
+        events.Clear();
+        foreach (var e in split)
+            events.Add(e);
+        return new SplitList(places, oldRows);
     }
 
     /// <summary>When the rows of a list run, in milliseconds from its start.</summary>

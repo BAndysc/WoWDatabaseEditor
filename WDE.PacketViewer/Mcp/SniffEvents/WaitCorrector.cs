@@ -49,7 +49,7 @@ internal sealed class WaitCorrector(ISniffScriptComposer? composer, ISniffSceneR
             return null;
         return new CorrectedWaits
         {
-            Changes = [.. lists.SelectMany(l => l.Waits.Select(w => $"{l.Script}, row {w.Row} waits {w.After} instead of {w.Before}")
+            Changes = [.. lists.SelectMany(l => l.Waits.Select(w => w.IsSplit ? $"{l.Script}, the later actions of row {w.Row} come {w.After} after the others" : $"{l.Script}, row {w.Row} waits {w.After} instead of {w.Before}")
                 .Concat(l.Pauses.Select(p => $"{l.Script}, row {p.Row} pauses the path for {p.After} instead of {p.Before}: it would walk on before the list ends")))], Score = after.Score, Drafts = [.. lists.Select(l => l.Draft)]
         };
     }

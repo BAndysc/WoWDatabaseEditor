@@ -16,7 +16,7 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 /// <param name="Changes">the pauses which are wrong</param>
 public readonly record struct WrongTimes(string Script, int Score, int Corrected, IReadOnlyList<string> Changes)
 {
-    public override string ToString() => $"{Script} has all lines already, but not at the times of the sniff: {Score}% of the scene is right, {Corrected}% with other pauses. Open it with the times of the sniff";
+    public override string ToString() => $"{Script} has all lines already, but not at the times of the sniff: {Score}% of the scene is right, {Corrected}% with other pauses. Open it in the script editor to correct them";
 }
 
 /// <summary>Compares the scripts which say all lines of a scene with the times of the sniff.</summary>

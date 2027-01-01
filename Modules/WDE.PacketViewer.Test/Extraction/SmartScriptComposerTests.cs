@@ -66,6 +66,22 @@ public class SmartScriptComposerTests
         Assert.That(script.Script.Events[1].Params, Is.EqualTo(new long[] { 19_500, 19_500, 0, 0 }));
     }
 
+    /// <summary>Like 2724800 of Levine: she turns some seconds after her emote state ends, the editor shows both as one event.</summary>
+    [Test]
+    public async Task ALaterActionOfAnEventBecomesItsOwn()
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs(DraftJson.ToJson(new SmartScript([
+            new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [new SmartAction(SmartActionType.Cast, [1]), new SmartAction(SmartActionType.Cast, [2]), new SmartAction(SmartActionType.Cast, [3])] },
+            new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [4000, 4000, 0, 0], Actions = [new SmartAction(SmartActionType.Cast, [4])] }])).ToJsonString());
+
+        var list = (await composer.WithWaits(new SeenList("TimedActionList 5",
+            [new SeenRow(0, default, 0), new SeenRow(0, default, 100) { Action = 1 }, new SeenRow(0, default, 3000) { Action = 2 }, new SeenRow(1, new TimeRange(4000, 4000), 4000)], null)))!;
+
+        Assert.That(list.Waits, Is.EqualTo(new[] { new CorrectedWait(0, default, new TimeRange(3000, 3000)) { IsSplit = true }, new CorrectedWait(1, new TimeRange(4000, 4000), new TimeRange(1000, 1000)) }));
+        var events = ScriptDrafts.Of([list.Draft]).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Single().Script.Events;
+        Assert.That(events.Select(e => (e.Params![0], string.Join(' ', e.Actions!.Select(a => a.Params[0])))), Is.EqualTo(new[] { (0L, "1 2"), (3000L, "3"), (1000L, "4") }));
+    }
+
     [Test]
     public async Task ATextWhichNoEventSaysIsNotAdded()
     {
