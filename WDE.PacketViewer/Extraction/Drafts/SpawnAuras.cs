@@ -39,6 +39,9 @@ public static class SpawnAuras
 
     private static bool IsAtSpawn(SceneStep step) => step is { Kind: SceneStepKind.Cast, TargetsSelf: true, AppearedAt: { } appeared } && step.Time - appeared is >= 0 and <= AtOnceMs;
 
+    /// <summary>Not e.g. one which finds somebody else on its own.</summary>
+    private static bool IsOnlyForItself(SniffEvent cast) => cast.Targets is not { Count: > 0 } targets || targets.TrueForAll(t => t == cast.Guid);
+
     /// <returns>the ones of the spells which nearly all creatures of the entry cast when they spawn</returns>
     private static IEnumerable<uint> OfEachSpawn(IReadOnlyList<SniffEvent> events, uint entry, HashSet<uint> candidates)
     {
@@ -55,7 +58,7 @@ public static class SpawnAuras
                 spawned[e.Guid] = e.TimeMs;
                 seen.RemoveWhere(s => s.Guid == e.Guid);
             }
-            else if (e is { Type: SniffEventType.SpellCast, Spell: { } spell } && candidates.Contains(spell) && spawned.TryGetValue(e.Guid, out var at) && e.TimeMs - at <= AtOnceMs && seen.Add((e.Guid, spell)))
+            else if (e is { Type: SniffEventType.SpellCast, Spell: { } spell } && candidates.Contains(spell) && IsOnlyForItself(e) && spawned.TryGetValue(e.Guid, out var at) && e.TimeMs - at <= AtOnceMs && seen.Add((e.Guid, spell)))
                 times[spell] = times.GetValueOrDefault(spell) + 1;
         }
         return spawns < FewestSpawns ? [] : times.Where(t => Amounts.IsAtLeast(t.Value, spawns, NearlyAll)).Select(t => t.Key);

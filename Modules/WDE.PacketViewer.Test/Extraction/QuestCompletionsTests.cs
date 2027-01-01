@@ -45,6 +45,6 @@ public class QuestCompletionsTests
         Assert.That(QuestCompletions.NoteOfFlag(new AbstractQuestTemplate { Entry = Quest, Flags = flags }, isInFlags), told == null ? Is.Null : Does.Contain(told));
 
     [Test]
-    public void SomethingElseCanCompleteIt([Values(SniffEventType.PlayerEnterAreatrigger, SniffEventType.Loot, SniffEventType.GameobjectState, SniffEventType.QuestKillCredit)] SniffEventType cause) =>
+    public void SomethingElseCanCompleteIt([Values(SniffEventType.PlayerEnterAreatrigger, SniffEventType.Loot, SniffEventType.GameobjectState, SniffEventType.QuestKillCredit, SniffEventType.ItemReceived)] SniffEventType cause) =>
         Assert.That(Add(SceneStepKind.Talk, 0, Actor, new SniffEvent { Type = cause, Packet = 8, TimeMs = Start + 59700, Quest = Quest }), Has.Count.EqualTo(2));
 }

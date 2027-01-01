@@ -22,14 +22,16 @@ public static class QuestCompletions
     /// <param name="toPacket">the last packet of the scene</param>
     public static IEnumerable<SniffEvent> WithoutCredit(IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket)
     {
-        SniffEvent? credit = null;
+        SniffEvent? credit = null, item = null;
         foreach (var e in events)
         {
             if (e.Packet > toPacket)
                 yield break;
             if (e.Type == SniffEventType.QuestKillCredit)
                 credit = e;
-            else if (e is { Type: SniffEventType.QuestObjectivesComplete, Quest: not null } && e.Packet >= fromPacket && !(credit?.Quest == e.Quest && e.TimeMs - credit.TimeMs <= WithCreditMs))
+            else if (e.Type == SniffEventType.ItemReceived)
+                item = e; // (it can be what the quest wants)
+            else if (e is { Type: SniffEventType.QuestObjectivesComplete, Quest: not null } && e.Packet >= fromPacket && !(credit?.Quest == e.Quest && e.TimeMs - credit.TimeMs <= WithCreditMs) && !(e.TimeMs - item?.TimeMs <= WithCreditMs))
                 yield return e;
         }
     }

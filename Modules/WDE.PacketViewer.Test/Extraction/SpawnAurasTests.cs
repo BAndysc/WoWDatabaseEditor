@@ -54,6 +54,19 @@ public class SpawnAurasTests
         Assert.That(steps.Any(s => s.Id == Look), Is.False);
     }
 
+    /// <summary>It finds e.g. the shackles on its own: as an aura of its own it would not.</summary>
+    [TestCase("a", false)]
+    [TestCase("shackles", true)]
+    public void ASpellOnSomebodyElseIsNoAura(string target, bool stays)
+    {
+        var steps = Scene();
+        List<SniffEvent> events = [.. Spawn("a", 1000, Look), .. Spawn("a", 5000, Look)];
+        foreach (var cast in events.Where(e => e.Type == SniffEventType.SpellCast))
+            cast.Targets = [target];
+        _ = SpawnAuras.Remove(steps, events, spells).ToList();
+        Assert.That(steps.Any(s => s.Id == Look), Is.EqualTo(stays));
+    }
+
     [Test]
     public void AnAuraOfOnlyThisOneIsOfTheScene()
     {
