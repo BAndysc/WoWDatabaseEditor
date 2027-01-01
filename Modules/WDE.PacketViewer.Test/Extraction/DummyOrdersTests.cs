@@ -36,4 +36,22 @@ public class DummyOrdersTests
 
     [Test]
     public void WhatThePlayerCastsAtOtherTimesTooIsNoAnswer() => Assert.That(Notes(SpellEffectType.Dummy, Cast(600, Answer), Cast(60000, Answer)), Is.Empty);
+
+    [TestCase(3, false, "56541")]
+    [TestCase(600, false, "", Description = "that is only a question")]
+    [TestCase(3, true, "", Description = "its hit starts the scene: it would never end")]
+    public void WhatThePlayerCastsInTheSameMomentIsDrafted(long at, bool hitsCaster, string expected)
+    {
+        var answer = Cast(at, Answer);
+        answer.Target = hitsCaster ? "jokkum" : null;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(default).ReturnsForAnyArgs(true);
+        spells.GetSpellEffectsCount(Order).Returns(1);
+        spells.GetSpellEffectType(Order, 0).Returns(SpellEffectType.Dummy);
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Jokkum, Actor = "jokkum", Time = 0, Id = Order }, new() { Kind = SceneStepKind.Despawn, Entry = Jokkum, Time = 1600 }];
+        List<string> notes = [];
+        DummyOrders.Add(steps, Start, [Cast(0, Order, false), answer], spells, notes);
+        Assert.That(string.Join(" ", steps.Skip(1).SkipLast(1).Select(s => s.Id)), Is.EqualTo(expected));
+        Assert.That(notes, Has.Count.EqualTo(expected == "" ? 0 : 1));
+    }
 }
