@@ -1771,6 +1771,7 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             TeachingTips = AutoDispose(new SmartTeachingTips(teachingTipService, this, Script));
             Script.ScriptSelectedChanged += EventChildrenSelectionChanged;
 
+            AutoDispose(new ActionDisposable(() => isClosed = true));
             taskRunner.ScheduleTask($"Loading script {Title}", AsyncLoad);
         }
 
@@ -1810,8 +1811,13 @@ namespace WDE.SmartScriptEditor.Editor.ViewModels
             smartEditorViewModel.ShowEditor(Script, currentlyPreviewedViewModel);
         }
 
+        private bool isClosed;
+
         private async Task AsyncLoad()
         {
+            // scripts are loaded one after the other, and loading can ask something: nobody wants to answer it for a closed one
+            if (isClosed)
+                return;
             await editorExtension.BeforeLoad(this, item);
             var lines = (await smartScriptDatabase.GetScriptFor(item.Entry ?? 0, item.EntryOrGuid, item.SmartType)).ToList();
             var conditions = (await smartScriptDatabase.GetConditionsForScript(item.Entry, item.EntryOrGuid, item.SmartType)).ToList();
