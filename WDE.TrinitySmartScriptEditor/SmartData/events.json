@@ -3164,7 +3164,7 @@
         "id": 87,
         "name": "SMART_EVENT_SEND_EVENT_TRIGGER",
         "name_readable": "On send event trigger",
-        "description": "On send event trigger",
+        "description": "On event sent by a spell or gameobject",
         "tags": [
             "TrinityMaster"
         ],
@@ -3172,7 +3172,7 @@
             "name": "Invoker",
             "types": "WorldObject"
         },
-        "usable_with_script_types": "Creature,GameObject"
+        "usable_with_script_types": "Event"
     },
     {
         "id": 88,

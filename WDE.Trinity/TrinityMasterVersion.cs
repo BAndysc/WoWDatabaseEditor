@@ -38,7 +38,8 @@ namespace WDE.Trinity
             SmartScriptType.TimedActionList,
             SmartScriptType.AreaTriggerEntity,
             SmartScriptType.AreaTriggerEntityServerSide,
-            SmartScriptType.Scene
+            SmartScriptType.Scene,
+            SmartScriptType.Event
         };
 
         public DatabaseTable TableName => DatabaseTable.WorldTable("smart_scripts");

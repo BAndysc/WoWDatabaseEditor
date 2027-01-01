@@ -252,6 +252,17 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                             ScriptName = "SmartTrigger"
                         });
                     break;
+                case SmartScriptType.Event:
+                    query.Table(DatabaseTable.WorldTable("event_script_names"))
+                        .Where(r => r.Column<int>("Id") == r.Variable<int>("ENTRY"))
+                        .Delete();
+                    query.Table(DatabaseTable.WorldTable("event_script_names"))
+                        .Insert(new
+                        {
+                            Id = query.Variable("ENTRY"),
+                            ScriptName = "SmartEventTrigger"
+                        });
+                    break;
                 case SmartScriptType.AreaTriggerEntityServerSide:
                     query.Table(DatabaseTable.WorldTable("areatrigger_template"))
                         .Where(r => r.Column<int>("Id") == r.Variable<int>("ENTRY") && r.Column<bool>("IsServerSide"))

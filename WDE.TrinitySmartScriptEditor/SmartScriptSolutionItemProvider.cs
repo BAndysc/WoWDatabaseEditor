@@ -383,4 +383,24 @@ namespace WDE.TrinitySmartScriptEditor
             return new SmartScriptSolutionItem((int)entry.Value, SmartScriptType.Scene);
         }
     }
+
+    [AutoRegisterToParentScopeAttribute]
+    public class SmartScriptEventProvider : SmartScriptSolutionItemProvider
+    {
+        private readonly Lazy<IInputBoxService> inputBoxService;
+
+        public SmartScriptEventProvider(Lazy<IInputBoxService> inputBoxService) : base("Event Script",
+            "The script of an event which a spell or a gameobject sends.",
+            "document_event_big",
+            SmartScriptType.Event)
+        {
+            this.inputBoxService = inputBoxService;
+        }
+
+        public override async Task<ISolutionItem?> CreateSolutionItem()
+        {
+            var entry = await inputBoxService.Value.GetUInt("Event Script", "Id of the event (of the spell effect 'send event' or the gameobject):");
+            return entry.HasValue ? new SmartScriptSolutionItem((int)entry.Value, SmartScriptType.Event) : null;
+        }
+    }
 }

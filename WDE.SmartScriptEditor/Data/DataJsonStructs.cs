@@ -406,6 +406,9 @@ namespace WDE.SmartScriptEditor.Data
                 case SmartScriptType.Quest:
                     types |= SmartSourceTargetType.Player;
                     break;
+                case SmartScriptType.Event: // the object of the event, or the one who sent it
+                    types |= SmartSourceTargetType.Unit | SmartSourceTargetType.GameObject;
+                    break;
                 case SmartScriptType.Spell:
                     types |= SmartSourceTargetType.Unit;
                     break;
