@@ -19,6 +19,8 @@ public class DoubledSpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWr
 {
     /// <summary>By chance two entries are not so many times on one spot.</summary>
     private const int SurelyAlike = 3;
+    /// <summary>More spots of an entry are one suggestion: each sight of a creature became a spawn.</summary>
+    private const int ManySpots = 3;
     /// <summary>Only for a query which is shown, after the ones of new spawns.</summary>
     private const uint PreviewPool = 16500000;
 
@@ -40,8 +42,13 @@ public class DoubledSpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWr
 
         var alike = spots.CountBy(EntriesOf).ToDictionary();
         uint preview = 0;
-        foreach (var spot in spots)
-            result.Add(spot.IsSameEntry ? AddedTwice(spot) : OneOfSeveral(spot, alike[EntriesOf(spot)], PreviewPool + preview++));
+        foreach (var ofEntry in spots.Where(s => s.IsSameEntry).GroupBy(s => s.Spawns[0].Entry))
+            if (ofEntry.ToList() is { Count: > ManySpots } many)
+                result.Add(AddedAgainAndAgain(many));
+            else
+                result.AddRange(ofEntry.Select(AddedTwice));
+        foreach (var spot in spots.Where(s => !s.IsSameEntry))
+            result.Add(OneOfSeveral(spot, alike[EntriesOf(spot)], PreviewPool + preview++));
     }
 
     private static string EntriesOf(DoubledSpot spot) => string.Join(", ", spot.Spawns.Select(s => s.Entry).Distinct().Order());
@@ -55,6 +62,27 @@ public class DoubledSpawnExtractor(ICachedDatabaseProvider database, SpawnPoolWr
     private SniffCandidate AddedTwice(DoubledSpot spot) => Candidate(spot, ExtractionConfidence.Medium,
         $"{NameOf(spot)} ({spot.Spawns[0].Entry}): the spawns {GuidsOf(spot)} are on one spot",
         "It is the same creature, added more than once: delete the spawn which has no path, addon or script of its own. No SQL is written, as other tables can refer to each of them", null);
+
+    private SniffCandidate AddedAgainAndAgain(List<DoubledSpot> spots)
+    {
+        var spawns = spots.Sum(s => s.Spawns.Count);
+        var (name, entry) = (NameOf(spots[0]), spots[0].Spawns[0].Entry);
+        return new SniffCandidate
+        {
+            Id = $"double:entry:{entry}", Kind = Kind, Entry = entry, Confidence = ExtractionConfidence.High,
+            Title = $"{name} ({entry}): {spawns} spawns are on only {spots.Count} spots",
+            SniffGuids = [.. spots.SelectMany(s => s.Seen).Take(SniffCandidate.MaxGuids).Select(u => u.GuidString)], Packets = [.. spots.SelectMany(s => s.Seen).Take(SniffCandidate.MaxPackets).Select(u => u.First.FirstPacket)],
+            Notes =
+            [
+                "On each spot only one creature was there at a time, one after the other, and nothing in the database chooses between the spawns: the server shows all of them, one inside the other",
+                (spawns > spots.Count * 2 ? "It looks as if each creature which came there was added as a spawn of its own. Keep one spawn on each spot, or none when a script or an event makes them (a wave of attackers)"
+                    : "It is the same creature, added more than once: on each spot delete the spawn which has no path, addon or script of its own") + ". No SQL is written, as other tables can refer to each of them",
+                $"The spawns: {string.Join("; ", spots.Take(MaxShown).Select(GuidsOf))}{(spots.Count > MaxShown ? $" and {spots.Count - MaxShown} more spots" : "")}"
+            ]
+        };
+    }
+
+    private const int MaxShown = 30;
 
     private SniffCandidate OneOfSeveral(DoubledSpot spot, int alike, uint previewPool)
     {

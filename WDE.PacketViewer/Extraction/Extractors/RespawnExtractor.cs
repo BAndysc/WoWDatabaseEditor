@@ -63,17 +63,22 @@ public class RespawnExtractor(ICachedDatabaseProvider database, IQueryGenerator<
             notes.Add($"Only {slower.Count} of its spawns on the map have a longer time, the others stay");
         if (seen.Fitting < Many && slower.Count > 1)
             notes.Add("Seen too rarely to be sure that all spawns of the entry have this time");
+        // (nobody waits such a short time for all of them: they come one by one)
+        var isWave = !isGameObject && seen.Time.Min < VerySoon && slower.Count >= Many;
+        if (isWave)
+            notes.Insert(0, $"It is no respawn time: with it all {slower.Count} spawns would be back at once, again and again. Rather something keeps a number of them alive, e.g. the waves of a battle: " +
+                            "a script or an event which summons the next one. No SQL is written");
         if (isGameObject)
             notes.Add("Check that it doesn't belong to a pool or an event, which decide themselves when it is there");
         return new SniffCandidate
         {
             Id = $"{Kind}:{(isGameObject ? "gameobject" : "creature")}:{entry}:{map}", Kind = Kind, Entry = entry, IsGameObject = isGameObject, Notes = notes,
             SniffGuids = [.. seen.All.Select(r => r.Unit).Distinct().Take(SniffCandidate.MaxGuids)], Packets = [.. seen.All.Select(r => r.Packet).Order().Take(SniffCandidate.MaxPackets)],
-            Confidence = seen.Fitting >= Many ? isGameObject ? ExtractionConfidence.Medium : ExtractionConfidence.High
+            Confidence = isWave ? ExtractionConfidence.Low : seen.Fitting >= Many ? isGameObject ? ExtractionConfidence.Medium : ExtractionConfidence.High
                 : isGameObject || seen.Time.Min < VerySoon ? ExtractionConfidence.Low : ExtractionConfidence.Medium,
             Title = $"{name} ({entry}): comes back after {seen.Time}, not {usual}" + (slower.Count > 1 ? $" ({slower.Count} spawns)" : ""),
             Details = new SeenTimes(seen.Time.Min, seen.Fitting, seconds, slower.Count),
-            CreateQuery = _ => Task.FromResult(isGameObject
+            CreateQuery = isWave ? null : _ => Task.FromResult(isGameObject
                 ? gameObjects.TryUpdate(new GameObjectRespawnUpdate { Entry = entry, Respawn = seen.Time, WholeMap = areAll ? map : null, Guids = [.. slower.Select(s => s.Guid)], Comment = name })
                 : creatures.TryUpdate(new CreatureRespawnUpdate { Entry = entry, Respawn = seen.Time, WholeMap = areAll ? map : null, Guids = [.. slower.Select(s => s.Guid)], Comment = name }))
         };
