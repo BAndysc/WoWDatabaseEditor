@@ -228,6 +228,21 @@ public class SmartScriptSceneReaderTests
         Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Despawn), Has.Property("Entry").EqualTo(totem).And.Property("Time").EqualTo(new TimeRange(6000, 6000)));
     }
 
+    /// <summary>The hourglass 27840 summons the main creature 27899 of quest 12470 in the moment in which the player sees both.</summary>
+    [TestCase(0, 1)]
+    [TestCase(20_000, 2, Description = "that is another one")]
+    public async Task WhoIsSummonedByItsCompanionPlaysItsEventOnce(int summonedAfter, int plays)
+    {
+        const uint hourglass = 9;
+        var drafts = ScriptDrafts.Of([Draft(Entry, SmartScriptType.Creature, On(SmartEventType.JustSummoned, [], Do(SmartActionType.Emote, 5))),
+            Draft((int)hourglass, SmartScriptType.Creature, On(SmartEventType.JustSummoned, [], Do(SmartActionType.Wait, summonedAfter), Do(SmartActionType.Summon, Entry) with { Target = SmartTarget.At(1, 0, 0, 0) }))]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry, hourglass], []) { SummonedTogether = [hourglass] });
+
+        Assert.That(scenes.Single().Steps.Count(s => s.Kind == SceneStepKind.Emote), Is.EqualTo(plays));
+    }
+
     /// <summary>It walks 25 yards, 10 s, between the two moves.</summary>
     [TestCase(8, 2, true)]
     [TestCase(0, 0, true)]

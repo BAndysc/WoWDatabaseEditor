@@ -95,7 +95,7 @@ public partial class SmartScriptSceneReader : ISniffSceneReader
                     || events[i].Id is SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello };
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
                 if (scene.Trigger is { Kind: SceneTriggerKind.Spawn })
-                    await expansion.AppearTogether(content.SummonedTogether);
+                    await expansion.AppearTogether(content.MainEntry, content.SummonedTogether);
                 await expansion.FollowPaths();
                 if (events[i].Id != SmartEventType.Death)
                 {

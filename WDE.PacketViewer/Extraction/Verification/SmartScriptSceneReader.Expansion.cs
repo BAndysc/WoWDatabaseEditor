@@ -514,6 +514,12 @@ public partial class SmartScriptSceneReader
         private async Task Summon(SmartActor summoner, uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)
         {
             scene.Summons.Add(new ScriptedSummon(entry, time, staysMs));
+            // (the scene began with its events)
+            if (entry == cameWithSummoner && time.Min <= SceneBuilder.SameMomentMs)
+            {
+                cameWithSummoner = null;
+                return;
+            }
             foreach (var id in EventsOfSummons)
                 await Start(new SmartActor(entry), id, _ => true, time, isOptional, depth);
             // the script does not tell how long the fight takes
@@ -521,13 +527,20 @@ public partial class SmartScriptSceneReader
                 await Start(summoner, SmartEventType.SummonedUnitDies, e => e.Params[0] == 0 || e.Params[0] == entry, time.Later(life), isOptional, depth);
         }
 
+        /// <summary>The main creature, when one of those which came with it can be the one that summons it.</summary>
+        private uint? cameWithSummoner;
+
         /// <summary>The spell which brings the main creature brings these as well.</summary>
-        public async Task AppearTogether(IReadOnlyCollection<uint> entries)
+        /// <param name="main">it runs its events already</param>
+        /// <param name="entries">the others</param>
+        public async Task AppearTogether(uint main, IReadOnlyCollection<uint> entries)
         {
+            cameWithSummoner = main;
             foreach (var entry in entries)
                 if (scene.Summons.All(s => s.Entry != entry))
                     foreach (var id in EventsOfSummons)
                         await Start(new SmartActor(entry), id, _ => true, default, false, 0);
+            cameWithSummoner = null;
         }
 
         /// <summary>What runs when a summon appears.</summary>
