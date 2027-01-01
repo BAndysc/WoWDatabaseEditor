@@ -34,6 +34,20 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "boss", new HashSet<string>(), 4000)!.Kind, Is.EqualTo(kind));
     }
 
+    [TestCase(2, SceneTriggerKind.QuestReward, Description = "the window opens and takes the quest in one packet")]
+    [TestCase(3, SceneTriggerKind.QuestAccept, Description = "the player takes it")]
+    public void AQuestWhichIsTakenByItselfStartsNothing(int acceptPacket, SceneTriggerKind kind)
+    {
+        const string chief = "chief";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { Packet = 1, TimeMs = 1000, Type = SniffEventType.QuestReward, Guid = chief, Quest = 24769 },
+            new SniffEvent { Packet = 2, TimeMs = 1150, Type = SniffEventType.QuestDetails, Guid = chief, Quest = 25064 },
+            new SniffEvent { Packet = acceptPacket, TimeMs = 1150, Type = SniffEventType.QuestAccept, Guid = chief, Quest = 25064 }
+        ];
+        Assert.That(SceneTrigger.Find(events, chief, new HashSet<string>(), 1200)!.Kind, Is.EqualTo(kind));
+    }
+
     /// <summary>The gossip teleports the player into it.</summary>
     [Test]
     public void AnAreaTriggerFarAwayStartsNothing()

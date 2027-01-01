@@ -174,6 +174,8 @@ public sealed record SceneTrigger
             }
             else if (found.Kind == SceneTriggerKind.TextEmote && (e.Guid == null || e.Guid != mainActor && !actors.Contains(e.Guid)))
                 continue; // only the one at whom it is done knows it
+            else if (action is { Kind: SceneTriggerKind.QuestReward } reward && IsOfferedAfter(events, i, reward))
+                continue; // the client took the next quest by itself, what comes now is still for the one before
             else if (found.Kind != SceneTriggerKind.Spawn)
             {
                 if (found.Kind == SceneTriggerKind.UseGameObject)
@@ -225,6 +227,14 @@ public sealed record SceneTrigger
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start) ?? FindDeathOfSomebody(events, mainActor, start) ?? FindEarlySpawn(events, mainActor, start);
     }
+
+    /// <summary>The window of the quest came right with the reward of another one, and it is accepted as soon as it opens: nobody did that.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="index">of the event which takes the quest</param>
+    /// <param name="reward">of the quest before</param>
+    private static bool IsOfferedAfter(IReadOnlyList<SniffEvent> events, int index, SceneTrigger reward) =>
+        events[index] is { Type: SniffEventType.QuestAccept } accept && accept.Guid == reward.Guid && accept.TimeMs - reward.TimeMs <= MaxAnswerMs &&
+        index > 0 && events[index - 1] is { Type: SniffEventType.QuestDetails } details && details.Packet == accept.Packet && details.Quest == accept.Quest;
 
     /// <summary>The player channels the spell of an item, and only when it was not broken off another one comes at its end. (e.g. 52389 of quest 12686)</summary>
     private static bool EndsWith(IReadOnlyList<SniffEvent> events, uint channel, string mainActor, SniffEvent hit)
