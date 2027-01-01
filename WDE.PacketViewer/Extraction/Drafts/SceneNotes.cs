@@ -487,17 +487,19 @@ public static class SceneNotes
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
-    public static IEnumerable<string> OfFights(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs)
+    /// <param name="isControlled">the player sends the one of the event against its enemies</param>
+    public static IEnumerable<string> OfFights(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int fromPacket, int toPacket, long startMs, Predicate<SniffEvent> isControlled)
     {
         var inScene = events.Where(e => e.Packet >= fromPacket && e.Packet <= toPacket && e.Guid != null && actors.Contains(e.Guid) && e.Entry != null).ToList();
         var lastStep = inScene.Where(SceneBuilder.IsStep).Select(e => e.Packet).DefaultIfEmpty().Max();
         foreach (var death in inScene.Where(e => e.Type == SniffEventType.Death && e.Packet < lastStep && !steps.Any(s => s.After?.Actor == e.Guid || s.Told is { IsOwn: false } told && told.Death.Actor == e.Guid)).Take(MaxShown))
             yield return DraftQuestion.Of($"{death.Entry} dies at {death.TimeMs - startMs} ms (packet {death.Packet}): the draft goes on at a fixed time. Start what comes after it from the event of the death");
         // (what comes after a fight of the start is told by the trigger)
-        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter).DistinctBy(e => e.Guid)
+        foreach (var start in inScene.Where(e => e.Type == SniffEventType.CombatEnter && (!isControlled(e) || steps.Any(s => s.Actor == e.Guid && s.Time > e.TimeMs - startMs))).DistinctBy(e => e.Guid)
             .Where(e => e.TimeMs - startMs > SceneBuilder.SameMomentMs && !steps.Any(s => s.Kind == SceneStepKind.Attack && s.Actor == e.Guid)).GroupBy(e => e.Entry!.Value).Take(MaxShown))
-            yield return DraftQuestion.Of($"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " +
-                "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction");
+            yield return DraftQuestion.Of($"{start.Key} begins to fight at {start.First().TimeMs - startMs} ms (packet {start.First().Packet}): " + (isControlled(start.First())
+                ? "the player sends it, and the draft does what comes afterwards at a fixed time. Find out what ends the fight or answers it, e.g. a death or a hit"
+                : "the draft has no step which attacks. When nobody pulls it there, let it attack its enemy, or change its faction"));
     }
 
     /// <summary>Quests which are complete in the scene, and neither a credit nor a step of the draft tells why.</summary>

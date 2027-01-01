@@ -171,6 +171,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             new SceneAttacks(sniff.Events, sniff.Melee, objects).Add(steps, actors, start, toPacket);
         foreach (var left in (IEnumerable<LeftOutSteps>)[.. habits, .. SceneFights.RemoveMoves(steps, sniff.Events, start), .. SceneFights.RemoveFlags(steps, sniff.Events, start),
             .. SceneFights.RemoveEmoteStates(steps, sniff.Events, start),
+            .. ScenePets.RemoveMoves(steps, sniff.Events, start, objects),
             .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket, sniff.PlayerTrack), .. SceneTurns.RemoveOnTheWay(steps), .. SceneTurns.RemoveBeforeDespawn(steps),
             .. SceneDeaths.RemoveCorpses(steps, sniff.Events, start), .. SceneTeleports.RemoveOfSpells(steps, sniff.Events, start, spells)])
             notes.Add($"Left out: {left.Count} {left.What} of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");

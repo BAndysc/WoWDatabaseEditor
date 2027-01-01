@@ -257,6 +257,7 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public List<ControlledTime> Controlled { get; } = [];
+    public bool IsControlledAt(long timeMs) => Controlled.Exists(c => c.Contains(timeMs));
     /// <summary>Of a creature, when it came into sight for the first time.</summary>
     public SniffMoveState? MoveState { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>

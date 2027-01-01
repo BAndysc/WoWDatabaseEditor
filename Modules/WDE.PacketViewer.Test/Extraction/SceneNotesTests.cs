@@ -127,12 +127,17 @@ public class SceneNotesTests
 
     [TestCase(0, 0)]
     [TestCase(5000, 1)]
-    public void AFightInTheMiddleIsTold(long fight, int notes) =>
-        Assert.That(SceneNotes.OfFights([Of(1, 0, SniffEventType.Chat), Of(2, fight, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0).Count(), Is.EqualTo(notes));
+    [TestCase(5000, 0, true, Description = "the player sends its pet")]
+    public void AFightInTheMiddleIsTold(long fight, int notes, bool isPet = false) =>
+        Assert.That(SceneNotes.OfFights([Of(1, 0, SniffEventType.Chat), Of(2, fight, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0, _ => isPet).Count(), Is.EqualTo(notes));
+
+    [Test]
+    public void AfterTheFightOfAPetNothingComesAtAFixedTime() => Assert.That(SceneNotes.OfFights([Of(2, 5000, SniffEventType.CombatEnter)],
+        [new SceneStep { Kind = SceneStepKind.Cast, Entry = 1, Actor = "a", Time = 44_000 }], new HashSet<string> { "a" }, 1, 100, 0, _ => true).Single(), Does.Contain("fixed time"));
 
     [Test]
     public void TheSecondFightOfOneWhichFightsFromTheStartIsNoNews() => Assert.That(SceneNotes.OfFights(
-        [Of(1, 0, SniffEventType.CombatEnter), Of(2, 100, SniffEventType.Chat), Of(3, 15000, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0), Is.Empty);
+        [Of(1, 0, SniffEventType.CombatEnter), Of(2, 100, SniffEventType.Chat), Of(3, 15000, SniffEventType.CombatEnter)], [], new HashSet<string> { "a" }, 1, 100, 0, _ => false), Is.Empty);
 
     [TestCase(100, 0, Description = "who disappears leaves its vehicle first")]
     [TestCase(9000, 1)]

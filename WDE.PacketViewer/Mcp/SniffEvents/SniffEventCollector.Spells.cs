@@ -158,12 +158,16 @@ public unsafe partial class SniffEventCollector
         UniversalGuid? cast = data->IdKindCase == PacketSpellData.IdKindOneofCase.CastGuid ? data->CastGuid : null;
         if (cast is { } started && requestedCasts.Contains(started))
             return true;
-        if (lastRequestMs is not { } request || e.TimeMs - request > AnswerMs)
+        if (lastRequestMs is not { } request || e.TimeMs - request > AnswerMs || !IsOnBar(data->Caster, data->Spell))
             return false;
         if (cast is { } own)
             requestedCasts.Add(own);
         return true;
     }
+
+    /// <summary>Also when nothing told what is on the bar.</summary>
+    private bool IsOnBar(UniversalGuid creature, uint spell) =>
+        !Objects.TryGetValue(creature, out var info) || info.BarSpells.Count == 0 || info.BarSpells.Exists(b => b.Spell == spell);
 
     /// <summary>In milliseconds: the server sends the health together with the next updates.</summary>
     private const int HealthDelay = 10;
