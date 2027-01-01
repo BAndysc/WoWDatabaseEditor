@@ -97,7 +97,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         if (trigger is { Kind: SceneTriggerKind.SpellClick, Entry: { } clicked } && await clicks.WhatIsMissing(clicked) is { } missingForClick)
             scene.Notes.Insert(0, DraftQuestion.Of(missingForClick));
         if (trigger != null && scene.Steps.Count > 0)
-            GossipCasts.Add(scene.Steps, scene.StartMs, trigger, scene.Sniff.Events, spells.Value, scene.Notes);
+            GossipCasts.Add(scene.Steps, scene.StartMs, trigger, scene.Sniff.Events, spells.Value, scene.Notes, trigger is { Kind: SceneTriggerKind.SpellClick, Entry: { } withSpells } ? await clicks.SpellsOf(withSpells) : null);
         scene.Notes.AddRange(SpawnAuras.Remove(scene.Steps, scene.Sniff.Events, spells.Value));
         scene.Notes.AddRange(SceneSpawnFlags.Add(scene.Steps, trigger is { Kind: SceneTriggerKind.Spawn } ? trigger.Entry : null, entry => database.GetCachedCreatureTemplate(entry)?.NpcFlags ?? 0));
         scene.QuestsOfOthers = await starts.FindQuestsOfOthers(scene);
@@ -180,7 +180,6 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneTeleports.NotesOf(events, input.FromPacket, input.ToPacket, scene.StartMs, spells.Value));
         notes.AddRange(SceneNotes.OfLooks(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(new SceneObjects(events, scene.Content.Objects, spells.Value, database).NotesOf(scene.Steps, scene.Content.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
-        notes.AddRange(SceneNotes.OfSpawnsBefore(events, scene.Content.Actors, scene.Steps, scene.Content.Objects, spells.Value, scene.StartMs));
         notes.AddRange(SceneNotes.OfCastsBefore(events, actors, input.FromPacket, input.ToPacket, spells.Value));
         notes.AddRange(SceneNotes.OfLaterDespawns(events, scene.Steps, actors, input.ToPacket));
     }
@@ -189,6 +188,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     private async Task AddNotesOfSteps(DraftedScene scene, SceneTrigger? trigger, int toPacket, bool hasEventInQuestFlags)
     {
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
+        // (the draft can cast what summons them)
+        notes.AddRange(SceneNotes.OfSpawnsBefore(events, scene.Content.Actors, steps, scene.Content.Objects, spells.Value, scene.StartMs, trigger));
         notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs).Select(own => own.Describe(trigger!.Id)));
         notes.AddRange(SceneNotes.OfAreaTriggers(events, steps, scene.StartMs).Select(DraftQuestion.Of));
         notes.AddRange(SceneSteering.NotesOf(events, scene.Content.Objects, steps, scene.StartMs));

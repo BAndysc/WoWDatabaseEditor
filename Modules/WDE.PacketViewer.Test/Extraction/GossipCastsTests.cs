@@ -45,4 +45,18 @@ public class GossipCastsTests
         Assert.That(string.Join(" ", steps.SkipLast(1).Select(s => s.Id)), Is.EqualTo(expected));
         Assert.That(notes, Has.Count.EqualTo(expected == "" ? 0 : 1));
     }
+
+    [TestCase(new uint[0], "88709", Description = "the database doesn't know the spell of the click: it is the first one")]
+    [TestCase(new[] { Master }, "88709")]
+    [TestCase(new[] { 1u }, "88712 88709")]
+    public void WhatTheClickDoesNotCastIsOfTheScript(uint[] ofClick, string expected)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(default).ReturnsForAnyArgs(true);
+        spells.GetSpellEffectsCount(Ride).Returns(1);
+        spells.GetSpellAuraType(Ride, 0).Returns(SpellAuraType.ControlVehicle);
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Emote, Entry = Shaw, Actor = "shaw", Time = 0, Number = 1 }];
+        GossipCasts.Add(steps, 1200, new SceneTrigger { Kind = SceneTriggerKind.SpellClick, Id = 0, Entry = Shaw, TimeMs = 1000, Description = "" }, [Cast(2, 1100, Master), Cast(3, 1100, Lieutenant), Cast(4, 1100, Ride)], spells, [], ofClick);
+        Assert.That(string.Join(" ", steps.SkipLast(1).Select(s => s.Id)), Is.EqualTo(expected));
+    }
 }

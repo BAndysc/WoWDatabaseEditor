@@ -137,6 +137,16 @@ public class SceneNotesTests
         Assert.That(SceneNotes.OfSpawnsBefore(events, ["a", "b", "c"], [], objects, Substitute.For<IDbcSpellService>(), 2000).Count(), Is.EqualTo(1));
     }
 
+    [TestCase(SceneTriggerKind.SpellClick, true)]
+    [TestCase(SceneTriggerKind.QuestAccept, false, Description = "the quest can cast it")]
+    public void WithoutItsSummonedActorsTheDraftPlaysNothing(SceneTriggerKind trigger, bool isQuestion)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["b"] = new() { Guid = "b", CreatedBySpell = Spell } };
+        var note = SceneNotes.OfSpawnsBefore([Of(1, 0, SniffEventType.Spawn, "b"), Of(2, 2000, SniffEventType.Chat)], ["a", "b"], [], objects, Substitute.For<IDbcSpellService>(), 2000,
+            new SceneTrigger { Kind = trigger, Id = 0, TimeMs = 0, Description = "" }).Single();
+        Assert.That(DraftQuestion.Is(note), Is.EqualTo(isQuestion));
+    }
+
     [TestCase(Spell, "a", true)]
     [TestCase(Spell, "x", false, Description = "somebody else casts the same")]
     [TestCase(Spell + 1, "a", false)]

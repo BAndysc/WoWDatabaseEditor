@@ -25,6 +25,9 @@ public class ClickCheck(ICachedDatabaseProvider database, IEnumerable<ISpellClic
         return what == null ? null : $"{template.Name} ({entry}) can't be clicked, so the scene never begins: {what}. See the suggestion {SpellClickExtractor.IdOf(entry)}";
     }
 
+    /// <summary>What the server casts at the click.</summary>
+    public async Task<IReadOnlyList<uint>> SpellsOf(uint entry) => spellClicks == null ? [] : [.. (await spellClicks.GetSpells(entry)).Select(s => s.Spell)];
+
     /// <summary>The server lets players click vehicles without the flag.</summary>
     public static bool LacksFlag(ICreatureTemplate template) => (template.NpcFlags & GameDefines.NpcFlags.SpellClick) == 0 && template.VehicleId == 0;
 }

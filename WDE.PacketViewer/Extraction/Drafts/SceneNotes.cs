@@ -47,8 +47,9 @@ public static class SceneNotes
     /// <param name="objects">all objects of the sniff by the guid</param>
     /// <param name="spells">for the names</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
+    /// <param name="trigger">what starts it: a quest casts its own spell</param>
     public static IEnumerable<string> OfSpawnsBefore(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> actors, IReadOnlyList<SceneStep> steps,
-        IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs)
+        IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells, long startMs, SceneTrigger? trigger = null)
     {
         var summoned = SummonedBy(steps, actors, objects, spells);
         var spawns = new List<(int Index, uint? Spell)>();
@@ -59,10 +60,12 @@ public static class SceneNotes
         foreach (var together in spawns.GroupBy(s => (events[s.Index].Packet, s.Spell)))
         {
             var first = events[together.First().Index];
-            yield return $"{Several(together.Select(s => events[s.Index].Entry))} spawned {(startMs - first.TimeMs).Seconds()} before the first step (packet {first.Packet}): " +
+            var note = $"{Several(together.Select(s => events[s.Index].Entry))} spawned {(startMs - first.TimeMs).Seconds()} before the first step (packet {first.Packet}): " +
                 (together.Key.Spell is > 0 and var spell
                     ? $"by {spells.Named(spell)}{CasterOf(events, together.First().Index, spell)}. The draft doesn't cast it, check that something does: a cast of the script, or the quest"
                     : "the draft doesn't do it, check that something does");
+            // (without them the draft plays nothing)
+            yield return together.Key.Spell is > 0 and var summons && trigger is { Kind: not (SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward) } && trigger.Id != summons && !spells.TriggeredSpells(trigger.Id).Contains(summons) ? DraftQuestion.Of(note) : note;
         }
     }
 
