@@ -47,9 +47,14 @@ public class SceneDoubtsTests
         Assert.That(SceneDoubts.AreAnswers(new SeenScene { Sniff = 0, Lines = lines, FromPacket = 1, ToPacket = 2, StartMs = 0 }, new HitLineFinder([sniff])), Is.EqualTo(areAnswers));
     }
 
-    internal static SniffEventCollector NewSniff(IPlayerGuidFollower? player = null) => new(Substitute.For<IWaypointProcessor>(), Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
-        Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
-        player ?? Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
+    internal static SniffEventCollector NewSniff(IPlayerGuidFollower? player = null)
+    {
+        var waypoints = Substitute.For<IWaypointProcessor>();
+        waypoints.State.Returns([]);
+        return new(waypoints, Substitute.For<IChatEmoteSoundProcessor>(), Substitute.For<IRandomMovementDetector>(),
+            Substitute.For<IDespawnDetector>(), Substitute.For<ISpellCastProcessor>(), Substitute.For<IAuraSlotTracker>(), Substitute.For<IUpdateObjectFollower>(),
+            player ?? Substitute.For<IPlayerGuidFollower>(), Substitute.For<IUnitPositionFollower>(), Substitute.For<IMapAreaStore>());
+    }
 
     private static SniffEvent Of(SniffEventType type, int kobold, long time) =>
         new() { Type = type, Guid = $"kobold{kobold}", Entry = 42024, ObjectType = UniversalHighGuid.Creature, Text = $"line {kobold}", TimeMs = time };

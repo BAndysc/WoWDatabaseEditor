@@ -235,11 +235,12 @@ public unsafe partial class SniffEventCollector
 
     private IReadOnlyDictionary<string, SniffObjectInfo> ObjectsOfGuid => field ??= ObjectsByGuid();
 
-    /// <summary>Who goes from thing to thing looks like one who wanders, but a script sends it.</summary>
+    /// <summary>Who goes from thing to thing, or home again without a fight, looks like one who wanders at first, but a script sends it.</summary>
     public void FinishMoves()
     {
+        var sent = waypointProcessor.State.Where(s => WanderShape.TurnsAtPlaces(s.Value.Paths)).Select(s => Guid(s.Key)).ToHashSet();
         foreach (var move in Events)
-            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry } && Visits.Of(entry) is { AreItsWay: true })
+            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry, Guid: { } mover } && (sent.Contains(mover) || Visits.Of(entry) is { AreItsWay: true }))
             {
                 move.Type = SniffEventType.Move;
                 Recount(move, SniffEventType.MoveRandom);

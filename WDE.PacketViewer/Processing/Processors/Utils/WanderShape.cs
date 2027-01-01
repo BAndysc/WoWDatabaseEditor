@@ -73,16 +73,17 @@ public static class WanderShape
         static bool IsSame(Vector2 a, Vector2 b) => Vector2.DistanceSquared(a, b) < SamePlaceYards * SamePlaceYards;
     }
 
-    /// <summary>One of them can be the home, to which everybody comes back after a fight.</summary>
+    /// <summary>One of them can be the home, to which everybody comes back after a fight. Coming back without one is enough, too.</summary>
     private const int LeastFacedPlaces = 2;
     /// <summary>In radians.</summary>
     private const float SameFacing = 0.01f;
 
-    /// <summary>It comes to the same places again and looks into the same direction there: that is a round, random movement has no facing at the end.</summary>
+    /// <summary>It comes to the same places again and looks into the same direction there: that is a round, or a script sends it away and home again. Random movement has no facing at the end.</summary>
     public static bool TurnsAtPlaces(IReadOnlyList<IWaypointProcessor.Path> paths)
     {
         var seen = new List<(Vector2 Place, float Facing)>();
         var again = new List<(Vector2 Place, float Facing)>();
+        var seenInPeace = new List<(Vector2 Place, float Facing)>();
         foreach (var path in paths)
         foreach (var segment in path.Segments)
         {
@@ -93,6 +94,12 @@ public static class WanderShape
                 seen.Add(stop);
             else if (!again.Exists(IsSame))
                 again.Add(stop);
+            if (!path.IsFirstPathAfterCombat)
+            {
+                if (seenInPeace.Exists(IsSame))
+                    return true;
+                seenInPeace.Add(stop);
+            }
 
             bool IsSame((Vector2 Place, float Facing) other) => Vector2.DistanceSquared(other.Place, stop.Place) < SamePlaceYards * SamePlaceYards &&
                 MathF.Abs(MathF.IEEERemainder(other.Facing - stop.Facing, MathF.Tau)) < SameFacing;
