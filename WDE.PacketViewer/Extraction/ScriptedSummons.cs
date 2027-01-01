@@ -32,12 +32,16 @@ public sealed class ScriptedSummons
 
     public bool Contains(bool isGameObject, uint entry) => summoned.Contains((isGameObject, entry));
 
-    /// <summary>In yards: the script says exactly where, but it can have moved a little.</summary>
-    private const float SamePlace = 2;
+    /// <summary>In yards: the script says exactly where. Who walks can have left the place already.</summary>
+    private const float SamePlace = 2, WalkedAway = 10;
 
-    /// <returns>what summons the entry on this very place, null = nothing which tells the place</returns>
-    public string? FindAt(bool isGameObject, uint entry, Vector3 position) =>
-        places.GetValueOrDefault((isGameObject, entry))?.Find(place => Vector3.Distance(place.Position, position) <= SamePlace).By;
+    /// <param name="isGameObject">or a creature</param>
+    /// <param name="entry">of what was seen</param>
+    /// <param name="position">where it was seen first</param>
+    /// <param name="walks">it was seen walking</param>
+    /// <returns>what summons the entry there, null = nothing which tells the place</returns>
+    public string? FindAt(bool isGameObject, uint entry, Vector3 position, bool walks) =>
+        places.GetValueOrDefault((isGameObject, entry))?.Find(place => Vector3.Distance(place.Position, position) <= (walks ? WalkedAway : SamePlace)).By;
 
     private const int ColumnOfPosition = 1, ColumnOfSource = 4;
 

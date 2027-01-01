@@ -33,6 +33,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly HashSet<uint> livingEntries = context.Creatures.Where(c => !c.First.WasDeadAtFirst).Select(c => c.Entry).ToHashSet();
     private readonly RespawnedSpawns respawns = new(context.Creatures, context.CreatureSpawns);
     private readonly CrowdedPlaces crowds = new(context.Sniffs.Select(s => s.Events), context.Creatures, context.CreatureSpawns);
+    private readonly EmptyPlaces emptyPlaces = new(context, entry => IsUsedUp(database.GetCachedGameObjectTemplate(entry)?.Type));
     private readonly Visitors visitors = new(context.Creatures);
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
@@ -61,7 +62,10 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         JudgePlace(place, area, pool, path != null, verdict);
         if (attached.ObjectOf(place.Units[0]) is { } carrier)
         {
-            verdict.AtMost(ExtractionConfidence.Medium, $"It belongs to the gameobject {database.GetCachedGameObjectTemplate(carrier.Entry)?.Name ?? "of the sniff"} ({carrier.Entry}): the server made both together on the same place. " +
+            if (verdict.IsOnlyTold)
+                verdict.Notes.Add($"It belongs to the gameobject {database.GetCachedGameObjectTemplate(carrier.Entry)?.Name ?? "of the sniff"} ({carrier.Entry}): the server made both together on the same place, and it goes with that one");
+            else
+                verdict.AtMost(ExtractionConfidence.Medium, $"It belongs to the gameobject {database.GetCachedGameObjectTemplate(carrier.Entry)?.Name ?? "of the sniff"} ({carrier.Entry}): the server made both together on the same place. " +
                 "Add both, with the same respawn time and in the same pool, one without the other is of no use");
             if (!hasPool && replacements.Of(carrier.Entry, true) is { } ofObject)
                 verdict.AtMost(ExtractionConfidence.Medium, DescribeReplacement(ofObject, "gameobject"));
@@ -74,8 +78,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             JudgeRespawn(place, verdict);
         if (revealed.TryGetValue(place.Units[0].GuidString, out var how))
             verdict.AtMost(ExtractionConfidence.Medium, invisibility.Describe(how, place.Units[0].IsGameObject));
-        if (summons.FindAt(place.Units[0].IsGameObject, place.Units[0].Entry, place.Position) is { } script)
-            verdict.IsKnown($"{script} summons it on this very place: nothing is written, with a spawn it would be there twice");
+        if (summons.FindAt(place.Units[0].IsGameObject, place.Units[0].Entry, place.Position, place.Units[0].Moves > 0) is { } script)
+            verdict.IsKnown($"{script} summons it here: nothing is written, with a spawn it would be there twice");
         else if (summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry))
             verdict.AtMost(context.SpawnsOf(place.Units[0]).Any() ? ExtractionConfidence.Medium : ExtractionConfidence.Low, "A script of the database summons creatures or objects of the entry: check that this one is not from there");
         if (path == null && area == null && place.Units[0].Moves > 0 && summons.Contains(place.Units[0].IsGameObject, place.Units[0].Entry) && IsOnTheWay(place))
@@ -131,6 +135,9 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
             if (!item.IsGameObject && context.EscortedEntries.Contains(item.Entry))
                 verdict.AtMost(ExtractionConfidence.Low, "The player escorted a creature of the entry: probably another player escorts this one");
         }
+        else if (!hasPool && emptyPlaces.Of(item) is { } empty)
+            verdict.AtMost(ExtractionConfidence.Low, $"{empty.Empty} of the {empty.Passed} places which the database has of the entry were empty when the player came by: only some of them have one at a time. " +
+                "All of them and this one need one pool, with fewer at once than places");
         else if (!hasPool && InTurnWith(item, place.Position) is { } turn)
             verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
         else if (!hasPool && isNode)

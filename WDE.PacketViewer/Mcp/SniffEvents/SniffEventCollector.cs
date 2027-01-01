@@ -51,7 +51,7 @@ IDespawnDetector, ISpellCastProcessor>
         playerAt = new System.Numerics.Vector3(packet.Position.X, packet.Position.Y, packet.Position.Z);
         playerAtTime = basePacket.Time.ToDateTime();
         if (startTime != null)
-            PlayerTrack.Add(TimeOf(playerAtTime), new Extraction.Verification.ScenePosition(playerAt.X, playerAt.Y, playerAt.Z));
+            PlayerTrack.Add(TimeOf(playerAtTime), new Extraction.Verification.ScenePosition(playerAt.X, playerAt.Y, playerAt.Z), currentMap >= 0 ? currentMap : null);
         return base.Process(in basePacket, in packet);
     }
 

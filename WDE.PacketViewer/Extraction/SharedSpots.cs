@@ -46,6 +46,13 @@ internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IR
     /// <summary>More spawns of the database on the very spot, of entries which take turns with these on others.</summary>
     public IReadOnlyList<OwnedSpot> AlsoThere { get; init; } = [];
 
+    /// <summary>Nobody saw what the database has there: the choice is a conclusion.</summary>
+    public bool IsOtherUnseen { get; init; }
+
+    private string InTurn => IsOtherUnseen ? "what the database has on this one was not seen" : "never two of them were there at once";
+
+    private string InTurnAtStart => $"{char.ToUpperInvariant(InTurn[0])}{InTurn[1..]}";
+
     /// <summary>First the ones of the database.</summary>
     public List<uint> Entries => [.. Known, .. AlsoThere.Select(s => s.Entry), .. Places.Select(p => p.Units[0].Entry)];
 
@@ -54,13 +61,15 @@ internal sealed record SharedSpot(OwnedSpot Spawn, IReadOnlyList<uint> Known, IR
     /// <summary>Then a random choice of the server would be wrong.</summary>
     public bool IsNoChoice => Confidence == ExtractionConfidence.Low && !IsReplaced && !IsOnWay;
 
+    private string Choice => IsOtherUnseen ? "probably the server chooses one each time" : "each time the server chooses one";
+
     public string Note => IsReplaced ? $"The same ones share {Alike} {(Alike == 1 ? "spot" : "spots")}, but what the database has there was never seen on any of its spawns: rather it is wrong, or of another phase or time, and the seen one belongs there alone"
         : IsOnWay ? $"The same ones share {Alike} spots. This one was not seen exactly on the spawn, but it moves around it, and what the database has there was never seen: probably it is one more of these spots"
-        : IsSameWay && !IsNoChoice ? "They walk the same path, and never two of them were there at once: each time the server chooses one" : Confidence switch
+        : IsSameWay && !IsNoChoice ? $"They walk the same path, and {InTurn}: {Choice}" : Confidence switch
     {
-        ExtractionConfidence.High => $"The same ones share {Alike} spots, and never two of them were there at once: each time the server chooses one",
-        ExtractionConfidence.Medium => "Never two of them were there at once: each time the server chooses one",
-        _ => "Never two of them were there at once, but each of them is there only once in the world: rather one takes the place of the other for a phase, an event or the time of the day, or the wrong one is in the database. Nothing is written for it: with a random choice each would be missing half of the time"
+        ExtractionConfidence.High => $"The same ones share {Alike} spots, and {InTurn}: {Choice}",
+        ExtractionConfidence.Medium => $"{InTurnAtStart}: {Choice}",
+        _ => $"{InTurnAtStart}, but each of them is there only once in the world: rather one takes the place of the other for a phase, an event or the time of the day, or the wrong one is in the database. Nothing is written for it: with a random choice each would be missing half of the time"
     };
 }
 
@@ -151,7 +160,8 @@ internal sealed class SharedSpots
         {
             if (spot.Spot.IsReplaced)
                 shared.Remove(Pair.Of(spot.Spot.Spawn.Entry, spot.Spot.Places[0].Units[0].Entry));
-            var complete = spot.Spot.IsNoChoice ? spot.Spot : spot.Spot with { AlsoThere = search.SpawnsWith(spot.Spot.Spawn, PartnersOf(shared, spot.Spot.Entries)) };
+            var isOtherUnseen = search.IsUnseen(spot.Spot.Spawn);
+            var complete = spot.Spot.IsNoChoice ? spot.Spot with { IsOtherUnseen = isOtherUnseen } : spot.Spot with { IsOtherUnseen = isOtherUnseen, AlsoThere = search.SpawnsWith(spot.Spot.Spawn, PartnersOf(shared, spot.Spot.Entries)) };
             foreach (var place in spot.Places)
                 spotOfPlace[place] = complete;
         }
@@ -224,6 +234,8 @@ internal sealed class SharedSpots
             exact.RemoveAll(m => AreTogether(m.Pair, alike[m.Pair]));
             onWay = FindOnSameWay();
         }
+
+        public bool IsUnseen(OwnedSpot spawn) => !unitsOfSpawn.Contains(spawn.Guid);
 
         /// <summary>Both are on one spot at the same time.</summary>
         /// <param name="pair">the two</param>
