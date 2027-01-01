@@ -2735,7 +2735,7 @@
             },
             {
                 "name": "Allow override",
-                "description": "If not, the call is ignored as long as another list of this creature runs",
+                "description": "If not, the call is ignored as long as another list of this creature runs. Only 0 or 1, the timer type does not belong here",
                 "type": "BoolParameter"
             }
         ],
