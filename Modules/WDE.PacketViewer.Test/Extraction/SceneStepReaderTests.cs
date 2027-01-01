@@ -33,6 +33,20 @@ public class SceneStepReaderTests
         Assert.That(read.Select(s => s.Packet), Is.EqualTo(steps));
     }
 
+    /// <summary>What it does first can also be the first step of the scene.</summary>
+    [TestCase(73945u, -100L)]
+    [TestCase(null, null, Description = "it could have respawned")]
+    public void WhomASpellBringsRightBeforeTheSceneIsKnownToAppear(uint? spell, long? appearedAt)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo>
+        {
+            ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature, CreatedBySpell = spell }, ["main"] = new() { Entry = 8, ObjectType = UniversalHighGuid.Creature }
+        };
+        List<SniffEvent> events = [Cast(SniffEventType.Spawn, 900), Cast(SniffEventType.SpellCast, 1000)];
+        var read = SceneStepReader.Read(events, new HashSet<string> { "a", "main" }, objects, 0, 10000, Substitute.For<IDbcSpellService>(), "main");
+        Assert.That(read.Single(s => s.Kind == SceneStepKind.Cast).AppearedAt, Is.EqualTo(appearedAt));
+    }
+
     [TestCase(new[] { 1000, 1000 }, new int[0], 2, Description = "both casts are at once: the script does it twice")]
     [TestCase(new[] { 2500, 2500 }, new[] { 1000 }, 2, Description = "only one of them is the end of the cast")]
     [TestCase(new[] { 2500 }, new[] { 1000 }, 1)]

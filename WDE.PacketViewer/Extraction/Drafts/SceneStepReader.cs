@@ -58,6 +58,8 @@ internal sealed class SceneStepReader
     private readonly List<SceneStep> steps = [];
     /// <summary>Who came before anybody did something.</summary>
     private readonly List<SniffEvent> early = [];
+    /// <summary>The same for those whom a spell summoned, without the main actor.</summary>
+    private readonly List<SniffEvent> earlyOfSpells = [];
     /// <summary>In the time of the sniff, null = nobody did anything yet.</summary>
     private long? start;
     private long lastTime;
@@ -111,6 +113,7 @@ internal sealed class SceneStepReader
                 reader.Add(e, actor, e is { Type: SniffEventType.AuraRemoved, Spell: { } gone } && endedAuras.Contains(new EndedAura(e.Packet, e.Guid, gone)));
         }
         reader.AddEarlySummons();
+        reader.MarkEarlySpawns();
         reader.AddStays();
         return reader.steps;
     }
@@ -202,6 +205,8 @@ internal sealed class SceneStepReader
                         step.AppearedAt = firstLine;
             }
         }
+        else if (e.Guid != mainActor && objects.GetValueOrDefault(e.Guid!)?.CreatedBySpell is > 0)
+            earlyOfSpells.Add(e);
         if (SummonerOf(e) is not { } summoner)
             return;
         if (start == null)
@@ -215,6 +220,17 @@ internal sealed class SceneStepReader
     {
         if (start is { } first)
             steps.InsertRange(0, early.Select(e => SummonOf(e, SummonerOf(e)!, e.TimeMs - first)));
+    }
+
+    /// <summary>A spell brought them just before the first step, which is mostly their own.</summary>
+    private void MarkEarlySpawns()
+    {
+        if (start is not { } first)
+            return;
+        foreach (var spawn in earlyOfSpells)
+            foreach (var step in steps)
+                if (step.Actor == spawn.Guid)
+                    step.AppearedAt ??= spawn.TimeMs - first;
     }
 
     /// <summary>Scripts have whole seconds.</summary>
