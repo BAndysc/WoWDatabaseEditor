@@ -50,6 +50,9 @@ public sealed class ExistingSceneScript
 
 public sealed class SniffSceneDraftOutput
 {
+    [Description("Read this before the score: can the drafts be used? 'answer_questions' = as they are the scene does not work or not always, no matter how high the score is, see openQuestions. " +
+                 "'ready_for_review' = nothing is known which speaks against them, the notes tell what to check")]
+    public required SceneDraftState State { get; init; }
     [Description("Why the drafts must not be applied as they are: a script plays the scene already, with the drafts it would run twice. The answer has no drafts then, see draftsAnyway. Omitted = no such script was found")]
     public string? DoNotApply { get; init; }
     [Description("The draft is not ready before these are answered: what starts it is not known, a target is not clear, or the sniff speaks against the way in which it is built. The score does not know them. Omitted = none")]
