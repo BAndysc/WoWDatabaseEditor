@@ -786,6 +786,21 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps[1].Why, Does.Contain(why));
     }
 
+    /// <summary>What a script does at a point of the way waits for the end of the fight.</summary>
+    [TestCase(20000, VerificationResult.Confirmed)]
+    [TestCase(5000, VerificationResult.Differs)]
+    public void AFightOnTheWayMakesTheNextStepLate(int pauses, VerificationResult expected)
+    {
+        ScenePosition from = new(0, 0, 0), to = new(60, 0, 0);
+        Says(0, "Go!");
+        ScriptSays(0, "Go!");
+        script.Steps.Add(Step(script, 0, SceneStepKind.Move) with { Route = [from, to], Position = to, Arrival = new TimeRange(9000, 9000) });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = 0, MovesMs = 9000 + pauses, PausesMs = pauses, Position = [60, 0, 0], Route = new SceneRoute(from, [to], 0, 7, false) });
+        ScriptSays(9000, "Here we are");
+        Says(29000, "Here we are");
+        Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
+    }
+
     /// <summary>The same walk at another time is no step which is missing.</summary>
     [TestCase(0, VerificationResult.Confirmed, 0)]
     [TestCase(15000, VerificationResult.Differs, 0)]

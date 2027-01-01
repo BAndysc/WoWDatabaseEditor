@@ -349,6 +349,7 @@ internal sealed class SceneStepReader
             Route = route, StraightWay = isOnMap && route == null && relative?.Direction != RelativeDirection.Up ? SceneRoute.WayOf(e) : null,
             OnTransport = isMove && e.Transport != null, ToPlayer = toPlayer, Goal = goal, ToHome = toHome, Relative = relative, Distance = isMove ? SceneRoute.YardsOf(e) : null, Rise = isMove ? SceneRoute.RiseOf(e) : null,
             MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
+            PausesMs = isMove ? (int)(e.PausesMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,
             TargetsSelf = targetGuid == null || targetGuid == e.Guid,

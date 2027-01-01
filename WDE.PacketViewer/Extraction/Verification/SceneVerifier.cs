@@ -268,11 +268,16 @@ public sealed partial class SceneVerifier
             problems.Add(lost);
         if (step.Kind == SceneStepKind.Summon && LeavesTooEarly(step, match) is { } early)
             problems.Add(early);
+        string? stood = null;
         var drift = last is { } previous ? DriftOf(previous, offset) : 0;
         if (!IsInTime(step, match, offset) && !IsInTime(step, match, offset + drift))
         {
             var late = match.Time - offset - drift - MiddleOf(step.Time);
-            problems.Insert(0, $"It comes {Math.Abs(late).Seconds()} {(late > 0 ? "later" : "earlier")} in the sniff");
+            var comes = $"It comes {Math.Abs(late).Seconds()} {(late > 0 ? "later" : "earlier")} in the sniff";
+            if (late > 0 && late <= PausesBefore(match) + TimeTolerance)
+                stood = $"{comes}: {match.Entry} stood on its way in between, e.g. to fight, and the script waits for it";
+            else
+                problems.Insert(0, comes);
             // the steps after it are late as well, only what is wrong with their own pauses counts for them
             var next = Enumerable.Range(index + 1, scripted.Count - index - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
             var from = OffsetOf(index);
@@ -289,8 +294,11 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"It turns to {facing:0.##} in the sniff: right only when it looks there at its spawn" };
         if (notSummoned.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"It happens only when something summons {step.Entry} (see 'missing')" };
-        return check with { Result = VerificationResult.Confirmed, Why = IsGestureOf(step, match) ? OnlyGesture : UnheardOf(step, match) };
+        return check with { Result = VerificationResult.Confirmed, Why = stood ?? (IsGestureOf(step, match) ? OnlyGesture : UnheardOf(step, match)) };
     }
+
+    /// <summary>How long the creature stood on its ways before the step: what comes at a point of the way comes so much later.</summary>
+    private long PausesBefore(SceneStep step) => seen.Where(s => s.Kind == SceneStepKind.Move && s.Entry == step.Entry && s.Number == step.Number && s.Time < step.Time).Sum(s => (long)s.PausesMs);
 
     /// <summary>The step was in time, but not exactly: the ones after it are late by the same time, which is no fault of their own.</summary>
     /// <returns>0 = it has a random time, or was not in time itself</returns>

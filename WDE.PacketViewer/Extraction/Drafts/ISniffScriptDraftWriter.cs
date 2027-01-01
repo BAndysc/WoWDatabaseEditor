@@ -331,6 +331,8 @@ public sealed class SceneStep
     public float? Rise { get; init; }
     /// <summary>How long a move takes.</summary>
     public int MovesMs { get; init; }
+    /// <summary>How long it stands on the way of a move, e.g. to fight. A part of <see cref="MovesMs"/>.</summary>
+    public int PausesMs { get; init; }
     /// <summary>Of a summon: see <see cref="SceneStepKind.Active"/>.</summary>
     public bool SummonsActive { get; set; }
     /// <summary>A move faster than a walk.</summary>
