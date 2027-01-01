@@ -247,6 +247,8 @@ public sealed class SniffExtractionContext
 
     /// <summary>How soon things came back.</summary>
     public SeenRespawns Respawns => field ??= new SeenRespawns([.. Sniffs.Select(s => s.Events)], [.. Creatures, .. GameObjects]);
+    /// <summary>Spawns which the database brings back too soon.</summary>
+    public IReadOnlyList<LateRespawn> LateRespawns => field ??= Extraction.LateRespawns.Find([.. Sniffs.Select(s => s.Events)], [.. Creatures, .. GameObjects]);
 
     /// <summary>The auras of the players which change what they see or bring a companion, by the spell.</summary>
     public IReadOnlyDictionary<uint, SeenPlayerAura> PhasingAuras => field ??= FindPhasingAuras();

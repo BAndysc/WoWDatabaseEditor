@@ -27,7 +27,7 @@ public class RespawnExtractor(ICachedDatabaseProvider database, IQueryGenerator<
     private const int VerySoon = 15;
 
     public string Kind => CandidateKind;
-    public string Description => "Respawn times which are longer in the database than in the sniff";
+    public string Description => "Respawn times which are longer in the database than in the sniff, and creatures which were not back in time";
 
     public sealed record SeenTimes(int Seconds, int Fitting, IReadOnlyList<int> SeenSeconds, int Spawns);
 
@@ -46,7 +46,40 @@ public class RespawnExtractor(ICachedDatabaseProvider database, IQueryGenerator<
             if (slower.Count > 0)
                 result.Add(CandidateOf(isGameObject, entry, map, seen, slower, slower.Count == spawns.Count));
         }
+        AddLate(context, result);
         return Task.CompletedTask;
+    }
+
+    /// <param name="AtLeastSeconds">its place was empty for so long</param>
+    /// <param name="AtMostSeconds">then it was there, null = it was never seen again</param>
+    /// <param name="DatabaseSeconds">what the database has</param>
+    /// <param name="Spawns">how many of them</param>
+    public sealed record NotBackInTime(int AtLeastSeconds, int? AtMostSeconds, string DatabaseSeconds, int Spawns);
+
+    private void AddLate(SniffExtractionContext context, List<SniffCandidate> result)
+    {
+        foreach (var late in context.LateRespawns.GroupBy(l => (l.Spawn.Entry, l.Spawn.Map)))
+        {
+            // (some of them were back in time: the others have another reason)
+            if (context.Respawns.Of(false, late.Key.Entry, late.Key.Map) is { } seen && late.Any(l => seen.Time.Min <= l.Spawn.Respawn.Max))
+                continue;
+            var longest = late.MaxBy(l => l.AtLeastSeconds);
+            int? most = late.Min(l => l.AtMostSeconds) is { } at && at > longest.AtLeastSeconds ? at : null;
+            var spawns = late.Select(l => l.Spawn.Guid).Distinct().Count();
+            result.Add(new SniffCandidate
+            {
+                Id = $"{Kind}:late:{late.Key.Entry}:{late.Key.Map}", Kind = Kind, Entry = late.Key.Entry, Confidence = spawns > 1 ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
+                Title = $"{database.GetCachedCreatureTemplate(late.Key.Entry)?.Name} ({late.Key.Entry}): does not come back after {longest.Spawn.Respawn}, at least {longest.AtLeastSeconds} s" + (spawns > 1 ? $" ({spawns} spawns)" : ""),
+                SniffGuids = [.. late.Select(l => l.Unit).Distinct().Take(SniffCandidate.MaxGuids)], Packets = [.. late.Select(l => l.Packet).Order().Take(SniffCandidate.MaxPackets)],
+                Notes =
+                [
+                    $"It was gone for at least {longest.AtLeastSeconds} s: {longest.Watcher}, which stands next to its place, was in sight until then, and it was not" +
+                    (most is { } sooner ? $". After {sooner} s one was there" : "") + ". The sniff does not tell the real time, so no SQL is written",
+                    "Another reason can be an event, a pool, or a script which brings it back"
+                ],
+                Details = new NotBackInTime(longest.AtLeastSeconds, most, longest.Spawn.Respawn.ToString(), spawns)
+            });
+        }
     }
 
     private SniffCandidate CandidateOf(bool isGameObject, uint entry, int map, SeenRespawnTime seen, List<KnownSpawn> slower, bool areAll)
