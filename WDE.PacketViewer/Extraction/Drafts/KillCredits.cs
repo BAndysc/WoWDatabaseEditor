@@ -181,9 +181,12 @@ public static class KillCredits
     {
         SniffEvent? found = null;
         for (int i = events.FirstAt(credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
-            if (SceneTrigger.IsAimedByOwnPlayer(events[i]))
+            // (what the player casts on itself then can be an answer of the same script)
+            if (SceneTrigger.IsAimedByOwnPlayer(events[i]) && (found == null || !HitsOthers(found) || HitsOthers(events[i])))
                 found = events[i];
         return found;
+
+        static bool HitsOthers(SniffEvent spell) => spell.Target is { } target && target != spell.Guid || spell.Targets?.Exists(t => t != spell.Guid) == true;
     }
 
     /// <summary>An actor which was hit is the one who answers. When the spell hits several ones, each of them gives a credit.</summary>

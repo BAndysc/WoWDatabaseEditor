@@ -103,10 +103,24 @@ public sealed class StoryBuilder(IStoryDatabase database)
         // (who is wanted by a quest is rather of that one)
         foreach (var (things, parts) in revealed)
             parts.AddRange(Take(candidates, c => c is { Scene: null, Entry: { } entry } && !IsOfOneSpawn(c) && things.ContainsKey(new StepReveals.Thing(entry, c.IsGameObject)) ? "players see it only since this step" : null));
+        foreach (var ofQuest in chapters.Values)
+            KeepWithItsStep(ofQuest);
         foreach (var quest in quests)
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
                 stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), [.. chapters[quest].Select(WithOtherSpawns)]) { Quest = quest });
+    }
+
+    /// <summary>The answer to a spell of the player belongs to the step in which it is cast, and not to the quest as a whole.</summary>
+    private static void KeepWithItsStep(List<StoryChapter> chapters)
+    {
+        if (chapters is not [{ At: null } own, ..])
+            return;
+        var left = own.Parts.Where(p => p.Candidate.Scene?.StartedBySpell == null || !chapters.Skip(1).Any(c => c.Parts.Any(other => other.Candidate == p.Candidate))).ToList();
+        if (left.Count == 0)
+            chapters.RemoveAt(0);
+        else if (left.Count < own.Parts.Count)
+            chapters[0] = own with { Parts = left };
     }
 
     private string NameOf(LootSource source) => database.Object(source.Entry, source.IsGameObject);

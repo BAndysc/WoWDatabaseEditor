@@ -54,6 +54,8 @@ public sealed class SniffCandidateDto
     public List<int>? Packets { get; init; }
     [Description("Only when several documents are compared: where to look, since the numbers in 'packets' are of any of them. Omitted = it can't be told")]
     public SniffPacketPlace? PacketIn { get; init; }
+    [Description("Input for sniff_scene_draft, which drafts the scripts of this scene")]
+    public StorySceneDto? Scene { get; init; }
     public List<string>? Notes { get; init; }
     [Description("False = only a finding or a draft, sniff_apply_candidates can't apply it")]
     public bool CanApply { get; init; }
@@ -131,7 +133,7 @@ public class SniffExtractCandidatesTool : McpTool<SniffExtractCandidatesInput, S
             {
                 Id = candidate.Id, Kind = candidate.Kind, Title = candidate.Title, Confidence = candidate.Confidence.ToString(), Entry = candidate.Entry,
                 DatabaseGuid = candidate.DatabaseGuid, SniffGuids = candidate.SniffGuids.Count > 0 ? candidate.SniffGuids.Take(input.Details || candidate.Scene != null ? SniffCandidate.MaxGuids : FewGuids).ToList() : null,
-                Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, PacketIn = place, Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
+                Packets = candidate.Packets.Count > 0 ? candidate.Packets : null, PacketIn = place, Scene = StorySceneDto.Of(candidate, documents), Notes = candidate.Notes.Count > 0 ? candidate.Notes : null,
                 CanApply = candidate.CreateQuery != null, Details = input.Details ? candidate.Details : null, Sql = sql,
                 Drafts = input.Details && candidate.Drafts.Count > 0 ? candidate.Drafts : null
             });

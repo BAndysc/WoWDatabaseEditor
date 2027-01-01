@@ -54,4 +54,30 @@ public class DummyOrdersTests
         Assert.That(string.Join(" ", steps.Skip(1).SkipLast(1).Select(s => s.Id)), Is.EqualTo(expected));
         Assert.That(notes, Has.Count.EqualTo(expected == "" ? 0 : 1));
     }
+
+    private const string Gate = "gate";
+
+    private static SniffEvent Hit(long time)
+    {
+        var hit = Cast(time, Order);
+        hit.Target = Gate;
+        return hit;
+    }
+
+    /// <summary>The invisible target of a quest item: the player casts something and gets a credit, the creature itself does nothing.</summary>
+    [TestCase(20, "56541")]
+    [TestCase(-20, "56541", Description = "the server sends it before the hit")]
+    [TestCase(400, "")]
+    public void TheScriptOfAnInvisibleTargetIsWhatThePlayerCasts(long at, string expected)
+    {
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(default).ReturnsForAnyArgs(true);
+        spells.GetSpellEffectsCount(Order).Returns(1);
+        spells.GetSpellEffectType(Order, 0).Returns(SpellEffectType.Dummy);
+        var events = new[] { Hit(0), Cast(at, Answer) }.OrderBy(e => e.TimeMs).ToList();
+        var found = DummyOrders.OfHit(Gate, 44930, events, 0, 0, spells, []);
+        Assert.That(string.Join(" ", found!.Value.Steps.Select(s => s.Id)), Is.EqualTo(expected));
+        Assert.That(found.Value.StartMs, Is.EqualTo(Start));
+        Assert.That(DummyOrders.OfHit("another", 44930, events, 0, 0, spells, []), Is.Null);
+    }
 }

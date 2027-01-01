@@ -39,7 +39,14 @@ public sealed record StoryPartDto(string Id, string Title, ExtractionConfidence 
     public StorySceneDto? Scene { get; init; }
 }
 
-public sealed record StorySceneDto(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors);
+public sealed record StorySceneDto(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors)
+{
+    /// <param name="candidate">the suggestion</param>
+    /// <param name="documents">the indexes of the compared documents</param>
+    /// <returns>null = it is no scene</returns>
+    internal static StorySceneDto? Of(SniffCandidate candidate, IReadOnlyList<int> documents) =>
+        candidate.Scene is { } scene ? new StorySceneDto(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors) : null;
+}
 
 public sealed class StoryChapterDto
 {
@@ -88,7 +95,7 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
             AsInDatabase = c.Parts.Where(IsKnown).Select(p => p.Candidate.Id).ToList() is { Count: > 0 } known ? known : null,
             Candidates = c.Parts.Where(p => !IsKnown(p)).OrderBy(p => SniffSuggestionCategory.IsOfWorld(p.Candidate.Kind)).ToList() is { Count: > 0 } parts ? [.. parts.Select(p => new StoryPartDto(p.Candidate.Id, p.Candidate.Title, p.Candidate.Confidence, p.Candidate.CreateQuery != null, p.Why.Length > 0 ? p.Why : null)
             {
-                Scene = p.Candidate.Scene is { } scene ? new StorySceneDto(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors) : null
+                Scene = StorySceneDto.Of(p.Candidate, documents)
             })] : null
         })]))])
         {

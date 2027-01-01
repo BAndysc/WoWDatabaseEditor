@@ -2,6 +2,7 @@ using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -36,4 +37,13 @@ public class ItemSpellFinderTests
 
     [Test]
     public void TwoClicksDuringOneCastAreOneUse() => Assert.That(Find(Click(1000), Click(1100), Cast(1300, Whip)).Uses, Is.EqualTo(1));
+
+    [Test]
+    public void TheSceneIsFromTheFirstAnswerToTheLast()
+    {
+        var item = ItemSpellFinder.Find([new SniffEvent { Type = SniffEventType.Spawn, Guid = Kobold, Entry = Entry, ObjectType = UniversalHighGuid.Creature }, Click(1000), Cast(1290, Whipped), Cast(1300, Whip),
+            new SniffEvent { Packet = 1310, TimeMs = 1310, Type = SniffEventType.QuestKillCredit, Id = Credit, Quest = Quest }], Player, (_, _) => false).Single();
+        var play = item.Results[0].Plays.Single();
+        Assert.That((play.Entry, play.Range.FromPacket, play.Range.ToPacket, play.Range.Actors.Single()), Is.EqualTo((Entry, 1290, 1310, Kobold)));
+    }
 }

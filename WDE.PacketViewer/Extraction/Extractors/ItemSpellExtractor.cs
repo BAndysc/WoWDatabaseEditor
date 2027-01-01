@@ -58,8 +58,14 @@ public class ItemSpellExtractor : ISniffCandidateExtractor
                 notes.Add($"The suggestion {HitSceneReader.IdOf(actor, item.Spell)} has all what {actor} does then, also the credit: begin with the draft of that scene");
             notes.Add(DraftQuestion.Of((awaiting.Count > 0 ? "Only scripts of other creatures answer it" : "Neither a script of the spell nor one of who is hit answers it")
                 + ", a script written in the code of the server isn't seen here" + (hasChoice ? ". Its script has to choose between the results: two scripts for the same hit would do both" : "")));
+            // (the player gets the same whoever is hit: the others need the same script)
+            var play = hasChoice || awaiting.Count > 0 ? null : results.SelectMany(r => r.Plays).Where(p => context.OnlyEntry is not { } wanted || p.Entry == wanted)
+                .Select(p => (ItemSpellPlay?)p).FirstOrDefault();
+            if (play is { } played && targets.Count > 1)
+                notes.Insert(0, $"The scene is of {played.Entry}: {string.Join(", ", targets.Where(t => t != played.Entry))} need a script of their own, too");
             result.Add(new SniffCandidate
             {
+                Scene = play?.Range,
                 Id = $"{CandidateKind}:{item.Spell}", Kind = Kind, Entry = targets is [var target, ..] ? target : null, Quest = quest, Notes = notes,
                 Packets = [.. results.SelectMany(r => r.Packets).Order().Take(SniffCandidate.MaxPackets)],
                 Confidence = results.Sum(r => r.Count) * 2 >= item.Uses ? ExtractionConfidence.Medium : ExtractionConfidence.Low,

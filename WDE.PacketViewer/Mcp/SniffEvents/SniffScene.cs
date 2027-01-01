@@ -134,6 +134,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         }
         // before anything else is left out: that can be the first step
         var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
+        var onlyHit = steps.Count == 0 ? DummyOrders.OfHit(actors[0], objects[actors[0]].Entry, sniff.Events, fromPacket, toPacket, spells, notes) : null;
+        if (onlyHit is { } ofHit)
+            (steps, start) = ofHit;
         if (startLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
             line.AddOthers(startLines.Lines.Select(SpokenLine.Of));
@@ -147,7 +150,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
                 notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. " +
                     "The server casts it when it is the RewardSpell of the quest, a script must not");
-        if (steps.Count > 0)
+        if (steps.Count > 0 || onlyHit != null)
         {
             KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells,
                 await KillCredits.FindShared(sniff.Events, fromPacket, toPacket, database), notes);
@@ -255,7 +258,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             .GroupBy(e => e.Guid!).Select(g => (Guid: g.Key, Steps: g.Count())).ToList();
         return acting.Count switch
         {
-            0 => null,
+            0 => sniff.ObjectsByGuid().Where(o => o.Value is { IsCreature: true } info && info.Entry == entry).Select(o => o.Key).FirstOrDefault(guid => DummyOrders.HitOn(guid, sniff.Events, fromPacket, toPacket) != null),
             1 => acting[0].Guid,
             _ => throw new McpToolException($"{acting.Count} creatures {entry} act in these packets, give their guids: " +
                                             string.Join(", ", acting.OrderByDescending(a => a.Steps).Take(MaxShown).Select(a => $"{a.Guid} ({a.Steps} steps)")))
