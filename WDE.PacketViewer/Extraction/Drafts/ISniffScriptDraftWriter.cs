@@ -331,6 +331,8 @@ public sealed class SceneStep
     public float? Rise { get; init; }
     /// <summary>How long a move takes.</summary>
     public int MovesMs { get; init; }
+    /// <summary>What comes next waits until it is there: the others of its entry start somewhere else, so their way takes another time.</summary>
+    public bool WaitsForArrival { get; set; }
     /// <summary>How long it stands on the way of a move, e.g. to fight. A part of <see cref="MovesMs"/>.</summary>
     public int PausesMs { get; init; }
     /// <summary>Of a summon: see <see cref="SceneStepKind.Active"/>.</summary>
