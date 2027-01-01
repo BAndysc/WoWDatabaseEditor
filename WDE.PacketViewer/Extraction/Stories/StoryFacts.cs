@@ -47,8 +47,10 @@ internal static class StoryFacts
             facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => database.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
         facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
+        // (the end of a fight, or a talk of others: it only happened to be then)
+        var before = scene.Step == QuestStep.Action ? [] : lines.Where(l => l.TimeMs < scene.Trigger.TimeMs - SceneBuilder.SameMomentMs).ToList();
         if (hasLines)
-            facts.AddRange(Describe(lines));
+            facts.AddRange([.. Describe(before).Select(line => $"Before it: {line}"), .. Describe([.. lines.Except(before)])]);
         if (scene.Trigger.Spell is > 0 and var spell)
             foreach (var entry in scene.Actors.Select(a => objects.GetValueOrDefault(a)).Where(o => o is { IsCreature: true }).Select(o => o!.Entry).Distinct())
                 if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)

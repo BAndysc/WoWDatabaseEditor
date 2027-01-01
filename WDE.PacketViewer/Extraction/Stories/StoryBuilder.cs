@@ -69,7 +69,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
                     var reveals = sniff.Reveals.Of(scene, scenes[sniff.Index]);
                     if (reveals.Count > 0)
                         facts.Add($"Come into sight right after it: {StoryFacts.Join(reveals.OrderBy(r => r.Key.IsGameObject).ThenByDescending(r => r.Value).Select(r => $"{database.Object(r.Key.Entry, r.Key.IsGameObject)} ×{r.Value}"))}");
-                    var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges, new StartOfChapter(scene.Trigger, starts[sniff.Index]));
+                    var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges, new StartOfChapter(scene.Step, scene.Trigger, starts[sniff.Index]));
                     if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, [.. scenes[sniff.Index].Where(s => s != scene && s.Quest == quest)], [.. scenes[sniff.Index].Where(s => s.Step == QuestStep.Action).Select(s => s.Trigger)], TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (reveals.Count > 0)
@@ -157,12 +157,17 @@ public sealed class StoryBuilder(IStoryDatabase database)
     /// <summary>It says something of a place, not of all which have the entry.</summary>
     private static bool IsOfOneSpawn(SniffCandidate candidate) => candidate.DatabaseGuid != null || candidate.Preview is SniffPreview.Spawn;
 
+    /// <param name="Step">of the quest</param>
     /// <param name="Trigger">what the player does first</param>
     /// <param name="All">the times of the triggers of all chapters</param>
-    private readonly record struct StartOfChapter(SniffEvent Trigger, IReadOnlySet<long> All)
+    private readonly record struct StartOfChapter(QuestStep Step, SniffEvent Trigger, IReadOnlySet<long> All)
     {
         /// <summary>The scene is known to begin with another chapter, even if the packets are close.</summary>
         public bool IsOfAnother(SniffSceneRange scene) => scene.StartedAtMs is { } start && start != Trigger.TimeMs && All.Contains(start);
+
+        /// <summary>A talk which was over when the player accepted the quest is no answer to that.</summary>
+        public bool IsTooLateFor(SniffSceneRange scene, IReadOnlyList<SniffEvent> events) => Step == QuestStep.Accept && events.FirstOfPacket(scene.ToPacket + 1) - 1 is >= 0 and var last
+            && events[last].TimeMs < Trigger.TimeMs - SceneBuilder.SameMomentMs;
     }
 
     /// <summary>The suggestions about those who take part in a scene.</summary>
@@ -173,7 +178,10 @@ public sealed class StoryBuilder(IStoryDatabase database)
         {
             if (c.Scene is { StartedBySpell: { } spell } && spell == start?.Trigger.Spell && c.Entry is { } hit && entries.Contains((hit, false)))
                 return "it starts with that spell";
-            if (c.Scene is { } known && start?.IsOfAnother(known) == true)
+            // where one of them walks when nothing happens hides what matters
+            if (c.Kind == RandomMovementExtractor.CandidateKind && IsOfOneSpawn(c))
+                return null;
+            if (c.Scene is { } known && (start?.IsOfAnother(known) == true || known.Sniff == sniff.Index && start?.IsTooLateFor(known, sniff.Events) == true))
                 return null;
             if (c.Scene is { } scene)
                 return scene.Sniff == sniff.Index && ranges.Any(r => scene.FromPacket <= r.To && scene.ToPacket >= r.From) && scene.Actors.Any(actors.Contains) ? "it is played then" : null;

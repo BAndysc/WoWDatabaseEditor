@@ -38,7 +38,8 @@ public class RandomMovementExtractor : ISniffCandidateExtractor
         this.formations = formations;
     }
 
-    public string Kind => "wander";
+    public const string CandidateKind = "wander";
+    public string Kind => CandidateKind;
     public string Description => "Random movement with its distance, for spawns which stand still in the database";
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)

@@ -89,6 +89,33 @@ public class StoryBuilderTests
         Assert.That(whole.Scene!.ToPacket, Is.EqualTo(isCut ? click - 1 : last));
     }
 
+    [TestCase(1000, false, Description = "it was over long before")]
+    [TestCase(9_950, true, Description = "the server sends the answer first")]
+    public void ATalkBeforeTheAcceptIsNoAnswer(int lineMs, bool isAnswer)
+    {
+        var line = Add(lineMs, SniffEventType.Chat, Driver, text: "Sign here.");
+        var accept = Add(10_000, SniffEventType.QuestAccept, Giver, Quest);
+        scenes[accept] = new RelatedScene { FromPacket = line, ToPacket = accept, Actors = [Guid(Giver), Guid(Driver)], Packets = [] };
+        var talk = new SniffCandidate { Id = "talk", Kind = "scene", Title = "talk", Confidence = ExtractionConfidence.High, Entry = Driver, Scene = new SniffSceneRange(0, line, line, [Guid(Driver)]) };
+
+        var quest = Build(talk, Suggest("gossip", Giver)).Where(s => s.Kind == StoryKind.Quest).SelectMany(s => s.Chapters).SelectMany(c => c.Parts);
+        Assert.That(quest.Any(p => p.Candidate == talk), Is.EqualTo(isAnswer));
+        var facts = Build(talk, Suggest("gossip", Giver)).Where(s => s.Kind == StoryKind.Quest).SelectMany(s => s.Chapters).SelectMany(c => c.Facts);
+        Assert.That(facts.Single(), Does.StartWith(isAnswer ? "1 line" : "Before it: 1 line"));
+    }
+
+    [Test]
+    public void WhereASpawnWandersIsNotOfTheQuest()
+    {
+        Scene(Add(1000, SniffEventType.QuestAccept, Giver, Quest), 1, Giver);
+        var wander = new SniffCandidate { Id = "wander:1", Kind = "wander", Title = "wander", Confidence = ExtractionConfidence.High, Entry = Giver, DatabaseGuid = 1, SniffGuids = { Guid(Giver) } };
+        Assert.That(Build(wander, Suggest("gossip", Giver)).Select(Describe), Is.EqualTo(new[]
+        {
+            $"Quest quest7: Accepting it from npc{Giver} [gossip {Giver}]",
+            $"Creature npc{Giver}: npc{Giver} [wander {Giver}]"
+        }));
+    }
+
     [TestCase("It is done.", true)]
     [TestCase("Go now.", false, Description = "another answer")]
     public void AWholeSceneEndsBeforeItIsPlayedAgain(string answer, bool isAgain)
