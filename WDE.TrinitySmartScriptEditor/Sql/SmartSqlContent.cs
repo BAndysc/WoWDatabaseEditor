@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services.QueryParser.Models;
 using WDE.SmartScriptEditor.Models;
+using WDE.SqlInterpreter.Changes;
 
 namespace WDE.TrinitySmartScriptEditor.Sql;
 
@@ -48,6 +48,7 @@ public sealed class SmartSqlContent
     private readonly HashSet<long> deletedScripts = [];
     private readonly HashSet<long> deletedConditions = [];
     private readonly List<(SmartSqlKey Script, int Row)> conditions = [];
+    private readonly List<IConditionLine> allConditions = [];
     private readonly HashSet<(string Table, long Entry)> aiNames = [];
     private readonly SortedSet<uint> vehiclesWithAccessories = [];
     private readonly HashSet<uint> clickable = [];
@@ -56,12 +57,25 @@ public sealed class SmartSqlContent
     public IReadOnlyDictionary<SmartSqlKey, List<ISmartScriptLine>> Scripts => scripts;
     public IReadOnlyList<SmartSqlText> Texts => texts;
     public IReadOnlyCollection<SmartSqlPath> Paths => paths.Values;
+    /// <summary>Of scripts and of anything else.</summary>
+    public IReadOnlyList<IConditionLine> Conditions => allConditions;
     /// <summary>Vehicles which get accessories, but no spell for a click: a core which finds none in its database, too, skips them.</summary>
     public IEnumerable<uint> AccessoriesWithoutClick => vehiclesWithAccessories.Where(v => !clickable.Contains(v));
     /// <summary>Values which can't be read.</summary>
     public IReadOnlyList<string> Problems => problems;
 
     public bool Deletes(SmartSqlKey key) => deletedScripts.Contains(key.EntryOrGuid);
+    /// <summary>The script after the SQL: its new rows, and the ones which stay.</summary>
+    /// <param name="key">of the script</param>
+    /// <param name="before">its rows in the database</param>
+    public List<ISmartScriptLine> ScriptAfter(SmartSqlKey key, IReadOnlyList<ISmartScriptLine> before)
+    {
+        List<ISmartScriptLine> added = scripts.GetValueOrDefault(key) ?? [];
+        List<ISmartScriptLine> all = [.. added, .. Deletes(key) ? [] : before.Where(k => !added.Exists(l => l.Id == k.Id))];
+        all.Sort((a, b) => a.Id.CompareTo(b.Id));
+        return all;
+    }
+
     public bool DeletesConditionsOf(SmartSqlKey key) => deletedConditions.Contains(key.EntryOrGuid);
 
     /// <summary>Rows of the script for which the SQL adds conditions.</summary>
@@ -119,9 +133,12 @@ public sealed class SmartSqlContent
         else if (Is(table, ConditionsTable))
         {
             foreach (var row in insert.Inserts)
-                if (Number(insert.Columns, row, "SourceTypeOrReferenceId") == SmartConstants.ConditionSourceSmartScript)
-                    conditions.Add((new SmartSqlKey((int)Number(insert.Columns, row, "SourceEntry"), (SmartScriptType)Number(insert.Columns, row, "SourceId")),
-                        (int)Number(insert.Columns, row, "SourceGroup") - SmartSqlConditionChecks.GroupOffset));
+            {
+                var condition = ConditionOf(insert.Columns, row);
+                allConditions.Add(condition);
+                if (condition.SourceType == SmartConstants.ConditionSourceSmartScript)
+                    conditions.Add((new SmartSqlKey(condition.SourceEntry, (SmartScriptType)condition.SourceId), (int)condition.SourceGroup - SmartSqlConditionChecks.GroupOffset));
+            }
         }
         else if (Array.Find(PointTables, t => Is(table, t.Name)) is { Name: not null } points)
             foreach (var row in insert.Inserts)
@@ -130,6 +147,18 @@ public sealed class SmartSqlContent
                 var last = paths.GetValueOrDefault((points.Family, path)).LastPoint;
                 paths[(points.Family, path)] = new SmartSqlPath(points.Family, points.Name, path, Math.Max(last, point));
             }
+    }
+
+    private AbstractConditionLine ConditionOf(IReadOnlyList<string> columns, IReadOnlyList<object> row)
+    {
+        int text = IndexOf(columns, "ConditionStringValue1");
+        return new AbstractConditionLine
+        {
+            SourceType = (int)Number(columns, row, "SourceTypeOrReferenceId"), SourceGroup = Number(columns, row, "SourceGroup"), SourceEntry = (int)Number(columns, row, "SourceEntry"),
+            SourceId = (int)Number(columns, row, "SourceId"), ElseGroup = (int)Number(columns, row, "ElseGroup"), ConditionType = (int)Number(columns, row, "ConditionTypeOrReference"),
+            ConditionTarget = (byte)Number(columns, row, "ConditionTarget"), ConditionValue1 = Number(columns, row, "ConditionValue1"), ConditionValue2 = Number(columns, row, "ConditionValue2"),
+            ConditionValue3 = Number(columns, row, "ConditionValue3"), ConditionStringValue1 = text < 0 ? "" : row[text] as string ?? "", NegativeCondition = (int)Number(columns, row, "NegativeCondition")
+        };
     }
 
     private long Number(IReadOnlyList<string> columns, IReadOnlyList<object> row, string column)
@@ -148,7 +177,7 @@ public sealed class SmartSqlContent
 
     private long Number(string column, object? value)
     {
-        if (!TryNumber(value, out var number))
+        if (!SqlValues.TryNumber(value, out var number))
             NotRead(column, value);
         return number;
     }
@@ -160,32 +189,10 @@ public sealed class SmartSqlContent
             problems.Add(problem);
     }
 
-    private static bool TryNumber(object? value, out long number)
-    {
-        number = value switch
-        {
-            long whole => whole,
-            ulong big => unchecked((long)big),
-            float some => (long)some,
-            string text when long.TryParse(text, CultureInfo.InvariantCulture, out var parsed) => parsed,
-            UnknownSqlThing { Raw: ['0', 'x' or 'X', .. var digits] } when long.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var parsed) => parsed,
-            _ => 0
-        };
-        return number != 0 || value is null or "" or 0L or 0UL or 0f or "0" or UnknownSqlThing { Raw: "0x0" or "0x00" };
-    }
-
-    private static float Decimal(object? value) => value switch
-    {
-        long number => number,
-        float number => number,
-        string text when float.TryParse(text, CultureInfo.InvariantCulture, out var number) => number,
-        _ => 0
-    };
-
     private void AddLine(IReadOnlyList<string> columns, IReadOnlyList<object> row)
     {
         int entry = IndexOf(columns, "entryorguid");
-        if (entry >= 0 && !TryNumber(row[entry], out _))
+        if (entry >= 0 && !SqlValues.TryNumber(row[entry], out _))
         {
             NotRead("entryorguid", row[entry]);
             return;
@@ -236,10 +243,10 @@ public sealed class SmartSqlContent
             case "target_param3": line.TargetParam3 = Number(column, value); break;
             case "target_param4": line.TargetParam4 = Number(column, value); break;
             case "target_param_string": line.TargetStringParam = value as string; break;
-            case "target_x": line.TargetX = Decimal(value); break;
-            case "target_y": line.TargetY = Decimal(value); break;
-            case "target_z": line.TargetZ = Decimal(value); break;
-            case "target_o": line.TargetO = Decimal(value); break;
+            case "target_x": line.TargetX = SqlValues.Decimal(value); break;
+            case "target_y": line.TargetY = SqlValues.Decimal(value); break;
+            case "target_z": line.TargetZ = SqlValues.Decimal(value); break;
+            case "target_o": line.TargetO = SqlValues.Decimal(value); break;
             case "comment": line.Comment = value as string ?? ""; break;
         }
     }

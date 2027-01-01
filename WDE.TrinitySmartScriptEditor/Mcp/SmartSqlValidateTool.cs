@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Managers;
+using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.Common.Utils;
 using WDE.Module.Attributes;
@@ -17,6 +18,7 @@ using WDE.SmartScriptEditor.Inspections;
 using WDE.SmartScriptEditor.Inspections.Database;
 using WDE.SmartScriptEditor.Models;
 using WDE.SqlInterpreter;
+using WDE.SqlInterpreter.Changes;
 using WDE.TrinitySmartScriptEditor.Sql;
 
 namespace WDE.TrinitySmartScriptEditor.Mcp;
@@ -27,21 +29,12 @@ public sealed class SmartSqlValidateInput
     public required string Sql { get; init; }
 }
 
-public sealed class SmartSqlProblem
-{
-    [Description("Critical, Error, Warning or Info")]
-    public required string Severity { get; init; }
-    public required string Message { get; init; }
-    [Description("The event or action it is about, as the editor shows it")]
-    public string? At { get; init; }
-}
-
 public sealed class SmartSqlScript
 {
     public required int EntryOrGuid { get; init; }
     public required string ScriptType { get; init; }
     public required int Rows { get; init; }
-    public required List<SmartSqlProblem> Problems { get; init; }
+    public required List<SqlProblem> Problems { get; init; }
 }
 
 public sealed class SmartSqlValidateOutput
@@ -51,7 +44,7 @@ public sealed class SmartSqlValidateOutput
     [Description("Only those with problems")]
     public required List<SmartSqlScript> Scripts { get; init; }
     [Description("Of the other tables and the SQL as a whole")]
-    public required List<SmartSqlProblem> Problems { get; init; }
+    public required List<SqlProblem> Problems { get; init; }
     [Description("Beginnings of the statements which were not read and so not checked")]
     public List<string>? NotUnderstood { get; init; }
 }
@@ -68,28 +61,31 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
     Lazy<ISmartScriptImporter> importer,
     Lazy<ISmartScriptInspectorService> inspectorService,
     Lazy<ISmartScriptDatabaseInspector> databaseInspector,
+    Lazy<IDbcSpellService> spells,
     ICurrentCoreVersion currentCoreVersion) : McpTool<SmartSqlValidateInput, SmartSqlValidateOutput>
 {
     private const string SmartAi = "SmartAI", CreatureTemplates = "creature_template";
-    private const int MaxStatementLength = 120;
 
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
 
     public override string Name => "smart_sql_validate";
-    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells tables and columns which the database doesn't have, rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, vehicle accessories which the core skips, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
+    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells tables and columns which the database doesn't have, rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, vehicle accessories which the core skips, targets of spells which the SQL takes away from others, timers of a summoned creature which are longer than it stays, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now or ask for a type of object which the core does not know, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
 
     protected override async Task<SmartSqlValidateOutput> Execute(SmartSqlValidateInput input, CancellationToken token)
     {
-        var queries = evaluator.Value.Extract(input.Sql, out var notUnderstood).ToList();
-        var content = SmartSqlContent.Read(queries);
+        var sql = SqlChanges.Read(evaluator.Value, input.Sql);
+        var content = SmartSqlContent.Read(sql.Queries);
         var problems = content.Problems.Select(p => Of(DiagnosticSeverity.Warning, p)).ToList();
         if (executor.Value.IsConnected)
         {
-            problems.AddRange(SmartSqlColumnChecks.ProblemsOf(queries, await ColumnsOf(SmartSqlColumnChecks.TablesOf(queries))).Select(p => Of(DiagnosticSeverity.Critical, p)));
+            problems.AddRange((await SqlColumnChecks.ProblemsOf(sql.Queries, executor.Value)).Select(p => Of(DiagnosticSeverity.Critical, p)));
+            problems.AddRange((await SpellTargetChecks.ProblemsOfTrinity(sql, executor.Value)).Select(p => Of(DiagnosticSeverity.Warning, p)));
+            problems.AddRange((await SmartSqlObjectTypeChecks.ProblemsOfEntries(content.Conditions, database.Value)).Select(p => Of(DiagnosticSeverity.Error, p)));
             problems.AddRange(await ProblemsOfAccessories(content));
         }
         problems.AddRange(ProblemsOfTexts(content));
         problems.AddRange(ProblemsOfPaths(content));
+        problems.AddRange(SmartSqlObjectTypeChecks.ProblemsOf(content.Conditions).Select(p => Of(DiagnosticSeverity.Error, p)));
 
         var checks = new SmartSqlListChecks(smartDataManager.Value);
         var calls = SmartSqlListChecks.CallsOf(content.Scripts).ToList();
@@ -101,17 +97,17 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
             token.ThrowIfCancellationRequested();
             IReadOnlyList<ISmartScriptLine> before = database.Value.IsConnected ? await scriptDatabase.Value.GetScriptFor(0, key.EntryOrGuid, key.Type) : [];
             IReadOnlyList<ISmartScriptLine> kept = content.Deletes(key) ? [] : before;
-            List<ISmartScriptLine> all = [.. lines, .. kept.Where(k => !lines.Exists(l => l.Id == k.Id))];
-            all.Sort((a, b) => a.Id.CompareTo(b.Id));
-            List<SmartSqlProblem> found =
+            var all = content.ScriptAfter(key, before);
+            List<SqlProblem> found =
             [
                 .. SmartSqlRowChecks.ProblemsOf(all, smartDataManager.Value).Select(p => Of(DiagnosticSeverity.Error, p)),
                 .. calls.Where(c => c.Script == key).Select(checks.ProblemOf).OfType<string>().Select(p => Of(DiagnosticSeverity.Warning, p)),
                 .. await ProblemsInDatabase(key, content),
+                .. await ProblemsOfSummon(key, all, content, sql),
                 .. await Inspect(key, all, content, newPaths)
             ];
             // (a DELETE which is not understood can be for some of the rows)
-            bool isUnsure = notUnderstood.Any(s => s.Contains(key.EntryOrGuid.ToString()));
+            bool isUnsure = sql.IsUnsureAbout(key.EntryOrGuid);
             found.AddRange(SmartSqlConditionChecks.ProblemsOf(content.RowsWithConditions(key), content.DeletesConditionsOf(key) || isUnsure ? [] : await RowsWithConditions(key), before, all)
                 .Select(p => Of(DiagnosticSeverity.Warning, p)));
             if (!isUnsure && kept.Where(k => lines.Exists(l => l.Id == k.Id)).Select(k => k.Id).ToList() is { Count: > 0 } twice)
@@ -129,25 +125,15 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
             Checked = content.Scripts.Count,
             Scripts = scripts,
             Problems = problems,
-            NotUnderstood = notUnderstood.Count == 0 ? null : [.. notUnderstood.Select(s => s.Length > MaxStatementLength ? s[..MaxStatementLength] + "..." : s)]
+            NotUnderstood = sql.NotUnderstood is { Count: > 0 } notUnderstood ? [.. notUnderstood] : null
         };
-    }
-
-    /// <summary>Without the tables which the database doesn't have.</summary>
-    private async Task<IReadOnlyDictionary<string, IReadOnlySet<string>>> ColumnsOf(IEnumerable<string> tables)
-    {
-        var existing = (await executor.Value.GetTables()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var columns = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var table in tables.Where(existing.Contains))
-            columns[table] = (await executor.Value.GetTableColumns(table)).Select(c => c.ColumnName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return columns;
     }
 
     private WaypointTables PathTable => currentCoreVersion.Current.SmartScriptFeatures.PathTable;
 
-    private static SmartSqlProblem Of(DiagnosticSeverity severity, string message, string? at = null) => new() { Severity = severity.ToString(), Message = message, At = at };
+    private static SqlProblem Of(DiagnosticSeverity severity, string message, string? at = null) => SqlProblem.Of(severity, message, at);
 
-    private async Task<IEnumerable<SmartSqlProblem>> Inspect(SmartSqlKey key, IReadOnlyList<ISmartScriptLine> lines, SmartSqlContent content, IReadOnlyDictionary<uint, uint> newPaths)
+    private async Task<IEnumerable<SqlProblem>> Inspect(SmartSqlKey key, IReadOnlyList<ISmartScriptLine> lines, SmartSqlContent content, IReadOnlyDictionary<uint, uint> newPaths)
     {
         var item = new SmartScriptSolutionItem(key.EntryOrGuid, key.Type);
         var script = new SmartScript(item, smartFactory.Value, smartDataManager.Value, McpEmptyMessageBoxService.Instance, editorFeatures.Value, importer.Value);
@@ -166,16 +152,16 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
             .. await SmartScriptTextCheck.MissingTextGroups(script, content.Texts),
             .. (await databaseInspector.Value.Inspect(script, newPaths)).Select(McpProblem.Of)
         ];
-        return found.Select(p => new SmartSqlProblem { Severity = p.Severity, Message = p.Message, At = readable.GetValueOrDefault(p.Line) });
+        return found.Select(p => new SqlProblem { Severity = p.Severity, Message = p.Message, At = readable.GetValueOrDefault(p.Line) });
     }
 
     private async Task<IEnumerable<int>> RowsWithConditions(SmartSqlKey key) => database.Value.IsConnected
         ? (await scriptDatabase.Value.GetConditionsForScript(0, key.EntryOrGuid, key.Type)).Select(c => (int)c.SourceGroup - SmartSqlConditionChecks.GroupOffset)
         : [];
 
-    private async Task<IReadOnlyList<SmartSqlProblem>> ProblemsInDatabase(SmartSqlKey key, SmartSqlContent content)
+    private async Task<IReadOnlyList<SqlProblem>> ProblemsInDatabase(SmartSqlKey key, SmartSqlContent content)
     {
-        var problems = new List<SmartSqlProblem>();
+        var problems = new List<SqlProblem>();
         if (!database.Value.IsConnected)
             return problems;
         if (key is { Type: SmartScriptType.Creature, EntryOrGuid: > 0 and var entry } && !content.SetsAiName(CreatureTemplates, (uint)entry) &&
@@ -184,22 +170,34 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
         return problems;
     }
 
-    private static IEnumerable<SmartSqlProblem> ProblemsOfTexts(SmartSqlContent content) => content.Texts
+    /// <summary>Timers and lists of a creature which goes away before they end.</summary>
+    private async Task<IEnumerable<SqlProblem>> ProblemsOfSummon(SmartSqlKey key, IReadOnlyList<ISmartScriptLine> lines, SmartSqlContent content, SqlChanges sql)
+    {
+        if (key is not { Type: SmartScriptType.Creature, EntryOrGuid: > 0 and var entry } || !database.Value.IsConnected)
+            return [];
+        var times = SmartSqlSummonChecks.TimesOf(lines, content.Scripts).ToList();
+        if (times.Count == 0 || (await database.Value.GetCreaturesByEntryAsync((uint)entry)).Count > 0 || sql.RowsOf("creature").Any(row => row.Number("id") == entry) ||
+            SummonTime.Find(spells.Value, (uint)entry) is not { } summoned)
+            return [];
+        return times.Select(t => summoned.ProblemOf((uint)entry, t.MinMs, t.MaxMs, actsAtItsEnd: true) is { } problem ? Of(DiagnosticSeverity.Warning, problem, $"row {t.Row}") : null).OfType<SqlProblem>();
+    }
+
+    private static IEnumerable<SqlProblem> ProblemsOfTexts(SmartSqlContent content) => content.Texts
         .Where(t => !Enum.IsDefined((CreatureTextType)t.Type))
         .GroupBy(t => t.Type)
         .Select(g => Of(DiagnosticSeverity.Error, $"The type {g.Key} of creature_text does not exist. Texts with it: {g.Count()} (creatures {string.Join(", ", g.Select(t => t.Entry).Distinct())}). " +
             $"Types: {string.Join(", ", Enum.GetValues<CreatureTextType>().Select(type => $"{(int)type} {type}"))}"));
 
-    private async Task<IReadOnlyList<SmartSqlProblem>> ProblemsOfAccessories(SmartSqlContent content)
+    private async Task<IReadOnlyList<SqlProblem>> ProblemsOfAccessories(SmartSqlContent content)
     {
-        List<SmartSqlProblem> problems = [];
+        List<SqlProblem> problems = [];
         foreach (var vehicle in content.AccessoriesWithoutClick)
             if (!(await executor.Value.ExecuteSelectSql($"SELECT 1 FROM `npc_spellclick_spells` WHERE `npc_entry` = {vehicle} LIMIT 1")).Any())
                 problems.Add(Of(DiagnosticSeverity.Error, $"The vehicle {vehicle} has no row in npc_spellclick_spells: the core skips its rows of vehicle_template_accessory, and nobody sits on it"));
         return problems;
     }
 
-    private IEnumerable<SmartSqlProblem> ProblemsOfPaths(SmartSqlContent content)
+    private IEnumerable<SqlProblem> ProblemsOfPaths(SmartSqlContent content)
     {
         var started = content.Scripts.Values.SelectMany(lines => lines).Where(l => l.ActionType == SmartConstants.ActionStartWaypointsPath).Select(l => (uint)l.ActionParam2).ToHashSet();
         return content.Paths.Where(p => p.Table != PathTable && started.Contains(p.Path) && !content.Paths.Any(other => other.Table == PathTable && other.Path == p.Path))

@@ -7,6 +7,7 @@ using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.SmartScriptEditor.Data;
 using WDE.SqlInterpreter;
+using WDE.SqlInterpreter.Changes;
 using WDE.TrinitySmartScriptEditor.Sql;
 
 namespace WDE.SmartScriptEditor.Test.Sql;
@@ -53,6 +54,22 @@ public class SmartSqlChecksTests
         Assert.That(content.AccessoriesWithoutClick, Is.EqualTo(new uint[] { 1 }));
     }
 
+    [TestCase(31, 3, true)]
+    [TestCase(31, 4, true)]
+    [TestCase(31, 6, false)]
+    [TestCase(51, 6, true)]
+    [TestCase(51, 4, false)]
+    [TestCase(32, 16, true)]
+    [TestCase(32, 64, false)]
+    [TestCase(52, 64, true)]
+    [TestCase(52, 0, false)]
+    [TestCase(47, 6, true)]
+    public void ConditionsTakeOnlySomeTypesOfObjects(int type, int value, bool isRight)
+    {
+        var content = Read($"INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `ConditionTypeOrReference`, `ConditionValue1`) VALUES (22, 1, 42030, {type}, {value});");
+        Assert.That(SmartSqlObjectTypeChecks.ProblemsOf(content.Conditions).Count(), Is.EqualTo(isRight ? 0 : 1));
+    }
+
     [Test]
     public void TablesAndColumnsOfAnotherCoreAreTold()
     {
@@ -63,7 +80,7 @@ public class SmartSqlChecksTests
             ["creature"] = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "guid", "id" }
         };
 
-        var problems = SmartSqlColumnChecks.ProblemsOf([.. new BaseQueryEvaluator("world", null, DataDatabaseType.World).Extract(sql)], columns).ToList();
+        var problems = SqlColumnChecks.ProblemsOf([.. new BaseQueryEvaluator("world", null, DataDatabaseType.World).Extract(sql)], columns).ToList();
 
         Assert.That(problems, Has.Count.EqualTo(3));
         Assert.That(problems, Has.One.Contains("no table waypoint_path"));
