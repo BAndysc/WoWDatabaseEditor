@@ -60,8 +60,8 @@ public sealed record ScriptedStep
     public EquipmentItems? Equipment { get; init; }
     /// <summary>One of them is said.</summary>
     public IReadOnlyList<string> Texts { get; init; } = [];
-    /// <summary>The server plays an emote with the line. null = the script does not tell it.</summary>
-    public bool? HasLineEmote { get; init; }
+    /// <summary>The server plays one of them with the line, empty = none. null = the script does not tell it.</summary>
+    public IReadOnlyList<uint>? LineEmotes { get; init; }
     /// <summary>How the line is said, null = the script does not tell it.</summary>
     public CreatureTextType? LineType { get; init; }
     public ScenePosition? Position { get; init; }

@@ -375,7 +375,7 @@ public partial class SmartScriptSceneReader
             }
             if (actor.Entry == 0)
                 return;
-            if (action.Id == SmartActionType.Talk && (await library.TextsOf(actor.Entry, action.Params[0])).Count == 0)
+            if (action.Id == SmartActionType.Talk && (await library.LinesOf(actor.Entry, action.Params[0])).Count == 0)
             {
                 scene.Failures.Add(new ScriptedFailure(place, time, $"{actor.Entry}: Talk group {action.Params[0]}", "The group is not in creature_text: nothing is said"));
                 return;

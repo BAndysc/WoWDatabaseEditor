@@ -42,7 +42,7 @@ public partial class SmartScriptSceneReader
         public IEnumerable<uint> SummonedBy(uint spell) => spells?.SummonedBy(spell).Distinct() ?? [];
 
         private readonly Dictionary<SmartScriptReference, LoadedScript> scripts = new();
-        private readonly Dictionary<uint, ILookup<long, string>> texts = new();
+        private readonly Dictionary<uint, ILookup<long, SmartLine>> lines = new();
 
         public async Task<LoadedScript> EventsOf(SmartScriptReference script)
         {
@@ -83,10 +83,10 @@ public partial class SmartScriptSceneReader
         public int? LifeOf(uint entry) => seen?.LifeOf(entry);
         public Task<ICreatureTemplate?> TemplateOf(uint entry) => reader.database.GetCreatureTemplate(entry);
 
-        public async Task<IReadOnlyList<string>> TextsOf(uint entry, long group)
+        public async Task<IReadOnlyList<SmartLine>> LinesOf(uint entry, long group)
         {
-            if (!texts.TryGetValue(entry, out var groups))
-                groups = texts[entry] = await SmartTexts.Of(reader.database, entry, drafts);
+            if (!lines.TryGetValue(entry, out var groups))
+                groups = lines[entry] = await SmartTexts.LinesOf(reader.database, entry, drafts);
             return groups[group].ToList();
         }
     }

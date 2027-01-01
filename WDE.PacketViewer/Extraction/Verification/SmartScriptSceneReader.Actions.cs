@@ -29,7 +29,12 @@ public partial class SmartScriptSceneReader
             switch (action.Id)
             {
                 case SmartActionType.Talk:
-                    return step with { Kind = SceneStepKind.Talk, Texts = await library.TextsOf(actor.Entry, action.Params[0]) };
+                    var lines = await library.LinesOf(actor.Entry, action.Params[0]);
+                    return step with
+                    {
+                        Kind = SceneStepKind.Talk, Texts = [.. lines.Select(l => l.Text)], LineEmotes = lines.Count == 0 ? null : [.. lines.Select(l => l.Emote).Where(e => e != 0).Distinct()],
+                        LineType = lines.Select(l => l.Type).Distinct().ToList() is [{ } type] ? type : null
+                    };
                 case SmartActionType.Emote:
                     return step with { Kind = SceneStepKind.Emote, Ids = [id] };
                 case SmartActionType.RandomEmote:

@@ -116,7 +116,7 @@ public sealed partial class SceneVerifier
     private bool SaysLine()
     {
         for (int i = 0; i < scripted.Count; ++i)
-            if (matches[i] != -1 && scripted[i].Kind == SceneStepKind.Talk)
+            if (matches[i] != -1 && scripted[i].Kind == SceneStepKind.Talk && seen[matches[i]].Kind == SceneStepKind.Talk)
                 return true;
         return false;
     }
@@ -289,7 +289,7 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"It turns to {facing:0.##} in the sniff: right only when it looks there at its spawn" };
         if (notSummoned.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"It happens only when something summons {step.Entry} (see 'missing')" };
-        return check with { Result = VerificationResult.Confirmed, Why = UnheardOf(step, match) };
+        return check with { Result = VerificationResult.Confirmed, Why = IsGestureOf(step, match) ? OnlyGesture : UnheardOf(step, match) };
     }
 
     /// <summary>The step was in time, but not exactly: the ones after it are late by the same time, which is no fault of their own.</summary>

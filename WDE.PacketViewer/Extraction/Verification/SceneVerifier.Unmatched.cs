@@ -101,7 +101,7 @@ public sealed partial class SceneVerifier
         if (TwinOf(step, offset) is var (twin, once))
             return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet),
                 Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };
-        if (step.Kind == SceneStepKind.Talk && step.LineType is not (CreatureTextType.Yell or CreatureTextType.BossEmote or CreatureTextType.BossWhisper) && places?.IsOutOfEarshot(step.Entry, MiddleOf(step.Time) + offset) == true)
+        if (step.Kind == SceneStepKind.Talk && step.LineType is not (CreatureTextType.Yell or CreatureTextType.BossEmote or CreatureTextType.BossWhisper) && places?.IsOutOfEarshot(step.Entry, MiddleOf(step.Time) + offset, ActorPlaces.SurelyHeardYards) == true)
             return check with { Result = VerificationResult.CantTell, Why = "The player who recorded the sniff was too far away to hear it" };
         return check with { Result = VerificationResult.NotSeen, Why = "It did not happen in the sniff, or it was something else (see 'missing')" };
     }
@@ -238,10 +238,10 @@ public sealed partial class SceneVerifier
                     DoneBy = doneByTwins.TryGetValue(i, out var ofTwin) ? ofTwin : seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i]) || EndsOnWay(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         for (int i = 0; i < scripted.Count; ++i)
-            if (scripted[i].HasLineEmote == false && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))
+            if (scripted[i].LineEmotes is { Count: 0 } && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))
                 missing.Add(new MissingSceneStep
                 {
-                    What = $"{line.Entry}: Emote {line.Id} with the line '{Shorten(line.Text ?? "")}', its broadcast_text has none", SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null
+                    What = $"{line.Entry}: Emote {line.Id} with the line '{Shorten(line.Text ?? "")}', its text in the database has none", SeenAt = line.Time, Packet = line.Packet != 0 ? line.Packet : null
                 });
         // a pulse is one thing which the script lacks
         return missing.GroupBy(m => (m.What, m.DoneBy))

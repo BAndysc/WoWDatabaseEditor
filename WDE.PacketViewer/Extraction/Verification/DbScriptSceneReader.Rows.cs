@@ -204,7 +204,7 @@ public partial class DbScriptSceneReader
                     var texts = await reader.TextsOf(row, scene);
                     var line = await reader.OnlyTextOf(row);
                     return texts.Count == 0 ? null : step with { Kind = SceneStepKind.Talk, Texts = texts,
-                        HasLineEmote = line == null ? null : line.EmoteId1 != 0, LineType = line == null ? null : ((MangosChatType)line.ChatTypeId).InPackets };
+                        LineEmotes = line == null ? null : line.EmoteId1 != 0 ? [line.EmoteId1] : [], LineType = line == null ? null : ((MangosChatType)line.ChatTypeId).InPackets };
                 case DbScriptCommand.Emote:
                     return step with { Kind = SceneStepKind.Emote, Ids = OneOf(DbScriptParameters.Emote, DbScriptParameters.RandomEmote) };
                 case DbScriptCommand.Move when row.Variant == null && Position() == default:

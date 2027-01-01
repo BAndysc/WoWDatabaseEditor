@@ -71,10 +71,15 @@ public sealed class ActorPlaces
     /// <summary>In yards, for everything but a yell.</summary>
     private const float HeardYards = 40;
     private const float YellYards = 100;
+    /// <summary>In yards: farther away the player hears only some of the lines.</summary>
+    public const float SurelyHeardYards = 25;
     /// <summary>Of the player who records the sniff, null = nobody told it.</summary>
     public PlayerTrack? Player { get; init; }
     /// <summary>The player is too far away from all of the entry to hear what they say without a yell. false = they hear it, or nobody knows.</summary>
-    public bool IsOutOfEarshot(uint entry, long time)
+    /// <param name="entry">who speaks</param>
+    /// <param name="time">in the scene</param>
+    /// <param name="yards">how far it is heard</param>
+    public bool IsOutOfEarshot(uint entry, long time, float yards = HeardYards)
     {
         if (Player?.PlaceAt(start + time) is not { } ear)
             return false;
@@ -82,7 +87,7 @@ public sealed class ActorPlaces
         foreach (var actor in actors)
             if (actor.Entry == entry && PlaceOf(actor, time) is { } mouth)
             {
-                if (mouth.DistanceTo(ear) <= HeardYards)
+                if (mouth.DistanceTo(ear) <= yards)
                     return false;
                 isFar = true;
             }

@@ -56,7 +56,7 @@ public sealed partial class SceneVerifier
         {
             foreach (var script in scripted)
                 if (!onlyDistinctive || IsDistinctive(script.Kind))
-                    offsets.AddRange(seen.Where(s => IsSame(script, s)).Select(s => s.Time - MiddleOf(script.Time)));
+                    offsets.AddRange(seen.Where(s => IsSame(script, s) || !onlyDistinctive && IsGestureOf(script, s)).Select(s => s.Time - MiddleOf(script.Time)));
             if (offsets.Count > 0)
                 break;
         }
@@ -77,11 +77,34 @@ public sealed partial class SceneVerifier
         // the rest goes with the closest step which is known already: the times before it can be wrong
         var anchors = Enumerable.Range(0, scripted.Count).Where(i => matches[i] != -1).Select(i =>
             (at: MiddleOf(scripted[i].Time), offset: seen[matches[i]].Time - MiddleOf(scripted[i].Time))).ToList();
-        MatchThose(kind => !IsDistinctive(kind), step => anchors.Count == 0 ? start : anchors.MinBy(a => Math.Abs(a.at - MiddleOf(step.Time))).offset);
+        MatchThose(kind => !IsDistinctive(kind), OffsetOfClosest);
+        MatchGestures(OffsetOfClosest);
         for (int i = 0; i < scripted.Count; ++i)
             if (scripted[i].IsOfAll && matches[i] != -1)
                 TakeSame(scripted[i], seen[matches[i]]);
         owner = FindOwner();
+
+        long OffsetOfClosest(ScriptedStep step) => anchors.Count == 0 ? start : anchors.MinBy(a => Math.Abs(a.at - MiddleOf(step.Time))).offset;
+    }
+
+    private const string OnlyGesture = "The player was too far away to hear it, but the emote of the line was seen";
+
+    /// <summary>The server plays the emote of a line also for those who are too far away to hear it.</summary>
+    private static bool IsGestureOf(ScriptedStep line, SceneStep step) =>
+        line is { Kind: SceneStepKind.Talk, LineEmotes: { } emotes } && step.Kind == SceneStepKind.Emote && step.Entry == line.Entry && emotes.Contains(step.Id);
+
+    /// <param name="offsetOf">when the script of the step starts</param>
+    private void MatchGestures(Func<ScriptedStep, long> offsetOf)
+    {
+        for (int i = 0; i < scripted.Count; ++i)
+        {
+            var (line, offset) = (scripted[i], offsetOf(scripted[i]));
+            if (matches[i] != -1 || places?.IsOutOfEarshot(line.Entry, MiddleOf(line.Time) + offset, ActorPlaces.SurelyHeardYards) != true)
+                continue;
+            for (int j = 0; j < seen.Count && matches[i] == -1; ++j)
+                if (!isTaken[j] && IsGestureOf(line, seen[j]) && IsInTime(line, seen[j], offset))
+                    (matches[i], isTaken[j]) = (j, true);
+        }
     }
 
     private string? FindOwner()

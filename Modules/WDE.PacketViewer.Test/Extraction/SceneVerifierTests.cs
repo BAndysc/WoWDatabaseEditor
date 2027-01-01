@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
+using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -56,6 +57,38 @@ public class SceneVerifierTests
     private void ScriptSays(int time, params string[] texts) => script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = texts });
     private void ScriptEmotes(int time, uint emote) => script.Steps.Add(Step(script, time, SceneStepKind.Emote) with { Ids = [emote] });
     private void ScriptMoves(int time, float x, bool? runs = null) => script.Steps.Add(Step(script, time, SceneStepKind.Move) with { Position = new ScenePosition(x, 0, 0), Runs = runs });
+
+    /// <summary>The server plays the emote of a line, and only who is close hears the line.</summary>
+    [TestCase(15, 25u, VerificationResult.NotSeen, 1, Description = "it would have been heard")]
+    [TestCase(30, 25u, VerificationResult.Confirmed, 0)]
+    [TestCase(60, 25u, VerificationResult.Confirmed, 0)]
+    [TestCase(60, 6u, VerificationResult.CantTell, 1, Description = "the emote of another line")]
+    public void TheEmoteOfALineIsSeenFartherAwayThanTheLineIsHeard(float yards, uint emoteOfLine, VerificationResult expected, int missing)
+    {
+        Emotes(0, 1);
+        Emotes(4000, 25);
+        ScriptEmotes(0, 1);
+        script.Steps.Add(Step(script, 4000, SceneStepKind.Talk) with { Texts = ["Embrace it."], LineEmotes = [emoteOfLine] });
+        var player = new PlayerTrack();
+        player.Add(0, new ScenePosition(yards, 0, 0));
+        var places = new ActorPlaces([new SniffEvent { Guid = "speaker", TimeMs = 0, Type = SniffEventType.InRange, Position = [0, 0, 0] }], ["speaker"],
+            new Dictionary<string, SniffObjectInfo> { ["speaker"] = new() { Guid = "speaker", Entry = Actor } }, 0) { Player = player };
+
+        var result = SceneVerifier.Verify(script, [], seen, [Actor], spells, places);
+
+        Assert.That((result.Steps[1].Result, result.Missing.Count), Is.EqualTo((expected, missing)));
+        Assert.That(result.SaysLine, Is.False);
+    }
+
+    [TestCase(new uint[0], 1)]
+    [TestCase(new[] { 5u }, 0, Description = "another one is a difference of the text, not of the script")]
+    [TestCase(null, 0)]
+    public void ALineWithoutItsEmoteIsMissing(uint[]? emotes, int missing)
+    {
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Time = 0, Text = "Halt!", Id = 25 });
+        script.Steps.Add(Step(script, 0, SceneStepKind.Talk) with { Texts = ["Halt!"], LineEmotes = emotes });
+        Assert.That(Verify().Missing, Has.Count.EqualTo(missing));
+    }
 
     private SceneVerification Verify(params ScriptedScene[] others) => SceneVerifier.Verify(script, others, seen, [Actor], spells);
 
