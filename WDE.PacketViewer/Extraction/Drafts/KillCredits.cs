@@ -25,7 +25,16 @@ public static class KillCredits
     /// <param name="Guid">null = not known</param>
     /// <param name="IsActor">of the scene</param>
     /// <param name="IsHit">the spell of the player hit it right before the credit</param>
-    private readonly record struct CreditGiver(uint? Entry, string? Guid, bool IsActor, bool IsHit);
+    private readonly record struct CreditGiver(uint? Entry, string? Guid, bool IsActor, bool IsHit)
+    {
+        /// <summary>It has just arrived where it goes to.</summary>
+        public bool IsAtEndOfWay { get; init; }
+    }
+
+    /// <summary>So long a way is the task of the player, e.g. to escort somebody.</summary>
+    private const int LongWayMs = 5000;
+    /// <summary>The server notices that somebody arrived with its next update.</summary>
+    private const int AfterArrivalMs = 600;
 
     /// <summary>The death of the creature counts as one of another entry.</summary>
     public readonly record struct SharedKill(uint Entry, uint Credit);
@@ -90,13 +99,17 @@ public static class KillCredits
             if (steps.Where(s => s.Actor != null && time - s.Time is >= -CauseAfterMs and <= CauseBeforeMs).OrderByDescending(s => s.Entry == credit)
                 .ThenBy(s => Math.Abs(time - s.Time)).FirstOrDefault() is not { } next)
             {
-                found.Add((e, default));
+                // (an escort: nobody does anything, but somebody has just come to the end of its way)
+                var came = steps.Where(s => s is { Actor: not null, MovesMs: >= LongWayMs } && time - (s.Time + s.MovesMs) is >= -SceneBuilder.SameMomentMs and <= AfterArrivalMs).MaxBy(s => s.Time + s.MovesMs);
+                found.Add((e, came == null ? default : new CreditGiver(came.Entry, null, true, false) { IsAtEndOfWay = true }));
+                if (came != null)
+                    Insert(e, credit, time, came.Entry, came.Actor!, came.AppearedAt);
                 continue;
             }
             found.Add((e, new CreditGiver(next.Entry, null, true, false)));
             Insert(e, credit, Math.Abs(time - next.Time) < SceneBuilder.SameMomentMs ? next.Time : time, next.Entry, next.Actor!, next.AppearedAt);
         }
-        foreach (var same in found.GroupBy(f => (f.Credit.Id, f.Credit.Quest, f.Giver.Entry, f.Giver.IsActor, f.Giver.IsHit)))
+        foreach (var same in found.GroupBy(f => (f.Credit.Id, f.Credit.Quest, f.Giver.Entry, f.Giver.IsActor, f.Giver.IsHit, f.Giver.IsAtEndOfWay)))
         {
             var (first, count) = (same.First().Credit, same.Count());
             var packets = same.ToList().First(MaxShownPackets, f => f.Credit.Packet.ToString());
@@ -109,6 +122,7 @@ public static class KillCredits
                               $"the player hit {other} right before it, which is no actor of this scene " +
                               $"({string.Join(", ", same.Select(f => f.Giver.Guid).Distinct().Take(MaxShownPackets))}): it is of its script, and not in the draft",
                           { Entry: { } hit, IsHit: true } => $"the draft gives it with the script of {hit}, which the player hit right before it",
+                          { Entry: { } walker, IsAtEndOfWay: true } => $"{walker} arrives at the end of its way right before it, the draft gives it there",
                           { Entry: { } giver } => $"the draft gives it with the script of {giver}",
                           _ when FindTalk(first, events) is { } talk => $"the player begins to talk to {talk.Entry} right before it (packet {talk.Packet}). A quest whose objective is to talk needs nothing more, " +
                                                                         $"for another one the event 'gossip hello' of {talk.Entry} has to give the credit. It is not in the draft",

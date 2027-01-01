@@ -54,6 +54,19 @@ public class KillCreditsTests
         Assert.That(Add(events).Exists(s => s.Kind == SceneStepKind.KillCredit), Is.EqualTo(isOfScript));
     }
 
+    /// <summary>An escort: the credit comes when the wagon is there.</summary>
+    [TestCase(47000, 47260, true)]
+    [TestCase(47000, 49000, false, Description = "long after the arrival")]
+    [TestCase(1000, 1260, false, Description = "a few steps")]
+    public void WhoArrivesGivesTheCredit(int movesMs, int creditAt, bool isGiver)
+    {
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Move, Entry = Speaker, Actor = ActorOf(Speaker), Time = 0, MovesMs = movesMs, Position = [1, 2, 3] }];
+        // (more than a moment after the begin of the short one)
+        KillCredits.Add(steps, Start - (movesMs < 5000 ? 1000 : 0), [ActorOf(Speaker)], objects, [Credit(creditAt)], 1, 20, spells, shared, notes);
+        Assert.That(steps.Exists(s => s.Kind == SceneStepKind.KillCredit && s.Entry == Speaker), Is.EqualTo(isGiver));
+        Assert.That(notes[0], isGiver ? Does.Contain("arrives at the end of its way") : Does.Contain("find out what gives it"));
+    }
+
     private IReadOnlySet<KillCredits.SharedKill> shared = new HashSet<KillCredits.SharedKill>();
 
     private List<SceneStep> Add(params SniffEvent[] events)
