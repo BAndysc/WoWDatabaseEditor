@@ -57,6 +57,9 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
                 causes.AddRange(DeedCause.OfCreditedHits(sniff.Events, entry, new HashSet<uint> { entry, template.KillCredit1, template.KillCredit2 })
                     .Where(c => c.Times >= FewestOfOthers && !causes.Exists(known => known.Trigger.Deed == c.Trigger.Deed)));
             }
+            // (the spell which the click casts is the same deed)
+            if (causes.Exists(c => c.Trigger.Kind == SceneTriggerKind.SpellClick && c.Trigger.Entry == entry))
+                causes.RemoveAll(c => c.Trigger is { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } && IsOfClick(sniff.Events, entry, c.Trigger.Id));
             foreach (var cause in causes)
                 if (SilentAnswer.Find(sniff.Events, entry, cause.Trigger, cause.Times >= FewestOfOthers ? SceneTrigger.MaxDelay : AtOnceMs) is { } answer
                     && await SpellsWithoutCore(sniff, answer, cause.Trigger) is var left && (left.Count > 0 || answer.Becomes != null))
@@ -65,6 +68,26 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
                 break;
         }
         return result;
+    }
+
+    /// <summary>In percent of the hits.</summary>
+    private const int MostlyClicked = 75;
+
+    /// <summary>The spell hits the creature right after the player clicked it.</summary>
+    internal static bool IsOfClick(IReadOnlyList<SniffEvent> events, uint entry, uint spell)
+    {
+        var (all, clicked) = (0, 0);
+        SniffEvent? click = null;
+        foreach (var e in events)
+            if (e.Type == SniffEventType.PlayerSpellClick && e.Entry == entry)
+                click = e;
+            else if (e.Type == SniffEventType.SpellCast && e.Spell == spell && SceneTrigger.IsSpellOfPlayer(e))
+            {
+                ++all;
+                if (click is { Guid: { } guid } && e.TimeMs - click.TimeMs <= AtOnceMs && e.IsOn(guid))
+                    ++clicked;
+            }
+        return clicked > 0 && Amounts.IsAtLeast(clicked, all, MostlyClicked);
     }
 
     /// <returns>true also when nobody knows it</returns>

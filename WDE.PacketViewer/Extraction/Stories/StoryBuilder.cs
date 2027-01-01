@@ -6,6 +6,7 @@ using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
 using WDE.PacketViewer.Utils;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Stories;
 
@@ -86,8 +87,9 @@ public sealed class StoryBuilder(IStoryDatabase database)
                 var parts = TakeTarget(candidates, new LootSource(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false }), "the quest wants it");
                 if (target.Entry == null)
                     parts.AddRange(TakeGivers(candidates, sniffs[sniff], [.. sniffs[sniff].Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) == WantedBy(target)).Select(e => e.TimeMs)]));
+                List<string> facts = target is { Entry: not null, IsOfCreature: false } ? ["Using the object gives the credit: the server does that on its own, no script is needed for it"] : [];
                 if (parts.Count > 0)
-                    chapters[quest].Add(new StoryChapter($"Objective: {database.Object(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false })}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
+                    chapters[quest].Add(new StoryChapter($"Objective: {database.Object(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false })}", facts, parts) { At = new PacketOfSniff(sniff, target.Packet) });
             }
         foreach (var sniff in sniffs)
             foreach (var item in QuestItems.Find(sniff.Events, sniff.Objects).DistinctBy(i => i.Quest))
@@ -116,6 +118,8 @@ public sealed class StoryBuilder(IStoryDatabase database)
     private List<StoryPart> TakeTarget(IReadOnlyList<SniffCandidate> candidates, LootSource target, string why)
     {
         var parts = Take(candidates, c => c.Entry == target.Entry && c.IsGameObject == target.IsGameObject && !IsOfOneSpawn(c) ? why : null);
+        var kind = target.IsGameObject ? SpellTargetKind.GameObject : SpellTargetKind.Creature;
+        parts.AddRange(Take(candidates, c => c.Details is SpellTargetExtractor.SeenTargets seen && seen.Targets.Any(t => t.Kind == kind && t.Entry == target.Entry) ? "the spell has to find it" : null));
         if (target.IsGameObject)
             return parts;
         var waiting = Take(candidates, c => c.Scene?.StartedByDeathOf == target.Entry ? "it waits for the death" : null);

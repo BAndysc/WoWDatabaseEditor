@@ -87,4 +87,16 @@ public class SilentAnswerTests
             return option;
         }
     }
+
+    [TestCase(100, true)]
+    [TestCase(5000, false, Description = "the player uses something on it later")]
+    public void TheSpellOfTheClickIsNoOtherDeed(int after, bool isOfClick)
+    {
+        SniffEvent[] events =
+        [
+            new() { Type = SniffEventType.PlayerSpellClick, Entry = 38111, Guid = "clucker", ObjectType = UniversalHighGuid.Creature, TimeMs = 0 },
+            new() { Type = SniffEventType.SpellCast, Spell = 71170, Guid = "player", ObjectType = UniversalHighGuid.Player, Targets = ["clucker"], TimeMs = after }
+        ];
+        Assert.That(SilentAnswerReader.IsOfClick(events, 38111, 71170), Is.EqualTo(isOfClick));
+    }
 }

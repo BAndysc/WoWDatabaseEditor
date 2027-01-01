@@ -8,6 +8,7 @@ using WDE.PacketViewer.Extraction.Stories;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
+using WDE.QueryGenerators.Base;
 using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -310,6 +311,23 @@ public class StoryBuilderTests
         var quest = Build(Suggest("spellclick", Wagon), Suggest("vehicle", Wolf)).Single(s => s.Kind == StoryKind.Quest);
         Assert.That(Describe(quest), Is.EqualTo($"Quest quest7: Click on npc{Wagon} [spellclick {Wagon}]"));
         Assert.That(quest.Chapters.Single().Facts, Has.Some.EqualTo($"It gives the player item{item}"));
+    }
+
+    [Test]
+    public void AnObjectWithTheCreditNeedsNoScriptButItsSpellATarget()
+    {
+        const uint banner = 202133, spell = 71857;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(5000, SniffEventType.QuestKillCredit, banner, Quest);
+        events[^1].ObjectType = UniversalHighGuid.GameObject;
+        var search = new SniffCandidate
+        {
+            Id = "spelltarget", Kind = "spelltarget", Title = "", Confidence = ExtractionConfidence.High, Entry = spell,
+            Details = new SpellTargetExtractor.SeenTargets(spell, 10, 1, [], [new SpellTargetExtractor.SeenTarget(SpellTargetKind.GameObject, banner, 10)], [])
+        };
+        var quest = Build(search).Single();
+        Assert.That(Describe(quest), Is.EqualTo($"Quest quest7: Objective: npc{banner} [spelltarget {spell}]"));
+        Assert.That(quest.Chapters.Single().Facts.Single(), Does.Contain("no script is needed"));
     }
 
     [TestCase(1000, true)]
