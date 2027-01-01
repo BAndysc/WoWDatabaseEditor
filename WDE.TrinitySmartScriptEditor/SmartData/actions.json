@@ -3999,27 +3999,6 @@
     },
     {
         "id": 127,
-        "name": "SMART_ACTION_STOP_MOTION",
-        "name_readable": "Stop motion",
-        "parameters": [
-            {
-                "name": "Stop moving",
-                "type": "BoolParameter"
-            },
-            {
-                "name": "Movement expired",
-                "type": "Parameter"
-            }
-        ],
-        "description": "{source}: Stop movement",
-        "tags": [
-            "TrinityCata"
-        ],
-        "target_types": "Unit",
-        "target_is_source": true
-    },
-    {
-        "id": 127,
         "name": "SMART_ACTION_PAUSE_MOVEMENT",
         "name_readable": "Pause movement",
         "parameters": [
@@ -4044,6 +4023,7 @@
         "description": "{source}: Pause movement for {pram2}sec on movement slot {pram1}",
         "tags": [
             "TrinityWrath",
+            "TrinityCata",
             "TrinityMaster"
         ],
         "target_types": "Creature",

@@ -26,7 +26,8 @@
             "SMART_EVENT_ACTION_DONE",
             "SMART_EVENT_FRIENDLY_IS_CC",
             "SMART_EVENT_ON_DESPAWN",
-            "SMART_EVENT_ACTION_DONE_AC"
+            "SMART_EVENT_ACTION_DONE_AC",
+            "SMART_EVENT_EVENT_PHASE_CHANGE"
         ]
     },
     {

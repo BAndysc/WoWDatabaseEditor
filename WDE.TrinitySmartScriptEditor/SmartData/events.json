@@ -246,40 +246,8 @@
         "tags": [
             "TrinityMaster",
             "TrinityWrath",
-            "TrinityCata"
-        ]
-    },
-    {
-        "id": 2,
-        "name": "SMART_EVENT_HEALTH_PCT_AC",
-        "name_readable": "When health between",
-        "parameters": [
-            {
-                "name": "HP Minimum",
-                "type": "PercentageParameter"
-            },
-            {
-                "name": "HP Maximum",
-                "type": "PercentageParameter"
-            },
-            {
-                "name": "Cooldown Minimum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Cooldown Maximum",
-                "type": "MillisecondsParameter"
-            }
-        ],
-        "description": "When health between {pram1}-{pram2} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
-        "tags": [
+            "TrinityCata",
             "Azeroth"
-        ],
-        "usable_with_script_types": "Creature",
-        "builtin_rules": [
-            "minmax(1,2)",
-            "minmax(3,4)",
-            "is_repeat(4)"
         ]
     },
     {
@@ -2531,13 +2499,12 @@
         "usable_with_script_types": "Spell",
         "tags": [
             "TrinityMaster",
-            "TrinityWrath",
-            "TrinityCata"
+            "TrinityWrath"
         ]
     },
     {
         "id": 66,
-        "name": "SMART_EVENT_EVENT_PHASE_CHANGE_AC",
+        "name": "SMART_EVENT_EVENT_PHASE_CHANGE",
         "name_readable": "On event phase changed",
         "parameters": [
             {
@@ -2547,6 +2514,7 @@
         ],
         "description": "On entering an event phase within mask {pram1}",
         "tags": [
+            "TrinityCata",
             "Azeroth"
         ],
         "usable_with_script_types": "Creature,GameObject"

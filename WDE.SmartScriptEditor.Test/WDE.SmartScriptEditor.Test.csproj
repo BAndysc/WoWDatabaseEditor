@@ -16,5 +16,8 @@
     <ProjectReference Include="..\WDE.SmartScriptEditor\WDE.SmartScriptEditor.csproj" />
 </ItemGroup>
 
+<ItemGroup>
+    <Content Include="..\WDE.TrinitySmartScriptEditor\SmartData\*.json" LinkBase="SmartData" CopyToOutputDirectory="PreserveNewest" />
+</ItemGroup>
 
 </Project>
