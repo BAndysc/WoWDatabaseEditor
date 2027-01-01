@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
@@ -55,11 +56,15 @@ public sealed class StoryChapterDto
 
 public sealed record StoryDto(StoryKind Kind, string Name, IReadOnlyList<StoryChapterDto> Chapters);
 
-public sealed record SniffStoriesOutput(int Total, IReadOnlyList<StoryDto> Stories);
+public sealed record SniffStoriesOutput(int Total, IReadOnlyList<StoryDto> Stories)
+{
+    [Description("Why there is no story of the quest, or what it needs first")]
+    public string? Note { get; init; }
+}
 
 [AutoRegister]
 [SingleInstance]
-public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service, Lazy<SniffStories> stories) : McpTool<SniffStoriesInput, SniffStoriesOutput>
+public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexService index, Lazy<SniffExtractionService> service, Lazy<SniffStories> stories, ICachedDatabaseProvider database) : McpTool<SniffStoriesInput, SniffStoriesOutput>
 {
     public override string Name => "sniff_stories";
     public override string Description => "Sorts the candidates of sniff_extract_candidates into what belongs together: for each quest what happens when the player accepts it, does it and turns it in " +
@@ -85,6 +90,15 @@ public class SniffStoriesTool(IDocumentManager documentManager, SniffEventIndexS
             {
                 Scene = p.Candidate.Scene is { } scene ? new StorySceneDto(documents[scene.Sniff], scene.FromPacket, scene.ToPacket, scene.Actors) : null
             })] : null
-        })]))]);
+        })]))])
+        {
+            Note = input.Quest is { } wanted ? NoteOf(wanted, await database.GetQuestTemplate(wanted) != null, found.Count > 0, input.IncludeExisting) : null
+        };
     }
+
+    internal static string? NoteOf(uint quest, bool isInDatabase, bool hasStory, bool includesExisting) =>
+        !isInDatabase ? $"The database has no quest {quest}, it can be of a newer client: its template comes first. sniff_quest_summary shows what the player did"
+        : hasStory ? null
+        : includesExisting ? $"The sniff has nothing of the quest {quest}, or only guesses (minConfidence): see sniff_quest_summary"
+        : $"Nothing of the quest {quest} is new: the sniff has nothing of it, or the database has all of it already (includeExisting shows that)";
 }

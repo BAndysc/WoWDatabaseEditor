@@ -104,6 +104,22 @@ public class StoryBuilderTests
         Assert.That(whole.Notes, Has.Exactly(isAgain ? 2 : 1).Items);
     }
 
+    [TestCase(0, false, true)]
+    [TestCase(3, false, false, Description = "it trains everybody")]
+    [TestCase(3, true, true, Description = "the credit tells that it is of the quest")]
+    public void WhoTrainsOrSellsIsNotOfTheOnlyQuest(int icon, bool hasCredit, bool isOfQuest)
+    {
+        Add(1000, SniffEventType.QuestAccept, Giver, Quest);
+        var asked = Add(60_000, SniffEventType.GossipSelect, Driver, text: "Teach me.");
+        events[asked - 1].IsOfService = new GossipWindowOption(0, icon, "Teach me.").IsService;
+        Scene(asked, Add(60_200, SniffEventType.Chat, Driver, text: "Come here."), Driver);
+        if (hasCredit)
+            Add(60_300, SniffEventType.QuestKillCredit, quest: Quest);
+
+        var facts = Build().Where(s => s.Kind == StoryKind.Quest).SelectMany(s => s.Chapters).SelectMany(c => c.Facts);
+        Assert.That(facts.Any(f => f.Contains("Come here.")), Is.EqualTo(isOfQuest));
+    }
+
     [TestCase(10_000, 2, false, Description = "it says that all the time")]
     [TestCase(10_000, 1, true, Description = "perhaps another player accepted the quest")]
     [TestCase(1_500, 2, true, Description = "an answer comes that soon")]

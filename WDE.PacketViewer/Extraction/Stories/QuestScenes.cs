@@ -187,7 +187,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             return (sure, "the quest got credit for it");
         if (action.Entry is { } entry && ClickQuest.Find([events], entry) is { } unlocks && quests.ContainsKey(unlocks))
             return (unlocks, "it can be clicked only since the quest was accepted");
-        if (quests.Where(q => IsOn(q.Value, action.TimeMs)).Select(q => q.Key).Take(2).ToList() is [var only])
+        if (!action.IsOfService && quests.Where(q => IsOn(q.Value, action.TimeMs)).Select(q => q.Key).Take(2).ToList() is [var only])
             return (only, "the only quest which the player had then");
         return null;
     }

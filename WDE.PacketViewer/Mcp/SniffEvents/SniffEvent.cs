@@ -57,6 +57,10 @@ public sealed class SniffEvent
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public bool IsOfCreature => ObjectType is UniversalHighGuid.Creature or UniversalHighGuid.Vehicle;
+    /// <summary>Of a gossip option: the player wants to train, to buy, to fly...</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public bool IsOfService { get; set; }
     public string? Text { get; set; }
     /// <summary>Said in a language which the player does not speak: the client got random words, not the text.</summary>
     public string? UnclearText { get; set; }

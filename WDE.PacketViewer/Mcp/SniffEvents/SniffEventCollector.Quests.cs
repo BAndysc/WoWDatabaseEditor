@@ -112,6 +112,8 @@ public unsafe partial class SniffEventCollector
         gossipSelected = (packet.GossipUnit, packet.MenuId, packet.OptionId, e);
         if (gossipOptions.TryGetValue(packet.MenuId, out var options) && options.TryGetValue(packet.OptionId, out var text))
             e.Text = text;
+        var (menu, option) = (packet.MenuId, packet.OptionId);
+        e.IsOfService = GossipWindows.FindLast(w => w.Menu == menu)?.Options.FirstOrDefault(o => o.Index == option)?.IsService == true;
         return base.Process(in basePacket, in packet);
     }
 
