@@ -46,6 +46,9 @@ public sealed record QuestScene(uint Quest, QuestStep Step, SniffEvent Trigger, 
 /// <param name="Credits">which the quests get in that time</param>
 public sealed record PlayerRide(string Vehicle, int OnPacket, long FromMs, long? ToMs, IReadOnlyDictionary<uint, int> Casts, IReadOnlyDictionary<uint, int> Credits)
 {
+    /// <summary>A credit so soon can still be of what the player did before.</summary>
+    private const int JustBoardedMs = 1500;
+
     /// <summary>It puts the player on the vehicle that soon.</summary>
     private const int BoardsAfterMs = 3000;
 
@@ -76,7 +79,9 @@ public sealed record PlayerRide(string Vehicle, int OnPacket, long FromMs, long?
                 break;
             if (e is { Type: SniffEventType.SpellCast, Spell: { } spell } && e.Guid == vehicle)
                 casts[spell] = casts.GetValueOrDefault(spell) + 1;
-            else if (e is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
+            else if (e is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest }
+                     // (who was freed on foot right before it speaks to the player then)
+                     && (e.TimeMs - on.TimeMs > JustBoardedMs || (KillCredits.FindThankful(e, events) ?? vehicle) == vehicle))
                 credits[quest] = credits.GetValueOrDefault(quest) + (e.Type == SniffEventType.QuestKillCredit ? 1 : 0);
         }
         return new PlayerRide(vehicle, on.Packet, on.TimeMs, end, casts, credits);

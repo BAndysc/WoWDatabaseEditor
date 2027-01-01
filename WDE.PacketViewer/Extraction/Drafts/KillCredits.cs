@@ -90,6 +90,11 @@ public static class KillCredits
                 continue;
             var time = e.TimeMs - sceneStart;
             var hit = FindHitCreature(FindSpellOfPlayer(e, events), e, actors, objects, events, rewarded);
+            if (hit.Entry != credit && FindThankful(e, events) is { } thankful && !actors.Contains(thankful))
+            {
+                found.Add((e, new CreditGiver(credit, thankful, false, false)));
+                continue;
+            }
             if (hit.IsOfAnotherPlay)
                 continue;
             // (the credit for a talk to an actor comes before its first line)
@@ -127,6 +132,9 @@ public static class KillCredits
                 "no death and no spell gives it: " +
                       (same.Key switch
                       {
+                          { Entry: { } speaker, IsActor: false, IsHit: false } =>
+                              $"{speaker} itself speaks to the player right after it, which is no actor of this scene " +
+                              $"({string.Join(", ", same.Select(f => f.Giver.Guid).Distinct().Take(MaxShownPackets))}): it is of what the player did for it, and not in the draft",
                           { Entry: { } other, IsActor: false } =>
                               $"the player hit {other} right before it, which is no actor of this scene " +
                               $"({string.Join(", ", same.Select(f => f.Giver.Guid).Distinct().Take(MaxShownPackets))}): it is of its script, and not in the draft",
@@ -174,6 +182,16 @@ public static class KillCredits
             if (events[i] is var talk && talk.Type == type && talk.Entry == credit.Id)
                 found = talk;
         return found;
+    }
+
+    /// <summary>The creature of the credit speaks to the player at once: the credit is of what the player did for it, whatever else happens then.</summary>
+    /// <returns>its guid, null = none does</returns>
+    public static string? FindThankful(SniffEvent credit, IReadOnlyList<SniffEvent> events)
+    {
+        for (int i = events.FirstAt(credit.TimeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs + CauseAfterMs; ++i)
+            if (events[i] is { Type: SniffEventType.Chat, IsOfCreature: true, Guid: { } guid, Target: not null } line && line.Entry == credit.Id && line.Packet > credit.Packet)
+                return guid;
+        return null;
     }
 
     /// <summary>The last spell of a player before the credit, null = none.</summary>

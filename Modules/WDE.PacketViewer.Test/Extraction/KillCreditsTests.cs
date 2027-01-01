@@ -86,6 +86,20 @@ public class KillCreditsTests
         return steps;
     }
 
+    /// <summary>The player freed it and gets on a horse in the same second.</summary>
+    [TestCase(150, true, 0)]
+    [TestCase(150, false, 1, Description = "it speaks to nobody")]
+    [TestCase(900, true, 1, Description = "too late to be the answer")]
+    public void TheCreatureOfTheCreditThanksThePlayer(int after, bool isToPlayer, int count)
+    {
+        List<SceneStep> steps = [Say(Speaker, 0), Say(Speaker, 2500)];
+        var thanks = new SniffEvent { Type = SniffEventType.Chat, Packet = 11, TimeMs = Start + 2600 + after, Guid = ActorOf(Crusader), Entry = Crusader, ObjectType = UniversalHighGuid.Creature,
+            Text = "You have my thanks, stranger.", Target = isToPlayer ? "player" : null };
+        KillCredits.Add(steps, Start, [ActorOf(Speaker)], objects, [SpellOfPlayer(2500, Speaker), Credit(2600), thanks], 1, 20, spells, shared, notes);
+        Assert.That(steps.Count(s => s.Kind == SceneStepKind.KillCredit), Is.EqualTo(count));
+        Assert.That(notes.Single().Contains("speaks to the player right after it"), Is.EqualTo(count == 0));
+    }
+
     [TestCase(Crusader, true)]
     [TestCase(Speaker, false)]
     public void ACreditOfATalkIsExplained(uint talksTo, bool isExplained)
