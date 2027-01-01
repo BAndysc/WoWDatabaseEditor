@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.QueryGenerators.Base;
@@ -24,7 +25,8 @@ internal sealed class UnseenSpawns(ICachedDatabaseProvider database, NewSpawnWri
             .SelectMany(v => (v.Visits?.Targets ?? []).Where(t => t.IsUnseen).Select(t => (v.Entry, v.Sniff, Thing: t))).GroupBy(v => v.Thing.Target);
         foreach (var same in visits)
         {
-            if (await IsInDatabase(database, same.Key) || await NameOf(database, same.Key) is not { } name)
+            // (e.g. what a spell puts there: the client did not know only this one)
+            if (IsSeen(context, same.Key) || await IsInDatabase(database, same.Key) || await NameOf(database, same.Key) is not { } name)
                 continue;
             var places = new List<MapPlace>();
             foreach (var (_, sniff, thing) in same)
@@ -55,6 +57,8 @@ internal sealed class UnseenSpawns(ICachedDatabaseProvider database, NewSpawnWri
         }
         return result;
     }
+
+    private static bool IsSeen(SniffExtractionContext context, SpellTargetEntry thing) => context.Sniffs.Any(s => s.Objects.Values.Any(o => SpellTargetFinder.EntryOf(o) == thing));
 
     internal static async Task<bool> IsInDatabase(IDatabaseProvider database, SpellTargetEntry thing) => thing.Kind == SpellTargetKind.GameObject
         ? await database.GetGameObjectsByEntryAsync(thing.Entry) is { Count: > 0 } : await database.GetCreaturesByEntryAsync(thing.Entry) is { Count: > 0 };
