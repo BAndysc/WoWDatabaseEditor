@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -43,9 +44,13 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         return deeds;
     }
 
+    private static readonly string ListPrefix = $"{SmartScriptType.TimedActionList} ";
+
     public override async Task<CorrectedList?> WithWaits(SeenList list)
     {
-        var events = await ReadEvents(new SmartScriptReference(list.Id, SmartScriptType.TimedActionList));
+        if (!list.Script.StartsWith(ListPrefix, StringComparison.Ordinal) || !long.TryParse(list.Script.AsSpan(ListPrefix.Length), out var id))
+            return null;
+        var events = await ReadEvents(new SmartScriptReference(id, SmartScriptType.TimedActionList));
         var changes = ListWaits.Correct([.. events.Select(e => RangeAt(ParametersOf(e!.AsObject()), FirstMin))], list);
         if (changes.Count == 0)
             return null;
@@ -54,9 +59,9 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
             events[change.Row]![Params] = WithRange(ParametersOf(events[change.Row]!.AsObject()), FirstMin, change.After).ToIndexedJson();
         var pauses = LongerPauses(events, before);
         // (the reference and the script are the arguments of the update tool)
-        var arguments = DraftJson.ToJson(new SmartScriptReference(list.Id, SmartScriptType.TimedActionList));
+        var arguments = DraftJson.ToJson(new SmartScriptReference(id, SmartScriptType.TimedActionList));
         arguments[Script] = new JsonObject { [Events] = events };
-        return new CorrectedList(list.Id, new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments }, changes, pauses);
+        return new CorrectedList(list.Script, new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments }, changes, pauses);
     }
 
     /// <summary>When the rows of a list run, in milliseconds from its start.</summary>

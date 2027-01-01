@@ -64,7 +64,7 @@ public sealed class SniffVerifySceneOutput
     public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
     [Description("The script which is the most like the scene. Omitted = there is no script to compare")]
     public SceneVerification? Verification { get; init; }
-    [Description("The timed lists of the script with the waits of the sniff, when only that makes it more like the scene. Other things which differ are not changed. Omitted = no wait is wrong, or the script is a draft")]
+    [Description("The timed lists or dbscripts of the script with the waits of the sniff, when only that makes it more like the scene. Other things which differ are not changed. Omitted = no wait is wrong, or the script is a draft")]
     public CorrectedWaits? CorrectedWaits { get; init; }
     [Description("Other scripts which were compared, too")]
     public IReadOnlyList<OtherSceneScript>? Others { get; init; }
@@ -108,7 +108,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         "NotSeen or CantTell; 'missing' is what happened in the sniff and the script does not do. " +
         "Times are compared after the starts of both are laid over each other, and a wrong pause is reported only at the step after it. " +
         "Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff: " +
-        "'correctedWaits' has its timed lists with the waits of the sniff then.";
+        "'correctedWaits' has its timed lists or dbscripts with the waits of the sniff then.";
 
     protected override async Task<SniffVerifySceneOutput> Execute(SniffVerifySceneInput input, CancellationToken token)
     {

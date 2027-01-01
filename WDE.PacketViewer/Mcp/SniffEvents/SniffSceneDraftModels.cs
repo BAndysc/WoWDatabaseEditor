@@ -46,7 +46,7 @@ public sealed class ExistingSceneScript
     public IReadOnlyList<string>? Differences { get; init; }
     [Description("What happened in the sniff and the script does not do, in ms from the start of the scene")]
     public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
-    [Description("Its timed lists with the waits of the sniff. Omitted = no wait is wrong")]
+    [Description("Its timed lists or dbscripts with the waits of the sniff. Omitted = no wait is wrong")]
     public CorrectedWaits? CorrectedWaits { get; init; }
 }
 

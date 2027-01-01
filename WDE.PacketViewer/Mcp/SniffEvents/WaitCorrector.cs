@@ -30,9 +30,9 @@ internal sealed class WaitCorrector(ISniffScriptComposer? composer, ISniffSceneR
         if (composer == null || reader == null || verification.Origin == ScriptOrigin.Draft)
             return null;
         var lists = new List<CorrectedList>();
-        var (tried, after) = (new HashSet<long>(), verification);
+        var (tried, after) = (new HashSet<string>(), verification);
         // (a list which another one starts comes later with the new waits of that one: one after the other)
-        while (ListWaits.Wrong(after).FirstOrDefault(l => tried.Add(l.Id)) is { } list)
+        while (ListWaits.Wrong(after).FirstOrDefault(l => tried.Add(l.Script)) is { } list)
         {
             if (await composer.WithWaits(list) is not { } corrected)
                 continue;
@@ -49,8 +49,8 @@ internal sealed class WaitCorrector(ISniffScriptComposer? composer, ISniffSceneR
             return null;
         return new CorrectedWaits
         {
-            Changes = [.. lists.SelectMany(l => l.Waits.Select(w => $"List {l.Id}, event {w.Row} waits {w.After} instead of {w.Before}")
-                .Concat(l.Pauses.Select(p => $"List {l.Id}, event {p.Row} pauses the path for {p.After} instead of {p.Before}: it would walk on before the list ends")))], Score = after.Score, Drafts = [.. lists.Select(l => l.Draft)]
+            Changes = [.. lists.SelectMany(l => l.Waits.Select(w => $"{l.Script}, row {w.Row} waits {w.After} instead of {w.Before}")
+                .Concat(l.Pauses.Select(p => $"{l.Script}, row {p.Row} pauses the path for {p.After} instead of {p.Before}: it would walk on before the list ends")))], Score = after.Score, Drafts = [.. lists.Select(l => l.Draft)]
         };
     }
 }

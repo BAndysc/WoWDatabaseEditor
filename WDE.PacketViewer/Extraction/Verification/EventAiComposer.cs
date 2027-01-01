@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -24,6 +25,19 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
 
     protected override async Task<JsonObject?> EventAt(uint entry, int position) =>
         (await lists.Find(entry, ScriptDrafts.None))?.Rows.FirstOrDefault(r => r.Position == position) is { } row && SpellListSpells.AsEvent(row) is { } e ? DraftJson.ToJson(e) : null;
+
+    public override async Task<CorrectedList?> WithWaits(SeenList list)
+    {
+        if (Enum.GetValues<DbScriptTable>().Where(t => list.Script.StartsWith($"{t.TableName()} ", StringComparison.Ordinal)).Cast<DbScriptTable?>().FirstOrDefault() is not { } table
+            || !long.TryParse(list.Script.AsSpan(table.TableName().Length + 1), out var id))
+            return null;
+        var script = new DbScriptReference(table, id);
+        if (await ReadScript(ScriptTools.DbScriptGet, script) is not { } read || read[Rows] is not JsonArray rows || DbScriptWaits.Correct(rows, list) is not { Count: > 0 } changes)
+            return null;
+        var arguments = DraftJson.ToJson(script);
+        arguments[Rows] = rows.DeepClone();
+        return new CorrectedList(list.Script, new SniffScriptDraft { Tool = ScriptTools.DbScriptUpdate, Arguments = arguments }, changes, []);
+    }
 
     protected override string UpdateTool => ScriptTools.EventAiUpdate;
     protected override string GetTool => ScriptTools.EventAiGet;

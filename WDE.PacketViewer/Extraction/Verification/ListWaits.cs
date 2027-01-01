@@ -30,22 +30,20 @@ public readonly record struct SeenRow(int Row, TimeRange At, long SeenMs)
 public readonly record struct CorrectedWait(int Row, TimeRange Before, TimeRange After);
 
 /// <summary>A list whose waits were compared with the sniff.</summary>
-/// <param name="Id">of the list</param>
+/// <param name="Script">the name of the list, as the checks tell it</param>
 /// <param name="Rows">in the order of the list</param>
 /// <param name="StartsAt">when the script starts, from the start of the scene. null = only its first row tells it</param>
-public sealed record SeenList(long Id, IReadOnlyList<SeenRow> Rows, long? StartsAt);
+public sealed record SeenList(string Script, IReadOnlyList<SeenRow> Rows, long? StartsAt);
 
 /// <summary>Finds the waits with which the rows of a list come when they were seen. Every row waits from the row before it, so a wrong wait makes all the later ones late.</summary>
 public static class ListWaits
 {
-    private static readonly string Prefix = $"{WDE.Common.Database.SmartScriptType.TimedActionList} ";
-
     /// <returns>the lists with a wrong wait</returns>
     public static IEnumerable<SeenList> Wrong(SceneVerification verification)
     {
-        foreach (var steps in verification.Steps.Where(s => s.Place.Script.StartsWith(Prefix, StringComparison.Ordinal)).GroupBy(s => s.Place.Script))
-            if (steps.Any(s => s.Timing == StepTiming.Wrong) && long.TryParse(steps.Key.AsSpan(Prefix.Length), out var id))
-                yield return new SeenList(id, [.. steps.Where(s => s is { SeenAt: not null, Timing: not StepTiming.HeldUp }).OrderBy(s => s.Place.Row).ThenBy(s => s.Place.Action ?? 0)
+        foreach (var steps in verification.Steps.Where(s => ScriptedScene.IsList(s.Place.Script)).GroupBy(s => s.Place.Script))
+            if (steps.Any(s => s.Timing == StepTiming.Wrong))
+                yield return new SeenList(steps.Key, [.. steps.Where(s => s is { SeenAt: not null, Timing: not StepTiming.HeldUp }).OrderBy(s => s.Place.Row).ThenBy(s => s.Place.Action ?? 0)
                     .DistinctBy(s => s.Place.Row).Select(s => new SeenRow(s.Place.Row, s.At, s.SeenAt!.Value))], verification.Trigger is { Result: VerificationResult.Confirmed } ? verification.StartsAt : null);
     }
 

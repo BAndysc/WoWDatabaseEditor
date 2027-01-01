@@ -19,7 +19,7 @@ public class ListWaitsTests
             at[i] = i == 0 ? waits[0] : new TimeRange(at[i - 1].Min + waits[i].Min, at[i - 1].Max + waits[i].Max);
         var rows = Enumerable.Range(0, waits.Length).Where(i => seen[i] != null).Select(i => new SeenRow(i, at[i], seen[i]!.Value)).ToList();
         var result = waits.Select(w => w.Max).ToArray();
-        foreach (var change in ListWaits.Correct(waits, new SeenList(1, rows, startsAt)))
+        foreach (var change in ListWaits.Correct(waits, new SeenList("list", rows, startsAt)))
             result[change.Row] = change.After.Max;
         return result;
     }

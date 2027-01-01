@@ -57,7 +57,7 @@ public class SmartScriptComposerTests
             new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [new SmartAction(SmartActionType.WaypointPause, [pause])] },
             new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [11_000, 11_000, 0, 0], Actions = [new SmartAction(SmartActionType.Cast, [Bolt])] }])).ToJsonString());
 
-        var list = (await composer.WithWaits(new SeenList(5, [new SeenRow(0, default, 0), new SeenRow(1, new TimeRange(11_000, 11_000), 19_422)], null)))!;
+        var list = (await composer.WithWaits(new SeenList("TimedActionList 5", [new SeenRow(0, default, 0), new SeenRow(1, new TimeRange(11_000, 11_000), 19_422)], null)))!;
 
         Assert.That(list.Waits, Is.EqualTo(new[] { new CorrectedWait(1, new TimeRange(11_000, 11_000), new TimeRange(19_500, 19_500)) }));
         var script = ScriptDrafts.Of([list.Draft]).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Single();

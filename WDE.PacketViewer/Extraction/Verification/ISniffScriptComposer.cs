@@ -58,11 +58,11 @@ public interface ISniffScriptComposer
     Task<CorrectedList?> WithWaits(SeenList list);
 }
 
-/// <param name="Id">of the list</param>
+/// <param name="Script">the name of the list</param>
 /// <param name="Draft">all of the list</param>
 /// <param name="Waits">what is another one in the draft</param>
 /// <param name="Pauses">of the path, which became too short for the list</param>
-public sealed record CorrectedList(long Id, SniffScriptDraft Draft, IReadOnlyList<CorrectedWait> Waits, IReadOnlyList<CorrectedWait> Pauses);
+public sealed record CorrectedList(string Script, SniffScriptDraft Draft, IReadOnlyList<CorrectedWait> Waits, IReadOnlyList<CorrectedWait> Pauses);
 
 /// <summary>What a creature does itself in a script, without the time.</summary>
 /// <param name="Kind">of the step</param>

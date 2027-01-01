@@ -135,20 +135,23 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     }
 
     /// <returns>empty = there is no such script</returns>
-    protected async Task<JsonArray> ReadEvents(object reference)
+    protected async Task<JsonArray> ReadEvents(object reference) =>
+        await ReadScript(GetTool, reference) is { } answer && EventsOf(answer) is { } events ? events.DeepClone().AsArray() : [];
+
+    /// <summary>What the tool returns, without what is only for the reader.</summary>
+    /// <returns>null = there is no such script</returns>
+    protected async Task<JsonObject?> ReadScript(string tool, object reference)
     {
-        JsonArray? events;
         try
         {
-            events = EventsOf(JsonNode.Parse(await tools.Call(GetTool, reference))!.AsObject())?.DeepClone().AsArray();
+            var answer = JsonNode.Parse(await tools.Call(tool, reference))!.AsObject();
+            RemoveReadable(answer);
+            return answer;
         }
-        catch (McpNotFoundException) // it has no script
+        catch (McpNotFoundException) // it does not exist
         {
-            return [];
+            return null;
         }
-        foreach (var e in events ?? [])
-            RemoveReadable(e);
-        return events ?? [];
     }
 
     public virtual Task<NativeDrafts> UseNative(NativeRequest request, IReadOnlyList<SniffScriptDraft> drafts) => Task.FromResult(NativeDrafts.Same(drafts));
