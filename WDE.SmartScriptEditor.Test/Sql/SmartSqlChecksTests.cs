@@ -47,6 +47,13 @@ public class SmartSqlChecksTests
     }
 
     [Test]
+    public void AccessoriesNeedASpellForAClick()
+    {
+        var content = Read("INSERT INTO `vehicle_template_accessory` (`entry`, `accessory_entry`, `seat_id`) VALUES (1, 5, 0), (1, 6, 1), (2, 5, 0); INSERT INTO `npc_spellclick_spells` (`npc_entry`, `spell_id`) VALUES (2, 46598);");
+        Assert.That(content.AccessoriesWithoutClick, Is.EqualTo(new uint[] { 1 }));
+    }
+
+    [Test]
     public void TablesAndColumnsOfAnotherCoreAreTold()
     {
         const string sql = "DELETE FROM `creature_text` WHERE `creatureid` = 1; INSERT INTO `creature_text` (`CreatureID`, `Words`) VALUES (1, 'Hi'); UPDATE `creature` SET `id1` = 5 WHERE `guid` = 1; DELETE FROM `waypoint_path` WHERE `PathId` = 1;";

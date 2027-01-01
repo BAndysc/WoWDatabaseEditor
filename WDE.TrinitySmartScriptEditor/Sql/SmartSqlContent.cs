@@ -30,6 +30,8 @@ public sealed class SmartSqlContent
     private const string ScriptsTable = "smart_scripts", TextsTable = "creature_text", ConditionsTable = "conditions", AiNameColumn = "AIName";
     private const int DefaultChance = 100;
 
+    private const string AccessoriesTable = "vehicle_template_accessory", ClicksTable = "npc_spellclick_spells";
+
     private readonly record struct PointsTable(string Name, string Path, string Point, WaypointTables Family);
 
     /// <summary>The same family has other tables on other cores.</summary>
@@ -47,11 +49,15 @@ public sealed class SmartSqlContent
     private readonly HashSet<long> deletedConditions = [];
     private readonly List<(SmartSqlKey Script, int Row)> conditions = [];
     private readonly HashSet<(string Table, long Entry)> aiNames = [];
+    private readonly SortedSet<uint> vehiclesWithAccessories = [];
+    private readonly HashSet<uint> clickable = [];
     private readonly List<string> problems = [];
 
     public IReadOnlyDictionary<SmartSqlKey, List<ISmartScriptLine>> Scripts => scripts;
     public IReadOnlyList<SmartSqlText> Texts => texts;
     public IReadOnlyCollection<SmartSqlPath> Paths => paths.Values;
+    /// <summary>Vehicles which get accessories, but no spell for a click: a core which finds none in its database, too, skips them.</summary>
+    public IEnumerable<uint> AccessoriesWithoutClick => vehiclesWithAccessories.Where(v => !clickable.Contains(v));
     /// <summary>Values which can't be read.</summary>
     public IReadOnlyList<string> Problems => problems;
 
@@ -104,6 +110,12 @@ public sealed class SmartSqlContent
         else if (Is(table, TextsTable))
             foreach (var row in insert.Inserts)
                 texts.Add(new SmartSqlText((uint)Number(insert.Columns, row, "CreatureID"), (byte)Number(insert.Columns, row, "GroupID"), (int)Number(insert.Columns, row, "Type")));
+        else if (Is(table, AccessoriesTable))
+            foreach (var row in insert.Inserts)
+                vehiclesWithAccessories.Add((uint)Number(insert.Columns, row, "entry"));
+        else if (Is(table, ClicksTable))
+            foreach (var row in insert.Inserts)
+                clickable.Add((uint)Number(insert.Columns, row, "npc_entry"));
         else if (Is(table, ConditionsTable))
         {
             foreach (var row in insert.Inserts)

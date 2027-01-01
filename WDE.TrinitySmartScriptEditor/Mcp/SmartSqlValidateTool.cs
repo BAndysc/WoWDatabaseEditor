@@ -76,7 +76,7 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
 
     public override string Name => "smart_sql_validate";
-    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells tables and columns which the database doesn't have, rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
+    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells tables and columns which the database doesn't have, rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, vehicle accessories which the core skips, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
 
     protected override async Task<SmartSqlValidateOutput> Execute(SmartSqlValidateInput input, CancellationToken token)
     {
@@ -84,7 +84,10 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
         var content = SmartSqlContent.Read(queries);
         var problems = content.Problems.Select(p => Of(DiagnosticSeverity.Warning, p)).ToList();
         if (executor.Value.IsConnected)
+        {
             problems.AddRange(SmartSqlColumnChecks.ProblemsOf(queries, await ColumnsOf(SmartSqlColumnChecks.TablesOf(queries))).Select(p => Of(DiagnosticSeverity.Critical, p)));
+            problems.AddRange(await ProblemsOfAccessories(content));
+        }
         problems.AddRange(ProblemsOfTexts(content));
         problems.AddRange(ProblemsOfPaths(content));
 
@@ -186,6 +189,15 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
         .GroupBy(t => t.Type)
         .Select(g => Of(DiagnosticSeverity.Error, $"The type {g.Key} of creature_text does not exist. Texts with it: {g.Count()} (creatures {string.Join(", ", g.Select(t => t.Entry).Distinct())}). " +
             $"Types: {string.Join(", ", Enum.GetValues<CreatureTextType>().Select(type => $"{(int)type} {type}"))}"));
+
+    private async Task<IReadOnlyList<SmartSqlProblem>> ProblemsOfAccessories(SmartSqlContent content)
+    {
+        List<SmartSqlProblem> problems = [];
+        foreach (var vehicle in content.AccessoriesWithoutClick)
+            if (!(await executor.Value.ExecuteSelectSql($"SELECT 1 FROM `npc_spellclick_spells` WHERE `npc_entry` = {vehicle} LIMIT 1")).Any())
+                problems.Add(Of(DiagnosticSeverity.Error, $"The vehicle {vehicle} has no row in npc_spellclick_spells: the core skips its rows of vehicle_template_accessory, and nobody sits on it"));
+        return problems;
+    }
 
     private IEnumerable<SmartSqlProblem> ProblemsOfPaths(SmartSqlContent content)
     {
