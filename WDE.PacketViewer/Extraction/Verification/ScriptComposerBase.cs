@@ -325,6 +325,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
         // (not one of them fits: between them and the times of the user is nothing)
         if (count is > 1 and < FewTimes && (times.Min > old.Max || times.Max < old.Min))
             return Around(times);
+        // (one late cast, and what tells that the times of the user are wrong are the fights without one: the shortest time is wrong, too)
+        if (count == 1 && times.Min > old.Max && draft.Min <= times.Min && times.Min <= draft.Max && draft.Max <= FarFrom * draft.Min)
+            return draft;
         var wider = new TimeRange(Math.Min(old.Min, TimeRounding.Down(times.Min)), Math.Max(old.Max, TimeRounding.Up(times.Max)));
         // (one early cast: the shortest time is wrong, and nothing was seen against the longest one)
         if (count == 1 && times.Max < old.Min && old.Min <= StillLikely * times.Min)

@@ -182,6 +182,8 @@ public class SmartScriptComposerTests
     [TestCase(20000, 20000, 1, 7000, 9000)]
     // (a guess of the draft which is wider than that tells even less)
     [TestCase(4100, 4100, 1, 1000, 4500, 1000, 90000)]
+    // (fights without a cast tell that the user is wrong, and the draft is made around the only pause)
+    [TestCase(8000, 8000, 1, 7000, 9000)]
     [TestCase(7500, 8800, 5, 7000, 9000)]
     [TestCase(1200, 2300, 5, 1000, 2500)]
     // (1.8 s is in the range of the user, too)
