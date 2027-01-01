@@ -107,7 +107,9 @@ public partial class DbScriptSceneReader
             if (actor.Entry == 0 && row.Command is not (DbScriptCommand.KillCredit or DbScriptCommand.QuestExplored or DbScriptCommand.RespawnObject))
             {
                 // (what the player does is no step)
-                if (lost == LostReason.None && await Read(row, actor, target) is { Kind: SceneStepKind.Cast } cast)
+                if (lost == LostReason.None && row.Command == DbScriptCommand.Summon)
+                    await Summon(actor, (uint)row[DbScriptParameters.Creature], StayOf(row), time, isOptional, depth);
+                else if (lost == LostReason.None && await Read(row, actor, target) is { Kind: SceneStepKind.Cast } cast)
                     foreach (var spell in cast.Ids)
                         await SummonBySpell(actor, spell, time, isOptional || cast.Ids.Count > 1, depth);
                 return;
@@ -144,7 +146,7 @@ public partial class DbScriptSceneReader
                     await Add(new DbScriptReference(DbScriptTable.Relay, (long)next), new Actors(source, target, areSame), arrival, isOptional, depth + 1);
             }
             else if (step.Kind == SceneStepKind.Summon)
-                await Summon(source, step.Ids[0], (int)row[DbScriptParameters.DespawnDelay] is > 0 and var stays ? stays : null, time, isOptional, depth);
+                await Summon(source, step.Ids[0], StayOf(row), time, isOptional, depth);
             else if (step.Kind == SceneStepKind.Cast)
                 foreach (var spell in step.Ids)
                 {
@@ -152,6 +154,9 @@ public partial class DbScriptSceneReader
                     await Hit(source, areSame ? source : target, spell, time, isOptional || step.Ids.Count > 1, depth);
                 }
         }
+
+        /// <returns>null = the summoned one stays</returns>
+        private static int? StayOf(DbScriptRow summon) => (int)summon[DbScriptParameters.DespawnDelay] is > 0 and var stays ? stays : null;
 
         /// <summary>The server looks for the source again in every step, and for a buddy around it. A player who is the target can take
         /// its place, but only to find a buddy.</summary>

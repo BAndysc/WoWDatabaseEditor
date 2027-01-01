@@ -43,7 +43,7 @@ public partial class DbScriptSceneReader
                 if (e.Id is not (EventAiEventType.Spawned or EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer) || dead.ContainsKey(i))
                     continue;
                 AddChance(i, e);
-                var time = e.Id == EventAiEventType.Spawned ? default : new TimeRange((int)e.Params[0], (int)Math.Max(e.Params[0], e.Params[1]));
+                var time = e.Id == EventAiEventType.Spawned ? default : TimeOf(e);
                 var isOptional = (e.Chance ?? EventAiEvent.Always) < EventAiEvent.Always || e.PhaseMask is not (null or 0) || e.Flags?.HasFlag(EventAiEventFlags.RandomAction) == true;
                 var isRepeated = ScriptedStart.Of(e) is { Repeats: true };
                 var actions = e.Actions ?? [];
@@ -53,6 +53,16 @@ public partial class DbScriptSceneReader
             }
         }
 
+        /// <returns>how long after the spawn. null = something else starts it, or it comes again and again: a fight can be in between</returns>
+        private static TimeRange? FirstRunOf(EventAiEvent e) => e.Id switch
+        {
+            EventAiEventType.Spawned => default(TimeRange),
+            EventAiEventType.TimerOutOfCombat or EventAiEventType.Timer when ScriptedStart.Of(e) is not { Repeats: true } => TimeOf(e),
+            _ => null
+        };
+
+        private static TimeRange TimeOf(EventAiEvent timer) => new((int)timer.Params[0], (int)Math.Max(timer.Params[0], timer.Params[1]));
+
         /// <summary>It does what its EventAI does when it spawns.</summary>
         private async Task Summon(Actor summoner, uint entry, int? staysMs, TimeRange time, bool isOptional, int depth)
         {
@@ -61,9 +71,9 @@ public partial class DbScriptSceneReader
                 return;
             var ai = await reader.ReadEvents(entry, allDrafts);
             var dead = EventAiScriptReader.DeadEventsOf(ai.Events).Select(e => e.Index).ToHashSet();
-            for (int i = 0; i < ai.Events.Count; ++i)
-                if (ai.Events[i] is { Id: EventAiEventType.Spawned } e && !dead.Contains(i))
-                    await Run(i, e, new Actor(entry), summoner, time, isOptional, depth);
+            foreach (var (i, e) in ai.Events.Index())
+                if (!dead.Contains(i) && FirstRunOf(e) is { } after && (staysMs == null || after.Min < staysMs))
+                    await Run(i, e, new Actor(entry), summoner, time.Later(after), isOptional, depth);
             // the script does not tell how long the fight takes
             if (seen?.LifeOf(entry) is { } life)
                 await Die(new Actor(entry), summoner, ai.Events, time.Later(life), isOptional, depth);

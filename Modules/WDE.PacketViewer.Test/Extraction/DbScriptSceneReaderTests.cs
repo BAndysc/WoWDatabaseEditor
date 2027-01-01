@@ -327,6 +327,23 @@ public class DbScriptSceneReaderTests
         Assert.That(scene.Steps.Single(s => s.Kind == SceneStepKind.Emote).IsByAnother, Is.EqualTo(isByAnother));
     }
 
+    /// <summary>It speaks some time after it came.</summary>
+    [TestCase(0, 9000, 1)]
+    [TestCase(0, 9000, 1, "OriginalTarget", Description = "the player summons it")]
+    [TestCase(1, 9000, 0, Description = "it comes again and again")]
+    [TestCase(0, 3000, 0, Description = "it is gone before")]
+    public async Task ASummonedOneRunsItsTimerOnce(int flags, int stays, int expected, string summoner = "OriginalSource")
+    {
+        const uint summoned = 8;
+        var script = new DbScriptReference(DbScriptTable.QuestEnd, 1);
+        var scene = await ReadOne(new Scripts
+        {
+            EventsOf = { [summoned] = $$"""{"id": 1, "flags": {{flags}}, "params": [{"index": 0, "value": 4000}, {"index": 1, "value": 5000}], "actions": [{"id": 5, "params": [{"index": 0, "value": 25}]}]}""" },
+            Rows = { [script] = $$"""{"kind": "Wait", "milliseconds": 1000}, {"kind": "Step", "command": 10, "source": "{{summoner}}", "params": [{"name": "Creature", "value": {{summoned}}}, {"name": "Despawn delay", "value": {{stays}}}, {"name": "X", "value": 1}]}""" }
+        }, script);
+        Assert.That(scene.Steps.Where(s => s.Kind == SceneStepKind.Emote).Select(s => (s.Entry, s.Time)), Is.EqualTo(Enumerable.Repeat((summoned, new TimeRange(5000, 6000)), expected)));
+    }
+
     /// <summary>One actor signals the other that it is its turn.</summary>
     [TestCase(Entry, 100, 1)]
     [TestCase(0u, 100, 1)]
