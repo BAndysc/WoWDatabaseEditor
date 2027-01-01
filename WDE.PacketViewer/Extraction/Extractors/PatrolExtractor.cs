@@ -129,7 +129,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         // others which were seen get spawns of their own
         var ofEntry = !context.Creatures.Exists(c => c.Entry == spawn.Entry && c is { DatabaseGuid: null, IsSummon: false, IsPassenger: false, WasAlreadyThere: true })
                       && await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
-        var notes = NotesOf(walker, points, existing, stops);
+        var isKnown = existing is { Count: > 1 } && PathOwner.IsInDatabase(path, points, existing);
+        var notes = NotesOf(walker, points, isKnown ? null : existing, stops);
         if (existing is not { Count: > 1 } && context.StopHabitsOf(spawn.Entry) is { Count: > 0 } habits)
             notes.Add($"The creatures of the entry do the same at all their stops: {string.Join(", ", habits.Select(Describe))}. The points of the path need scripts for that");
         notes.AddRange(await DeedsOnTheWay(context, walker, spawn));
@@ -145,6 +146,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var verdict = new SuggestionVerdict();
         verdict.AtMost(path.Confidence);
         await Judge(context, walker, spawn, existing is { Count: > 1 }, stops, walkTogether, verdict);
+        if (isKnown)
+            verdict.OnlyTell($"The path of {existing!.Count} points which the spawn has goes the same way{(path.Shape == PatrolShape.Partial ? ", only a part of it was seen" : "")}: nothing is written, it would lose the rest");
         notes.AddRange(verdict.Notes);
         if (unit.DatabaseCreature == null && context.WalkCompanions.Of(unit.GuidString) is { } companion)
             notes.Add(companion.Describe(false));

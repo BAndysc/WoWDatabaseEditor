@@ -205,10 +205,14 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public SniffHome? AfterFight { get; set; }
+    /// <summary>It appeared above its place and fell down, e.g. a corpse of a dragon. null = its first move was no fall, or it was shot down.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public float[]? LandedAt { get => DeathPacket == null ? field : null; set; }
     /// <summary>The first place which tells something about its home.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
-    public float[]? HomePosition => AfterFight?.Position ?? FirstPosition;
+    public float[]? HomePosition => AfterFight?.Position ?? LandedAt ?? FirstPosition;
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public float? HomeOrientation => AfterFight?.Orientation ?? FirstOrientation;

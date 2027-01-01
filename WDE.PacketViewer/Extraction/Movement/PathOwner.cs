@@ -37,6 +37,19 @@ internal static class PathOwner
         return Amounts.IsAtLeast(way.Count(p => PatrolPathFinder.DistanceTo(all, p) <= SamePath), way.Count, MostPoints);
     }
 
+    /// <summary>The path of the database is the seen one, or more of it: writing the seen one would only lose something.</summary>
+    /// <param name="path">which was seen</param>
+    /// <param name="points">what would be written</param>
+    /// <param name="known">the points of the path which the spawn has</param>
+    public static bool IsInDatabase(PatrolPath path, IReadOnlyList<TrackPoint> points, IReadOnlyList<SpawnPathPoint> known)
+    {
+        List<Vector3> old = [.. known.Select(p => p.Position)], seen = [.. points.Select(p => p.Position)];
+        if (!IsOn(seen, old))
+            return false;
+        // (it was seen waiting, and never does in the database)
+        return path.Shape == PatrolShape.Partial || IsOn(old, seen) && (points.All(p => p.WaitMs is null or 0) || known.Any(p => p.WaitMs > 0));
+    }
+
     /// <returns>how many yards are between them, null = it is on the path</returns>
     public static float? YardsBeside(PatrolPath path, Vector3 spawn) => path.DistanceTo(spawn) is > BesidePath and var yards ? yards : null;
 }

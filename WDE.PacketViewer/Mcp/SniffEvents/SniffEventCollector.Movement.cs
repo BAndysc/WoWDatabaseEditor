@@ -209,6 +209,8 @@ public unsafe partial class SniffEventCollector
         if (points.Count > 0)
         {
             move.Position = points[^1];
+            if (move.Falls == true && path == state.Paths[0] && Objects.GetValueOrDefault(mover) is { } info)
+                info.LandedAt = points[^1];
             if (!random)
                 move.Points = points;
         }

@@ -370,7 +370,10 @@ public sealed class SniffExtractionContext
             item.Tracks.Add(track);
         }
         item.JumpsAtSpawn |= movement.Paths[0] is { IsFirstPathAfterSpawn: true, Segments: [{ JumpGravity: not null }, ..] };
-        var moves = movement.Paths.Count;
+        // (nobody walks when it falls to its place)
+        var moves = item.Sightings[^1].Info.LandedAt != null ? movement.Paths.Count - 1 : movement.Paths.Count;
+        if (moves == 0)
+            return;
         var ratio = Math.Clamp(sniff.RandomMovement.RandomMovementPacketRatio(item.Guid), 0, 1);
         // (the server told its whole way)
         item.RandomRatio = item.Tracks.Exists(t => t.IsCyclic) ? 0 : (item.RandomRatio * item.Moves + ratio * moves) / (item.Moves + moves);
