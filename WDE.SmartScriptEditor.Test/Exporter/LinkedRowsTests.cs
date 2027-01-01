@@ -36,6 +36,7 @@ public class LinkedRowsTests
     private IMessageBoxService messageBox = null!;
     private SmartFactory factory = null!;
     private SmartDataManager data = null!;
+    private ICachedDatabaseProvider database = null!;
     private TrinityCoreSmartScriptImporter importer = null!;
     private TrinityCoreSmartScriptExporter exporter = null!;
     private IEditorFeatures features = null!;
@@ -65,7 +66,7 @@ public class LinkedRowsTests
         data = new SmartDataManager(new SmartDataProviderAsync(raw, core), features, parameters, Substitute.For<IStatusBar>());
         await data.Initialize();
 
-        var database = Substitute.For<ICachedDatabaseProvider>();
+        database = Substitute.For<ICachedDatabaseProvider>();
         factory = new SmartFactory(parameters, features, data, database, Substitute.For<IConditionDataManager>(),
             Substitute.For<ITableEditorPickerService>(), Substitute.For<IItemFromListProvider>(), core,
             Substitute.For<IQuestEntryProviderService>(), Substitute.For<IContainerProvider>(), Substitute.For<IParameterPickerService>());
@@ -177,6 +178,73 @@ public class LinkedRowsTests
 
         Assert.That(rows.Select(r => r.EventType), Is.EqualTo(new[] { SpellHit, SmartConstants.EventLink, SmartConstants.EventLink }));
         Assert.That(rows.Select(r => r.ActionParam1), Is.EqualTo(new[] { 1, 2, 3 }));
+    }
+
+    [Test]
+    public async Task ALinkToARowWithItsOwnEventDoesNotTakeTheEventAway()
+    {
+        const int respawn = 11;
+        var rows = await RoundTrip(First(), Row(1, 0, respawn, SmartConstants.ActionTalk, 2));
+
+        Assert.That(rows.Select(r => (r.EventType, r.Link)), Is.EqualTo(new[] { (SpellHit, 0), (respawn, 0) }));
+    }
+
+    [Test]
+    public async Task TwoLinksToARowWithItsOwnEventStartNothing()
+    {
+        const int respawn = 11;
+        var rows = await RoundTrip(First(), Row(2, 1, SpellHit, SmartConstants.ActionTalk, 2), Row(1, 0, respawn, SmartConstants.ActionTalk, 3));
+
+        Assert.That(rows.Select(r => r.ActionType), Is.All.EqualTo(SmartConstants.ActionTalk));
+    }
+
+    private static AbstractSmartScriptLine Timed(int id, int time, int flags = 0, int phases = 0, int chance = 100)
+    {
+        var row = Row(id, 0, SmartConstants.EventUpdateInCombat, SmartConstants.ActionTalk, id, flags, phases);
+        row.EntryOrGuid = 100;
+        row.ScriptSourceType = (int)SmartScriptType.TimedActionList;
+        row.EventParam1 = row.EventParam2 = time;
+        row.EventChance = chance;
+        return row;
+    }
+
+    [Test]
+    public async Task RowsOfATimedListKeepTheirChancePhasesAndFlags()
+    {
+        var rows = new ISmartScriptLine[]
+        {
+            Timed(0, 1000), Timed(1, 0, chance: 20), Timed(2, 0), Timed(3, 0, phases: 2), Timed(4, 0, phases: 2),
+            Timed(5, 2000, SmartConstants.EventFlagWhileCharmed), Timed(6, 0, SmartConstants.EventFlagWhileCharmed)
+        };
+
+        var saved = await RoundTrip(rows);
+
+        Assert.That(saved.Select(Key), Is.EqualTo(rows.Select(Key)));
+
+        static (long, int, int, int, long) Key(ISmartScriptLine r) =>
+            (r.EventParam1, r.EventChance, r.EventPhaseMask, r.EventFlags, r.ActionParam1);
+    }
+
+    [Test]
+    public async Task RowsOfATimedListWithNothingOfTheirOwnShareAnEvent()
+    {
+        var script = await Import(new ISmartScriptLine[] { Timed(0, 1000), Timed(1, 0), Timed(2, 500) });
+
+        Assert.That(script.Events.Select(e => e.Actions.Count), Is.EqualTo(new[] { 2, 1 }));
+    }
+
+    [TestCase(100, true)]
+    [TestCase(20, false)]
+    public async Task ATimedListIsInlinedOnlyWhenNothingGetsLost(int chance, bool inlined)
+    {
+        const int list = 100;
+        var call = Row(0, 0, SpellHit, SmartConstants.ActionCallTimedActionList, list);
+        call.Comment = "Somebody - On spell hit - Call list // " + SmartConstants.CommentInlineActionList;
+        database.GetScriptForAsync(0, list, SmartScriptType.TimedActionList).Returns(new ISmartScriptLine[] { Timed(0, 0), Timed(1, 0, chance: chance) });
+
+        var script = await Import(new ISmartScriptLine[] { call });
+
+        Assert.That(script.Events.Single().Actions.Any(a => a.Id == SmartConstants.ActionTalk), Is.EqualTo(inlined));
     }
 
     [Test]

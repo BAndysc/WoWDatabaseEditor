@@ -154,6 +154,12 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     for (var index = 0; index < e.Actions.Count; ++index)
                     {
                         SmartEvent eventToSerialize = index == 0 ? e.ShallowCopy() : smartFactory.EventFactory(null, SmartConstants.EventUpdateInCombat);
+                        if (index > 0)
+                        {
+                            // the core checks those in every line
+                            eventToSerialize.Phases.Value = e.Phases.Value;
+                            eventToSerialize.Flags.Value = e.Flags.Value & SmartConstants.EventFlagWhileCharmed;
+                        }
                         SmartAction actualAction = e.Actions[index].Copy();
 
                         // next is await
@@ -288,6 +294,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                                         throw new Exception("Invalid previosu action type");
 
                                     eventFinishedMovement.Parent = script;
+                                    eventFinishedMovement.Flags.Value = e.Flags.Value & SmartConstants.EventFlagWhileCharmed;
                                     
                                     currentInlineActionListId = GetNextUnusedTimedActionList();
                                     var callAnotherTimedActionList = smartFactory.ActionFactory(SmartConstants.ActionCallTimedActionList,
@@ -305,6 +312,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                                     SmartEvent after = smartFactory.EventFactory(null, SmartConstants.EventUpdateInCombat);
                                     after.GetParameter(0).Value = afterTimeMin;
                                     after.GetParameter(1).Value = afterTimeMax;
+                                    after.Flags.Value = e.Flags.Value & SmartConstants.EventFlagWhileCharmed;
                                     SmartAction actualAction = e.Actions[index].Copy();
 
                                     if (index + 1 < e.Actions.Count &&
@@ -325,6 +333,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                                         var eventTimedTriggerRepeat = smartFactory.EventFactory(null, SmartConstants.EventTriggerTimed);
                                         eventTimedTriggerRepeat.Parent = script;
                                         eventTimedTriggerRepeat.GetParameter(0).Value = nextTriggerId++;
+                                        eventTimedTriggerRepeat.Flags.Value = e.Flags.Value & SmartConstants.EventFlagWhileCharmed;
                                         additionalEvents.Add(eventTimedTriggerRepeat);
                                         
                                         SmartAction callTimedActionListAgain = smartFactory.ActionFactory(SmartConstants.ActionCallTimedActionList, smartFactory.SourceFactory(SmartConstants.SourceSelf), smartFactory.TargetFactory(SmartConstants.TargetSelf));

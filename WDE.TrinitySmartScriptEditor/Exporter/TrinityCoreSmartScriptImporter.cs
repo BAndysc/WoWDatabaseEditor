@@ -78,9 +78,15 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             SortedDictionary<long, SmartEvent> triggerIdToEvent = new();
             Dictionary<int, SmartEvent> linkToSmartEventParent = new();
 
+            // the cores follow a link only to a row of the "link" event, a row with any other event runs on its own
+            var linkedRows = lines
+                .Where(line => line.EventType == SmartConstants.EventLink)
+                .Select(line => line.Id)
+                .ToHashSet();
+
             // find double links (multiple events linking to same event, this is not supported by design)
             var doubleLinks = lines
-                .Where(line => line.Link > 0)
+                .Where(line => linkedRows.Contains(line.Link))
                 .GroupBy(link => link.Link)
                 .Where(pair => pair.Count() > 1)
                 .Select(pair => pair.Key)
@@ -116,10 +122,9 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 else
                     Debug.Assert((int)source.Value == line.ScriptSourceType);
 
-                if (source == SmartScriptType.TimedActionList && lastEvent != null &&
-                    line.EventParam1 == 0 && line.EventParam2 == 0)
+                if (source == SmartScriptType.TimedActionList && lastEvent != null && TimedListRows.Joins(line, lastEvent))
                     currentEvent = lastEvent;
-                else if (!linkToSmartEventParent.TryGetValue(line.Id, out currentEvent))
+                else if (line.EventType != SmartConstants.EventLink || !linkToSmartEventParent.TryGetValue(line.Id, out currentEvent))
                 {
                     lastEvent = currentEvent = script.SafeEventFactory(line);
 
@@ -130,7 +135,8 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                         else if (currentEvent.Id == SmartConstants.EventLink && doubleLinks.Contains(line.Id))
                             MakeTimedEvent(currentEvent, linkToTriggerTimedEventId![line.Id]);
 
-                        if (conds.TryGetValue(line.Id, out var conditionList))
+                        // the cores don't check conditions of a linked row
+                        if (line.EventType != SmartConstants.EventLink && conds.TryGetValue(line.Id, out var conditionList))
                         {
                             foreach (var c in conditionList)
                                 currentEvent.Conditions.Add(c);
@@ -208,7 +214,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     if (action.Id == SmartConstants.ActionCallTimedActionList && line.Link == 0 && !mergeList)
                     {
                         var shouldMerge =
-                            await TryMergeTimedActionList(action.GetParameter(0).Value, shouldMergeUserLastAnswer);
+                            await TryMergeTimedActionList(action.GetParameter(0).Value, currentEvent, shouldMergeUserLastAnswer);
                         if (!shouldMerge.usedMultiple)
                         {
                             mergeList = shouldMerge.userAnswer ?? false;
@@ -216,10 +222,15 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                         }
                     }
 
+                    IReadOnlyList<ISmartScriptLine>? timedScript = null;
                     if (mergeList)
                     {
-                        var timedScript = await databaseProvider.GetScriptForAsync(0, (int)action.GetParameter(0).Value,
-                            SmartScriptType.TimedActionList);
+                        timedScript = await GetTimedActionList(action.GetParameter(0).Value);
+                        mergeList = TimedListRows.CanBeInlined(timedScript, currentEvent);
+                    }
+
+                    if (mergeList)
+                    {
                         var beginInlineAction = smartFactory.ActionFactory(SmartConstants.ActionBeginInlineActionList,
                             smartFactory.SourceFactory(SmartConstants.SourceSelf),
                             smartFactory.TargetFactory(SmartConstants.TargetSelf));
@@ -229,12 +240,12 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                             new SmartScriptSolutionItem((int)action.GetParameter(0).Value,
                                 SmartScriptType.TimedActionList),
                             smartFactory, smartDataManager, messageBoxService, editorFeatures, this);
-                        await Import(pseudoScript, doNotTouchIfPossible, timedScript.ToList(), new List<IConditionLine>(),
+                        await Import(pseudoScript, doNotTouchIfPossible, timedScript!, new List<IConditionLine>(),
                             new List<IConditionLine>());
                         currentEvent.AddAction(beginInlineAction);
                         foreach (var e in pseudoScript.Events)
                         {
-                            if (e.GetParameter(0).Value > 0)
+                            if (e.GetParameter(0).Value > 0 || e.GetParameter(1).Value > 0)
                             {
                                 var afterAction = smartFactory.ActionFactory(SmartConstants.ActionAfter, null, null);
                                 afterAction.GetParameter(0).Value = e.GetParameter(0).Value;
@@ -275,11 +286,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     currentEvent.AddAction(awaitAction);
                 }
 
-                if (line.Link != 0 && !doubleLinks.Contains(line.Link))
-                {
-                    linkToSmartEventParent[line.Link] = currentEvent;
-                }
-                else if (line.Link != 0)
+                if (doubleLinks.Contains(line.Link))
                 {
                     var actionCallLinkedAsTrigger = smartFactory.ActionFactory(SmartConstants.ActionCreateTimed,
                         smartFactory.SourceFactory(SmartConstants.ActionNone),
@@ -287,6 +294,8 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     actionCallLinkedAsTrigger.GetParameter(0).Value = linkToTriggerTimedEventId![line.Link];
                     currentEvent.AddAction(actionCallLinkedAsTrigger);
                 }
+                else if (linkedRows.Contains(line.Link))
+                    linkToSmartEventParent[line.Link] = currentEvent;
             }
 
             var sortedTriggers = triggerIdToEvent.Keys.ToList();
@@ -438,13 +447,19 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             return (int)last + 1;
         }
 
-        private async Task<(bool usedMultiple, bool? userAnswer)> TryMergeTimedActionList(long timedActionList, bool? mergeIfPossible)
+        private async Task<IReadOnlyList<ISmartScriptLine>> GetTimedActionList(long id) =>
+            (await databaseProvider.GetScriptForAsync(0, (int)id, SmartScriptType.TimedActionList)).ToList();
+
+        private async Task<(bool usedMultiple, bool? userAnswer)> TryMergeTimedActionList(long timedActionList, SmartEvent caller, bool? mergeIfPossible)
         {
             if (mergeIfPossible is false)
                 return (true, mergeIfPossible);
 
             var lines = await databaseProvider.GetLinesCallingSmartTimedActionList((int)timedActionList);
             if (lines.Count > 1)
+                return (true, mergeIfPossible);
+
+            if (!TimedListRows.CanBeInlined(await GetTimedActionList(timedActionList), caller))
                 return (true, mergeIfPossible);
 
             if (mergeIfPossible is true)
