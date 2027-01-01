@@ -20,7 +20,8 @@ namespace WDE.PacketViewer.Extraction.Extractors;
 /// <summary>Creatures which count for a quest under another entry when they die, and nothing in the database says so: nobody can finish the quest there.</summary>
 [AutoRegister]
 [SingleInstance]
-public class KillCreditExtractor(ICachedDatabaseProvider database, IQueryGenerator<CreatureTemplateUpdate> templates, IEnumerable<ISniffScriptReader> readers) : ISniffCandidateExtractor
+public class KillCreditExtractor(ICachedDatabaseProvider database, IQueryGenerator<CreatureTemplateUpdate> templates, IEnumerable<ISniffScriptReader> readers,
+    IEnumerable<ISniffScriptUsageProvider> usages) : ISniffCandidateExtractor
 {
     public const string CandidateKind = "killcredit";
 
@@ -31,6 +32,7 @@ public class KillCreditExtractor(ICachedDatabaseProvider database, IQueryGenerat
     private const int DeathAfterHitMs = 1000;
 
     private readonly ISniffScriptReader? reader = readers.FirstOrDefault();
+    private readonly ISniffScriptUsageProvider? usage = usages.FirstOrDefault();
 
     public string Kind => CandidateKind;
     public string Description => "Creatures whose death counts for a quest as one of another entry, but the database has neither a KillCredit nor a script for it";
@@ -62,6 +64,8 @@ public class KillCreditExtractor(ICachedDatabaseProvider database, IQueryGenerat
             return true;
         if ((await database.FindSmartScriptLinesBy([(IDatabaseProvider.SmartLinePropertyType.Action, (int)SmartActionType.CallKilledMonster, 1, credit)])).Count > 0)
             return true;
+        if (usage != null && await usage.FindCredit(credit) != null)
+            return true;
         if (string.IsNullOrEmpty(template.AIName) || reader == null)
             return false;
         var script = await reader.ReadCreature(template.Entry, template.Entry, ScriptDrafts.None);
@@ -75,6 +79,8 @@ public class KillCreditExtractor(ICachedDatabaseProvider database, IQueryGenerat
             $"{death.Deaths.Count} of {death.Credits} credits for {counted.Name} ({counted.Entry}){(death.Quest is { } quest ? $" of the quest {quest}" : "")} came in the moment in which one of these died{(death.IsNamed ? ", and the server named it as the one who was killed" : "")}. Nothing in the database gives them",
             "The core gives a KillCredit to whoever kills the creature, also with a vehicle. If a script kills it, or helpers do, its event 'on death' has to give the credit instead"
         };
+        if (death.Uncredited > 0)
+            notes.Add($"{death.Uncredited} more of them died in the time of these credits and gave none: somebody else killed them, or a script gives the credit only sometimes. Then a KillCredit is wrong, as it counts each time");
         var update = new CreatureTemplateUpdate { Entry = template.Entry, Comment = template.Name };
         if (template.KillCredit1 == 0)
             update = update with { KillCredit1 = counted.Entry };
@@ -85,11 +91,11 @@ public class KillCreditExtractor(ICachedDatabaseProvider database, IQueryGenerat
         return new SniffCandidate
         {
             Id = $"{Kind}:{template.Entry}:{counted.Entry}", Kind = Kind, Entry = template.Entry, Quest = death.Quest, Notes = notes,
-            Confidence = death.IsNamed || death.Deaths.Count >= ManyDeaths && Amounts.IsAtLeast(death.Deaths.Count, death.Credits, NearlyAll) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+            Confidence = death.IsNamed || death.Uncredited == 0 && death.Deaths.Count >= ManyDeaths && Amounts.IsAtLeast(death.Deaths.Count, death.Credits, NearlyAll) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             SniffGuids = [.. death.Deaths.Select(d => d.Guid).Distinct().Take(SniffCandidate.MaxGuids)],
             Packets = [.. death.Deaths.Select(d => d.CreditPacket).Take(SniffCandidate.MaxPackets)],
             Title = $"{template.Name} ({template.Entry}): counts as {counted.Name} ({counted.Entry}) for the quest when it dies",
-            Details = new { credit = counted.Entry, quest = death.Quest, deaths = death.Deaths.Count, credits = death.Credits },
+            Details = new { credit = counted.Entry, quest = death.Quest, deaths = death.Deaths.Count, deathsWithoutCredit = death.Uncredited, credits = death.Credits },
             CreateQuery = update.IsEmpty ? null : _ => Task.FromResult<IQuery?>(templates.Update(update))
         };
     }

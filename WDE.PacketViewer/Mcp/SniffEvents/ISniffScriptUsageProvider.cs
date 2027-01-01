@@ -86,6 +86,12 @@ public interface ISniffScriptUsageProvider
     /// <summary>The scripts which make creatures of the entries act.</summary>
     Task<CreatureScriptUses> FindScripts(IReadOnlyCollection<uint> entries);
 
+    /// <returns>a script which gives the player this credit for a quest, null = none does</returns>
+    Task<SniffScriptUse?> FindCredit(uint credit);
+
+    /// <summary>The scripts which summon creatures of the entries.</summary>
+    Task<CreatureScriptUses> FindSummons(IReadOnlyCollection<uint> entries);
+
     /// <summary>What the script of the creature lets it hold as soon as it spawns.</summary>
     Task<IReadOnlySet<EquipmentItems>> FindEquipmentAtSpawn(uint entry);
 
@@ -137,6 +143,30 @@ public class MangosSniffScriptUsageProvider : ISniffScriptUsageProvider
             result.Add(Convert.ToUInt32(rows.Value(row, 1)), ScriptAt(rows, row, 2), MaxScripts);
         return result;
     }
+
+    public async Task<SniffScriptUse?> FindCredit(uint credit) => (await FindEntries([credit], DbScriptCommand.KillCredit, [EventAiActionType.KillCredit])).Of(credit) is [var script, ..] ? script : null;
+
+    public Task<CreatureScriptUses> FindSummons(IReadOnlyCollection<uint> entries) => FindEntries(entries, DbScriptCommand.Summon, [EventAiActionType.Summon, EventAiActionType.SummonAtPlace]);
+
+    /// <summary>The scripts which do something with creatures of the entries: the first parameter of the command and of the actions is the entry.</summary>
+    private async Task<CreatureScriptUses> FindEntries(IReadOnlyCollection<uint> entries, DbScriptCommand command, IReadOnlyList<EventAiActionType> actions)
+    {
+        var result = new CreatureScriptUses();
+        if (entries.Count == 0)
+            return result;
+        var list = string.Join(", ", entries);
+        var types = string.Join(", ", actions.Select(action => (int)action));
+        var rows = await executor.ExecuteSelectSql(string.Join(" UNION ", ScriptTables.Select(table =>
+                $"SELECT {(int)table}, `datalong`, `id` FROM `{table.TableName()}` WHERE `command` = {(int)command} AND `datalong` IN ({list})")
+            .Concat(Enumerable.Range(1, EventAiActions).Select(i =>
+                $"SELECT {NoTable}, `action{i}_param1`, `creature_id` FROM `creature_ai_scripts` WHERE `action{i}_type` IN ({types}) AND `action{i}_param1` IN ({list})"))));
+        foreach (var row in rows)
+            result.Add(Convert.ToUInt32(rows.Value(row, 1)), Convert.ToInt32(rows.Value(row, 0)) == NoTable ? new SniffScriptUse(null, Convert.ToInt64(rows.Value(row, 2))) : ScriptAt(rows, row, 2), MaxScripts);
+        return result;
+    }
+
+    /// <summary>In the first column: it is an EventAI script.</summary>
+    private const int NoTable = -1;
 
     /// <summary>The number of the table is in the first column.</summary>
     private static SniffScriptUse ScriptAt(IDatabaseSelectResult rows, int row, int id) => new((DbScriptTable)Convert.ToInt32(rows.Value(row, 0)), Convert.ToInt64(rows.Value(row, id)));

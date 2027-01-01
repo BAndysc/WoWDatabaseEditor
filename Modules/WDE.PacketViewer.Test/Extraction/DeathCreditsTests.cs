@@ -40,6 +40,15 @@ public class DeathCreditsTests
         Assert.That(Find(Kills(3).Concat(others)).Select(f => (f.Entry, f.Deaths.Count)), Is.EqualTo(new[] { (Rider, 3), (Pilot, 2) }));
     }
 
+    /// <summary>A script can give the credit only sometimes, a template gives it each time.</summary>
+    [Test]
+    public void DeathsWithoutACreditAreCounted()
+    {
+        var silent = new[] { Death(Step + Step / 2), Death(2 * Step + Step / 2), Death(4 * Step), Death(2 * Step + 3000, Pilot) };
+        Assert.That(Find(Kills(3).Concat(silent)).Single().Uncredited, Is.EqualTo(2), "nobody knows if the quest was still open after the last credit");
+        Assert.That(Find(Kills(3)).Single().Uncredited, Is.Zero);
+    }
+
     [Test]
     public void InABattleSomebodyAlwaysDies()
     {

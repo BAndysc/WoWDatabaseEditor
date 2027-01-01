@@ -20,7 +20,11 @@ public readonly record struct CreditedDeath(int Sniff, string Guid, long TimeMs,
 /// <param name="Deaths">with a credit</param>
 /// <param name="Credits">all of them which nothing else explains</param>
 /// <param name="IsNamed">the server told with the credit who died, so nothing is guessed</param>
-public sealed record DeathCredit(uint Entry, uint Credit, uint? Quest, IReadOnlyList<CreditedDeath> Deaths, int Credits, bool IsNamed);
+public sealed record DeathCredit(uint Entry, uint Credit, uint? Quest, IReadOnlyList<CreditedDeath> Deaths, int Credits, bool IsNamed)
+{
+    /// <summary>So many of the entry died between the first and the last of these credits and gave none.</summary>
+    public int Uncredited { get; init; }
+}
 
 /// <summary>Finds creatures whose death gives the credit for another entry.</summary>
 /// <param name="sniffs">to read</param>
@@ -78,11 +82,23 @@ public sealed class DeathCredits(IReadOnlyList<IReadOnlyList<SniffEvent>> sniffs
             var unexplained = open.Count;
             while (BestOf(open) is { } best)
             {
-                result.Add(new DeathCredit(best.Entry, objective.Key.Credit, objective.Key.Quest, best.Deaths, unexplained, best.IsNamed));
+                result.Add(new DeathCredit(best.Entry, objective.Key.Credit, objective.Key.Quest, best.Deaths, unexplained, best.IsNamed) { Uncredited = UncreditedOf(best, all) });
                 open.RemoveAll(c => best.Deaths.Exists(d => d.Sniff == c.Sniff && d.CreditPacket == c.Credit.Packet));
             }
         }
         return result;
+    }
+
+    private int UncreditedOf(Giver giver, List<Seen> credits)
+    {
+        var count = 0;
+        foreach (var ofSniff in credits.GroupBy(c => c.Sniff))
+        {
+            var credited = ofSniff.SelectMany(DeathsAt).Select(d => d.Guid).ToHashSet();
+            var (from, to) = (ofSniff.Min(c => c.Credit.TimeMs), ofSniff.Max(c => c.Credit.TimeMs));
+            count += deaths[ofSniff.Key].Count(d => d.Entry == giver.Entry && d.TimeMs >= from && d.TimeMs <= to && !credited.Contains(d.Guid));
+        }
+        return count;
     }
 
     private bool IsKnown(Seen seen, uint credit) => isExplained(seen.Sniff, seen.Credit) || DeathsAt(seen).Any(d => d.Entry == credit || countsFor(d.Entry, credit));

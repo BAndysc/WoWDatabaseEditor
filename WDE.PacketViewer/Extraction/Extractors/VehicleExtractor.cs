@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Movement;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
@@ -22,16 +24,19 @@ public class VehicleExtractor : ISniffCandidateExtractor
 {
     private readonly ICachedDatabaseProvider database;
     private readonly IVehicleAccessoryProvider? accessories;
+    private readonly ISniffScriptUsageProvider? usage;
     private readonly IQueryGenerator<CreatureTemplateUpdate> templates;
 
     /// <summary>A rider which is there less often can come from a script.</summary>
     private const int UsualPercent = 75, HalfPercent = 50;
 
-    public VehicleExtractor(ICachedDatabaseProvider database, IEnumerable<IVehicleAccessoryProvider> accessories, IQueryGenerator<CreatureTemplateUpdate> templates)
+    public VehicleExtractor(ICachedDatabaseProvider database, IEnumerable<IVehicleAccessoryProvider> accessories, IQueryGenerator<CreatureTemplateUpdate> templates,
+        IEnumerable<ISniffScriptUsageProvider> usages)
     {
         this.database = database;
         this.templates = templates;
         this.accessories = accessories.FirstOrDefault();
+        usage = usages.FirstOrDefault();
     }
 
     public string Kind => "vehicle";
@@ -92,12 +97,16 @@ public class VehicleExtractor : ISniffCandidateExtractor
             if (missing.Count == 0 && !context.IncludeExisting)
                 continue;
 
+            var summoned = await FindSummoned(missing.Select(p => p.Rider).ToHashSet());
             var notes = NotesOf(context, known, missing, seen);
+            foreach (var ofScripts in summoned.GroupBy(s => s.Value, s => s.Key))
+                notes.Add($"{ofScripts.ToList().First(ShownItems.InNote, NameOf)}: summoned by {ofScripts.Key}. Who gets on this vehicle with that script must not come with the vehicle, too: nothing is written for {(ofScripts.Count() == 1 ? "it" : "them")}");
             var fewest = missing.Count == 0 ? 0 : missing.Min(p => p.Seen);
             // the rows are for all vehicles of the entry
             var usual = missing.Where(p => Amounts.IsAtLeast(p.Seen, seen, HalfPercent)).ToList();
             if (usual.Count < missing.Count)
                 notes.Add("Nothing is written for riders which most of the vehicles don't have: every vehicle of the entry would get them");
+            usual.RemoveAll(p => summoned.ContainsKey(p.Rider));
             uint? vehicleId = template.VehicleId != 0 ? null : context.Sniffs.SelectMany(s => s.Objects.Values).Where(o => o.Entry == entry).Select(o => o.VehicleId).FirstOrDefault(id => id != null);
             if (missing.Count > 0 && template.VehicleId == 0)
                 notes.Add(vehicleId is { } id ? $"The creature has no seats in the database: it gets the ones of the vehicle {id} as well"
@@ -107,7 +116,7 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 Id = $"vehicle:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = riders.Select(VehicleOf).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = riders.Select(r => r.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !Amounts.IsAtLeast(fewest, seen, HalfPercent) ? ExtractionConfidence.Low : fewest >= 2 && Amounts.IsAtLeast(fewest, seen, UsualPercent) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
+                Confidence = !Amounts.IsAtLeast(fewest, seen, HalfPercent) || missing.Count > 0 && usual.Count == 0 ? ExtractionConfidence.Low : fewest >= 2 && Amounts.IsAtLeast(fewest, seen, UsualPercent) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
                 Title = missing.Count == 0 ? places.TrueForAll(p => known.Any(k => IsFor(k, p))) ? $"{template.Name} ({entry}) comes with the same riders in the database"
                     : $"{template.Name} ({entry}): its riders get on it by themselves, it needs none in the database"
                     : $"{template.Name} ({entry}) comes with " +
@@ -124,6 +133,21 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 }
             });
         }
+    }
+
+    /// <returns>the scripts which summon each of the riders</returns>
+    private async Task<Dictionary<uint, string>> FindSummoned(IReadOnlyCollection<uint> riders)
+    {
+        var found = new Dictionary<uint, string>();
+        if (riders.Count == 0)
+            return found;
+        foreach (var ofRider in (await database.FindSmartScriptLinesBy(riders.Select(rider => (IDatabaseProvider.SmartLinePropertyType.Action, (int)SmartActionType.Summon, 1, (long)rider)))).GroupBy(line => (uint)line.ActionParam1))
+            found[ofRider.Key] = ofRider.Select(line => $"the script {(SmartScriptType)line.ScriptSourceType} {line.EntryOrGuid}").Distinct().ToList().First(ShownItems.InNote, s => s, ", ");
+        if (usage != null && await usage.FindSummons(riders) is var uses)
+            foreach (var rider in riders)
+                if (uses.Of(rider) is { Count: > 0 } scripts)
+                    found[rider] = scripts.First(ShownItems.InNote, s => s.ToString(), ", ");
+        return found;
     }
 
     private string NameOf(uint rider) => $"{database.GetCachedCreatureTemplate(rider)?.Name ?? "unknown"} ({rider})";
