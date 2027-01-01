@@ -20,6 +20,7 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
     protected override string UpdateTool => ScriptTools.SmartScriptUpdate;
     protected override string GetTool => ScriptTools.SmartScriptGet;
     protected override int SpeakAction => (int)SmartActionType.Talk;
+    protected override int KeepsAliveAction => (int)SmartActionType.SetInvincibilityHealth;
     protected override object ReferenceOf(JsonObject arguments) => DraftJson.Read<SmartScriptReference>(arguments.ToJsonString());
 
     protected override async Task<IReadOnlyList<SceneDeed>?> OnlyDeedsOf(JsonNode e)
@@ -56,6 +57,9 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         SmartEventType.ReceiveEmote or SmartEventType.AreaTrigger or SmartEventType.TimedEventTriggered => 1,
         _ => base.ParametersOfMoment(eventType)
     };
+
+    protected override bool IsOfSpawn(int eventType) =>
+        (SmartEventType)eventType is SmartEventType.AiInit or SmartEventType.Respawn or SmartEventType.Reset or SmartEventType.JustSummoned or SmartEventType.JustCreated;
 
     protected override void Limit(JsonObject e, DungeonModes modes)
     {

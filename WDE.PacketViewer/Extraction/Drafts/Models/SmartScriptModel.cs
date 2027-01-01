@@ -46,6 +46,8 @@ public enum SmartEventType
     DataSet = 38,
     WaypointReached = 40,
     AreaTrigger = 46,
+    /// <summary>Every time it spawns or comes home from a fight.</summary>
+    Reset = 25,
     /// <summary>When its AI is made, before the first spawn.</summary>
     AiInit = 37,
     JustSummoned = 54,

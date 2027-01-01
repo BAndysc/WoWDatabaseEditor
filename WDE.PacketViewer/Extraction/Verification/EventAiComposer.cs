@@ -28,6 +28,7 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
     protected override string UpdateTool => ScriptTools.EventAiUpdate;
     protected override string GetTool => ScriptTools.EventAiGet;
     protected override int SpeakAction => (int)EventAiActionType.Text;
+    protected override int KeepsAliveAction => (int)EventAiActionType.PreventDeath;
     protected override object ReferenceOf(JsonObject arguments) => new EventAiReference((long)arguments[EntryOrGuid]!);
 
     protected override Task<IReadOnlyList<SceneDeed>?> OnlyDeedsOf(JsonNode e) => Task.FromResult(DeedsOfEvent(e));

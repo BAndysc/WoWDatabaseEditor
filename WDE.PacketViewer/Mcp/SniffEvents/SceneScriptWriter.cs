@@ -77,8 +77,11 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
         scene.Replaced.Clear();
         scene.Replaced.UnionWith(gone.Select(e => ScriptedScene.NameOfEvent(e.EntryOrGuid, e.Event)));
         scene.Kept.Clear();
-        foreach (var (entry, count, replaced) in kept)
+        foreach (var same in kept)
         {
+            var (entry, count, replaced) = same;
+            if (same.InSameMoment is { } rival)
+                notes.Add(DraftQuestion.Of($"Event {rival} of {entry}, which it has already, starts when the scene does or with a part of it: both would run. When it is an older script of this scene, leave it and what it starts out, or don't use the draft. When it does something else, keep it"));
             scene.Kept[ScriptedScene.NameOfCreature(entry)] = count;
             if (count > 0)
                 notes.Add($"The draft of {entry} begins with the {(count == 1 ? "event" : $"{count} events")} which it has already: an update replaces the whole script");

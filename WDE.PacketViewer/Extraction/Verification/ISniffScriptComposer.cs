@@ -63,4 +63,8 @@ public readonly record struct SceneDeed(SceneStepKind Kind, long Id = 0);
 /// <param name="EntryOrGuid">the creature</param>
 /// <param name="Count">of the events, 0 = it has none, or all of them were replaced</param>
 /// <param name="Replaced">the others: they only do what the draft does as well, when the same happens</param>
-public readonly record struct KeptEvents(long EntryOrGuid, int Count, int Replaced = 0);
+public readonly record struct KeptEvents(long EntryOrGuid, int Count, int Replaced = 0)
+{
+    /// <summary>The place of the first kept one which runs in the same moment as an event of the draft, null = none does.</summary>
+    public int? InSameMoment { get; init; }
+}

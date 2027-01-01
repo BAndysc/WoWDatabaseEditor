@@ -91,6 +91,25 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
     }
 
+    /// <summary>Both would run.</summary>
+    [TestCase(SmartEventType.Reset, 0)]
+    [TestCase(SmartEventType.Reset, null, SmartActionType.SetInvincibilityHealth, Description = "it only keeps the creature alive")]
+    [TestCase(SmartEventType.Respawn, 0)]
+    [TestCase(SmartEventType.Death, null)]
+    [TestCase(SmartEventType.UpdateInCombat, null)]
+    public async Task TellsWhatRunsInTheSameMoment(SmartEventType existing, int? place, SmartActionType drafted = SmartActionType.Talk)
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs($$"""{"events": [{"id": {{(int)existing}}, "actions": [{"id": 45, "params": [0, 1]}]}]}""");
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate,
+            Arguments = new SmartScriptDraft(1, SmartScriptType.Creature, new SmartScript([
+                new SmartEvent { Id = SmartEventType.JustSummoned, Actions = [new SmartAction(drafted, [1])] }, new SmartEvent { Id = SmartEventType.UpdateInCombat, Actions = [new SmartAction(SmartActionType.Talk, [2])] }]))
+        };
+
+        Assert.That((await composer.KeepExisting([draft])).Kept.Single().InSameMoment, Is.EqualTo(place));
+    }
+
     [TestCase(3, 1)]
     [TestCase(4, 2, Description = "the same at another point of the path")]
     public async Task AnEventOfAPointIsOnlyReplacedByOneOfThatPoint(int point, int events)

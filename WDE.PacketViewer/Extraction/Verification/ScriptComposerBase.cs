@@ -77,7 +77,7 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
             var drafted = arguments[Script]![Events]!.AsArray();
             var replaced = await RemoveDoneTwice(events, drafted, DeedsOf(ScriptDrafts.Of(drafts), entryOrGuid).ToHashSet());
             allReplaced.AddRange(replaced.Select(e => new ReplacedEvent(entryOrGuid, e)));
-            kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced.Count));
+            kept.Add(new KeptEvents(entryOrGuid, events.Count, replaced.Count) { InSameMoment = InSameMoment(events, drafted) });
             foreach (var e in drafted)
                 events.Add(e!.DeepClone());
             arguments[Script]![Events] = events;
@@ -92,6 +92,24 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
 
     /// <summary>How many of the first parameters tell what the event waits for, e.g. the spell.</summary>
     protected virtual int ParametersOfMoment(int eventType) => eventType == HitBySpell ? 1 : 0;
+
+    /// <summary>The events of so many kinds run when a creature appears.</summary>
+    protected virtual bool IsOfSpawn(int eventType) => eventType == (int)EventAiEventType.Spawned;
+
+    /// <summary>The action which keeps a creature alive until its scene comes: it does nothing which could be seen.</summary>
+    protected abstract int KeepsAliveAction { get; }
+
+    private bool OnlyPrepares(JsonNode e) => e[Actions] is JsonArray { Count: > 0 } actions && actions.All(a => (int)a![Id]! == KeepsAliveAction);
+
+    private int? InSameMoment(JsonArray events, JsonArray drafted)
+    {
+        var moments = drafted.Where(e => !OnlyPrepares(e!)).Select(e => MomentOf(e!)).ToHashSet();
+        var isAtSpawn = moments.Any(m => IsOfSpawn(m.Event));
+        for (int i = 0; i < events.Count; ++i)
+            if (MomentOf(events[i]!) is var moment && (isAtSpawn && IsOfSpawn(moment.Event) || ParametersOfMoment(moment.Event) > 0 && moments.Contains(moment)))
+                return i;
+        return null;
+    }
 
     private Moment MomentOf(JsonNode e)
     {
