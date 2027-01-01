@@ -196,8 +196,8 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     /// <summary>The invoker is the vehicle when the player drives one, and it hears no whispers: the first event has to remember the player when it knows them.</summary>
     private SmartTarget PlayerOf(SceneHit hit) => hit.IsByVehicle && starter.Id != SmartTargetType.ClosestPlayer ? new(SmartTargetType.Stored, [StoredPlayer]) : new(SmartTargetType.Invoker);
 
-    /// <summary>A list which only does things at once: without it, they are also done while another list runs.</summary>
-    public static bool NeedsNoList(IReadOnlyList<SmartAction> actions) => actions is [{ Id: SmartActionType.BeginInlineActionList }, ..] && actions.All(a => a.Id != SmartActionType.After);
+    /// <summary>A list which only does things at once: without it, they are also done while another list runs, and by a dead creature: its lists stand still.</summary>
+    public static bool NeedsNoList(IReadOnlyList<SmartAction> actions) => actions is [{ Id: SmartActionType.BeginInlineActionList }, ..] && actions.All(a => a.Id is not (SmartActionType.After or SmartActionType.AfterMovement));
 
     /// <summary>What comes now is of another event. Nobody made that one happen, so the first event has to remember its player.</summary>
     private void StartPart()

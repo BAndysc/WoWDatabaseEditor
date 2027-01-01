@@ -64,7 +64,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var inFormation = context.SeenFormations.SelectMany(f => f.Spawns).ToHashSet();
         // spawns whose creature was only seen elsewhere on its path
         var given = new HashSet<uint>();
-        var boarded = context.Sniffs.SelectMany(s => s.Events).Where(e => e is { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Target: not null }).Select(e => e.Target!).ToHashSet();
+        var boarded = RidersOf(context.Sniffs);
         var groups = walkers.GroupBy(c => c.DatabaseGuid is { } guid ? "db" + guid : c.GuidString).Select(g => g.ToList()).ToList();
         var routes = new SharedRoutes(groups);
         var rests = new RestsBetweenLaps(context.Sniffs, context.Creatures);
@@ -107,6 +107,23 @@ public class PatrolExtractor : ISniffCandidateExtractor
             else if (context.OnlyEntry.HasValue)
                 result.Add(WithoutSpawn(walker, summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry)));
         }
+    }
+
+    /// <summary>All creatures on which another creature gets while they are in sight, and the ones which get on: a script lets them do it, and go away.</summary>
+    private static HashSet<string> RidersOf(IReadOnlyList<SniffEventCollector> sniffs)
+    {
+        var guids = new HashSet<string>();
+        var appeared = new Dictionary<string, long>();
+        foreach (var e in sniffs.SelectMany(s => s.Events))
+            if (e is { Type: SniffEventType.Spawn or SniffEventType.InRange, IsOfCreature: true, Guid: { } seen })
+                appeared[seen] = e.TimeMs;
+            else if (e is { Type: SniffEventType.VehicleEnter, IsOfCreature: true, Guid: { } rider, Target: { } vehicle })
+                guids.UnionWith([rider, vehicle]);
+            // (of a rider which is out of sight. Who had its rider already is a mounted patrol)
+            else if (e is { Type: SniffEventType.AuraApplied, IsOfCreature: true, Spell: SpellClicks.RideVehicle, Guid: { } carrier, Target: { } caster } && caster != carrier
+                     && appeared.TryGetValue(carrier, out var since) && e.TimeMs > since)
+                guids.Add(carrier);
+        return guids;
     }
 
     private static bool GotOffVehicle(SniffedObject unit) => unit.Sightings.Exists(s => s.Info.EventCounts.ContainsKey(SniffEventType.VehicleExit));

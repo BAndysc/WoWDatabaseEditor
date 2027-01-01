@@ -84,7 +84,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             // the actors of one entry have one script, each has its own event
             foreach (var actor in ofEntry.GroupBy(s => s.Number).OrderBy(g => g.Key))
                 await AddActor(events, scene, texts, ofEntry.Key, actor);
-            scripts.Add(Draft(ofEntry.Key, events));
+            scripts.Add(Draft(ofEntry.Key, events.Select(WithoutNeedlessList)));
             await inUse.AddNotes(ofEntry.Key, SmartScriptType.Creature, notes);
         }
         if (startsMain != null && !isStartedInScene && ScriptOf(trigger!, startsMain) is { } starts)
@@ -97,7 +97,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
 
         async Task AddScript(OwnedEvent owned)
         {
-            scripts.Add(Draft(owned.Entry, [owned.Event], owned.Type));
+            scripts.Add(Draft(owned.Entry, [WithoutNeedlessList(owned.Event)], owned.Type));
             await inUse.AddNotes(owned.Entry, owned.Type, notes);
         }
     }
@@ -200,6 +200,9 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
         events.AddRange(writer.LaterEvents.Where(later => !events.Exists(known => IsSame(known, later))));
         TellDeath(events, scene, entry);
     }
+
+    /// <summary>These events come to a corpse as well, where a list never runs.</summary>
+    private static SmartEvent WithoutNeedlessList(SmartEvent e) => e is { Id: SmartEventType.SpellHit or SmartEventType.Death, Actions: { Count: > 1 } actions } && SmartActorWriter.NeedsNoList(actions) ? e with { Actions = [.. actions.Skip(1)] } : e;
 
     /// <summary>Lets the others go on when this actor is dead.</summary>
     private void TellDeath(List<SmartEvent> events, SmartSceneContext scene, uint entry)

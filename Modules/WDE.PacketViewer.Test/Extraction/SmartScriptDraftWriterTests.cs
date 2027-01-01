@@ -346,6 +346,22 @@ public class SmartScriptDraftWriterTests
         }));
     }
 
+    /// <summary>The item is used on corpses, and the lists of a dead creature never run.</summary>
+    [TestCase(0, "Cast, CallKilledMonster")]
+    [TestCase(3000, "BeginInlineActionList, Cast, After, CallKilledMonster")]
+    public async Task AnAnswerAtOnceNeedsNoList(long pause, string expected)
+    {
+        SceneStep[] steps =
+        [
+            new() { Kind = SceneStepKind.Cast, Entry = 1, Time = 0, Id = 74176, TargetsSelf = true },
+            new() { Kind = SceneStepKind.KillCredit, Entry = 1, Time = pause, Id = 39702, TargetsPlayer = true }
+        ];
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 74175, HitsMainActor = true, TimeMs = 0, Description = "" };
+        var drafts = await Writer.Scene(1, steps, null, trigger, []);
+        var actions = Json(drafts[^1]).SelectToken("script.events[0].actions")!.Select(a => (SmartActionType)(int)a["id"]!);
+        Assert.That(string.Join(", ", actions), Is.EqualTo(expected));
+    }
+
     [Test]
     public async Task SummonStartsWhenItIsThere()
     {

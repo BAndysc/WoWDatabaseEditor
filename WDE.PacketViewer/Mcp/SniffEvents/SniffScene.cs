@@ -112,8 +112,12 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             throw new McpToolException(uint.TryParse(missing, out var entry) && objects.Values.Where(o => o.Entry == entry && o.IsCreature).Take(MaxShown)
                 .Select(o => $"{o.Guid} (packets {o.FirstPacket} - {o.LastPacket})").ToList() is { Count: > 0 } ofEntry
                 ? $"No creature {entry} does anything in the packets {fromPacket} - {toPacket}. In the sniff are {string.Join(", ", ofEntry)}" : $"'{missing}' is not in the sniff");
-        if (actors.FirstOrDefault(a => objects[a].ObjectType is not (UniversalHighGuid.Creature or UniversalHighGuid.Vehicle)) is { } other)
-            throw new McpToolException($"'{other}' is a {objects[other].ObjectType}, only creatures can be actors");
+        List<string> things = [.. actors.Where(a => !objects[a].IsCreature)];
+        actors.RemoveAll(things.Contains);
+        if (actors.Count == 0)
+            throw new McpToolException($"'{things[0]}' is a {objects[things[0]].ObjectType}, only creatures can be actors");
+        if (things.Count > 0)
+            notes.Add($"Only creatures can be actors, {string.Join(", ", things.Select(t => $"{objects[t].ObjectType} {objects[t].Entry}"))} {(things.Count == 1 ? "is" : "are")} left out: the draft tells what the actors do with them");
         if (SceneBuilder.RemoveRepeatingActors(actors, sniff.Events, fromPacket, toPacket) is > 0 and var removed)
             notes.Add($"{removed} other creatures of the same entry do the same later in this range (a reaction of each of them): only the first one is taken");
         var startLines = StartLines.FindAfterDeath(sniff, actors[0], objects[actors[0]].Entry) ?? StartLines.Find(sniff.Events, actors[0], objects[actors[0]].Entry);
