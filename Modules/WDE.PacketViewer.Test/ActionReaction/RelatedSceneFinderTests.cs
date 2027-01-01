@@ -336,6 +336,17 @@ public class RelatedSceneFinderTests
     }
 
     // "Tipsy" McManus asks for something, and an invisible creature is there until he gets it
+    [TestCase(Player, true)]
+    [TestCase(null, false, Description = "it speaks to others there")]
+    public void WhoComesFarAwayAndTellsItToThePlayerIsOfTheAction(string? target, bool isActor)
+    {
+        var use = Add(1000, SniffEventType.PlayerUseItem, null, spell: 5);
+        Object("dragon", 170);
+        Add(1010, SniffEventType.Spawn, "dragon", at: [170, 0, 0]);
+        Add(1900, SniffEventType.Chat, "dragon", "You hear wings", target);
+        Assert.That(Find(use, out _)?.Actors.Contains("dragon") ?? false, Is.EqualTo(isActor));
+    }
+
     [Test]
     public void WhoComesAndGoesWithTheLinesIsAHelper()
     {

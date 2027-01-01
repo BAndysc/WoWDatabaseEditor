@@ -370,11 +370,12 @@ public sealed partial class RelatedSceneFinder
                 return false;
             if (info != null && IsSummon(info))
                 return finder.IsOfOwnPlayer(info) || info is { SummonedBy: null, CreatedBySpell: { } spell } && CastBefore(spell, own[k]);
-            // and it does something then
-            if (spawn.Position is not { } p || !Near(new Vector3(p[0], p[1], p[2]), spawn.TimeMs, SpawnDistance))
+            // and it does something then; who comes from far away tells the player so
+            if (spawn.Position is not { } p)
                 return false;
-            for (int next = k + 1; next < own.Count && events[own[next]].TimeMs <= spawn.TimeMs + MaxPause; ++next)
-                if (finder.IsAct(own, next))
+            var isNear = Near(new Vector3(p[0], p[1], p[2]), spawn.TimeMs, SpawnDistance);
+            for (int next = k + 1; next < own.Count && events[own[next]].TimeMs <= spawn.TimeMs + (isNear ? MaxPause : TriggerDelay); ++next)
+                if (isNear ? finder.IsAct(own, next) : events[own[next]] is { Type: SniffEventType.Chat, Target: { } target } && target == finder.player)
                     return true;
             return false;
         }
