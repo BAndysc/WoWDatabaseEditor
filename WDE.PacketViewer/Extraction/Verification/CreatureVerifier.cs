@@ -73,6 +73,13 @@ public static class CreatureVerifier
         foreach (var aura in fights.AurasOfEachSpawn(spells).Where(a => !known.Contains(a.Spell)))
             comparison.AddNote($"It has {spells.Named(aura.Spell)} each time when it spawns ({aura.Times} times, packet {fights.SpawnAuras.Of(aura.Spell)![0]}), and neither the script nor creature_template_addon gives it");
 
+        // (what comes with the start of a fight is often told right before it)
+        var onlyOfFights = script.Casts.Where(c => c.How?.Cast is CombatCast.Timed or CombatCast.Range or CombatCast.LowHealth).Select(c => c.Spell).Where(s => fights.AllCasts.Contains(s) && !fights.Spells.ContainsKey(s) && !fights.SpellsBeforeFights.Contains(s) && !fights.DeathSpells.Any(d => d.Spell == s)
+            && !fights.SpawnSpells.ContainsKey(s) && script.Ambient.All(a => a.Action.Spell != s) && !script.CastsElsewhere.Contains(s)).Distinct().ToList();
+        if (onlyOfFights.Count > 0)
+            comparison.AddNote($"The script casts it in fights, but it was only seen outside of them: {string.Join(", ", onlyOfFights.Select(s => $"{spells.Named(s)} {fights.AllCasts.Of(s)!.Count} times (packet {fights.AllCasts.Of(s)![0]})"))}. " +
+                               "Check with sniff_events what makes the creature cast it then");
+
         var others = fights.AllCasts.Spells.Where(s => !known.Contains(s)).Select(s => (Spell: s, Packets: fights.AllCasts.Of(s)!)).OrderBy(c => c.Packets[0]).ToList();
         // nothing of a scene: whenever it is gone they do it again
         foreach (var again in others.ToList())

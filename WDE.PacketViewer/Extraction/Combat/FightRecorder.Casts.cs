@@ -16,8 +16,8 @@ internal sealed partial class FightRecorder
             return;
         if (deathSpells.Contains(entry, spell))
         {
-            // (the creatures among the targets are known then)
-            if (TargetOf(RecordOf(entry), e, spell) is { Guid: { } target, IsSelf: false } && sniff.Melee.VictimAt(e.Guid!, e.TimeMs) == target)
+            // (the creatures among the targets are known then. Who fights with spells only has no victim)
+            if (TargetOf(RecordOf(entry), e, spell) is { Guid: { } target, IsSelf: false } && (sniff.Melee.VictimAt(e.Guid!, e.TimeMs) == target || fight.Casts.Exists(c => !c.OnSelf && c.Target == target)))
                 RecordOf(entry).DeathSpellsOnEnemy.Add(spell);
             return;
         }

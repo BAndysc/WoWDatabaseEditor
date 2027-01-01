@@ -217,6 +217,9 @@ public class CombatExtractor : ISniffCandidateExtractor
 
     private const int ShownLines = 3;
 
+    /// <summary>With less health a creature is in the middle of its fight.</summary>
+    private const int SurelyHurtPct = 90;
+
     /// <summary>What it does to others lasts until a script ends it, and only the database knows who they are.</summary>
     private bool IsForSomeWithoutEnd(CombatRecord record, uint spell) => spells.NeedsConditions(spell) && record.Spells[spell] is { IsEndlessAura: true } seen && seen.OnOthers > seen.OnSelf;
 
@@ -241,6 +244,10 @@ public class CombatExtractor : ISniffCandidateExtractor
         if (record.Spells.Where(c => TimesOf(c.Value) < GoodSampleCount).Select(c => TimesOf(c.Value) is > 0 and var times ? $"{spells.Named(c.Key)} {times}"
             : $"{spells.Named(c.Key)} (its fights were not seen from the beginning)").ToList() is { Count: > 0 } rare)
             notes.Add($"Seen only a few times, so the times in the script are wider than that: {string.Join(", ", rare)}");
+        if (combat.Where(c => c.Cast == CombatCast.Timed && record.Spells.GetValueOrDefault(c.Spell) is { First.Count: 0, Repeat.Count: > 0 }).Select(c => c.Spell).ToList() is { Count: > 0 } late)
+            notes.Add($"The first cast of a fight was never seen, the fights ran already: {spells.Named(late)}. The time of the first one in the script is only a guess" +
+                (late.Where(s => record.Spells[s].Health is { Count: > 0 } health && health.Max() < SurelyHurtPct).ToList() is { Count: > 0 } hurt
+                    ? $". No cast of {spells.Named(hurt)} came above {hurt.Max(s => record.Spells[s].Health.Max()):0}% health: a limit of the health can be the reason just as well" : ""));
         if (combat.Count > 0)
             notes.Add(MomentsAreGuesses);
         foreach (var limited in combat.Where(spell => spell.OnlyIn != DungeonModes.None).GroupBy(spell => spell.OnlyIn))

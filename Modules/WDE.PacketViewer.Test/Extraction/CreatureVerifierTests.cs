@@ -1202,6 +1202,17 @@ public class CreatureVerifierTests
         Assert.That(Verify().Checks.Single().Result, Is.EqualTo(expected));
     }
 
+    /// <summary>The necrolyte 27356 casts it on its way, its script only at low health.</summary>
+    [TestCase(CombatCast.LowHealth, 1)]
+    [TestCase(CombatCast.Timed, 1)]
+    [TestCase(CombatCast.Aggro, 0, Description = "the start of the fight is told after it")]
+    public void ASpellOfTheFightsWhichComesOnlyOutsideOfThemIsTold(CombatCast cast, int notes)
+    {
+        fights.AllCasts.Add(Bolt, 1);
+        Casts(new CombatSpell { Spell = Bolt, Cast = cast, Target = CombatTarget.Victim });
+        Assert.That(Verify().Notes.Count(n => n.Contains("only seen outside of them")), Is.EqualTo(notes));
+    }
+
     [Test]
     public void StartedScriptsAreConfirmedByAPart([Values] bool isOnlyAura)
     {

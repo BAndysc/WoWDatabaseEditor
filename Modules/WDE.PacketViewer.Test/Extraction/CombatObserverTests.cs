@@ -128,6 +128,24 @@ public class CombatObserverTests
         Assert.That((seen.OnSelf, seen.OnOthers), Is.EqualTo((onSelf, onOthers)));
     }
 
+    /// <summary>The dragon 27608 only breathes at the drake 27629 and never swings at it.</summary>
+    [Test]
+    public void WhoWasHitBySpellsIsTheEnemyOfTheDeath([Values] bool wasHit)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            Add(SniffEventType.CombatEnter, i * 100_000, guid: $"c{i}");
+            Add(SniffEventType.SpellCast, i * 100_000 + 3000, Cleave, guid: $"c{i}");
+            sniff.Events[^1].Target = wasHit ? "drake" : "player";
+            Add(SniffEventType.SpellCast, i * 100_000 + 20_000, Rush, guid: $"c{i}");
+            sniff.Events[^1].Target = "drake";
+            Add(SniffEventType.Death, i * 100_000 + 20_000, guid: $"c{i}");
+        }
+        var record = Observe();
+        Assert.That(record.DeathSpells.Select(d => d.Spell), Is.EqualTo(new[] { Rush }));
+        Assert.That(record.DeathSpellsOnEnemy, wasHit ? Is.EqualTo(new[] { Rush }) : Is.Empty);
+    }
+
     [Test]
     public void ACreatureWhichIsKilledAtOnceFought()
     {

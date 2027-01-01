@@ -96,7 +96,7 @@ public class CreatureDrafter
         var drafted = candidates.Any(c => c.Drafts.Count > 0) ? (await checker.Read(entry, null, ScriptDrafts.Of(composer!.Join([.. candidates.SelectMany(c => c.Drafts)])))).AllCasts.ToList() : [];
         if (await OthersOf(entry, drafted) is { Text: { } others })
             notes.Insert(0, others);
-        var why = candidates.Count == 0 && notes.Count == 0 ? "The sniffs show no spells or lines of fights, and nothing which it repeats"
+        var why = candidates.Count == 0 && notes.Count == 0 ? "The sniffs show nothing for a draft: no spells or lines of fights which its script lacks, and nothing which it repeats"
             : candidates.Any(c => c.Drafts.Count > 0)
                 ? "The sniffs show nothing which its script does in another way, or only with less confidence"
                 : "It does something, but nothing which can be drafted: the notes tell why";
