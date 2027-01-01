@@ -221,7 +221,7 @@ public sealed class CreatureScriptMerger
         var subjects = drafted[index].ToList();
         if (taken.Any(t => t.Draft == index) || subjects.Count > 0 && subjects.All(known.Contains) && !HealsFriendsToo(index))
             return;
-        if (subjects.Count == 1 && FindRareCast(subjects[0]) is { } rare)
+        if (subjects.Count == 1 && !AnswersHit(index) && FindRareCast(subjects[0]) is { } rare)
         {
             notes.Add($"Not added: {rare.What}, but only once in {check.Fights} fights. Something starts it, see sniff_events for what comes before");
             return;
@@ -249,6 +249,10 @@ public sealed class CreatureScriptMerger
 
     /// <summary>In so many fights a timer casts more than once.</summary>
     private const int ManyFights = 10;
+
+    /// <summary>The moment of an answer is known, in however many fights it came.</summary>
+    /// <param name="index">of the event in the draft</param>
+    private bool AnswersHit(int index) => draft.Casts.Any(c => c.Place == new ScriptPlace(ScriptPart.Event, index) && c.Answers != null);
 
     /// <summary>For a new script it is better than nothing. But the author of this one left it out, and one cast tells no times.</summary>
     private MissingInScript? FindRareCast(ScriptSubject subject) => subject.Kind != ScriptSubjectKind.Spell || check.Fights < ManyFights ? null

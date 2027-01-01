@@ -91,6 +91,20 @@ public class CreatureScriptMergerTests
         Assert.That(plan.Notes, Has.Count.EqualTo(taken == "" ? 1 : 0));
     }
 
+    [Test]
+    public void OneCastWhichAnswersAHitIsTaken()
+    {
+        var check = Check((Event(0), VerificationResult.Confirmed)) with
+        {
+            Fights = 29, Missing = [new MissingInScript { What = "casts Shield", Spell = Shield, Seen = new SeenTimes { Count = 1 } }]
+        };
+        var draft = Script((0, Bolt), (1, Shield));
+        draft.Casts[1] = draft.Casts[1] with { Answers = new SpellAnswer(Heal, new TimeRange(1000, 1500)) };
+        var plan = CreatureScriptMerger.Plan(Script((0, Bolt)), check, draft);
+        Assert.That(Taken(plan), Is.EqualTo("1->new"));
+        Assert.That(plan.Notes, Is.Empty);
+    }
+
     [TestCase(CombatCast.LowHealth, 0, "", Description = "nobody saw when the fight began")]
     [TestCase(CombatCast.LowHealth, 1, "0->0")]
     [TestCase(CombatCast.Timed, 1, "", Description = "from 6 to 28 s would be any time")]

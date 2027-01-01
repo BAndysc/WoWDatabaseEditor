@@ -106,6 +106,17 @@ public class EventAiComposer(IMcpToolCaller tools, ICachedDatabaseProvider datab
         static bool IsOfEvent(long who) => (EventAiTarget)who is EventAiTarget.EventTarget or EventAiTarget.Invoker;
     }
 
+    protected override IReadOnlyList<SniffScriptDraft> OnlyUsed(IReadOnlyList<SniffScriptDraft> drafts)
+    {
+        const int relay = 0;
+        var all = ScriptDrafts.Of(drafts);
+        var started = all.Of<EventAiDraft>(ScriptTools.EventAiUpdate).SelectMany(d => d.Script.Events).SelectMany(e => e.Actions ?? [])
+            .Where(a => a.Id == EventAiActionType.StartRelayScript).Select(a => a.Params[relay])
+            .Concat(all.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows).Where(row => row.Command == DbScriptCommand.StartRelay).Select(row => (long)row[DbScriptParameters.Relay]))
+            .Concat(all.RowsOf<MangosRandomTemplateRow>(MangosRandomTemplateRow.Table).Where(row => row.Type == RandomTemplate.Relay).Select(row => row.Target)).ToHashSet();
+        return [.. drafts.Where(draft => ScriptDrafts.Of([draft]).Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).All(script => script.Type != DbScriptTable.Relay || started.Contains(script.Id)))];
+    }
+
     protected override IEnumerable<SceneDeed> DeedsOf(ScriptDrafts drafts, long entryOrGuid) => drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).SelectMany(d => d.Rows)
         // (it is the target of a relay which the player starts)
         .Where(row => row.Source != DbScriptObject.Buddy).SelectMany(DeedsOf);
