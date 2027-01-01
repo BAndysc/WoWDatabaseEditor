@@ -97,6 +97,18 @@ public class SceneDeathsTests
         Assert.That(steps.Select(s => s.Told), Is.EqualTo(fights ? new ToldDeath?[] { null, null, new(death, true, null), new(death, false, 70) } : new ToldDeath?[4]));
     }
 
+    /// <summary>Not every core has an event for the summoner.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheDeadOneTellsItsSummonerWhenTheCoreDoesNot(bool summonersKnow)
+    {
+        var steps = FightWithBoss();
+        steps.Insert(1, new() { Kind = SceneStepKind.Summon, Entry = Girl, Actor = GirlActor, Time = 1000, Id = Boss, SummonedActor = BossActor, Position = [70, 0, 0] });
+        SceneDeaths.Mark(steps, EventsOfBoss(true), 0);
+        SceneDeaths.MarkTold(steps, EventsOfBoss(true), 0, summonersKnow);
+        Assert.That((steps[^1].After != null, steps[^1].Told != null), Is.EqualTo((summonersKnow, !summonersKnow)));
+    }
+
     [TestCaseSource(nameof(Dialects))]
     public async Task TheDeadOneTellsTheOthers(ISmartScriptDialect dialect)
     {

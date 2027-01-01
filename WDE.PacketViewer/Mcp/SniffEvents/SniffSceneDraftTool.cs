@@ -65,7 +65,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var sameEntry = SceneBuilder.NumberActors(scene.Steps, scene.Content.Actors, scene.MainEntry);
         await loader.FindSpawns(scene, sameEntry, token);
         if (writer.TellsDeaths)
-            SceneDeaths.MarkTold(scene.Steps, scene.Sniff.Events, scene.StartMs);
+            SceneDeaths.MarkTold(scene.Steps, scene.Sniff.Events, scene.StartMs, writer.TellsDeathsOfSummons);
         var severalActors = sameEntry.Select(s => s.Entry).ToHashSet();
         // (the start leaves out steps which the timeline has)
         List<SceneStep> seen = [.. scene.Steps];

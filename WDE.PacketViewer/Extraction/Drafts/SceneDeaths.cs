@@ -58,7 +58,8 @@ public static class SceneDeaths
     /// <param name="steps">of the scene, in their order, after <see cref="Mark"/> and with the numbers of the actors</param>
     /// <param name="events">of the sniff</param>
     /// <param name="sceneStart">the time of the first step in the sniff</param>
-    public static void MarkTold(IReadOnlyList<SceneStep> steps, IReadOnlyList<SniffEvent> events, long sceneStart)
+    /// <param name="summonersKnow">the core tells the summoner about the death. Otherwise the dead one does that, too</param>
+    public static void MarkTold(IReadOnlyList<SceneStep> steps, IReadOnlyList<SniffEvent> events, long sceneStart, bool summonersKnow = true)
     {
         if (steps.Count == 0)
             return;
@@ -75,9 +76,13 @@ public static class SceneDeaths
             foreach (var step in ofActors[death.Actor].Where(s => s.Hit == null && s.Time >= death.Time && s.Time <= death.Time + SceneBuilder.SameMomentMs))
                 step.Told = new ToldDeath(death, true, null);
             foreach (var (actor, own) in ofActors)
-                if (actor != death.Actor && !deaths.Exists(d => d.Actor == actor && d.Time <= death.Time) && own.Find(s => s.Time >= death.Time) is { After: null, Hit: null, Told: null } next
+                if (actor != death.Actor && !deaths.Exists(d => d.Actor == actor && d.Time <= death.Time) && own.Find(s => s.Time >= death.Time) is { Hit: null, Told: null } next
+                    && (next.After == null || !summonersKnow && next.After == death)
                     && next.Time <= death.Time + GoesOnMs && !(next.AppearedAt >= death.Time) && !deaths.Exists(d => d.Time > death.Time && d.Time <= next.Time))
+                {
                     next.Told = new ToldDeath(death, false, ActorWay.PlaceOf(events, actor, sceneStart + death.Time) is { } to && ActorWay.PlaceOf(events, death.Actor, sceneStart + death.Time) is { } from ? from.DistanceTo(to) : null);
+                    next.After = null;
+                }
         }
     }
 

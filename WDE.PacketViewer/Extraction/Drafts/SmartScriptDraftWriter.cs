@@ -38,6 +38,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     public bool CanWalkAhead => true;
     public bool TellsDeaths => true;
+    public bool TellsDeathsOfSummons => dialect.TellsDeathsOfSummons;
 
     public async Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes)
     {

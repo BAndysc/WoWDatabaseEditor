@@ -347,6 +347,9 @@ public interface ISniffScriptDraftWriter
     /// <summary>The script of a dead actor lets others go on, see <see cref="SceneStep.Told"/>.</summary>
     bool TellsDeaths { get; }
 
+    /// <summary>The script of a summoner hears about the death, see <see cref="SceneStep.After"/>.</summary>
+    bool TellsDeathsOfSummons { get; }
+
     Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes);
 
     /// <summary>How the scripts of the database cast these spells in combat.</summary>
