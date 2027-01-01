@@ -558,6 +558,24 @@ public class StoryBuilderTests
         Assert.That(Build().Single().Chapters.Single().Parts.Single().Candidate.Scene!.Actors, Is.EquivalentTo(isSpokenTo ? new[] { Guid(Driver), Guid(Wolf) } : new[] { Guid(Driver) }));
     }
 
+    /// <summary>The driver of the first wagon goes away when the player asks for another one.</summary>
+    [TestCase(true, 2)]
+    [TestCase(false, 3, Description = "nobody comes instead")]
+    public void WhoIsReplacedIsOfTheFirstTry(bool comesAnother, int actors)
+    {
+        const uint first = 77;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Add(5000, SniffEventType.Emote, first);
+        Add(5100, SniffEventType.Despawn, first);
+        if (comesAnother)
+            Add(5100, SniffEventType.Spawn, Driver);
+        Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
+        Scene(click, Add(9000, SniffEventType.Chat, Wolf, text: "Here we are"), first, Driver, Wolf);
+        objects[objects.FindIndex(o => o.Entry == first)] = new SniffObjectInfo { Guid = Guid(first), Entry = Driver, ObjectType = UniversalHighGuid.Creature };
+        Assert.That(Build().Single().Chapters.Single().Parts.Single().Candidate.Scene!.Actors, Has.Count.EqualTo(actors));
+    }
+
     /// <summary>The player goes on into the cave while the guide still walks: who waits there is of the cave.</summary>
     [Test]
     public void WhoBeginsWithTheNextThingIsNoPartOfTheScene()

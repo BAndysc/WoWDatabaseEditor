@@ -48,6 +48,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         var (from, to) = (scene.Trigger.Packet, scene.Ranges[0].To);
         // (the actors of the time before are still known when the player does the same once more)
         RemoveIdle(events, actors, from, to);
+        RemoveReplaced(events, objects, actors, scene.Trigger);
         if (actors.Count is 0 or > MaxActors)
             return null;
         // (who gives up in a fight does it when it is beaten: that starts a script of its own)
@@ -143,6 +144,24 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
 
         // (nobody can click an enemy, but who gave up in a fight can still have the flag of it)
         bool IsFighting(string guid, long timeMs) => fights.Has(guid, timeMs) && (guid != scene.Trigger.Guid || timeMs < scene.Trigger.TimeMs || scene.Trigger.Type is not (SniffEventType.PlayerSpellClick or SniffEventType.GossipSelect));
+    }
+
+    /// <summary>So soon the ones of the first time are away.</summary>
+    private const int ReplacedMs = 2000;
+
+    /// <summary>The player does it once more, and new creatures come in place of the ones of the first time.</summary>
+    private static void RemoveReplaced(IReadOnlyList<SniffEvent> events, IReadOnlyDictionary<string, SniffObjectInfo> objects, List<string> actors, SniffEvent trigger)
+    {
+        var (gone, come) = (new HashSet<string>(), new HashSet<uint>());
+        for (int i = events.FirstOfPacket(trigger.Packet); i < events.Count && events[i].TimeMs - trigger.TimeMs <= ReplacedMs; ++i)
+            if (events[i] is { Guid: { } guid, Type: SniffEventType.Despawn or SniffEventType.Spawn or SniffEventType.InRange } e && actors.Contains(guid))
+            {
+                if (e.Type == SniffEventType.Despawn)
+                    gone.Add(guid);
+                else
+                    come.Add(objects[guid].Entry);
+            }
+        actors.RemoveAll(guid => gone.Contains(guid) && come.Contains(objects[guid].Entry));
     }
 
     /// <summary>Who does nothing in these packets, and nobody does something to it, is no actor.</summary>
