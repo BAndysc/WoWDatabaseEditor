@@ -270,10 +270,19 @@ namespace WDE.MpqReader.Structures
 
         private static readonly Dictionary<(int, int), IBinaryReader> NoExternalAnims = new();
 
-        // sequences stored in external .anim files are left empty (evaluation falls back to the first sequence)
+        /// <summary>An effect which has no keys in a sequence does nothing in it. The keys in external .anim files are not read:
+        /// those sequences get the keys of standing, the first sequence can be e.g. the death with its explosion.</summary>
         internal static M2Track<T> ReadTrack<T>(IBinaryReader reader, in M2Array<M2Sequence> sequences, Func<IBinaryReader, T> read)
         {
-            return M2Track<T>.Read(NoExternalAnims, reader, sequences, read);
+            var track = M2Track<T>.Read(NoExternalAnims, reader, sequences, read);
+            int count = Math.Min(Math.Min(track.values.Length, track.timestamps.Length), sequences.Length), standing = 0;
+            for (int i = count - 1; i >= 0; --i)
+                if (sequences[i].id == 0 && sequences[i].flags.HasFlagFast(M2SequenceFlags.HasEmbeddedAnimationData))
+                    standing = i;
+            for (int i = 0; i < count; ++i)
+                if (!sequences[i].flags.HasFlagFast(M2SequenceFlags.HasEmbeddedAnimationData))
+                    (track.values.Raw[i], track.timestamps.Raw[i]) = (track.values[standing], track.timestamps[standing]);
+            return track;
         }
 
         private const int MoreSize = 28;
@@ -458,7 +467,7 @@ namespace WDE.MpqReader.Structures
                 }
                 sequence = 0;
             }
-            if (sequence < 0 || sequence >= track.Length || track.values[sequence].Length == 0)
+            if (sequence < 0 || sequence >= track.Length)
                 sequence = 0;
             ref readonly var values = ref track.values[sequence];
             if (values.Length == 0 || sequence >= track.timestamps.Length)

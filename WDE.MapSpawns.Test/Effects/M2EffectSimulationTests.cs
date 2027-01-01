@@ -84,6 +84,20 @@ public class M2EffectSimulationTests
         Assert.AreEqual(-1f, M2TrackSampler.Float(in empty, 0, 0, 0, NoLoops, -1));
     }
 
+    /// <summary>e.g. only the death has an explosion: nothing explodes in the others</summary>
+    [Test]
+    public void ASequenceWithoutKeysHasTheDefault()
+    {
+        var track = new M2Track<float>
+        {
+            global_sequence = 0xFFFF,
+            timestamps = Array1(Array1(0u, 1500u), Array1<uint>()),
+            values = Array1(Array1(0f, 30f), Array1<float>())
+        };
+        Assert.AreEqual(30f, M2TrackSampler.Float(in track, 0, 1500, 0, NoLoops, 7));
+        Assert.AreEqual(7f, M2TrackSampler.Float(in track, 1, 1500, 0, NoLoops, 7));
+    }
+
     [Test]
     public void LifeBlocksInterpolateAndCellsStep()
     {
