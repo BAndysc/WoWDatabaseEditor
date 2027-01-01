@@ -131,8 +131,12 @@ public class SessionRestoreService
     {
         try
         {
+            var alreadyOpen = documentManager.OpenedDocuments.OfType<ISolutionItemDocument>().Select(KeyOf).OfType<ItemKey>().ToList();
             foreach (var snapshot in snapshots)
             {
+                // (not every kind of document is recognised as the one which is open already)
+                if (snapshot.State == null && alreadyOpen.Remove(ItemKey.Of(snapshot.Item)))
+                    continue;
                 if (deserializerRegistry.TryDeserialize(snapshot.Item, out var solutionItem) && solutionItem != null)
                 {
                     try
@@ -155,6 +159,26 @@ public class SessionRestoreService
         }
     }
     
+    /// <summary>What tells two saved items apart.</summary>
+    internal readonly record struct ItemKey(byte Type, int Value, int? Value2, string? StringValue)
+    {
+        public static ItemKey Of(ISmartScriptProjectItem item) => new(item.Type, item.Value, item.Value2, item.StringValue);
+    }
+
+    /// <returns>null = it can't be saved</returns>
+    private ItemKey? KeyOf(ISolutionItemDocument document)
+    {
+        try
+        {
+            return serializerRegistry.Serialize(document.SolutionItem, true) is { } item ? ItemKey.Of(item) : null;
+        }
+        catch (Exception e)
+        {
+            LOG.LogError(e, message: "Couldn't serialize " + document.SolutionItem);
+            return null;
+        }
+    }
+
     private async Task Run()
     {
         while (true)
