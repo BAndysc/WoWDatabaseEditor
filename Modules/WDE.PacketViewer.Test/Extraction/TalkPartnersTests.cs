@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Verification;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -53,4 +55,14 @@ public class TalkPartnersTests
 
     [Test]
     public void OnlyTheTimeInWhichBothWereSeenCounts() => Assert.That(TalkPartners.MeetingsWhenIndependent(Times(20, 6000), Times(20, 6000, 500_000)), Is.Null);
+
+    [Test]
+    public void BothHaveOneTimer()
+    {
+        List<long> gestures = [0];
+        for (int i = 0; i < 30; ++i)
+            gestures.Add(gestures[^1] + 3600 + i % 3 * 1200);
+        Assert.That(TalkPartners.ClockOf([.. gestures, gestures[^1] + 60_000]), Is.EqualTo(new TimeRange(3600, 6000)));
+        Assert.That(TalkPartners.ClockOf([.. Times(20, 6000), .. Times(20, 7300, 1000)]), Is.Null);
+    }
 }
