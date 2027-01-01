@@ -81,6 +81,12 @@ public partial class DbScriptSceneReader
                     await Add(new DbScriptReference(DbScriptTable.Relay, relay), new Actors(source, target, areSame), time, isOptional || relays.Count > 1, depth + 1);
                 return;
             }
+            if (row.Command == DbScriptCommand.SendAiEvent)
+            {
+                if (lost == LostReason.None && source.Entry != 0)
+                    await SendAiEvent((long)row[DbScriptParameters.AiEvent], row[DbScriptParameters.Radius] > 0, source, target, time, isOptional, depth);
+                return;
+            }
             if (row.Command == DbScriptCommand.SetRun)
             {
                 runs[source] = row[DbScriptParameters.Run] != 0;

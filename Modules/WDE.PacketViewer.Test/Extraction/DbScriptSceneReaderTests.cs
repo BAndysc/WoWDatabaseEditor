@@ -23,9 +23,11 @@ public class DbScriptSceneReaderTests
     {
         public Dictionary<DbScriptReference, string> Rows { get; } = new();
         public string? Events { get; init; }
-        public bool Has(string tool) => tool == ScriptTools.DbScriptGet || tool == ScriptTools.EventAiGet && Events != null;
+        /// <summary>Of single creatures, the others have <see cref="Events"/>.</summary>
+        public Dictionary<long, string> EventsOf { get; } = new();
+        public bool Has(string tool) => tool == ScriptTools.DbScriptGet || tool == ScriptTools.EventAiGet && (Events != null || EventsOf.Count > 0);
         public Task<string> Call(string tool, object arguments, CancellationToken token = default) =>
-            tool == ScriptTools.EventAiGet ? Task.FromResult($$"""{"script": {"events": [{{Events}}]}, "fromOpenDocument": false}""") : Rows.TryGetValue((DbScriptReference)arguments, out var rows) ? Task.FromResult($$"""{"rows": [{{rows}}]}""") : throw new McpNotFoundException("no script");
+            tool == ScriptTools.EventAiGet ? Task.FromResult($$"""{"script": {"events": [{{EventsOf.GetValueOrDefault(((EventAiReference)arguments).EntryOrGuid, Events ?? "")}}]}, "fromOpenDocument": false}""") : Rows.TryGetValue((DbScriptReference)arguments, out var rows) ? Task.FromResult($$"""{"rows": [{{rows}}]}""") : throw new McpNotFoundException("no script");
     }
 
     internal static IDatabaseSelectResult Table(params object[][] rows)
@@ -323,6 +325,37 @@ public class DbScriptSceneReaderTests
             }
         }, script);
         Assert.That(scene.Steps.Single(s => s.Kind == SceneStepKind.Emote).IsByAnother, Is.EqualTo(isByAnother));
+    }
+
+    /// <summary>One actor signals the other that it is its turn.</summary>
+    [TestCase(Entry, 100, 1)]
+    [TestCase(0u, 100, 1)]
+    [TestCase(9u, 100, 0)]
+    [TestCase(Entry, 0, 0)]
+    public async Task ASignalStartsTheScriptOfTheOtherActor(uint hears, int radius, int expected)
+    {
+        const uint other = 8;
+        var (first, second) = (new DbScriptReference(DbScriptTable.Relay, 1), new DbScriptReference(DbScriptTable.Relay, 2));
+        var tools = new Scripts
+        {
+            EventsOf = { [other] = $$"""{"id": 30, "params": [{"index": 0, "value": 5}, {"index": 1, "value": {{hears}}}], "actions": [{"id": 53, "params": [{"index": 0, "value": 2}]}]}""" },
+            Rows =
+            {
+                [first] = $$"""
+                    {"kind": "Wait", "milliseconds": 1000},
+                    {"kind": "Step", "command": 35, "source": "OriginalSource", "target": "OriginalSource", "params": [{"name": "AI event type", "value": 5}, {"name": "Radius", "value": {{radius}}}]}, {{Emote}}
+                    """,
+                [second] = $$"""{"kind": "Wait", "milliseconds": 500}, {{Emote}}"""
+            }
+        };
+        var reader = new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools, []);
+        var content = new SceneContent(Entry, [Entry, other], []) { Steps = [new SceneStep { Kind = SceneStepKind.Emote, Entry = other, Time = 0 }] };
+
+        var scene = (await reader.Read(new SceneScripts(first, null, ScriptDrafts.None), content)).Single();
+        Assert.That(scene.Steps.Where(s => s.Entry == other).Select(s => s.Time.Min), Is.EqualTo(Enumerable.Repeat(1500, expected)));
+
+        // (its own relay is not one of the main actor)
+        Assert.That((await reader.Read(new SceneScripts(second, null, ScriptDrafts.None), content)).Single().Steps.Single().Entry, Is.EqualTo(other));
     }
 
     [TestCase(false, 1)]

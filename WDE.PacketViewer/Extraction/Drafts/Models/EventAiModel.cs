@@ -102,6 +102,8 @@ public enum EventAiTarget
     Random = 4,
     RandomNotTop = 5,
     Invoker = 6,
+    /// <summary>Of the AI event.</summary>
+    EventSender = 10,
     /// <summary>The one who summoned it.</summary>
     Spawner = 11,
     /// <summary>The one the event found.</summary>

@@ -63,12 +63,7 @@ public partial class DbScriptSceneReader
             var dead = EventAiScriptReader.DeadEventsOf(ai.Events).Select(e => e.Index).ToHashSet();
             for (int i = 0; i < ai.Events.Count; ++i)
                 if (ai.Events[i] is { Id: EventAiEventType.Spawned } e && !dead.Contains(i))
-                    foreach (var (a, action) in (e.Actions ?? []).Index())
-                        await AddAction(action, new ScriptedStep
-                        {
-                            Place = new ScriptRow(ScriptedScene.NameOfCreature(entry), i, a), Entry = entry, Runner = entry, Time = time,
-                            IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0), Kind = default
-                        }, new Actor(entry), summoner, depth + 1);
+                    await Run(i, e, new Actor(entry), summoner, time, isOptional, depth);
             // the script does not tell how long the fight takes
             if (seen?.LifeOf(entry) is { } life)
                 await Die(new Actor(entry), summoner, ai.Events, time.Later(life), isOptional, depth);
@@ -82,12 +77,43 @@ public partial class DbScriptSceneReader
             foreach (var (i, e) in ai.Events.Index())
                 if (e.Id == EventAiEventType.SummonedDies && (e.Params[0] == 0 || e.Params[0] == dead.Entry)
                     || e.Id == EventAiEventType.ReceiveAiEvent && signals.Contains(e.Params[0]) && (e.Params[1] == 0 || e.Params[1] == dead.Entry))
-                    foreach (var (a, action) in (e.Actions ?? []).Index())
-                        await AddAction(action, new ScriptedStep
-                        {
-                            Place = new ScriptRow(ScriptedScene.NameOfCreature(summoner.Entry), i, a), Entry = summoner.Entry, Runner = summoner.Entry, Time = time,
-                            IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0), Kind = default
-                        }, summoner, e.Id == EventAiEventType.SummonedDies ? dead : default, depth + 1);
+                    await Run(i, e, summoner, e.Id == EventAiEventType.SummonedDies ? dead : default, time, isOptional, depth);
+        }
+
+        /// <summary>An event happens to the actor.</summary>
+        /// <param name="index">of the event in its EventAI</param>
+        /// <param name="e">the event</param>
+        /// <param name="actor">whose event it is</param>
+        /// <param name="other">who made it happen</param>
+        /// <param name="time">when</param>
+        /// <param name="isOptional">it does not have to happen</param>
+        /// <param name="depth">of the scripts which started each other</param>
+        /// <param name="sender">of an AI event</param>
+        private async Task Run(int index, EventAiEvent e, Actor actor, Actor other, TimeRange time, bool isOptional, int depth, Actor sender = default)
+        {
+            foreach (var (a, action) in (e.Actions ?? []).Index())
+                await AddAction(action, new ScriptedStep
+                {
+                    Place = new ScriptRow(ScriptedScene.NameOfCreature(actor.Entry), index, a), Entry = actor.Entry, Runner = actor.Entry, Time = time, Kind = default,
+                    IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0)
+                }, actor, other, depth + 1, sender);
+        }
+
+        /// <summary>With a radius all actors around hear it, else only the target. What is sent to a player comes back to the sender.</summary>
+        private async Task SendAiEvent(long type, bool isAround, Actor sender, Actor target, TimeRange time, bool isOptional, int depth)
+        {
+            if (depth >= MaxDepth)
+                return;
+            var receivers = isAround ? steps.Select(s => s.Entry).Append(mainEntry).Where(entry => entry != 0 && entry != sender.Entry).Distinct().Select(entry => new Actor(entry))
+                : [target.Entry != 0 ? target : sender];
+            foreach (var receiver in receivers.Where(r => r.Entry != 0).ToList())
+            {
+                var ai = await reader.ReadEvents(receiver.Entry, allDrafts);
+                var dead = EventAiScriptReader.DeadEventsOf(ai.Events).Select(e => e.Index).ToHashSet();
+                foreach (var (i, e) in ai.Events.Index())
+                    if (e.Id == EventAiEventType.ReceiveAiEvent && e.Params[0] == type && (e.Params[1] == 0 || e.Params[1] == sender.Entry) && !dead.Contains(i))
+                        await Run(i, e, receiver, isAround || target.Entry == 0 ? target : default, time, isOptional, depth, sender);
+            }
         }
 
         /// <summary>The ones which it hit in the sniff, or else the target of the script.</summary>
@@ -111,12 +137,7 @@ public partial class DbScriptSceneReader
             time = time.Later(spells.CastTimeOf(spell));
             for (int i = 0; i < ai.Events.Count; ++i)
                 if (ai.Events[i] is { Id: EventAiEventType.SpellHit } e && e.Params[0] == spell && !dead.Contains(i))
-                    foreach (var (a, action) in (e.Actions ?? []).Index())
-                        await AddAction(action, new ScriptedStep
-                        {
-                            Place = new ScriptRow(ScriptedScene.NameOfCreature(actor.Entry), i, a), Entry = actor.Entry, Runner = actor.Entry, Time = time, Kind = default,
-                            IsOptional = isOptional || e.Chance is < EventAiEvent.Always || e.PhaseMask is not (null or 0)
-                        }, actor, caster, depth + 1);
+                    await Run(i, e, actor, caster, time, isOptional, depth);
         }
 
         private async Task SummonBySpell(Actor caster, uint spell, TimeRange time, bool isOptional, int depth)
@@ -190,8 +211,8 @@ public partial class DbScriptSceneReader
             }
         }
 
-        /// <summary>The other one made the event happen, or summoned the actor.</summary>
-        private async Task AddAction(EventAiAction action, ScriptedStep step, Actor actor, Actor other, int depth)
+        /// <summary>The other one made the event happen, or summoned the actor. The sender is the one of an AI event.</summary>
+        private async Task AddAction(EventAiAction action, ScriptedStep step, Actor actor, Actor other, int depth, Actor sender = default)
         {
             switch (action.Id)
             {
@@ -223,9 +244,18 @@ public partial class DbScriptSceneReader
                     if ((EventAiTarget)action.Params[1] == EventAiTarget.Self)
                         await Hit(actor, actor, (uint)action.Params[0], step.Time, step.IsOptional, depth);
                     break;
+                case EventAiActionType.SendAiEvent:
+                    await SendAiEvent(action.Params[0], true, actor, (EventAiTarget)action.Params[2] switch
+                    {
+                        EventAiTarget.Self => actor,
+                        EventAiTarget.Invoker or EventAiTarget.Spawner => other,
+                        EventAiTarget.EventSender => sender,
+                        _ => default
+                    }, step.Time, step.IsOptional, depth);
+                    break;
                 case EventAiActionType.StartRelayScript:
                     var relays = await reader.executor.RelaysOf(allDrafts, action);
-                    var actors = Actors.OfRelay((EventAiTarget)action.Params[1], actor, other);
+                    var actors = Actors.OfRelay((EventAiTarget)action.Params[1], actor, other, sender);
                     foreach (var relay in relays)
                         await Add(new DbScriptReference(DbScriptTable.Relay, relay), actors, step.Time, step.IsOptional || relays.Count > 1, depth + 1);
                     break;

@@ -27,6 +27,11 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     /// <summary>What the main actor does after its spawn, by EventAI.</summary>
     private readonly record struct SpawnScript(IReadOnlyList<EventAiEvent> Events, ScriptOrigin Origin);
 
+    /// <summary>An EventAI starts a relay.</summary>
+    /// <param name="Owner">of the EventAI</param>
+    /// <param name="Target">of the action</param>
+    private readonly record struct RelayStart(uint Owner, EventAiTarget Target);
+
     private readonly IDatabaseProvider database;
     private readonly IMySqlExecutor executor;
     private readonly IMcpToolCaller tools;
@@ -65,9 +70,9 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     /// <param name="Drafts">of dbscripts</param>
     /// <param name="Ai">of the main actor</param>
     /// <param name="Dead">its events which never run</param>
-    /// <param name="RelayTargets">of the actions which start the relays</param>
+    /// <param name="Relays">which the actors start</param>
     private sealed record Reading(SceneScripts Scripts, SceneContent Content, IReadOnlyDictionary<DbScriptReference, IReadOnlyList<DbScriptRow>> Drafts,
-        SpawnScript Ai, IReadOnlyDictionary<int, DeadEventReason> Dead, IReadOnlyDictionary<long, EventAiTarget> RelayTargets)
+        SpawnScript Ai, IReadOnlyDictionary<int, DeadEventReason> Dead, IReadOnlyDictionary<long, RelayStart> Relays)
     {
         public uint MainEntry => Content.MainEntry;
         public Actor Summoner => new(Content.SummonerEntry ?? 0);
@@ -98,11 +103,12 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     {
         var drafts = scripts.Drafts.Of<DbScriptDraft>(ScriptTools.DbScriptUpdate).ToDictionary(d => new DbScriptReference(d.Type, d.Id), d => d.Rows);
         var ai = await ReadEvents(content.MainEntry, scripts.Drafts);
-        var relayTargets = new Dictionary<long, EventAiTarget>();
-        foreach (var action in ai.Events.SelectMany(e => e.Actions ?? []).Where(a => a.Id == EventAiActionType.StartRelayScript))
-            foreach (var relay in await executor.RelaysOf(scripts.Drafts, action))
-                relayTargets.TryAdd(relay, (EventAiTarget)action.Params[1]);
-        return new Reading(scripts, content, drafts, ai, EventAiScriptReader.DeadEventsOf(ai.Events).ToDictionary(e => e.Index, e => e.Reason), relayTargets);
+        var relays = new Dictionary<long, RelayStart>();
+        foreach (var entry in content.Steps.Select(s => s.Entry).Where(entry => entry != 0).Prepend(content.MainEntry).Distinct())
+            foreach (var action in (entry == content.MainEntry ? ai : await ReadEvents(entry, scripts.Drafts)).Events.SelectMany(e => e.Actions ?? []).Where(a => a.Id == EventAiActionType.StartRelayScript))
+                foreach (var relay in await executor.RelaysOf(scripts.Drafts, action))
+                    relays.TryAdd(relay, new RelayStart(entry, (EventAiTarget)action.Params[1]));
+        return new Reading(scripts, content, drafts, ai, EventAiScriptReader.DeadEventsOf(ai.Events).ToDictionary(e => e.Index, e => e.Reason), relays);
     }
 
     private async Task<IReadOnlyList<Root>> FindRoots(Reading reading) => reading.Scripts.DbScript is { } wanted ? [new Root(wanted, null)]
@@ -173,8 +179,8 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     /// <summary>The ones with which the server starts the script.</summary>
     private static Actors ActorsOf(DbScriptReference script, Actor actor, Reading reading) => script switch
     {
-        { Type: DbScriptTable.Relay, Id: var relay } when reading.RelayTargets.TryGetValue(relay, out var target) =>
-            Actors.OfRelay(target, actor, target == EventAiTarget.Spawner ? reading.Summoner : default),
+        { Type: DbScriptTable.Relay, Id: var relay } when reading.Relays.TryGetValue(relay, out var start) => start.Owner == reading.MainEntry
+            ? Actors.OfRelay(start.Target, actor, start.Target == EventAiTarget.Spawner ? reading.Summoner : default) : Actors.OfRelay(start.Target, new Actor(start.Owner), default),
         { Type: DbScriptTable.Event } when SpellOf(script, reading) != null => new Actors(default, actor, false),
         // the player uses it
         { Type: DbScriptTable.GoUse or DbScriptTable.GoTemplateUse } => new Actors(default, Actor.GameObject, false),

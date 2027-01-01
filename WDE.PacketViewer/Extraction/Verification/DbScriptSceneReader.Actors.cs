@@ -21,8 +21,10 @@ public partial class DbScriptSceneReader
         /// <param name="target">of the action</param>
         /// <param name="self">the creature with the action</param>
         /// <param name="other">who made the event happen, or who summoned the creature</param>
-        public static Actors OfRelay(EventAiTarget target, Actor self, Actor other) => target switch
+        /// <param name="sender">of the AI event which made it happen</param>
+        public static Actors OfRelay(EventAiTarget target, Actor self, Actor other, Actor sender = default) => target switch
         {
+            EventAiTarget.EventSender => new Actors(sender, self, false),
             EventAiTarget.Self => Alone(self),
             EventAiTarget.Invoker or EventAiTarget.EventTarget or EventAiTarget.Spawner => new Actors(other, self, false),
             _ => new Actors(default, self, false)
