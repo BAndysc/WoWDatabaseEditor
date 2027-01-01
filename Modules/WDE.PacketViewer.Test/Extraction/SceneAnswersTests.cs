@@ -104,6 +104,24 @@ public class SceneAnswersTests
         Assert.That(steps[0].IsLeftByRider, Is.EqualTo(isLeft));
     }
 
+    [TestCase(9400, null, false)]
+    [TestCase(7000, null, true, Description = "gets out later, by hand")]
+    [TestCase(9400, 9450, true, Description = "a spell lets them out")]
+    public void ARideEndsWithItsWay(long arrives, int? castsAt, bool isLeft)
+    {
+        const string rider = "player";
+        var objects = new Dictionary<string, SniffObjectInfo>(Objects) { ["goal"] = new() { Entry = Goal, ObjectType = UniversalHighGuid.Vehicle, SummonedBy = rider, SummonedByPlayer = true } };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Despawn, Entry = Goal, Actor = "goal", Time = 9900, Packet = 9900 }];
+        List<SniffEvent> events = [new() { Type = SniffEventType.VehicleEnter, Guid = rider, Target = "goal", TimeMs = 100, Packet = 100 },
+            new() { Type = SniffEventType.Move, Guid = "goal", TimeMs = 1000, DurationMs = (uint)(arrives - 1000), Packet = 1000 },
+            new() { Type = SniffEventType.VehicleExit, Guid = rider, TimeMs = 9500, Packet = 9500 },
+            new() { Type = SniffEventType.Despawn, Guid = "goal", TimeMs = 9900, Packet = 9900 }];
+        if (castsAt is { } cast)
+            events.Insert(2, new SniffEvent { Type = SniffEventType.SpellCast, Guid = "goal", TimeMs = cast, Packet = cast });
+        SceneRides.Mark(steps, events, objects);
+        Assert.That(steps[0].IsLeftByRider, Is.EqualTo(isLeft));
+    }
+
     [TestCase(1200, 100, 1)]
     [TestCase(2800, 101, 3)]
     [TestCase(1200, 110, null, Description = "at another place")]
