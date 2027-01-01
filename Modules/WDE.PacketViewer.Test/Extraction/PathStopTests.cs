@@ -271,6 +271,27 @@ public class PathStopTests
         Assert.That(json, Does.Contain(expected).And.Contain("[3,1000]"));
     }
 
+    [TestCase(SceneStepKind.EmoteState, true, Description = "the script plays it only once")]
+    [TestCase(SceneStepKind.Emote, false)]
+    public async Task APointWithAnEventIsTold(SceneStepKind seen, bool isQuestion)
+    {
+        const uint point = 3, path = 1000, works = 69;
+        var line = Substitute.For<ISmartScriptLine>();
+        line.EventType.Returns((int)SmartEventType.WaypointReached);
+        line.EventParam1.Returns(point);
+        line.EventParam2.Returns(path);
+        line.ActionType.Returns((int)SmartActionType.Emote);
+        line.ActionParam1.Returns(works);
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetCreatureTextsByEntryAsync(Entry).Returns([]);
+        database.GetScriptForAsync(Entry, (int)Entry, SmartScriptType.Creature).Returns([line]);
+        database.GetScriptForAsync(0, -100, SmartScriptType.Creature).Returns([]);
+        var stop = new PathStop(default, 2, [new SceneStep { Kind = seen, Entry = Entry, Time = 0, Id = works }], []);
+        var notes = new List<string>();
+        Assert.That(await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new WrathSmartScriptDialect()).AtStops(Entry, [Path(WaypointTables.WaypointData, path, (point, stop))], notes), Is.Empty);
+        Assert.That(notes.Select(DraftQuestion.Is), Is.EqualTo(new[] { isQuestion }));
+    }
+
     [Test]
     public void EachCoreHasTheFacingInItsTable()
     {

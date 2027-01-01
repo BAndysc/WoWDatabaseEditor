@@ -70,7 +70,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
                 var (stops, stays) = (reader.Read(units), reader.StaysOf(units));
                 if (stops.Count == 0 && stays.Count == 0 || await paths.Of(units[0].DatabaseCreature!, walkTogether) is not { } path)
                     continue;
-                var onPath = OnPath(path, stops);
+                var onPath = OnPath(path, stops, stays);
                 if (onPath.Count > 0)
                     walked.Add(new PathWithStops(path, onPath, spawn.Key));
                 waits.AddRange(OtherWaits(path, stays, onPath, spawn.Key));
@@ -81,7 +81,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
             var notes = new List<string>();
             List<SniffScriptDraft> drafts = [.. walked.Count > 0 ? await writer.AtStops(ofEntry.Key, walked, notes) : [], .. PointChanges(writer, walked),
                 .. waits.Select(w => writer.ChangePoint(w.Path, w.Seen.Point, new PathPointChange(null, w.Seen.SniffMs)))];
-            if (drafts.Count == 0)
+            if (drafts.Count == 0 && !notes.Exists(DraftQuestion.Is))
                 continue;
             if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && drafts.Any(d => d.Tool == ScriptTools.SmartScriptUpdate) && context.ScriptsOf(template) is { } existing)
                 notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
@@ -153,13 +153,16 @@ public class PathScriptExtractor : ISniffCandidateExtractor
                $"The draft gives the point {NeededStay(stop.Stop).Seconds()} like in the sniff";
 
     /// <returns>only the stops at points without a script, where the path lacks something</returns>
-    private static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops)
+    private static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops, IReadOnlyList<PathStay> stays)
     {
         var result = new List<StopOnPath>();
         foreach (var stop in stops)
             if (path.PointsAt(stop.Position) is { Count: > 0 } points && points.All(p => !p.HasScript)
                 && (stop.Steps.Count > 0 || points.Any(p => p.LacksFacing) && !points.Any(p => p.HasFacing)) && !result.Exists(other => other.Points.Contains(points[0].Id)))
-                result.Add(new StopOnPath([.. points.Select(p => p.Id)], stop.ForScript(points.Min(p => p.WaitMs))));
+                result.Add(new StopOnPath([.. points.Select(p => p.Id)], stop.ForScript(WaitAt(points))));
         return result;
+
+        // (what it does until it goes on needs the stay which the point will have)
+        uint WaitAt(IReadOnlyList<SpawnPathPoint> points) => points is [var only] && stays.FirstOrDefault(s => path.PointsAt(s.Position).Contains(only))?.WaitInsteadOf(only.WaitMs) is { } wait ? wait : points.Min(p => p.WaitMs);
     }
 }

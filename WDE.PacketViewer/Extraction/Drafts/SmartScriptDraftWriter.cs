@@ -174,7 +174,9 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         foreach (var path in paths)
             foreach (var stop in path.Stops)
                 foreach (var point in stop.Stop.Steps.Count > 0 ? stop.Points : [])
-                    if (!known.Exists(e => e.IsAt(point, path.Path.Id)))
+                    if (known.Where(e => e.IsAt(point, path.Path.Id)).ToList() is { Count: > 0 } there)
+                        notes.Add(NoteOfKnown(point, path.Path.Id, stop.Stop, there));
+                    else
                         events.Add(new SmartEvent
                         {
                             Id = dialect.PathPointReached, Params = [point, path.Path.Id],
@@ -186,7 +188,10 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     public SniffScriptDraft ChangePoint(SpawnPath path, uint point, PathPointChange change) => SniffScriptDraft.ChangePoint(dialect.PointColumns, [path.Id, point], change);
 
     /// <summary>The parameters of an event for a point of a path, 0 = any.</summary>
-    private readonly record struct PathPointEvent(long Point, long Path)
+    /// <param name="Point">the number of the point</param>
+    /// <param name="Path">the id of the path</param>
+    /// <param name="Emote">which it plays once, 0 = none</param>
+    private readonly record struct PathPointEvent(long Point, long Path, long Emote)
     {
         public bool IsAt(uint point, uint path) => (Point == 0 || Point == point) && (Path == 0 || Path == path);
     }
@@ -194,7 +199,15 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
     private async Task<IEnumerable<PathPointEvent>> PathPointEventsOf(int entryOrGuid) =>
         from line in await database.GetScriptForAsync((uint)System.Math.Max(entryOrGuid, 0), entryOrGuid, SmartScriptType.Creature)
         where line.EventType == (int)dialect.PathPointReached
-        select new PathPointEvent(line.EventParam1, line.EventParam2);
+        select new PathPointEvent(line.EventParam1, line.EventParam2, line.ActionType == (int)SmartActionType.Emote ? line.ActionParam1 : 0);
+
+    private static string NoteOfKnown(uint point, uint path, PathStop stop, IReadOnlyList<PathPointEvent> known)
+    {
+        var note = $"Not in the draft: the script has an event for the point {point} of the path {path} already. In the sniff it does there: {string.Join(", ", stop.Steps.Select(s => $"{s.Kind}{(s.Id == 0 && s.Kind == SceneStepKind.Talk ? "" : $" {s.Id}")} after {s.Time.Seconds()}"))}";
+        return stop.Steps.FirstOrDefault(s => s.Kind == SceneStepKind.EmoteState && s.Id != 0 && known.Any(e => e.Emote == s.Id)) is { } held
+            ? DraftQuestion.Of($"the event for the point {point} of the path {path} plays the emote {held.Id} once (action {(int)SmartActionType.Emote}), but the sniff shows it as a state, which is kept until the next one: " +
+                               $"set it with the action {(int)SmartActionType.SetEmoteState}. {note}") : note;
+    }
 
     private static readonly SmartTarget ClosestPlayer = new(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch]);
 
