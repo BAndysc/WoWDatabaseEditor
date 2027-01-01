@@ -67,18 +67,22 @@ namespace WDE.SmartScriptEditor.Inspections
 
             AddEventRule(6, new NoWaitInDeathEventInspection(smartDataManager));
             
-            eventInspections.Add(new ParameterRangeInspection());
+            var range = new ParameterRangeInspection(currentCoreVersion.Current.SmartScriptFeatures.SkipsInvalidBooleans);
+            eventInspections.Add(range);
             eventInspections.Add(new NoActionInspection());
             eventInspections.Add(new NoActionInvokerAfterWaitInspection());
             eventInspections.Add(new AwaitAfterAsyncInspection(smartDataManager));
             eventInspections.Add(new NeedsAwaitInspection(smartDataManager));
             eventInspections.Add(new MustBeLastInspection(smartDataManager));
+            var removed = new RemovedFromCoreInspection(smartDataManager);
+            eventInspections.Add(removed);
+            actionInspections.Add(removed);
             eventInspections.Add(new IndentationInspection());
             eventInspections.Add(new BeginInlineActionListOnlyOnceInspection());
             eventInspections.Add(new MovementAwaitOnlyAfterMovement());
             eventInspections.Add(new RepeatTimedActionListOnlyInBeginInlineTimedActionListInspection());
             
-            actionInspections.Add(new ParameterRangeInspection());
+            actionInspections.Add(range);
             if (!currentCoreVersion.Current.SmartScriptFeatures.SupportsCreatingTimedEventsInsideTimedEvents)
                 actionInspections.Add(new NoTimedCallsInTimedEventInspection());
             

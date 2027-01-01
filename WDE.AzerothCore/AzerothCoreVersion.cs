@@ -37,6 +37,7 @@ namespace WDE.AzerothCore
             typeof(ISpawnGroupTemplate)
         };
         
+        public bool SkipsInvalidBooleans => true;
         public ISet<SmartScriptType> SupportedTypes { get; } = new HashSet<SmartScriptType>
         {
             SmartScriptType.Creature,

@@ -130,6 +130,8 @@ namespace WDE.Common.CoreVersion
         string CreatureSmartAiName => "SmartAI";
         string GameObjectSmartAiName => "SmartGameObjectAI";
         bool DifficultyInSeparateColumn => false;
+        /// <summary>the core skips rows where a yes/no parameter is neither 0 nor 1</summary>
+        bool SkipsInvalidBooleans => false;
 
         string? ForceLoadTag => null;
         DatabaseTable TableName { get; }

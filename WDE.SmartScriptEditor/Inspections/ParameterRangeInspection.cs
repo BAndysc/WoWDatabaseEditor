@@ -1,11 +1,20 @@
 using WDE.Common.Managers;
 using WDE.Common.Parameters;
+using WDE.Parameters;
 using WDE.SmartScriptEditor.Models;
 
 namespace WDE.SmartScriptEditor.Inspections
 {
     public class ParameterRangeInspection : IActionInspection, IEventInspection
     {
+        private readonly bool skipsInvalidBooleans;
+
+        /// <param name="skipsInvalidBooleans">the core does not load a row when a yes/no parameter is something else</param>
+        public ParameterRangeInspection(bool skipsInvalidBooleans)
+        {
+            this.skipsInvalidBooleans = skipsInvalidBooleans;
+        }
+
         private static int ContainsAllFlags(FlagParameter fp, long val)
         {
             if (fp.Items == null || val == -1) // -1 = all of them
@@ -23,6 +32,14 @@ namespace WDE.SmartScriptEditor.Inspections
         {
             for (int i = 0; i < e.ParametersCount; ++i)
             {
+                if (skipsInvalidBooleans && e.GetParameter(i) is { IsUsed: true, Parameter: BoolParameter, Value: not (0 or 1) } wrong)
+                    return new InspectionResult()
+                    {
+                        Severity = DiagnosticSeverity.Error,
+                        Message = $"Parameter `{wrong.Name}` is {wrong.Value}, but it has to be 0 or 1: the core can skip the whole row",
+                        Line = e.VirtualLineId
+                    };
+
                 if (e.GetParameter(i).IsUsed &&
                     e.GetParameter(i).HasItems)
                 {
