@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.Module.Attributes;
@@ -13,7 +14,9 @@ namespace WDE.SmartScriptEditor.Inspections.Database;
 [UniqueProvider]
 public interface ISmartScriptDatabaseInspector
 {
-    Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script);
+    /// <param name="script">to check</param>
+    /// <param name="newPaths">not in the database yet: path, its last point</param>
+    Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IReadOnlyDictionary<uint, uint>? newPaths = null);
 }
 
 [AutoRegister]
@@ -21,14 +24,16 @@ public interface ISmartScriptDatabaseInspector
 public class SmartScriptDatabaseInspector : ISmartScriptDatabaseInspector
 {
     private readonly IDatabaseProvider database;
+    private readonly ICurrentCoreVersion currentCoreVersion;
     private readonly QuestsInspection quests;
 
-    public SmartScriptDatabaseInspector(IDatabaseProvider database, IEnumerable<IQuestRelationProvider> questRelations)
+    public SmartScriptDatabaseInspector(IDatabaseProvider database, IEnumerable<IQuestRelationProvider> questRelations, ICurrentCoreVersion currentCoreVersion)
     {
         this.database = database;
+        this.currentCoreVersion = currentCoreVersion;
         quests = new QuestsInspection(database, questRelations.FirstOrDefault());
     }
 
-    public async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script) =>
-        database.IsConnected ? [.. await PathsInspection.Inspect(script, database), .. await quests.Inspect(script)] : [];
+    public async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IReadOnlyDictionary<uint, uint>? newPaths = null) =>
+        database.IsConnected ? [.. await PathsInspection.Inspect(script, database, currentCoreVersion.Current.SmartScriptFeatures.PathTable, newPaths), .. await quests.Inspect(script)] : [];
 }

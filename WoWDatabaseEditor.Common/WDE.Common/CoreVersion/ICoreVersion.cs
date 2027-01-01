@@ -132,6 +132,8 @@ namespace WDE.Common.CoreVersion
         bool DifficultyInSeparateColumn => false;
         /// <summary>the core skips rows where a yes/no parameter is neither 0 nor 1</summary>
         bool SkipsInvalidBooleans => false;
+        /// <summary>where the core looks for the paths which scripts start</summary>
+        WaypointTables PathTable => WaypointTables.WaypointData;
 
         string? ForceLoadTag => null;
         DatabaseTable TableName { get; }

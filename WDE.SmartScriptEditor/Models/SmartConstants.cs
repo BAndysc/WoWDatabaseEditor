@@ -20,7 +20,13 @@
         public const int ActionIncEventPhase = 23;
         public const int ActionRandomPhase = 30;
         public const int ActionRandomPhaseRange = 31;
+        public const int ActionDie = 37;
+        public const int ActionDespawn = 41;
+        public const int ActionKillUnit = 51;
         public const int ActionCallTimedActionList = 80;
+        public const int ActionSetNpcFlag = 81;
+        public const int ActionAddNpcFlag = 82;
+        public const int ActionRemoveNpcFlag = 83;
         public const int ActionCallRandomTimedActionList = 87;
         public const int ActionCallRandomRangeTimedActionList = 88;
         public const int ActionComment = 9998;

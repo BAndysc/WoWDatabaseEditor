@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.SmartScriptEditor.Models;
@@ -16,7 +17,11 @@ internal static class PathsInspection
     private const int StartPathParameter = 1;
     private const int EventPointParameter = 0, EventPathParameter = 1;
 
-    public static async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IDatabaseProvider database)
+    /// <param name="script">to check</param>
+    /// <param name="database">with the paths</param>
+    /// <param name="table">where the core looks for them</param>
+    /// <param name="newPaths">not in the database yet: path, its last point</param>
+    public static async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IDatabaseProvider database, WaypointTables table, IReadOnlyDictionary<uint, uint>? newPaths)
     {
         var problems = new List<IInspectionResult>();
         var lastPoints = new Dictionary<uint, uint?>();
@@ -25,8 +30,11 @@ internal static class PathsInspection
         {
             if (lastPoints.TryGetValue(path, out var known))
                 return known;
-            // which of the tables is used depends on the core
-            var points = (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => p.PointId).Concat((await database.GetWaypointData(path) ?? []).Select(p => p.PointId)).ToList();
+            if (newPaths != null && newPaths.TryGetValue(path, out var last))
+                return lastPoints[path] = last;
+            var points = table == WaypointTables.SmartScriptWaypoint
+                ? (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => p.PointId).ToList()
+                : (await database.GetWaypointData(path) ?? []).Select(p => p.PointId).ToList();
             return lastPoints[path] = points.Count > 0 ? points.Max() : null;
         }
 

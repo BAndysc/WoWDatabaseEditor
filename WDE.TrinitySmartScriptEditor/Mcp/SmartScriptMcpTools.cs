@@ -19,6 +19,7 @@ using WDE.SmartScriptEditor.Inspections;
 using WDE.SmartScriptEditor.Inspections.Database;
 using WDE.SmartScriptEditor.Models;
 using WDE.SmartScriptEditor.Services;
+using WDE.TrinitySmartScriptEditor.Sql;
 
 namespace WDE.TrinitySmartScriptEditor.Mcp;
 
@@ -344,7 +345,9 @@ internal static class SmartScriptTextCheck
 {
     // The inspections are synchronous and can't look into creature_text: TALK of a group the speaker doesn't have
     // passed validation and silently said nothing in game.
-    public static async Task<List<McpProblem>> MissingTextGroups(SmartScript script)
+    /// <param name="script">to check</param>
+    /// <param name="newTexts">not in the database yet</param>
+    public static async Task<List<McpProblem>> MissingTextGroups(SmartScript script, IReadOnlyList<SmartSqlText>? newTexts = null)
     {
         var problems = new List<McpProblem>();
         foreach (var ev in script.Events)
@@ -357,7 +360,7 @@ internal static class SmartScriptTextCheck
                     if (holder.Parameter is not WDE.SmartScriptEditor.Parameters.CreatureTextParameter textParameter)
                         continue;
                     var check = await textParameter.CheckGroupExists(holder.Value, action);
-                    if (check is { exists: false } c)
+                    if (check is { exists: false } c && newTexts?.Any(t => t.Entry == c.entry && t.Group == holder.Value) != true)
                         problems.Add(new McpProblem
                         {
                             Severity = "Warning",

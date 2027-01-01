@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using WDE.Common.CoreVersion;
+using WDE.Common.Database;
+using WDE.Common.Services.QueryParser.Models;
+using WDE.SmartScriptEditor.Models;
+
+namespace WDE.TrinitySmartScriptEditor.Sql;
+
+public readonly record struct SmartSqlKey(int EntryOrGuid, SmartScriptType Type)
+{
+    public override string ToString() => $"{Type} {EntryOrGuid}";
+}
+
+/// <summary>A text which the SQL adds.</summary>
+public readonly record struct SmartSqlText(uint Entry, byte Group, int Type);
+
+/// <summary>A path which the SQL adds.</summary>
+/// <param name="Table">where its points are</param>
+/// <param name="TableName">the same, as in the SQL</param>
+/// <param name="Path">its id</param>
+/// <param name="LastPoint">the biggest id</param>
+public readonly record struct SmartSqlPath(WaypointTables Table, string TableName, uint Path, uint LastPoint);
+
+/// <summary>What SQL statements would put into the database, as far as smart scripts need it.</summary>
+public sealed class SmartSqlContent
+{
+    private const string ScriptsTable = "smart_scripts", TextsTable = "creature_text", ConditionsTable = "conditions", AiNameColumn = "AIName";
+    private const int DefaultChance = 100;
+
+    private readonly record struct PointsTable(string Name, string Path, string Point, WaypointTables Family);
+
+    /// <summary>The same family has other tables on other cores.</summary>
+    private static readonly PointsTable[] PointTables =
+    [
+        new("waypoint_path_node", "PathId", "NodeId", WaypointTables.WaypointData),
+        new("waypoint_data", "id", "point", WaypointTables.WaypointData),
+        new("waypoints", "entry", "pointid", WaypointTables.SmartScriptWaypoint)
+    ];
+
+    private readonly Dictionary<SmartSqlKey, List<ISmartScriptLine>> scripts = new();
+    private readonly List<SmartSqlText> texts = [];
+    private readonly Dictionary<(WaypointTables, uint), SmartSqlPath> paths = new();
+    private readonly HashSet<long> deletedScripts = [];
+    private readonly HashSet<long> deletedConditions = [];
+    private readonly List<(SmartSqlKey Script, int Row)> conditions = [];
+    private readonly HashSet<(string Table, long Entry)> aiNames = [];
+    private readonly List<string> problems = [];
+
+    public IReadOnlyDictionary<SmartSqlKey, List<ISmartScriptLine>> Scripts => scripts;
+    public IReadOnlyList<SmartSqlText> Texts => texts;
+    public IReadOnlyCollection<SmartSqlPath> Paths => paths.Values;
+    /// <summary>Values which can't be read.</summary>
+    public IReadOnlyList<string> Problems => problems;
+
+    public bool Deletes(SmartSqlKey key) => deletedScripts.Contains(key.EntryOrGuid);
+    public bool DeletesConditionsOf(SmartSqlKey key) => deletedConditions.Contains(key.EntryOrGuid);
+
+    /// <summary>Rows of the script for which the SQL adds conditions.</summary>
+    /// <param name="key">of the script</param>
+    public IEnumerable<int> RowsWithConditions(SmartSqlKey key) => conditions.Where(c => c.Script == key).Select(c => c.Row);
+
+    /// <param name="table">of the templates</param>
+    /// <param name="entry">of the template</param>
+    public bool SetsAiName(string table, uint entry) => aiNames.Contains((table, entry));
+
+    public static SmartSqlContent Read(IEnumerable<IBaseQuery> queries)
+    {
+        var content = new SmartSqlContent();
+        foreach (var query in queries)
+            switch (query)
+            {
+                case InsertQuery insert:
+                    content.Read(insert);
+                    break;
+                case UpdateQuery update when update.Updates.Any(u => Is(u.ColumnName, AiNameColumn) && u.Value is string { Length: > 0 }):
+                    foreach (var value in NumbersOf(update.Where))
+                        content.aiNames.Add((update.TableName.Table.ToLowerInvariant(), value));
+                    break;
+                case DeleteQuery delete when Is(delete.TableName.Table, ScriptsTable):
+                    content.deletedScripts.UnionWith(NumbersOf(delete.Where));
+                    break;
+                case DeleteQuery delete when Is(delete.TableName.Table, ConditionsTable):
+                    content.deletedConditions.UnionWith(NumbersOf(delete.Where));
+                    break;
+            }
+        foreach (var lines in content.scripts.Values)
+            lines.Sort((a, b) => a.Id.CompareTo(b.Id));
+        return content;
+    }
+
+    private static bool Is(string name, string other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
+
+    private static IEnumerable<long> NumbersOf(WhereCondition where) => where.Conditions.SelectMany(c => c.Values).OfType<long>();
+
+    private void Read(InsertQuery insert)
+    {
+        var table = insert.TableName.Table;
+        if (Is(table, ScriptsTable))
+            foreach (var row in insert.Inserts)
+                AddLine(insert.Columns, row);
+        else if (Is(table, TextsTable))
+            foreach (var row in insert.Inserts)
+                texts.Add(new SmartSqlText((uint)Number(insert.Columns, row, "CreatureID"), (byte)Number(insert.Columns, row, "GroupID"), (int)Number(insert.Columns, row, "Type")));
+        else if (Is(table, ConditionsTable))
+        {
+            foreach (var row in insert.Inserts)
+                if (Number(insert.Columns, row, "SourceTypeOrReferenceId") == SmartConstants.ConditionSourceSmartScript)
+                    conditions.Add((new SmartSqlKey((int)Number(insert.Columns, row, "SourceEntry"), (SmartScriptType)Number(insert.Columns, row, "SourceId")),
+                        (int)Number(insert.Columns, row, "SourceGroup") - SmartSqlConditionChecks.GroupOffset));
+        }
+        else if (Array.Find(PointTables, t => Is(table, t.Name)) is { Name: not null } points)
+            foreach (var row in insert.Inserts)
+            {
+                var (path, point) = ((uint)Number(insert.Columns, row, points.Path), (uint)Number(insert.Columns, row, points.Point));
+                var last = paths.GetValueOrDefault((points.Family, path)).LastPoint;
+                paths[(points.Family, path)] = new SmartSqlPath(points.Family, points.Name, path, Math.Max(last, point));
+            }
+    }
+
+    private long Number(IReadOnlyList<string> columns, IReadOnlyList<object> row, string column)
+    {
+        int index = IndexOf(columns, column);
+        return index < 0 ? 0 : Number(column, row[index]);
+    }
+
+    private static int IndexOf(IReadOnlyList<string> columns, string column)
+    {
+        for (int i = 0; i < columns.Count; ++i)
+            if (Is(columns[i], column))
+                return i;
+        return -1;
+    }
+
+    private long Number(string column, object? value)
+    {
+        if (!TryNumber(value, out var number))
+            NotRead(column, value);
+        return number;
+    }
+
+    private void NotRead(string column, object? value)
+    {
+        var problem = $"The value {(value as UnknownSqlThing)?.Raw ?? value} of {column} is not known before the SQL runs, so this is not checked: try it with a number";
+        if (!problems.Contains(problem))
+            problems.Add(problem);
+    }
+
+    private static bool TryNumber(object? value, out long number)
+    {
+        number = value switch
+        {
+            long whole => whole,
+            ulong big => unchecked((long)big),
+            float some => (long)some,
+            string text when long.TryParse(text, CultureInfo.InvariantCulture, out var parsed) => parsed,
+            UnknownSqlThing { Raw: ['0', 'x' or 'X', .. var digits] } when long.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var parsed) => parsed,
+            _ => 0
+        };
+        return number != 0 || value is null or "" or 0L or 0UL or 0f or "0" or UnknownSqlThing { Raw: "0x0" or "0x00" };
+    }
+
+    private static float Decimal(object? value) => value switch
+    {
+        long number => number,
+        float number => number,
+        string text when float.TryParse(text, CultureInfo.InvariantCulture, out var number) => number,
+        _ => 0
+    };
+
+    private void AddLine(IReadOnlyList<string> columns, IReadOnlyList<object> row)
+    {
+        int entry = IndexOf(columns, "entryorguid");
+        if (entry >= 0 && !TryNumber(row[entry], out _))
+        {
+            NotRead("entryorguid", row[entry]);
+            return;
+        }
+        var line = new AbstractSmartScriptLine { EventChance = DefaultChance };
+        for (int i = 0; i < columns.Count; ++i)
+            Set(line, columns[i], row[i]);
+        line.LineId = line.Id;
+        var key = new SmartSqlKey(line.EntryOrGuid, (SmartScriptType)line.ScriptSourceType);
+        if (!scripts.TryGetValue(key, out var lines))
+            scripts[key] = lines = [];
+        if (lines.Exists(other => other.Id == line.Id && Equals(other.Difficulties, line.Difficulties)))
+            problems.Add($"{key} has the row id {line.Id} twice");
+        lines.Add(line);
+    }
+
+    private void Set(AbstractSmartScriptLine line, string column, object? value)
+    {
+        switch (column.ToLowerInvariant())
+        {
+            case "entryorguid": line.EntryOrGuid = (int)Number(column, value); break;
+            case "source_type": line.ScriptSourceType = (int)Number(column, value); break;
+            case "id": line.Id = (int)Number(column, value); break;
+            case "link": line.Link = (int)Number(column, value); break;
+            case "event_type": line.EventType = (int)Number(column, value); break;
+            case "event_phase_mask": line.EventPhaseMask = (int)Number(column, value); break;
+            case "event_chance": line.EventChance = (int)Number(column, value); break;
+            case "event_flags": line.EventFlags = (int)Number(column, value); break;
+            case "event_param1": line.EventParam1 = Number(column, value); break;
+            case "event_param2": line.EventParam2 = Number(column, value); break;
+            case "event_param3": line.EventParam3 = Number(column, value); break;
+            case "event_param4": line.EventParam4 = Number(column, value); break;
+            case "event_param5": line.EventParam5 = Number(column, value); break;
+            case "event_param6": line.EventParam6 = Number(column, value); break;
+            case "event_param_string": line.EventStringParam = value as string; break;
+            case "action_type": line.ActionType = (int)Number(column, value); break;
+            case "action_param1": line.ActionParam1 = Number(column, value); break;
+            case "action_param2": line.ActionParam2 = Number(column, value); break;
+            case "action_param3": line.ActionParam3 = Number(column, value); break;
+            case "action_param4": line.ActionParam4 = Number(column, value); break;
+            case "action_param5": line.ActionParam5 = Number(column, value); break;
+            case "action_param6": line.ActionParam6 = Number(column, value); break;
+            case "action_param7": line.ActionParam7 = Number(column, value); break;
+            case "action_param_string": line.ActionStringParam = value as string; break;
+            case "target_type": line.TargetType = (int)Number(column, value); break;
+            case "target_param1": line.TargetParam1 = Number(column, value); break;
+            case "target_param2": line.TargetParam2 = Number(column, value); break;
+            case "target_param3": line.TargetParam3 = Number(column, value); break;
+            case "target_param4": line.TargetParam4 = Number(column, value); break;
+            case "target_param_string": line.TargetStringParam = value as string; break;
+            case "target_x": line.TargetX = Decimal(value); break;
+            case "target_y": line.TargetY = Decimal(value); break;
+            case "target_z": line.TargetZ = Decimal(value); break;
+            case "target_o": line.TargetO = Decimal(value); break;
+            case "comment": line.Comment = value as string ?? ""; break;
+        }
+    }
+}

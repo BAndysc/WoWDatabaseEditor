@@ -39,6 +39,7 @@ namespace WDE.Trinity
         };
 
         public DatabaseTable TableName => DatabaseTable.WorldTable("smart_scripts");
+        public WaypointTables PathTable => WaypointTables.SmartScriptWaypoint;
         public string ConditionsFile => "SmartData/conditions.json";
         public string ConditionGroupsFile => "SmartData/conditions_groups.json";
         public string ConditionSourcesFile => "SmartData/condition_sources.json";

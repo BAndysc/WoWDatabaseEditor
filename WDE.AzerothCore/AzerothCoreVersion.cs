@@ -38,6 +38,7 @@ namespace WDE.AzerothCore
         };
         
         public bool SkipsInvalidBooleans => true;
+        public WaypointTables PathTable => WaypointTables.SmartScriptWaypoint;
         public ISet<SmartScriptType> SupportedTypes { get; } = new HashSet<SmartScriptType>
         {
             SmartScriptType.Creature,
