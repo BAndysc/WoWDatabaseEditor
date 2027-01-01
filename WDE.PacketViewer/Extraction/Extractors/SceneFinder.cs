@@ -100,7 +100,7 @@ public static class SceneFinder
     private static List<List<SniffEvent>> TalksOf(IReadOnlyList<SniffEvent> events, IReadOnlyCollection<SniffObjectInfo> objects)
     {
         var creatures = objects.Where(o => o.IsCreature).Select(o => o.Guid).ToHashSet();
-        var fights = new FightTimes(events);
+        var fights = new FightTimes(events, objects);
         var positions = objects.Where(o => o.FirstPosition != null).GroupBy(o => o.Guid).ToDictionary(g => g.Key, g => Whereabouts.At(ToVector(g.First().FirstPosition!)));
         var open = new List<Talk>();
         var done = new List<List<SniffEvent>>();

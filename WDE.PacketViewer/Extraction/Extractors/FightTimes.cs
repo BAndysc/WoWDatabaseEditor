@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -10,7 +11,10 @@ internal readonly record struct FightTime(long StartMs, long EndMs, bool IsDeath
     private const int CombatLineTime = 3000;
 
     /// <summary>What is said then belongs to the fight, also right before and after it.</summary>
-    public bool Has(long time) => time >= StartMs - CombatLineTime && (EndMs == long.MaxValue || time <= EndMs + CombatLineTime);
+    public bool Has(long time) => time >= StartMs - CombatLineTime && (EndMs == long.MaxValue || time <= EndMs + (IsCharm ? 0 : CombatLineTime));
+
+    /// <summary>The player took control of it: what it does from then on is an answer to that.</summary>
+    public bool IsCharm { get; init; }
 }
 
 /// <summary>When everybody of a sniff was in a fight.</summary>
@@ -18,8 +22,12 @@ internal sealed class FightTimes
 {
     private readonly Dictionary<string, List<FightTime>> ofUnits = new();
 
+    /// <summary>The client is told who controls a creature with its next update, which can come after the first line.</summary>
+    private const int ToldLaterMs = 1000;
+
     /// <param name="events">of the sniff</param>
-    public FightTimes(IReadOnlyList<SniffEvent> events)
+    /// <param name="objects">of the sniff, null = it does not matter who charmed them</param>
+    public FightTimes(IReadOnlyList<SniffEvent> events, IEnumerable<SniffObjectInfo>? objects = null)
     {
         foreach (var e in events)
         {
@@ -34,6 +42,11 @@ internal sealed class FightTimes
             else
                 list.Add(new FightTime(e.TimeMs, e.TimeMs, e.Type == SniffEventType.Death));
         }
+        foreach (var info in objects ?? [])
+            if (info.Controlled.Count > 0 && ofUnits.TryGetValue(info.Guid, out var fights))
+                foreach (var time in info.Controlled)
+                    if (fights.FindIndex(f => f.StartMs < time.FromMs && f.EndMs >= time.FromMs && !f.IsDeath) is >= 0 and var charmed)
+                        fights[charmed] = fights[charmed] with { EndMs = Math.Max(fights[charmed].StartMs, time.FromMs - ToldLaterMs), IsCharm = true };
     }
 
     public IReadOnlyList<FightTime> Of(string guid) => ofUnits.TryGetValue(guid, out var fights) ? fights : [];

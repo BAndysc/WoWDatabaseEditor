@@ -15,7 +15,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
 {
     private sealed record Sniff(int Index, IReadOnlyList<SniffEvent> Events, IReadOnlyDictionary<string, SniffObjectInfo> Objects, QuestScenes Scenes)
     {
-        public FightTimes Fights { get; } = new(Events);
+        public FightTimes Fights { get; } = new(Events, Objects.Values);
         public StepReveals Reveals { get; } = new(Events);
     }
 

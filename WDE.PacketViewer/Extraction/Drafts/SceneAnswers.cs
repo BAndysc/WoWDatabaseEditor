@@ -51,7 +51,7 @@ public static class SceneAnswers
     {
         if (steps.Count == 0)
             return;
-        var fights = new FightTimes(events);
+        var fights = new FightTimes(events, objects.Values);
         var end = sceneStart + steps.Max(s => s.Time);
         foreach (var actor in actors)
         {
