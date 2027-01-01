@@ -173,7 +173,7 @@ public static partial class PatrolPathFinder
             orientation = null;
         passes.Sort((a, b) => a.WaitMs.CompareTo(b.WaitMs));
         var median = passes[passes.Count / 2].WaitMs;
-        return new TrackPoint(point.Position, median, median > 0 ? orientation : null);
+        return new TrackPoint(point.Position, median, median > 0 ? orientation : null) { Spread = StaySpread.Of([.. passes.Select(p => p.WaitMs)]) };
     }
 
     /// <summary>Nobody saw it come there and go on, but it can have been seen standing there for a long time.</summary>

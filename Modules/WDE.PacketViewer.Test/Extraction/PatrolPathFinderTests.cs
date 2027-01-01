@@ -68,6 +68,18 @@ public class PatrolPathFinderTests
         Assert.That(path.Points.Count(p => p.WaitMs is > 0), Is.EqualTo(1), string.Join("; ", path.Points));
     }
 
+    /// <summary>Fenrick 27842 stands 14.6, 19.4 and 21.8 s at one stop.</summary>
+    [TestCase(14_600u, 21_800u, true)]
+    [TestCase(19_000u, 19_900u, false)]
+    public void TellsWhenTheStopsAreNotEquallyLong(uint shortest, uint longest, bool isUneven)
+    {
+        uint[] waits = [longest, shortest, 19_400];
+        var walk = Walk(Square, 14).Select((p, i) => i % 4 == 1 && i / 4 < waits.Length ? p with { WaitMs = waits[i / 4] } : p);
+        var stop = PatrolPathFinder.Find([Track(walk)])!.Points.Single(p => p.WaitMs is > 0);
+        Assert.That(stop.WaitMs, Is.EqualTo(19_400));
+        Assert.That(stop.Spread, Is.EqualTo(isUneven ? new StaySpread(shortest, longest) : (StaySpread?)null));
+    }
+
     [Test]
     public void ALoopWhichComesTwiceToOnePlaceCanStopThereOnce()
     {

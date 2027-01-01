@@ -9,6 +9,24 @@ public readonly record struct TrackPoint(Vector3 Position, uint? WaitMs = 0, flo
 {
     /// <summary>It stood there for at least so long, until it fought or was out of sight.</summary>
     public uint AtLeastMs { get; init; }
+
+    /// <summary>The shortest and the longest time, when it did not stay equally long each time. null = it did, or it was there too rarely to tell.</summary>
+    public StaySpread? Spread { get; init; }
+}
+
+/// <summary>How long a unit stood at the same place, in milliseconds.</summary>
+public readonly record struct StaySpread(uint Shortest, uint Longest)
+{
+    /// <summary>Less is only the way on which it came.</summary>
+    private const uint LeastMs = 2000;
+    private const int EnoughPasses = 3;
+    /// <summary>In percent of the usual time.</summary>
+    private const int LeastPct = 20;
+
+    /// <param name="sorted">all times, the shortest first</param>
+    /// <returns>null = always as long, or seen too rarely</returns>
+    public static StaySpread? Of(IReadOnlyList<uint> sorted) => sorted.Count >= EnoughPasses && sorted[0] > 0 && sorted[^1] - sorted[0] is var spread && spread >= LeastMs
+        && (ulong)spread * 100 >= (ulong)sorted[sorted.Count / 2] * LeastPct ? new StaySpread(sorted[0], sorted[^1]) : null;
 }
 
 /// <summary>A unit came to a place, stood there and went on.</summary>

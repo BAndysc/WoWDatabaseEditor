@@ -330,6 +330,9 @@ public class PatrolExtractor : ISniffCandidateExtractor
             notes.Add("The end of the path was not seen: the creature would walk straight from the last point to the first one");
         if (points.Where(p => p.AtLeastMs > 0).ToList() is { Count: > 0 } left)
             notes.Add($"Nobody saw how long it stays at {left.Count} of its stops: it stood there for at least {string.Join(", ", left.Select(p => ((long)p.AtLeastMs).Seconds()))}, then it fought or was out of sight. The time can be longer");
+        if (points.Where(p => p.Spread != null).DistinctBy(p => p.Position).ToList() is { Count: > 0 } uneven)
+            notes.Add($"It doesn't stay equally long each time: {uneven.First(ShownItems.InNote, p => $"{new TimeRange((int)p.Spread!.Value.Shortest, (int)p.Spread.Value.Longest)} at {p.Position.X:0.#} {p.Position.Y:0.#}")}. " +
+                      "A point of a path has only one time, here the one in the middle");
         if (walker.Unit.AlternativeSpawns.Count > 0)
             notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", walker.Unit.AlternativeSpawns)}");
 
