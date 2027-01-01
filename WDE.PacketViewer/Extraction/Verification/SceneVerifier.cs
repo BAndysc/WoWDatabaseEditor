@@ -297,6 +297,8 @@ public sealed partial class SceneVerifier
         }
 
         check = check with { SeenAt = match.Time, Timing = timing, Packet = match.Packet != 0 ? match.Packet : null };
+        if (problems.Count > 0 && IsGestureOf(step, match))
+            problems.Add(OnlyGesture);
         if (problems.Count > 0)
             return check with { Result = VerificationResult.Differs, Why = string.Join("; ", problems) };
         if (step.TurnsTo == TurnTo.Home && match.Orientation is { } facing)

@@ -94,6 +94,8 @@ public sealed partial class SceneVerifier
         long OffsetOfClosest(ScriptedStep step) => anchors.Count == 0 ? start : anchors.MinBy(a => Math.Abs(a.at - MiddleOf(step.Time))).offset;
     }
 
+    /// <summary>An emote which is farther away from the time of the line can belong to something else.</summary>
+    private const int MaxGestureShiftMs = 4000;
     private const string OnlyGesture = "The player was too far away to hear it, but the emote of the line was seen";
 
     /// <summary>The server plays the emote of a line also for those who are too far away to hear it.</summary>
@@ -111,7 +113,26 @@ public sealed partial class SceneVerifier
             for (int j = 0; j < seen.Count && matches[i] == -1; ++j)
                 if (!isTaken[j] && IsGestureOf(line, seen[j]) && IsInTime(line, seen[j], offset))
                     (matches[i], isTaken[j]) = (j, true);
+            if (matches[i] == -1 && GestureAtOtherTime(i, MiddleOf(line.Time) + offset) is { } other)
+                (matches[i], isTaken[other]) = (other, true);
         }
+    }
+
+    /// <summary>The line comes at another time than in the script, but still between the same steps of its speaker.</summary>
+    private int? GestureAtOtherTime(int index, long expected)
+    {
+        var line = scripted[index];
+        long from = expected - MaxGestureShiftMs, to = expected + MaxGestureShiftMs;
+        for (int i = 0; i < scripted.Count; ++i)
+            if (matches[i] != -1 && scripted[i].Entry == line.Entry && scripted[i].Place.Script == line.Place.Script)
+            {
+                if (scripted[i].Time.Max < line.Time.Min)
+                    from = Math.Max(from, seen[matches[i]].Time);
+                else if (scripted[i].Time.Min > line.Time.Max)
+                    to = Math.Min(to, seen[matches[i]].Time);
+            }
+        return Enumerable.Range(0, seen.Count).Where(j => !isTaken[j] && seen[j].Time >= from && seen[j].Time <= to && IsGestureOf(line, seen[j]))
+            .Cast<int?>().MinBy(j => Math.Abs(seen[j!.Value].Time - expected));
     }
 
     private string? FindOwner()

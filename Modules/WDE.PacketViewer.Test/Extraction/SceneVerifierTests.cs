@@ -80,6 +80,29 @@ public class SceneVerifierTests
         Assert.That(result.SaysLine, Is.False);
     }
 
+    [TestCase(7000, VerificationResult.Differs, 0, Description = "3 s earlier than in the script")]
+    [TestCase(4000, VerificationResult.CantTell, 1, Description = "too early to be the one of the line")]
+    [TestCase(13000, VerificationResult.CantTell, 1, Description = "after the next step")]
+    public void TheEmoteOfALineComesAtAnotherTime(int emoteAt, VerificationResult expected, int missing)
+    {
+        const uint ofLine = 25;
+        Emotes(0, 1);
+        Emotes(emoteAt, ofLine);
+        Emotes(12000, Bow);
+        ScriptEmotes(0, 1);
+        script.Steps.Add(Step(script, 10000, SceneStepKind.Talk) with { Texts = ["Embrace it."], LineEmotes = [ofLine] });
+        ScriptEmotes(12000, Bow);
+        seen.Sort((a, b) => a.Time.CompareTo(b.Time));
+        var player = new PlayerTrack();
+        player.Add(0, new ScenePosition(60, 0, 0));
+        var places = new ActorPlaces([new SniffEvent { Guid = "speaker", TimeMs = 0, Type = SniffEventType.InRange, Position = [0, 0, 0] }], ["speaker"],
+            new Dictionary<string, SniffObjectInfo> { ["speaker"] = new() { Guid = "speaker", Entry = Actor } }, 0) { Player = player };
+
+        var result = SceneVerifier.Verify(script, [], seen, [Actor], spells, places);
+
+        Assert.That((result.Steps[1].Result, result.Missing.Count), Is.EqualTo((expected, missing)));
+    }
+
     [TestCase(true, 0, VerificationResult.Differs)]
     [TestCase(false, 0, VerificationResult.Confirmed, Description = "it has the flag")]
     [TestCase(true, 6000, VerificationResult.Confirmed, Description = "the player gets on later")]
