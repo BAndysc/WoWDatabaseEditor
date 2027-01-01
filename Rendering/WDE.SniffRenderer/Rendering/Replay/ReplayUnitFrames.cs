@@ -3,6 +3,7 @@ using TheMaths;
 using WDE.Common.Services;
 using WDE.Common.Utils;
 using WDE.MapRenderer.Managers;
+using WDE.MapRenderer.Modules;
 using WDE.PacketViewer.Utils;
 using WowPacketParser.Proto;
 using Vector2 = System.Numerics.Vector2;
@@ -62,6 +63,9 @@ public sealed class ReplayUnitFrames
     /// <summary>Off = they are not drawn</summary>
     public bool Enabled = true;
 
+    /// <summary>The right bottom corner of all of them on the screen, zero = none was drawn the last time.</summary>
+    public Vector2 End { get; private set; }
+
     public ReplayUnitFrames(ReplayScene scene, ReplayNames names, ReplayStatusSystem status, ReplaySpellIcons icons, IDbcSpellService spells, IGameContext gameContext, int replayNumber)
     {
         this.replayNumber = replayNumber;
@@ -80,6 +84,7 @@ public sealed class ReplayUnitFrames
     {
         var time = scene.Clock.Time;
         var clicked = UnitFrameClick.None;
+        End = Vector2.Zero;
         if (!Enabled || !scene.IsOnMap)
             return clicked;
         var player = FindShown(scene.Replay.PlayerGuid, time);
@@ -92,7 +97,10 @@ public sealed class ReplayUnitFrames
         {
             var view = gameContext.Engine.GameView.ViewRect;
             var line = ImGui.GetFontSize();
-            var at = new Vector2(view.X + line * FromEdge, view.Y + line * (BelowToolbar + (isAlone ? 0 : replayNumber * NextReplay)));
+            // (in a narrow view the toolbars have two rows)
+            var toolbars = ViewSettingsToolbar.LastStripBottom;
+            var top = toolbars > view.Y && toolbars < view.Y + view.Height / 2 ? Math.Max(view.Y + line * BelowToolbar, toolbars + line * Gap) : view.Y + line * BelowToolbar;
+            var at = new Vector2(view.X + line * FromEdge, top + (isAlone ? 0 : line * replayNumber * NextReplay));
             float step = line * (Width + Gap * 2), height = 0;
             if (player >= 0)
                 height = DrawFrame(player, time, at, line, player == selected, ref clicked);
@@ -148,7 +156,8 @@ public sealed class ReplayUnitFrames
         Span<char> text = stackalloc char[48];
         if (maxHealth > 0)
         {
-            var part = Math.Clamp(health / (float)maxHealth, 0, 1);
+            // (what only looks dead can have all of its health)
+            var part = isDead ? 0 : Math.Clamp(health / (float)maxHealth, 0, 1);
             text.TryWrite($"{health} / {maxHealth}", out var length);
             DrawBar(draw, at, new Vector2(inner, line * HealthHeight), part, part <= LowHealth ? LowHealthColor : HealthColor, isDead ? "Dead" : text[..length], line);
             at.Y += line * HealthHeight + gap / 2;
@@ -171,6 +180,7 @@ public sealed class ReplayUnitFrames
         draw.PopClipRect();
         // the clicks are for the frame, not for what is behind it
         gameContext.Engine.GameView.BlockClicksOver(new RectangleF(min.X, min.Y, width, height));
+        End = Vector2.Max(End, max);
         return height;
     }
 

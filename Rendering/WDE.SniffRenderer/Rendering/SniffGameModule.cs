@@ -451,7 +451,7 @@ public class SniffGameModule : IGameModule
     public void RenderGUI()
     {
         pointers.Draw(selection.Selected);
-        questMessages.Draw();
+        questMessages.Draw(unitFrames.End);
         window.RenderGUI(selection.Selected);
         uint spellToShow = window.TakeRequestedSpell();
         if (status.DrawSpellLinks() is var clickedInWorld && clickedInWorld != 0)

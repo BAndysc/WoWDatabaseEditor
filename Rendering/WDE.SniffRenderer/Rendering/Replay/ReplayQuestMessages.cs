@@ -29,6 +29,9 @@ public sealed class ReplayQuestMessages
     private readonly IEngineView? gameView;
     private readonly List<QuestMessage> messages = new();
 
+    /// <summary>So low the lines are as long as some are shown: they don't jump when a frame gets smaller.</summary>
+    private float lowest;
+
     /// <summary>Off = none is drawn</summary>
     public bool Enabled = true;
 
@@ -115,14 +118,18 @@ public sealed class ReplayQuestMessages
         }
     }
 
-    public unsafe void Draw()
+    /// <param name="frames">the right bottom corner of the frames of the units, the lines stay out of them</param>
+    public unsafe void Draw(System.Numerics.Vector2 frames)
     {
         if (!Enabled || scene is not { IsOnMap: true } || gameView == null)
             return;
         long now = scene.Clock.Time;
         int last = messages.LastUntil(now, static message => message.Time);
         if (last < 0 || now - messages[last].Time >= ShownMs)
+        {
+            lowest = 0;
             return;
+        }
 
         if (ImGui.Begin("3D"u8))
         {
@@ -130,7 +137,12 @@ public sealed class ReplayQuestMessages
             var drawList = ImGui.GetWindowDrawList();
             var font = ImGui.GetFont();
             float size = ImGui.GetFontSize() * FontScale;
-            float y = view.Y + view.Height * Top;
+            float widest = 0;
+            for (int i = last; i >= 0 && i > last - MaxShown && now - messages[i].Time < ShownMs; --i)
+                widest = Math.Max(widest, ImGui.CalcTextSize(messages[i].Text).X * FontScale);
+            if (view.X + (view.Width - widest) / 2 < frames.X)
+                lowest = Math.Max(lowest, frames.Y + size / 2);
+            float y = Math.Max(view.Y + view.Height * Top, lowest);
             // the newest on top, as in the game
             for (int i = last; i >= 0 && i > last - MaxShown && now - messages[i].Time < ShownMs; --i)
             {
