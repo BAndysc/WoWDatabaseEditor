@@ -34,14 +34,24 @@ internal sealed class SummaryObjects(IReadOnlyList<SniffEvent> window, ICachedDa
             await scriptUsage.FindTexts([.. window.Where(IsLine).Select(e => e.Text!).Distinct()]),
             await scriptUsage.FindScripts([.. window.Where(e => e.IsOfCreature && e.Entry is > 0).Select(e => e.Entry!.Value).Distinct()]), spells);
 
-    /// <returns>the most important ones first</returns>
-    public async Task<List<SummaryObject>> Summarize(SniffEventCollector sniff, string? player)
+    /// <param name="Objects">the most important ones first</param>
+    /// <param name="Bystanders">who has nothing to do with the quest</param>
+    public readonly record struct Result(List<SummaryObject> Objects, List<string> Bystanders);
+
+    /// <param name="sniff">with all events</param>
+    /// <param name="player">its guid</param>
+    /// <param name="company">who is of the quest, null = there is none, everybody counts</param>
+    public async Task<Result> Summarize(SniffEventCollector sniff, string? player, QuestCompany? company)
     {
         var objects = new List<SummaryObject>();
+        var bystanders = new List<string>();
         foreach (var ofObject in window.Where(e => e.Entry is not null && e.Guid != player && (e.IsOfCreature || e.ObjectType == UniversalHighGuid.GameObject) && ActiveTypes.Contains(e.Type))
                      .GroupBy(e => (Type: e.IsOfCreature ? UniversalHighGuid.Creature : UniversalHighGuid.GameObject, Entry: e.Entry!.Value)))
-            objects.Add(await Summarize(sniff, player, ofObject.Key.Type, ofObject.Key.Entry, ofObject.ToList()));
-        return [.. objects.OrderByDescending(ImportanceOf)];
+            if (company is { } known && known.IsBystander(ofObject.Key.Type, ofObject.Key.Entry, ofObject))
+                bystanders.Add($"{SniffQueryHelpers.Name(database, sniff, ofObject.Key.Type, ofObject.Key.Entry)} ({ofObject.Key.Entry})".TrimStart());
+            else
+                objects.Add(await Summarize(sniff, player, ofObject.Key.Type, ofObject.Key.Entry, ofObject.ToList()));
+        return new Result([.. objects.OrderByDescending(o => company?.IsOfQuest(o.ObjectType, o.Entry) == true).ThenByDescending(ImportanceOf)], bystanders);
     }
 
     private static int ImportanceOf(SummaryObject seen) =>

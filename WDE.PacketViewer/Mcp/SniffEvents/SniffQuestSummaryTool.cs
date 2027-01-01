@@ -96,8 +96,12 @@ public sealed class SniffQuestSummaryOutput
     public required List<SummaryStep> Steps { get; init; }
     [Description("Scenes of the window which scene_template doesn't have")]
     public List<string>? MissingScenes { get; init; }
-    [Description("Creatures/gameobjects that did something in the window (talked, cast, spawned, died, gossip...) - most active first")]
+    [Description("What the quest wants by the database, with the credits of the window")]
+    public List<string>? Objectives { get; init; }
+    [Description("Creatures/gameobjects that did something in the window (talked, cast, spawned, died, gossip...): first the ones of the quest, then the most active ones")]
     public required List<SummaryObject> Objects { get; init; }
+    [Description("Who did the same also outside of the window, and is none of the quest: the people who live there. sniff_events shows what they do")]
+    public string? Bystanders { get; init; }
 }
 
 /// <summary>
@@ -143,6 +147,10 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
         var (steps, missingScenes) = await FindSteps(window, input.Quest);
         var objects = await SummaryObjects.Load(window, databaseProvider, scriptUsage, spellService);
 
+        var objectives = input.Quest is { } wanted ? await databaseProvider.GetQuestObjectives(wanted) : [];
+        var ofQuest = input.Quest is { } id ? QuestCompany.Find(collector, window, id, objectives, databaseProvider.GetCachedCreatureTemplate) : null;
+        var summary = await objects.Summarize(collector, playerGuid, ofQuest);
+
         return new SniffQuestSummaryOutput
         {
             Quest = input.Quest,
@@ -158,8 +166,26 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             PlayerRoutine = routine.Count == 0 ? null : string.Join(", ", SummaryCount.Of(routine).Select(r => $"{r.What} x{r.Count}")),
             Steps = steps,
             MissingScenes = missingScenes.Count > 0 ? missingScenes : null,
-            Objects = await objects.Summarize(collector, playerGuid)
+            Objectives = objectives.Count == 0 ? null : [.. objectives.Select(o => Describe(collector, window, input.Quest!.Value, o))],
+            Objects = summary.Objects,
+            Bystanders = summary.Bystanders.Count == 0 ? null : string.Join(", ", summary.Bystanders)
         };
+    }
+
+    private string Describe(SniffEventCollector collector, IReadOnlyList<SniffEvent> window, uint quest, IQuestObjective objective)
+    {
+        UniversalHighGuid? type = objective.Type switch
+        {
+            QuestObjectiveType.Monster or QuestObjectiveType.TalkTo => UniversalHighGuid.Creature,
+            QuestObjectiveType.GameObject => UniversalHighGuid.GameObject,
+            _ => null
+        };
+        var name = objective.Description ?? (type == null ? null : NameOf(collector, type, (uint)objective.ObjectId));
+        var credits = window.Count(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && e.Id == objective.ObjectId);
+        var received = objective.Type != QuestObjectiveType.Item ? 0 : window.Where(e => e.Type == SniffEventType.ItemReceived && e.Id == objective.ObjectId).Sum(e => e.Count ?? 1);
+        var others = type != UniversalHighGuid.Creature ? [] : QuestCompany.CountingFor((uint)objective.ObjectId, collector.Events, databaseProvider.GetCachedCreatureTemplate);
+        return $"{objective.Type} {objective.ObjectId}{(name == null ? "" : $" {name}")} x{objective.Amount}: {(objective.Type == QuestObjectiveType.Item ? $"got {received} in the window" : credits == 0 ? "no credit in the window" : $"credit {credits.Times()} in the window")}" +
+               (others.Count == 0 ? "" : $", {string.Join(", ", others.Select(o => $"{NameOf(collector, UniversalHighGuid.Creature, o)} ({o})"))} count for it, too");
     }
 
     private List<string>? TakenBackBy(SniffEventCollector collector, uint? quest)
