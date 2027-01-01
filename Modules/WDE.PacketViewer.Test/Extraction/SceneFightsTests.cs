@@ -32,6 +32,36 @@ public class SceneFightsTests
         Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
     }
 
+    [TestCase(SpellEffectType.Summon, 4990, false, Description = "it brings the enemies")]
+    [TestCase(SpellEffectType.Summon, 8000, true, Description = "a boss which gets help")]
+    [TestCase(SpellEffectType.SchoolDamage, 4990, true, Description = "it opens the fight")]
+    public void WhatBringsTheEnemiesIsOfTheScene(SpellEffectType effect, int packet, bool isOfFight)
+    {
+        const uint spell = 66854, attacker = 43652;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(spell).Returns(true);
+        spells.GetSpellEffectsCount(spell).Returns(1);
+        spells.GetSpellEffectType(spell, 0).Returns(effect);
+        spells.GetSpellEffectMiscValueA(spell, 0).Returns(attacker);
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Actor, Actor = Guid, Time = packet, Packet = packet, Id = spell }];
+        SceneFights.MarkCasts(steps, [Of(SniffEventType.CombatEnter, 5000), Of(SniffEventType.CombatExit, 10000)], 0, spells);
+        Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
+    }
+
+    [TestCase(8000, false)]
+    [TestCase(6000, true)]
+    public void WhoGivesUpHealsItself(long healsAt, bool isOfFight)
+    {
+        const uint heal = 163492;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(heal).Returns(true);
+        spells.GetSpellEffectsCount(heal).Returns(1);
+        spells.GetSpellEffectType(heal, 0).Returns(SpellEffectType.Heal);
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Actor, Actor = Guid, Time = healsAt, Packet = (int)healsAt, Id = heal }, Step(SceneStepKind.Faction, 8000)];
+        SceneFights.MarkCasts(steps, [Of(SniffEventType.CombatEnter, 5000), Of(SniffEventType.CombatExit, 10000)], 0, spells);
+        Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
+    }
+
     [TestCase(null, 1)]
     [TestCase(Quest, 0)]
     [TestCase(Quest + 1, 1, Description = "of another quest")]

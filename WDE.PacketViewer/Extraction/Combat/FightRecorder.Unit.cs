@@ -47,6 +47,8 @@ internal sealed partial class FightRecorder
         public HashSet<(uint Aura, long? SpawnedAt)> AurasOfSpawn { get; } = new();
         /// <summary>It changed its faction in a fight, or could not be attacked any more.</summary>
         public Surrender? Surrender;
+        /// <summary>The last time when it cast something on itself with all of its health.</summary>
+        public long? HealedUpAt { get; set; }
         /// <summary>When something else made it cast in the current fight the last time, by the spell.</summary>
         public Dictionary<uint, long> TriggeredAt { get; } = new();
         /// <summary>The casts with a cast bar in the fight which are not done yet.</summary>

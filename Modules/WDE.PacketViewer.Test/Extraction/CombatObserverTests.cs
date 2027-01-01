@@ -522,6 +522,19 @@ public class CombatObserverTests
         Assert.That(Observe().Surrenders, Is.EqualTo(Enumerable.Repeat(new Surrender(1, 2, friendly, "a"), surrenders)));
     }
 
+    [TestCase(20000, null)]
+    [TestCase(10000, 100f)]
+    public void WhoHealsItselfWhileItGivesUpHadLessHealth(long healsAt, float? health)
+    {
+        Add(SniffEventType.CombatEnter, 0);
+        Add(SniffEventType.SpellCast, healsAt, 163492);
+        (sniff.Events[^1].HealthPct, sniff.Events[^1].InCombat, sniff.Events[^1].Targets) = (100, true, ["a"]);
+        Add(SniffEventType.FactionChanged, 20000);
+        sniff.Events[^1].Id = 35;
+        Add(SniffEventType.Despawn, 26000);
+        Assert.That(Observe().Surrenders.Single().HealthPct, Is.EqualTo(health));
+    }
+
     [Test]
     public void WhoIsCharmedDoesNotGiveUp()
     {

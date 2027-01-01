@@ -136,6 +136,8 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
     {
         if (e.Type == SniffEventType.FactionChanged)
             unit.FirstFaction ??= (uint?)e.OldValue;
+        if (SceneTrigger.IsHealedUp(e))
+            unit.HealedUpAt = e.TimeMs;
         switch (e)
         {
             case { Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved, Spell: { } aura } when spells.IsCharm(aura):
@@ -146,7 +148,7 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
                 RecordOf(entry).FactionsAfterSpawn.Add(new FactionAfterSpawn(e.Guid!, changed, (int)(e.TimeMs - spawned), e.Packet));
                 break;
             case { Type: SniffEventType.FactionChanged, Id: { } faction } when IsInMiddleOfFight(unit, e) && faction != unit.FirstFaction && !unit.IsCharmed(e.TimeMs):
-                unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!, e.YardsToPlayer, unit.Fight!.LastHealth);
+                unit.Surrender ??= new Surrender(e.Packet, e.Packet, faction, e.Guid!, e.YardsToPlayer, e.TimeMs - unit.HealedUpAt <= SceneBuilder.SameMomentMs ? null : unit.Fight!.LastHealth);
                 break;
             case { Type: SniffEventType.UnitFlagsChanged } when SceneTrigger.StopsAttacks(e) && IsInMiddleOfFight(unit, e) && unit.Fight!.Health is [.., { Pct: <= SceneTrigger.BeatenHealth }]:
                 unit.Surrender ??= new Surrender(e.Packet, e.Packet, null, e.Guid!, e.YardsToPlayer, unit.Fight.LastHealth);

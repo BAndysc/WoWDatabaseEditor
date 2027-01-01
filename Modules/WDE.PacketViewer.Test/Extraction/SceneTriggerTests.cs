@@ -82,6 +82,22 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, boss, new HashSet<string>(), 9000)?.HealthPct, Is.EqualTo(healthPct));
     }
 
+    /// <summary>The sniff only shows it with all of its health: before the last hit, and after it healed itself.</summary>
+    [TestCase(9000, 1)]
+    [TestCase(6000, null, Description = "that spell has nothing to do with the change")]
+    public void WhoHealsItselfAndChangesTheFactionGivesUp(long healsAt, int? healthPct)
+    {
+        const string boss = "boss";
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.CombatEnter, Guid = boss },
+            new SniffEvent { TimeMs = 5000, Type = SniffEventType.SpellCast, Guid = boss, Entry = 8, HealthPct = 100, InCombat = true },
+            new SniffEvent { TimeMs = healsAt, Type = SniffEventType.SpellCast, Guid = boss, Entry = 8, HealthPct = 100, InCombat = true, Targets = [boss] },
+            new SniffEvent { TimeMs = 9000, Type = SniffEventType.FactionChanged, Guid = boss, Entry = 8, HealthPct = 100 }
+        ];
+        Assert.That(SceneTrigger.Find(events, boss, new HashSet<string>(), 9000)?.HealthPct, Is.EqualTo(healthPct));
+    }
+
     [Test]
     public void TheHealthOfTheSameMomentIsTheOneOfTheEvent()
     {

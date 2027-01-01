@@ -107,7 +107,8 @@ internal sealed class SurrenderReader(ICachedDatabaseProvider database, CombatOb
             Scene = new SniffSceneRange(ending.Sniff, surrender.Packet, ending.ToPacket, [surrender.Guid]),
             Confidence = plays >= EnoughPlays && plays * 2 >= record.Fights.Count ? ExtractionConfidence.High : ending.Lines.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{template.Name} ({template.Entry}): gives up{health} instead of dying{(ending.Lines is [var line, ..] ? $", \"{SceneText.Shorten(line)}\"" : "")}",
-            Notes = [.. note == null ? Array.Empty<string>() : [note], $"It gave up in {plays} of {record.Fights.Count} fights" + (surrender.Faction is { } faction ? $" and took the faction {faction}" : ", nobody could attack it any more")],
+            Notes = [.. note == null ? Array.Empty<string>() : [note], $"It gave up in {plays} of {record.Fights.Count} fights" + (surrender.Faction is { } faction ? $" and took the faction {faction}" : ", nobody could attack it any more"),
+                .. surrender.HealthPct == null ? ["How much health it had left is not in the sniff: it got all of it back in that moment. The draft waits for 1%"] : Array.Empty<string>()],
             Summary = [.. ending.Lines],
             Details = new { sniff = ending.Sniff, fromPacket = surrender.Packet, toPacket = ending.ToPacket, actors = new[] { surrender.Guid }, faction = surrender.Faction, healthPct = surrender.HealthPct, lines = ending.Lines }
         };

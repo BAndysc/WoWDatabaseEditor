@@ -30,7 +30,10 @@ public static class SceneFights
     /// <summary>It goes to its enemy so long before the client is told that it fights.</summary>
     private const int OpeningMs = 500;
 
-    private readonly record struct Fight(long FromMs, long ToMs);
+    /// <param name="FromMs">a bit before the client is told</param>
+    /// <param name="ToMs">the end</param>
+    /// <param name="Packet">which tells the client</param>
+    private readonly record struct Fight(long FromMs, long ToMs, int Packet);
 
     /// <param name="steps">of the scene, without the moves of fights afterwards</param>
     /// <param name="events">of the sniff</param>
@@ -69,7 +72,7 @@ public static class SceneFights
             "it only takes its weapon in a fight", "emote states");
     }
 
-    /// <summary>The script of its fights casts them, on the enemy it has then. What comes with a line, or is no attack, is a step all the same.</summary>
+    /// <summary>The script of its fights casts them, on the enemy it has then. What comes with a line, brings the enemies, makes it give up or is no attack, is a step all the same.</summary>
     /// <param name="steps">of the scene, the casts of fights get a mark</param>
     /// <param name="events">of the sniff</param>
     /// <param name="startMs">when the scene starts in the sniff</param>
@@ -78,8 +81,12 @@ public static class SceneFights
     {
         var fights = FightsOf(steps, kind => kind == SceneStepKind.Cast, events);
         foreach (var step in steps)
-            step.IsOfFight = step.Kind == SceneStepKind.Cast && IsInFight(step, fights, startMs) && !spells.IsNoCombatSpell(step.Id) &&
+            step.IsOfFight = step.Kind == SceneStepKind.Cast && IsInFight(step, fights, startMs) && !spells.IsNoCombatSpell(step.Id) && !LeadsToFight(step) && !IsOfSurrender(step) &&
                              !steps.Any(line => line.Kind == SceneStepKind.Talk && line.Actor == step.Actor && step.Time - line.Time is >= 0 and <= WithLineMs);
+
+        bool LeadsToFight(SceneStep cast) => fights[cast.Actor!].Exists(f => cast.Time + startMs >= f.FromMs && cast.Packet < f.Packet) &&
+            (spells.SummonedBy(cast.Id).Any() || spells.Exists(cast.Id) && !spells.IsOnCaster(cast.Id) && !spells.NeedsEnemy(cast.Id) && !spells.Damages(cast.Id));
+        bool IsOfSurrender(SceneStep cast) => spells.IsHeal(cast.Id) && steps.Any(s => s.Kind == SceneStepKind.Faction && s.Actor == cast.Actor && Math.Abs(s.Time - cast.Time) <= SceneBuilder.SameMomentMs);
     }
 
     /// <summary>A cast so soon after a line belongs to it.</summary>
@@ -94,16 +101,16 @@ public static class SceneFights
         var fights = new Dictionary<string, List<Fight>>();
         foreach (var actor in steps.Where(s => isIt(s.Kind) && s.Actor != null).Select(s => s.Actor!).Distinct())
             fights[actor] = [];
-        var since = new Dictionary<string, long>();
+        var since = new Dictionary<string, SniffEvent>();
         foreach (var e in events)
             if (e.Guid == null || !fights.TryGetValue(e.Guid, out var ofActor))
                 continue;
             else if (e.Type == SniffEventType.CombatEnter)
-                since.TryAdd(e.Guid, e.TimeMs);
+                since.TryAdd(e.Guid, e);
             else if (e.Type is SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange && since.Remove(e.Guid, out var from))
-                ofActor.Add(new Fight(from - OpeningMs, e.TimeMs));
+                ofActor.Add(new Fight(from.TimeMs - OpeningMs, e.TimeMs, from.Packet));
         foreach (var (actor, from) in since)
-            fights[actor].Add(new Fight(from - OpeningMs, long.MaxValue));
+            fights[actor].Add(new Fight(from.TimeMs - OpeningMs, long.MaxValue, from.Packet));
         return fights;
     }
 }

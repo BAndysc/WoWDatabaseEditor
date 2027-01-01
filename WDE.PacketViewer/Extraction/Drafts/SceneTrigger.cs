@@ -304,6 +304,7 @@ public sealed record SceneTrigger
 
     /// <summary>With more health it does not give up, it changes its faction for another reason.</summary>
     internal const int BeatenHealth = 20;
+    private const float FullHealth = 99;
     private const int HealthStep = 5;
 
     private const GameDefines.UnitFlags NotAttackable = GameDefines.UnitFlags.NonAttackable | GameDefines.UnitFlags.ImmuneToPc;
@@ -319,7 +320,7 @@ public sealed record SceneTrigger
     {
         SniffEvent? change = null;
         float? health = null;
-        long? healthAt = null;
+        long? healthAt = null, healedAt = null;
         var fights = false;
         foreach (var e in events)
         {
@@ -329,6 +330,10 @@ public sealed record SceneTrigger
                 continue;
             if (change == null && fights && e.TimeMs >= start - MaxAnswerMs && (e.Type == SniffEventType.FactionChanged || e.Type == SniffEventType.UnitFlagsChanged && StopsAttacks(e)))
                 change = e;
+            if (change != null && change.TimeMs - healedAt <= SceneBuilder.SameMomentMs)
+                return HealedUp(change);
+            if (fights && IsHealedUp(e))
+                healedAt = e.TimeMs;
             // (more than before: it got all of it back)
             if (change != null && e.HealthPct is { } left)
             {
@@ -351,12 +356,21 @@ public sealed record SceneTrigger
         // the last hit came after what is known, unless that is of the same moment
         return change != null && health is { } before ? Surrender(change, before, change.TimeMs - healthAt <= SceneBuilder.SameMomentMs ? LimitOf(before) : 1) : null;
 
+        static SceneTrigger HealedUp(SniffEvent change) => new()
+        {
+            Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = change.Entry, TimeMs = change.TimeMs, HealthPct = 1,
+            Description = $"{change.Entry} gives up in a fight and heals itself in the same moment (how much health it had left is not in the sniff)"
+        };
+
         static SceneTrigger? Surrender(SniffEvent change, float health, int limit) => health > BeatenHealth ? null : new SceneTrigger
         {
             Kind = SceneTriggerKind.LowHealth, Id = 0, Entry = change.Entry, TimeMs = change.TimeMs, HealthPct = limit,
             Description = $"{change.Entry} gives up in a fight, its health was {health:0.#}%"
         };
     }
+
+    /// <summary>It casts something on itself and has all of its health: when it gives up in that moment, the health before is not known.</summary>
+    internal static bool IsHealedUp(SniffEvent e) => e is { Type: SniffEventType.SpellCast, HealthPct: >= FullHealth, InCombat: true, Guid: { } self } && e.IsOn(self);
 
     /// <summary>The event of the health comes there.</summary>
     private static int LimitOf(float health) => health <= 1 ? 1 : (int)MathF.Ceiling(health / HealthStep) * HealthStep;
