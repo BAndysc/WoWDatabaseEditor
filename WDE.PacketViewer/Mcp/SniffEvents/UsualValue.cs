@@ -46,6 +46,10 @@ public sealed class UsualValue
     private HashSet<uint>? switched;
     private int switches;
 
+    /// <summary>It got the value in sight, and not only because the server told it a moment late.</summary>
+    public bool Began(uint value) => began?.Contains(value) == true;
+    private HashSet<uint>? began;
+
     /// <summary>It had the value at least once when it came into sight.</summary>
     public bool Had(uint value) => values.Exists(v => v.Value == value);
 
@@ -68,6 +72,8 @@ public sealed class UsualValue
                 ++switches;
             }
             (before, now) = (last, value);
+            if (time - since > UntilSettled)
+                (began ??= []).Add(value);
         }
         if (!isCounted || value == current)
             return;

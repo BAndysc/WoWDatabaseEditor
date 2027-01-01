@@ -70,4 +70,16 @@ public class UsualValueTests
         value.See(Stand, Start.AddMinutes(5));
         Assert.That(value.Usual, Is.Null);
     }
+
+    [TestCase(1, false, Description = "the server told it a moment late")]
+    [TestCase(5, true)]
+    public void WhatItGotInSightBeganThen(int seconds, bool began)
+    {
+        var value = new UsualValue();
+        var time = new DateTime(2020, 1, 1);
+        value.See(0, time);
+        value.Change(133, time.AddSeconds(seconds));
+        Assert.That(value.Began(133), Is.EqualTo(began));
+        Assert.That(value.Began(0), Is.False);
+    }
 }

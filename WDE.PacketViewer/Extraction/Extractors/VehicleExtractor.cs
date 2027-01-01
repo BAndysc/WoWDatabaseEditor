@@ -108,7 +108,8 @@ public class VehicleExtractor : ISniffCandidateExtractor
                 SniffGuids = riders.Select(VehicleOf).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = riders.Select(r => r.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(),
                 Confidence = !Amounts.IsAtLeast(fewest, seen, HalfPercent) ? ExtractionConfidence.Low : fewest >= 2 && Amounts.IsAtLeast(fewest, seen, UsualPercent) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-                Title = missing.Count == 0 ? $"{template.Name} ({entry}) comes with the same riders in the database"
+                Title = missing.Count == 0 ? places.TrueForAll(p => known.Any(k => IsFor(k, p))) ? $"{template.Name} ({entry}) comes with the same riders in the database"
+                    : $"{template.Name} ({entry}): its riders get on it by themselves, it needs none in the database"
                     : $"{template.Name} ({entry}) comes with " +
                     $"{missing.First(ShownItems.InTitle, p => $"{NameOf(p.Rider)} on seat {p.Seat}")}",
                 Details = new { seen, places = places.Select(p => new { seat = p.Seat, rider = p.Rider, seen = p.Seen, others = p.Others }).ToList(),

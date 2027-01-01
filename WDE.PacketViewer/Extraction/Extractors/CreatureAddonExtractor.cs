@@ -175,7 +175,7 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
 
         var seen = looks.Select(l => l.Unit.DatabaseCreature?.Guid).Distinct().Count();
         foreach (var together in ManyTogether(changes.OrderBy(c => c.Row.Key), c => (c.Difference, c.LeftOut)))
-            result.Add(ToCandidate(together, ReasonOf(together),
+            result.Add(ToCandidate(together, ReasonOf(together), SwitchNoteOf(looks, together[0].Difference),
                 shared != null && together.Count == 1 ? "Its own row replaces the one of the entry, so it repeats what all of them have" : null,
                 together[0].LeftOut is { } leftOut ? $"The entry has {leftOut}, but {(together.Count == 1 ? "the spawn did not: its own row is" : "these spawns did not: their own rows are")} without" : null));
 
@@ -191,6 +191,14 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
             return together.Count == 1 ? "Other spawns of the entry look different, or lack nothing"
                 : $"The same for {together.Count} of the {seen} seen spawns" + (haveRows ? ". They have rows of their own, which replace the one of the entry" : ", the others look different");
         }
+    }
+
+    /// <summary>One of them only got the pose while it was watched, so rather a script gives it.</summary>
+    /// <returns>null = nobody saw that</returns>
+    private static string? SwitchNoteOf(List<CreatureLook> looks, LookDifference difference)
+    {
+        var began = looks.Count(l => difference.Emote is > 0 and var emote && l.State.Emotes.Began(emote) || difference.StandState is > 0 and var stands && l.State.StandStates.Began(stands));
+        return began == 0 ? null : $"{began.Creatures()} of the entry got the pose only while in sight: rather a script switches it, and then a fixed row is not enough. See what comes before it with sniff_events";
     }
 
     /// <summary>So many spawns with the same change are one suggestion.</summary>
