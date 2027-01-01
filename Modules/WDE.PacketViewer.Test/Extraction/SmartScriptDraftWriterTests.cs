@@ -257,6 +257,15 @@ public class SmartScriptDraftWriterTests
         Assert.That(scripts[2], Is.EqualTo(ofOther));
     }
 
+    /// <summary>The server would look for a way on the ground between the points.</summary>
+    [TestCase(true, IWaypointPathHeader.ExactSplinePath)]
+    [TestCase(false, null)]
+    public void AFlightHasTheFlagForIt(bool flies, int? flags)
+    {
+        var route = new SceneRoute(new ScenePosition(0, 0, 0), [new ScenePosition(50, 0, 0), new ScenePosition(50, 50, 0)], 25, 7, flies);
+        Assert.That((int?)Json(new MasterSmartScriptDialect().DraftPath(700, route, true)[0]).SelectToken("$..Flags"), Is.EqualTo(flags));
+    }
+
     private static IEnumerable<TestCaseData> Speeds()
     {
         yield return new TestCaseData(new WrathSmartScriptDialect(), 12f, "59 1; 136 1 12 0; 69 1").SetName("SpeedOnTrinity");

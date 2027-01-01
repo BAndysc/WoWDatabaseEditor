@@ -235,7 +235,7 @@ public class PatrolPathWriter
                 query.Add(waypointData.BulkInsert(rows));
                 query.Add(pathHeader.TryUpdate(new WaypointPathHeader
                 {
-                    PathId = pathId, MoveType = MoveTypeOf(runs), Flags = path.IsCyclic ? IWaypointPathHeader.ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
+                    PathId = pathId, MoveType = MoveTypeOf(runs), Flags = path.IsCyclic || path.IsSmooth ? IWaypointPathHeader.ExactSplinePath : 0, Velocity = path.OwnSpeed, Comment = comment
                 }));
                 break;
         }

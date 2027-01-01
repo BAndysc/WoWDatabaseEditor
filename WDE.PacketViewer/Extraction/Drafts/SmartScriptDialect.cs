@@ -55,6 +55,8 @@ public interface ISmartScriptDialect
     IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs);
     /// <summary>The tables of the paths have a speed.</summary>
     bool HasPathSpeeds { get; }
+    /// <summary>A path can be one curve through its points, for a creature which flies.</summary>
+    bool HasCurvedPaths { get; }
     SmartAction StartPath(uint path, bool runs);
     /// <summary>The points of the paths which creatures walk without a script.</summary>
     PathPointColumns PointColumns { get; }
@@ -128,6 +130,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     public virtual bool HasAnimKits => false;
 
     public virtual bool HasPathSpeeds => false;
+    public virtual bool HasCurvedPaths => false;
     public virtual bool TellsDeathsOfSummons => true;
     public virtual bool HasEventInQuestFlags => false;
     public virtual SmartEventType PathPointReached => SmartEventType.WaypointReached;
@@ -255,6 +258,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 public class MasterSmartScriptDialect : WrathSmartScriptDialect
 {
     public override bool HasPathSpeeds => true;
+    public override bool HasCurvedPaths => true;
     public override bool HasEventInQuestFlags => true;
     public override bool HasAnimKits => true;
     public override PathPointColumns PointColumns => WaypointPathNodeRow.Columns;
@@ -280,7 +284,7 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
     public override IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs) =>
     [
         SniffScriptDraft.Insert(WaypointPathRow.Table, (IReadOnlyList<WaypointPathRow>)[new() { PathId = path, MoveType = MoveTypeOf(runs),
-            Velocity = route.PathSpeed }]),
+            Velocity = route.PathSpeed, Flags = route.IsSmooth ? IWaypointPathHeader.ExactSplinePath : 0 }]),
         SniffScriptDraft.Insert(WaypointPathNodeRow.Table, route.Points.Select((p, i) => new WaypointPathNodeRow { PathId = path, NodeId = i + 1, X = p.X, Y = p.Y, Z = p.Z }).ToList())
     ];
 }

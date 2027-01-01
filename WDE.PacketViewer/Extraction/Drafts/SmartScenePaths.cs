@@ -38,9 +38,11 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
         paths.Add((route, step.Runs, path));
         drafts.AddRange(dialect.DraftPath(path, route, step.Runs));
         notes.Add($"{step.Entry} goes on a path of {route.Points.Count} points (packet {step.Packet}), " +
-                  $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}{step.FacingAfterPath}");
+                  $"up to {route.Deviation:0} yd away from the straight line: the draft adds it as the path {path}{step.FacingAfterPath}{WhatItNeeds(route)}");
         return path;
     }
+
+    private string WhatItNeeds(SceneRoute route) => dialect.HasCurvedPaths ? route.WhatACurveNeeds : "";
 
     /// <summary>One which nobody else uses: scripts start at its points.</summary>
     public async Task<SceneWay<SmartPathScript>> LongWayOf(SceneStep step, SceneRoute route)
@@ -48,7 +50,7 @@ internal sealed class SmartScenePaths(IDatabaseProvider database, ISmartScriptDi
         route = await WithSpeed(step, route);
         var path = await NextFree(step.Entry);
         var way = new SceneWay<SmartPathScript>(route, path, step.Time, step.Time + step.MovesMs);
-        notes.Add(SceneWay.Describe(step, $"path {path}"));
+        notes.Add(SceneWay.Describe(step, $"path {path}") + WhatItNeeds(route));
         return way;
     }
 

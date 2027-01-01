@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using WDE.Common.Database;
 
 namespace WDE.PacketViewer.Extraction.Drafts.Models;
 
@@ -76,6 +77,10 @@ public sealed record WaypointPathRow
     public required uint PathId { get; init; }
     [JsonPropertyName(nameof(MoveType))]
     public required WaypointMoveType MoveType { get; init; }
+    /// <summary>See <see cref="IWaypointPathHeader"/></summary>
+    [JsonPropertyName(nameof(Flags))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Flags { get; init; }
     [JsonPropertyName(nameof(Velocity))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public float? Velocity { get; init; }

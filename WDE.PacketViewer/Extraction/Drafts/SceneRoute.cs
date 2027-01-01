@@ -35,6 +35,9 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
 
     private const int SpeedDecimals = 2;
 
+    /// <summary>For the end of a note about a path which the core can fly in one curve.</summary>
+    public string WhatACurveNeeds => IsSmooth ? ". It goes there in curves: the server does that only when the creature template lets it fly, else it goes straight from point to point" : "";
+
     /// <summary>With the speed, when the creature would take another time for the way.</summary>
     /// <param name="template">of the creature</param>
     /// <param name="isRunning">or it walks</param>
