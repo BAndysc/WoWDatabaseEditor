@@ -185,8 +185,15 @@ public sealed record JumpSpeed(float Horizontal, float Vertical, float Height)
 /// <param name="IsUnseen">the client never knew it</param>
 public sealed record SceneGoal(SpellTargetEntry Target, float? Yards, bool IsUnseen)
 {
+    /// <summary>In yards, from the farthest start of all who go there. null = not known</summary>
+    public float? Farthest { get; init; }
+    /// <summary>There is only this one, and it stands where all go to: the place is better than a search.</summary>
+    public bool IsOnePlace { get; init; }
+    /// <summary>In which a script finds it.</summary>
+    public int SearchDistance => SceneStep.SearchFor(Farthest);
+
     /// <returns>null = it goes nowhere</returns>
-    public static SceneGoal? Of(VisitedTarget? visited) => visited == null ? null : new SceneGoal(visited.Target, visited.Yards, visited.IsUnseen);
+    public static SceneGoal? Of(VisitedTarget? visited) => visited == null ? null : new SceneGoal(visited.Target, visited.Yards, visited.IsUnseen) { Farthest = visited.Farthest, IsOnePlace = visited.IsOnePlace };
 
     public static string Describe(SpellTargetEntry target) => $"{(target.Kind == SpellTargetKind.GameObject ? "object" : "creature")} {target.Entry}";
 }

@@ -319,11 +319,10 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                     GoHome(step);
                     break;
                 }
-                if (step.Goal is { } goal)
-                {
-                    Add(SmartActionType.MoveToPosition, Closest(goal.Target, SceneStep.SearchFor(step.Distance)), [point++, 0, 0, goal.Yards is { } yards ? scene.Dialect.ContactDistance(yards) : 1]);
+                if (step.Goal != null)
                     arrives = step.Time + step.MovesMs;
-                }
+                if (step.Goal is { IsOnePlace: false } goal)
+                    Add(SmartActionType.MoveToPosition, Closest(goal.Target, goal.SearchDistance), [point++, 0, 0, goal.Yards is { } yards ? scene.Dialect.ContactDistance(yards) : 1]);
                 else if (step.ToPlayer)
                     Add(SmartActionType.MoveToPosition, player, [point++]);
                 else

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.QueryGenerators.Base;
@@ -23,6 +24,15 @@ public readonly record struct Visit(int Packet, string Creature, string Target, 
 /// <param name="IsUnseen">the client never knew it, e.g. an invisible one: only the turns of the creatures tell of it</param>
 public sealed record VisitedTarget(SpellTargetEntry Target, float? Yards, IReadOnlyList<Visit> Visits, bool IsUnseen)
 {
+    /// <summary>From how far away somebody came, in a straight line in yards. null = not known</summary>
+    public float? Farthest { get; init; }
+
+    /// <summary>All go to one and the same thing from so far away that no script would look for the closest one: it knows the place.</summary>
+    public bool IsOnePlace => !IsUnseen && Farthest > FarSearch && Visits.All(v => v.Target == Visits[0].Target);
+
+    /// <summary>In yards.</summary>
+    private const float FarSearch = 100;
+
     /// <summary>In yards: scripts mostly send them so close to a thing.</summary>
     private const float UsualYards = 1;
 
@@ -165,12 +175,12 @@ public sealed class SeenVisits
             if (turns.Key is { Kind: not SpellTargetKind.Player } target && turns.Count() >= FewestTurns)
             {
                 List<Visit> visits = [.. turns.Select(m => new Visit(m.Event.Packet, m.Event.Guid!, m.Turn!.Target!, new FacedPlace.Look(m.End, m.Turn.Orientation!.Value)))];
-                found.Add(new VisitedTarget(target, FacedPlace.YardsOf(visits.GroupBy(v => v.Target).Select(g => g.Select(v => v.Look!.Value).ToList())), visits, true));
+                found.Add(new VisitedTarget(target, FacedPlace.YardsOf(visits.GroupBy(v => v.Target).Select(g => g.Select(v => v.Look!.Value).ToList())), visits, true) { Farthest = turns.Max(m => SceneRoute.YardsOf(m.Event)) });
             }
         var self = new SpellTargetEntry(SpellTargetKind.Creature, entry);
         foreach (var near in moves.SelectMany(NearestOfEach).Where(v => v.Thing.Target != self).GroupBy(v => v.Thing.Target))
             if (VisitsOf([.. near.OrderBy(v => v.Yards)], moves.Count) is { } visits)
-                found.Add(new VisitedTarget(near.Key, visits[visits.Count / 2].Yards, [.. visits.OrderBy(v => v.Move.Event.Packet).Select(VisitOf)], false));
+                found.Add(new VisitedTarget(near.Key, visits[visits.Count / 2].Yards, [.. visits.OrderBy(v => v.Move.Event.Packet).Select(VisitOf)], false) { Farthest = visits.Max(v => SceneRoute.YardsOf(v.Move.Event)) });
         return [.. found.OrderByDescending(f => f.Visits.Count)];
     }
 

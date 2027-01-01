@@ -15,7 +15,10 @@ public class SeenVisitsTests
     private const uint Walker = 10, Pile = 20, Tree = 30;
     private const float Contact = 1;
 
-    private readonly record struct Trip(float X, float Y, string? Faces = null, float Facing = 0);
+    private readonly record struct Trip(float X, float Y, string? Faces = null, float Facing = 0)
+    {
+        public float[]? From { get; init; }
+    }
 
     /// <summary>One creature makes the trips one after another.</summary>
     private static EntryVisits? Find(IReadOnlyList<Trip> trips, params (string Guid, float X, float Y)[] piles)
@@ -28,7 +31,7 @@ public class SeenVisitsTests
         for (int i = 0; i < trips.Count; ++i)
         {
             var trip = trips[i];
-            events.Add(new SniffEvent { Packet = 10 * i, TimeMs = 10_000 * i, Type = SniffEventType.Move, Guid = "walker", Entry = Walker, Position = [trip.X, trip.Y, 0], DurationMs = 5000 });
+            events.Add(new SniffEvent { Packet = 10 * i, TimeMs = 10_000 * i, Type = SniffEventType.Move, Guid = "walker", Entry = Walker, From = trip.From, Position = [trip.X, trip.Y, 0], DurationMs = 5000 });
             if (trip.Faces != null)
                 events.Add(new SniffEvent { Packet = 10 * i + 1, TimeMs = 10_000 * i + 5100, Type = SniffEventType.Turn, Guid = "walker", Entry = Walker, Target = trip.Faces, Orientation = trip.Facing });
         }
@@ -51,6 +54,17 @@ public class SeenVisitsTests
         Assert.That(visits.AreItsWay, Is.True);
         Assert.That(visits.Of(20), Is.SameAs(target));
         Assert.That(visits.Of(10), Is.Null);
+    }
+
+    /// <summary>All of them run to one point from everywhere: a search for the closest one would not find it.</summary>
+    [TestCase(300, 50, true)]
+    [TestCase(40, 50, false, Description = "near enough to look for it")]
+    [TestCase(300, 90, false, Description = "several of them")]
+    public void OneThingFarAwayIsAPlace(float from, float secondPile, bool isOnePlace)
+    {
+        var target = Find([.. new[] { 0f, 1, 2, 3 }.Select(side => Beside(side < 2 ? 50 : secondPile, 0, side) with { From = [50 + from, 0, 0] })], ("p1", 50, 0), ("p2", 90, 0))!.Targets.Single();
+        Assert.That(target.IsOnePlace, Is.EqualTo(isOnePlace));
+        Assert.That(target.Farthest, Is.EqualTo(from).Within(2));
     }
 
     [Test]

@@ -106,7 +106,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     private Roles RolesOf(SceneStep step)
     {
         if (GoesToThing(step))
-            return new Roles(DbScriptObject.OriginalSource, DbScriptObject.Buddy, Nearest(step.Goal!.Target.Entry, step.TargetSearchDistance) with { IsGameObject = step.Goal.Target.Kind == SpellTargetKind.GameObject ? true : null });
+            return new Roles(DbScriptObject.OriginalSource, DbScriptObject.Buddy, Nearest(step.Goal!.Target.Entry, step.Goal.SearchDistance) with { IsGameObject = step.Goal.Target.Kind == SpellTargetKind.GameObject ? true : null });
         var hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Turn && !step.TargetsSelf;
         var isOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
         if (Actor.Of(step) != leader)
