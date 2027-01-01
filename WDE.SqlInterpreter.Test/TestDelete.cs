@@ -79,6 +79,20 @@ namespace WDE.SqlInterpreter.Test
             CollectionAssert.AreEqual(new object?[] { 5L, 6L }, result[0].Where.Conditions[1].Values);
         }
 
+        [TestCase("DELETE FROM `abc` WHERE (`b`, `c`) IN ((5, 4), (6, 7));", 2)]
+        [TestCase("DELETE FROM `abc` WHERE (`b`, `c`) = (5, 4);", 1)]
+        public void WhereRow(string query, int rows)
+        {
+            var conditions = evaluator.ExtractDeletes(query).Single().Where.Conditions;
+            Assert.AreEqual(rows, conditions.Length);
+            CollectionAssert.AreEqual(new[] { "b", "c" }, conditions[0].Columns);
+            CollectionAssert.AreEqual(new object?[] { 5L, 4L }, conditions[0].Values);
+        }
+
+        [TestCase("DELETE FROM `abc` WHERE `b` NOT IN (5, 6);")]
+        [TestCase("DELETE FROM `abc` WHERE FLOOR(`b` / 100) = 5;")]
+        [TestCase("DELETE FROM `abc` WHERE `b` DIV 100 IN (5);")]
+        [TestCase("DELETE FROM `abc` WHERE (`b`, `c`) IN ((5, 4), (6));")]
         [TestCase("DELETE FROM `abc` WHERE `b` > 5;")]
         [TestCase("UPDATE `abc` SET `a` = 1 WHERE `b` LIKE '5';")]
         [TestCase("INSERT INTO `abc` VALUES (1);")]

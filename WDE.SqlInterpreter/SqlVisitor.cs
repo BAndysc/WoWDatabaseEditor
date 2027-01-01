@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -79,22 +80,24 @@ namespace WDE.SqlInterpreter
                     if (bcpc.comparisonOperator().GetText() != "=")
                         return false;
 
-                    @where = new WhereCondition(new EqualityWhereCondition(bcpc.left.GetText().DropQuotes()!,
-                        bcpc.right.GetText().ToType(variables), GetOriginalText(bcpc)));
+                    if (!TryParseColumns(bcpc.left, out var columns) || !TryParseValues(bcpc.right, columns.Length, out var values))
+                        return false;
+
+                    @where = new WhereCondition(new EqualityWhereCondition(columns, values, GetOriginalText(bcpc)));
                     return true;
                 } else if (pec.predicate() is MySqlParser.InPredicateContext inc)
                 {
-                    if (inc.expressions() == null)
+                    // NOT IN are all the other rows
+                    if (inc.expressions() == null || inc.NOT() != null || !TryParseColumns(inc.predicate(), out var columns))
                         return false;
 
                     var subconditions = new EqualityWhereCondition[inc.expressions().expression().Length];
                     int index = 0;
                     foreach (var expr in inc.expressions().expression())
                     {
-                        var value = expr.GetText().ToType(variables)!;
-                        var subCondition = new EqualityWhereCondition(inc.predicate().GetText().DropQuotes()!,
-                            value, GetOriginalText(inc));
-                        subconditions[index++] = subCondition;
+                        if (!TryParseValues(expr, columns.Length, out var values))
+                            return false;
+                        subconditions[index++] = new EqualityWhereCondition(columns, values, GetOriginalText(inc));
                     }
                     @where = new WhereCondition(subconditions);
                     return true;
@@ -102,6 +105,30 @@ namespace WDE.SqlInterpreter
             }
 
             return false;
+        }
+
+        private static MySqlParser.ExpressionAtomContext? AtomOf(ParserRuleContext context)
+        {
+            if (context is MySqlParser.PredicateExpressionContext expression)
+                context = expression.predicate();
+            return (context as MySqlParser.ExpressionAtomPredicateContext)?.expressionAtom();
+        }
+
+        /// <summary>The parts of (a, b), null when it is something else.</summary>
+        private static MySqlParser.ExpressionContext[]? RowOf(ParserRuleContext context) => (AtomOf(context) as MySqlParser.NestedExpressionAtomContext)?.expression();
+
+        /// <summary>A column or a row of columns: false for everything which is calculated.</summary>
+        private static bool TryParseColumns(ParserRuleContext context, out string[] columns)
+        {
+            ParserRuleContext[] names = RowOf(context) is { } row ? [.. row] : [context];
+            columns = [.. names.Select(name => name.GetText().DropQuotes()!)];
+            return Array.TrueForAll(names, name => AtomOf(name) is MySqlParser.FullColumnNameExpressionAtomContext or MySqlParser.ConstantExpressionAtomContext);
+        }
+
+        private bool TryParseValues(ParserRuleContext context, int count, out object?[] values)
+        {
+            values = count > 1 && RowOf(context) is { } row ? [.. row.Select(e => e.GetText().ToType(variables))] : [context.GetText().ToType(variables)];
+            return values.Length == count;
         }
 
         private bool ParseDatabaseTable(MySqlParser.UidContext[]? uids, out DatabaseTable tableName)
