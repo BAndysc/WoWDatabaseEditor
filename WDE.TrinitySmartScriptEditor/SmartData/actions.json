@@ -3075,8 +3075,8 @@
             },
             {
                 "name": "Spell ID",
-                "type": "SpellParameter",
-                "required": true
+                "description": "0 = whatever it casts",
+                "type": "SpellParameter"
             },
             {
                 "name": "Instant",
