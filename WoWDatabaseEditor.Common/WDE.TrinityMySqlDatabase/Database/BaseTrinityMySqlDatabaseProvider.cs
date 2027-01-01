@@ -321,7 +321,12 @@ namespace WDE.TrinityMySqlDatabase.Database
 
         public abstract IReadOnlyList<IQuestTemplate> GetQuestTemplates();
         
-        public virtual async Task<IReadOnlyList<IQuestObjective>> GetQuestObjectives(uint questId) => new List<IQuestObjective>();
+        /// <summary>The newer cores have a table of them.</summary>
+        public virtual async Task<IReadOnlyList<IQuestObjective>> GetQuestObjectives(uint questId)
+        {
+            await using var model = Database();
+            return (await model.GetTable<MySqlQuestRequirements>().FirstOrDefaultAsync(q => q.Entry == questId))?.ToObjectives() ?? [];
+        }
 
         public virtual async Task<IQuestObjective?> GetQuestObjective(uint questId, int storageIndex) => null;
         

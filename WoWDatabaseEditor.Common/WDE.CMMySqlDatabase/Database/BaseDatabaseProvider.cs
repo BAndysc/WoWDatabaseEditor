@@ -74,7 +74,11 @@ namespace WDE.CMMySqlDatabase.Database
             return new List<ISmartScriptLine>();
         }
 
-        public async Task<IReadOnlyList<IQuestObjective>> GetQuestObjectives(uint questId) => new List<IQuestObjective>();
+        public virtual async Task<IReadOnlyList<IQuestObjective>> GetQuestObjectives(uint questId)
+        {
+            await using var model = Database();
+            return (await model.GetTable<MySqlQuestRequirements>().FirstOrDefaultAsync(q => q.Entry == questId))?.ToObjectives() ?? [];
+        }
 
         public async Task<IQuestObjective?> GetQuestObjective(uint questId, int storageIndex) => null;
         

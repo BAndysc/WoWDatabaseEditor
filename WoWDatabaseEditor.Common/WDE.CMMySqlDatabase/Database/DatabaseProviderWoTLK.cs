@@ -42,6 +42,12 @@ public class DatabaseProviderWoTLK : BaseDatabaseProvider<WoTLKDatabase>
         return await model.CreatureTemplate.OrderBy(t => t.Entry).ToListAsync<ICreatureTemplate>();
     }
 
+    public override async Task<IReadOnlyList<IQuestObjective>> GetQuestObjectives(uint questId)
+    {
+        await using var model = Database();
+        return (await model.GetTable<MySqlQuestRequirementsWoTLK>().FirstOrDefaultAsync(q => q.Entry == questId))?.ToObjectives() ?? [];
+    }
+
     public override async Task<IReadOnlyList<IGossipMenuOption>> GetGossipMenuOptionsAsync(uint menuId)
     {
         await using var model = Database();
