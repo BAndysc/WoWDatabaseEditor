@@ -31,6 +31,8 @@ namespace WDE.PacketViewer.Processing.Processors
             public uint LastMoveTime { get; set; }
             public int LastDestroyed { get; set; }
             public int LastMovementNumber { get; set; }
+            /// <summary>When the spell of another one hit the unit the last time.</summary>
+            public DateTime LastHit { get; set; }
 
             public List<Path> Paths { get; } = new();
             public Segment? LastSegment { get; set; }
@@ -50,6 +52,8 @@ namespace WDE.PacketViewer.Processing.Processors
             public bool DestroysAfterPath;
             public bool IsFirstPathAfterSpawn;
             public bool IsFirstPathAfterCombat;
+            /// <summary>A spell sent the unit to something: it does not wander there.</summary>
+            public bool IsAnswerToHit;
             /// <summary>Without the pauses on the way.</summary>
             public uint TotalMoveTime => (uint)Segments.Sum(s => s.MoveTime);
             /// <summary>So long the unit really moved: less than planned when something stopped it at last.</summary>
@@ -201,6 +205,8 @@ namespace WDE.PacketViewer.Processing.Processors
                 Stop(state, basePacket.Time.ToDateTime(), packet.Position);
                 if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookOrientation)
                     TurnAtEnd(state, basePacket.Time.ToDateTime(), packet.LookOrientation);
+                else if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookTarget && !packet.LookTarget.Target.IsEmpty())
+                    PartAnswerToHit(state, basePacket.Time.ToDateTime());
                 return true;
             }
 
@@ -342,6 +348,37 @@ namespace WDE.PacketViewer.Processing.Processors
             var sinceEnd = time - state.LastMovement - TimeSpan.FromMilliseconds(state.LastMoveTime);
             if (state.LastSegment is { FinalOrientation: null, FinalTarget: null, Stop: null } last && sinceEnd >= TimeSpan.Zero && sinceEnd <= TurnsAtEnd)
                 last.FinalOrientation = orientation;
+        }
+
+        /// <summary>So soon after a hit a movement answers it.</summary>
+        private static readonly TimeSpan AnswersHit = TimeSpan.FromMilliseconds(600);
+
+        /// <summary>A spell sent the unit to the one it faces now. Who wandered until then did that without a pause, but it is a path of its own.</summary>
+        private void PartAnswerToHit(IWaypointProcessor.UnitMovementState state, DateTime time)
+        {
+            var sinceEnd = time - state.LastMovement - TimeSpan.FromMilliseconds(state.LastMoveTime);
+            var sinceHit = state.LastMovement - state.LastHit;
+            if (state is not { LastSegment: { Stop: null } answer, Paths: [.., var path] } || sinceEnd < TimeSpan.Zero || sinceEnd > TurnsAtEnd || sinceHit < TimeSpan.Zero || sinceHit > AnswersHit)
+                return;
+            if (path.Segments.Count > 1)
+            {
+                path.Segments.Remove(answer);
+                PacketToOriginalSplinePacket.Remove(answer.PacketNumber);
+                answer.Wait = null;
+                state.Paths.Add(path = new IWaypointProcessor.Path { FirstPacketNumber = answer.PacketNumber, PathStartTime = state.LastMovement });
+                path.Segments.Add(answer);
+            }
+            path.IsAnswerToHit = true;
+        }
+
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketSpellGo packet)
+        {
+            if (packet.Data == null)
+                return true;
+            foreach (ref readonly var target in packet.Data->HitTargets.AsSpan())
+                if (!target.Equals(packet.Data->Caster) && State.TryGetValue(target, out var state))
+                    state.LastHit = basePacket.Time.ToDateTime();
+            return true;
         }
 
         /// <summary>The client is told that a unit fights a bit after it stopped.</summary>

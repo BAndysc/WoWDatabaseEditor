@@ -134,4 +134,25 @@ public class InterruptedPathTests
 
         Assert.That(path.Segments.Select(s => s.MoveTime), Is.EqualTo(new uint[] { 2000, 4000 }).Within(2));
     }
+
+    /// <summary>A spell sends one who wanders to something, and it looks at that.</summary>
+    [TestCase(800, true, true)]
+    [TestCase(800, false, false, Description = "it does not look at anything")]
+    [TestCase(100, true, false, Description = "the hit was long before")]
+    public void WhoIsSentByASpellGoesOnAPathOfItsOwn(int hitAt, bool looks, bool isOwnPath)
+    {
+        var bowl = SniffPackets.Creature(70, 1);
+        var sniff = new SniffPackets().Create(0, Wolf, 0, 0, 0).Add(1, p => p.MonsterMove = Move(0, 40))
+            .Add(hitAt, p => p.SpellGo = new Written.PacketSpellGo { Data = new Written.PacketSpellData { Caster = bowl, Spell = 5, HitTargets = { Wolf } } })
+            .Add(StopsAt, p => p.MonsterMove = Move(10, 0));
+        if (looks)
+            sniff.Add(StopsAt + 4100, p => p.MonsterMove = new Written.PacketMonsterMove { Mover = Wolf, Position = SniffPackets.Point(0, 0, 0), LookTarget = new Written.SplineLookTarget { Target = bowl } });
+        var paths = new WaypointsProcessor();
+        sniff.Feed(paths);
+
+        var found = paths.State.Values.Single().Paths;
+
+        Assert.That(found.Select(p => (p.Segments.Count, p.IsAnswerToHit)), Is.EqualTo(isOwnPath ? new[] { (1, false), (1, true) } : [(2, false)]));
+        Assert.That(found[0].Segments[0].Waypoints[^1].X, Is.EqualTo(10).Within(0.1), "it did not get to the end before");
+    }
 }
