@@ -236,7 +236,7 @@ public class EventAiScriptReader : ISniffScriptReader
             return;
         }
         creature.EventsWithMore.Add(place.Index);
-        creature.Notes.Add($"Event {place.Index} starts the relay {relay}: compare it with sniff_verify_scene");
+        creature.Notes.Add($"Event {place.Index} starts {(relay < 0 ? $"a relay of dbscript_random_templates {-relay}" : $"the relay {relay}")}: compare it with sniff_verify_scene");
         await ReadRelay(creature.StartedBy(place), relay, drafts, []);
     }
 
