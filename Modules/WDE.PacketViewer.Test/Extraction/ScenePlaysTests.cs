@@ -4,6 +4,7 @@ using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -131,6 +132,22 @@ public class ScenePlaysTests
 
         Assert.That(added, Has.Count.EqualTo(isAdded ? 1 : 0));
         Assert.That(notSaid, Has.Count.EqualTo(isAdded ? 0 : 1));
+    }
+
+    [TestCase(204800, false, Description = "it greets a player who comes by, and goes on")]
+    [TestCase(199800, true, Description = "that starts the play")]
+    public void AnAnswerToThePlayerInAnotherPlayIsNotAdded(long hitAt, bool isAdded)
+    {
+        List<SniffEvent> events = [.. Play(10, 1000), .. Play(20, 200000), new() { Packet = 24, TimeMs = hitAt == 199800 ? 200010 : 205000, Type = SniffEventType.Chat, Text = "Hello!", Guid = "actor" }];
+        foreach (var e in events)
+            e.Entry = 7;
+        events.Insert(events.FindIndex(e => e.TimeMs > hitAt), new() { Packet = 19, TimeMs = hitAt, Type = SniffEventType.SpellCast, Spell = 60909, Guid = "player", ObjectType = UniversalHighGuid.Player, Target = "actor" });
+        var scene = SceneBuilder.SceneOf(events, "actor", 10, 13);
+        var steps = scene.Select(e => new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Actor = "actor", Id = (uint)e.Emote!.Value, Time = e.TimeMs - 1000 }).ToList();
+
+        var added = SceneBuilder.FindPlays(scene, events, "actor").SelectMany(p => SceneBuilder.AddUnheardLines(steps, 1000, p, events, new HashSet<uint> { 7 }, 7)).ToList();
+
+        Assert.That(added, Has.Count.EqualTo(isAdded ? 1 : 0));
     }
 
     [Test]

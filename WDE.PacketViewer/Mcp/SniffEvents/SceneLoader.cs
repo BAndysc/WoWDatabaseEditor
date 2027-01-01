@@ -26,7 +26,8 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         if (input.Skip is { Count: > 0 } skip)
             content.Steps.RemoveAll(s => skip.Contains(s.Kind));
         if (content.Steps.Count == 0)
-            throw new McpToolException("The actors do nothing in this packet range");
+            throw new McpToolException(notes.Count == 0 ? "The actors do nothing in this packet range"
+                : $"Nothing of what the actors do in this packet range is a step of a scene. {string.Join(". ", notes)}");
         if (!input.WithFightCasts)
             RemoveFightCasts(content.Steps, notes);
         var ofMainActor = SceneBuilder.SceneOf(sniff.Events, content.Actors[0], input.FromPacket, input.ToPacket);

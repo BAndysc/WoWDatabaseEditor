@@ -265,6 +265,9 @@ public static class SceneBuilder
             if (time < -SameLineMs || time > end + RepeatToleranceMs ||
                 steps.Any(s => s.Kind == SceneStepKind.Talk && s.Entry == entry && (s.Text == e.Text || s.OtherTexts.Contains(e.Text))))
                 continue;
+            // (the player did something in that play, e.g. was greeted: that is an event of its own)
+            if (IsAnswerToHit(e))
+                continue;
             var emote = (uint)(e.Emote ?? 0);
             var at = steps.FindIndex(s => s.Entry == entry && Math.Abs(s.Time - time) < SameLineMs && s.Id == emote &&
                                           (s.Kind == SceneStepKind.Talk || s.Kind == SceneStepKind.Emote && emote != 0));
@@ -297,6 +300,15 @@ public static class SceneBuilder
             added.Add(step);
         }
         return added;
+
+        // in the middle of the other play a spell of the player hits it
+        bool IsAnswerToHit(SniffEvent line)
+        {
+            for (int i = events.FirstAt(line.TimeMs - SceneTrigger.MaxAnswerMs); i < events.Count && events[i].TimeMs <= line.TimeMs; ++i)
+                if (SceneTrigger.IsSpellOfPlayer(events[i]) && line.Guid is { } speaker && events[i].IsOn(speaker) && play.ToSceneTime(events[i].TimeMs) - sceneStart > SameMomentMs)
+                    return true;
+            return false;
+        }
 
         // in the other play, together with its line
         bool IsSaidIn(SceneStep line, SniffEvent other)

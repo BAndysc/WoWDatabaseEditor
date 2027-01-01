@@ -47,7 +47,7 @@ public sealed record SceneTrigger
     public const int MaxDelay = 5000;
 
     /// <summary>A script answers to the spell of a player at once.</summary>
-    private const int MaxAnswerMs = 500;
+    internal const int MaxAnswerMs = 500;
 
     public required SceneTriggerKind Kind { get; init; }
     /// <summary>The quest, the gossip menu, the spell of the item, the text emote or the area trigger.</summary>
