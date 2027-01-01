@@ -47,14 +47,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         // (what was before the player did it is no part of the answer)
         var (from, to) = (scene.Trigger.Packet, scene.Ranges[0].To);
         // (the actors of the time before are still known when the player does the same once more)
-        if (actors.Count > MaxActors)
-        {
-            var present = new HashSet<string>();
-            for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
-                if (events[i].Guid is { } guid && events[i].Type is not (SniffEventType.Despawn or SniffEventType.OutOfRange))
-                    present.Add(guid);
-            actors.RemoveAll(guid => !present.Contains(guid));
-        }
+        RemoveIdle(events, actors, from, to);
         if (actors.Count is 0 or > MaxActors)
             return null;
         // (who gives up in a fight does it when it is beaten: that starts a script of its own)
@@ -75,7 +68,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
             if (events[i] is { Guid: { } guid } e && actors.Contains(guid))
             {
-                if (fights.Has(guid, e.TimeMs))
+                if (IsFighting(guid, e.TimeMs))
                 {
                     fighters.Add(guid);
                     continue;
@@ -146,7 +139,29 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
             return false;
         }
 
-        bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => fights.Has(guid, start));
+        bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => IsFighting(guid, start));
+
+        // (nobody can click an enemy, but who gave up in a fight can still have the flag of it)
+        bool IsFighting(string guid, long timeMs) => fights.Has(guid, timeMs) && (guid != scene.Trigger.Guid || timeMs < scene.Trigger.TimeMs || scene.Trigger.Type is not (SniffEventType.PlayerSpellClick or SniffEventType.GossipSelect));
+    }
+
+    /// <summary>Who does nothing in these packets, and nobody does something to it, is no actor.</summary>
+    private static void RemoveIdle(IReadOnlyList<SniffEvent> events, List<string> actors, int from, int to)
+    {
+        var present = new HashSet<string>();
+        for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
+        {
+            var e = events[i];
+            if (e.Type is SniffEventType.Despawn or SniffEventType.OutOfRange)
+                continue;
+            if (e.Guid != null)
+                present.Add(e.Guid);
+            if (e.Target != null)
+                present.Add(e.Target);
+            if (e.Targets != null)
+                present.UnionWith(e.Targets);
+        }
+        actors.RemoveAll(guid => !present.Contains(guid));
     }
 
     /// <summary>The player does the next thing for a quest, and nobody who has spoken until then goes on with it.</summary>

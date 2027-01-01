@@ -533,6 +533,31 @@ public class StoryBuilderTests
         Assert.That(scene.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on" }));
     }
 
+    [Test]
+    public void WhoIsClickedAfterItGaveUpIsPartOfTheScene()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(2000, SniffEventType.CombatEnter, Wolf);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wolf);
+        Add(6000, SniffEventType.Chat, Wolf, text: "Gotcha!");
+        Scene(click, Add(9000, SniffEventType.Chat, Driver, text: "Over here"), Wolf, Driver);
+        Assert.That(Build().Single().Chapters.Single().Parts.Single().Candidate.Scene!.Actors, Is.EquivalentTo(new[] { Guid(Wolf), Guid(Driver) }));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void WhoDoesNothingIsNoActor(bool isSpokenTo)
+    {
+        Add(-1000, SniffEventType.InRange, Wolf);
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
+        if (isSpokenTo)
+            events[^1].Target = Guid(Wolf);
+        Scene(click, Add(9000, SniffEventType.Chat, Driver, text: "Here we are"), Driver, Wolf);
+        Assert.That(Build().Single().Chapters.Single().Parts.Single().Candidate.Scene!.Actors, Is.EquivalentTo(isSpokenTo ? new[] { Guid(Driver), Guid(Wolf) } : new[] { Guid(Driver) }));
+    }
+
     /// <summary>The player goes on into the cave while the guide still walks: who waits there is of the cave.</summary>
     [Test]
     public void WhoBeginsWithTheNextThingIsNoPartOfTheScene()
