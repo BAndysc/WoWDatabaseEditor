@@ -105,7 +105,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
                     result.Add(candidate);
             }
             else if (context.OnlyEntry.HasValue)
-                result.Add(WithoutSpawn(walker, summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry)));
+                result.Add(WithoutSpawn(walker, summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry), IsOnTransport(context, walker.Unit)));
         }
     }
 
@@ -332,17 +332,22 @@ public class PatrolExtractor : ISniffCandidateExtractor
         return notes;
     }
 
+    private static bool IsOnTransport(SniffExtractionContext context, SniffedObject unit) =>
+        context.Sniffs[unit.Sightings[0].Sniff].EventsByGuid[unit.GuidString].Any(e => e.Transport != null);
+
     /// <param name="walker">without a spawn in the database</param>
     /// <param name="isSummoned">by a script of the database</param>
-    private SniffCandidate WithoutSpawn(Walker walker, bool isSummoned) => new()
+    /// <param name="isOnTransport">which carries it</param>
+    private SniffCandidate WithoutSpawn(Walker walker, bool isSummoned, bool isOnTransport) => new()
     {
         Id = $"patrol:{walker.Unit.GuidString}", Kind = Kind, Entry = walker.Unit.Entry, SniffGuids = walker.Guids, Packets = walker.Packets,
         Notes =
         [
-            walker.Path.Reason, isSummoned ? "A script of the database summons this creature: that script, or its own one, has to start the path. It needs no spawn"
+            walker.Path.Reason, isOnTransport ? "Its points are offsets from the ship or vehicle which carries it, and no places of this map: compare them with the spawns of the entry on the map of that one"
+                : isSummoned ? "A script of the database summons this creature: that script, or its own one, has to start the path. It needs no spawn"
                 : "The database has no spawn at its place. See the kind 'spawn' of the entry first: it tells if this is probably one of the database which stands somewhere else (then the path is for that one), or a new one, which gets the path as well when all of it was seen"
         ],
-        Title = $"{walker.Name}: a path, but no spawn there", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
+        Title = $"{walker.Name}: {(isOnTransport ? "a path on a ship or a vehicle" : "a path, but no spawn there")}", Confidence = ExtractionConfidence.Low, Details = Details(walker.Path, walker.Path.Points)
     };
 
     /// <summary>A creature with the path which it walked.</summary>

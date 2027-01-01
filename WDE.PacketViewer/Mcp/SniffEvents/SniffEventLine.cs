@@ -103,6 +103,8 @@ public static class SniffEventLine
         // (the next order of the server always comes some milliseconds late)
         if (e.PausesMs >= SceneBuilder.SameMomentMs)
             Add(line, "with pauses of", e.PausesMs, "ms");
+        if (e.Transport is { } transport)
+            line.Append(", in the coordinates of its transport ").Append(guids.Of(transport));
         Flag(line, "smooth", e.Smooth);
         Flag(line, "falls", e.Falls);
         return line.ToString();

@@ -313,6 +313,8 @@ public sealed class SceneStep
     public bool StartsWithSummon { get; set; }
     /// <summary>Of a move: straight up, or as the first one of an actor to where it looked. null = it goes somewhere else.</summary>
     public RelativeMove? Relative { get; init; }
+    /// <summary>Of a move: the position is an offset from the ship, elevator or vehicle which carries it.</summary>
+    public bool OnTransport { get; init; }
     /// <summary>Of a move: it ends in the point where the player stands. The position is only the one of this play.</summary>
     public bool ToPlayer { get; init; }
     /// <summary>Of a move: it goes to such a thing, of a turn: it turns to it. The position is only the one of this play. null = it does not.</summary>

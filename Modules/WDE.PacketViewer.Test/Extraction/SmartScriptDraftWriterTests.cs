@@ -541,6 +541,18 @@ public class SmartScriptDraftWriterTests
         Assert.That(said, Is.EqualTo(new[] { 0, 0, 1 }));
     }
 
+    /// <summary>On a ship the places are offsets from it.</summary>
+    [TestCase(false, 0)]
+    [TestCase(true, 1)]
+    public async Task WhoIsOnAShipGoesToAPlaceOfIt(bool onTransport, int flag)
+    {
+        var move = new SceneStep { Kind = SceneStepKind.Move, Entry = 1, Time = 0, Position = [-29, 0.5f, 9.6f], MovesMs = 2766, OnTransport = onTransport };
+        var drafts = await Writer.Scene(1, [move], null, null, []);
+        var parameters = Json(drafts.Single()).SelectToken("$..actions[?(@.id == 69)].params")!;
+        Assert.That((int?)parameters.ElementAtOrDefault(1) ?? 0, Is.EqualTo(flag));
+        Assert.That(SceneNotes.OfTransports([move]).Count(), Is.EqualTo(flag));
+    }
+
     /// <summary>Who wrote the texts gave each line a group of its own.</summary>
     [TestCase(1, true)]
     [TestCase(0, false)]

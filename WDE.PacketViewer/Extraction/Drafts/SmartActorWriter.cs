@@ -326,7 +326,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 else if (step.ToPlayer)
                     Add(SmartActionType.MoveToPosition, player, [point++]);
                 else
-                    Add(SmartActionType.MoveToPosition, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), [point++]);
+                    Add(SmartActionType.MoveToPosition, SmartTarget.At(p[0], p[1], p[2], step.Orientation ?? 0), step.OnTransport ? [point++, 1] : [point++]);
                 break;
             case SceneStepKind.Jump when step.Position is { } p:
                 actions.Add(scene.Dialect.JumpTo(p, step.Jump ?? JumpSpeed.Default));

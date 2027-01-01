@@ -445,6 +445,12 @@ public static class SceneNotes
         objects.GetValueOrDefault(actor) is { FirstPosition: not null } own
             ? objects.Values.Count(o => o.Entry == own.Entry && o.IsCreature && o.Map == own.Map && o.FirstPosition != null && Vector3.Distance(PositionOf(o), PositionOf(own)) > OtherPlaceYards) : 0;
 
+    /// <summary>The places on a ship are of no use for who isn't on it.</summary>
+    /// <param name="steps">of the scene</param>
+    public static IEnumerable<string> OfTransports(IReadOnlyList<SceneStep> steps) => steps.Where(s => s.OnTransport).GroupBy(s => s.Entry).Select(moves =>
+        $"{moves.Key} moves {moves.Count().Times()} in the coordinates of the ship or vehicle which carries it (packets {moves.ToList().First(MaxShown, m => $"{m.Packet}")}): " +
+        "the script only finds these places when the creature is a passenger of that one, e.g. as a spawn on its map. One which is spawned on the map around it would fly to the middle of nowhere");
+
     /// <summary>A fight has no fixed times: what the actors do in one, and after somebody dies, must not wait for the steps before it.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="steps">of the scene: an attack on the player is one</param>

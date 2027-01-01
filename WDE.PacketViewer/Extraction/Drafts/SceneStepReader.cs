@@ -335,8 +335,10 @@ internal sealed class SceneStepReader
         var goal = SceneGoal.Of(isMove ? visited?.Of(e.Packet) : kind == SceneStepKind.Turn && e.Target is { } faced ? visited?.OfThing(faced) : null);
         var toHome = isMove && visited is { AreItsWay: true } && visited.Returns.Contains(e.Packet);
         var hasPlace = !toPlayer && goal == null && !toHome;
-        var route = isMove && hasPlace ? SceneRoute.Of(e) : null;
-        var relative = isMove && hasPlace && route == null ? SceneRoute.RelativeMoveOf(e, info) : null;
+        // (the points of a path are places of the map)
+        var isOnMap = isMove && hasPlace && e.Transport == null;
+        var route = isOnMap ? SceneRoute.Of(e) : null;
+        var relative = isOnMap && route == null ? SceneRoute.RelativeMoveOf(e, info) : null;
         return new SceneStep
         {
             Kind = kind, Entry = e.Entry!.Value, Actor = e.Guid, AppearedAt = actor.AppearedAt, Time = lastTime = TimeOf(e), Packet = e.Packet, Id = IdOf(e, kind, info),
@@ -344,8 +346,8 @@ internal sealed class SceneStepReader
             Position = e.Position, Equipment = e.Equipment, IsUsualEquipment = e.Equipment != null && e.Equipment == info?.Look?.Equipment,
             Orientation = isMove ? SceneBuilder.FacingAfter(e, target) : kind is SceneStepKind.Turn or SceneStepKind.Teleport ? e.Orientation : null,
             Previous = kind is SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.Faction ? (uint)(e.OldValue ?? 0) : 0,
-            Route = route, StraightWay = isMove && hasPlace && route == null && relative?.Direction != RelativeDirection.Up ? SceneRoute.WayOf(e) : null,
-            ToPlayer = toPlayer, Goal = goal, ToHome = toHome, Relative = relative, Distance = isMove ? SceneRoute.YardsOf(e) : null, Rise = isMove ? SceneRoute.RiseOf(e) : null,
+            Route = route, StraightWay = isOnMap && route == null && relative?.Direction != RelativeDirection.Up ? SceneRoute.WayOf(e) : null,
+            OnTransport = isMove && e.Transport != null, ToPlayer = toPlayer, Goal = goal, ToHome = toHome, Relative = relative, Distance = isMove ? SceneRoute.YardsOf(e) : null, Rise = isMove ? SceneRoute.RiseOf(e) : null,
             MovesMs = isMove ? (int)(e.DurationMs ?? 0) : 0,
             Runs = isMove && SceneRoute.SpeedOf(e) > SceneBuilder.FastestWalkOf(info),
             Jump = kind == SceneStepKind.Jump ? JumpOf(e) : null,

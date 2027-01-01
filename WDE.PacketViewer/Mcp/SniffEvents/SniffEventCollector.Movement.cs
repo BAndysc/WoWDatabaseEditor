@@ -151,7 +151,7 @@ public unsafe partial class SniffEventCollector
             return base.Process(in basePacket, in packet);
         }
 
-        AddMove(basePacket, packet.Mover);
+        AddMove(basePacket, packet.Mover, packet.TransportGuid.IsEmpty() ? null : Guid(packet.TransportGuid));
         return base.Process(in basePacket, in packet);
     }
 
@@ -177,7 +177,7 @@ public unsafe partial class SniffEventCollector
     }
 
     /// <summary>The path which begins with the packet.</summary>
-    private void AddMove(PacketBase basePacket, UniversalGuid mover)
+    private void AddMove(PacketBase basePacket, UniversalGuid mover, string? transport = null)
     {
         if (!waypointProcessor.State.TryGetValue(mover, out var state))
             return;
@@ -190,6 +190,7 @@ public unsafe partial class SniffEventCollector
         random = random && path.Segments is not [.., { FinalOrientation: not null } or { FinalTarget: not null }] && !IsMostlyVertical(path) && !(state.Paths.Count < MovesToTellRandom && Guid(mover) is { } walker && IsAnswerToPlayer(walker, TimeOf(basePacket.Time.ToDateTime())));
 
         var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
+        move.Transport = transport;
         move.DurationMs = (uint)Math.Max(0, (path.EndTime - path.PathStartTime).TotalMilliseconds);
         move.PausesMs = path.Segments.Count > 1 && move.DurationMs > path.RealMoveTime ? move.DurationMs - path.RealMoveTime : null;
         if (path.Segments.Count > 0)

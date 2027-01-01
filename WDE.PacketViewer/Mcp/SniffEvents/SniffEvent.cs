@@ -109,6 +109,8 @@ public sealed class SniffEvent
     public uint? DurationMs { get; set; }
     /// <summary>Of a move: so long it stood still or fought on the way.</summary>
     public uint? PausesMs { get; set; }
+    /// <summary>Of a move: all its places are offsets from this ship, elevator or vehicle. null = they are places of the map.</summary>
+    public string? Transport { get; set; }
     public uint? Quest { get; set; }
     public List<uint>? Quests { get; set; }
     public uint? Id { get; set; }
