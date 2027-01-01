@@ -29,6 +29,8 @@ public static class KillCredits
     {
         /// <summary>It has just arrived where it goes to.</summary>
         public bool IsAtEndOfWay { get; init; }
+        /// <summary>The spell hit it together with an actor of its entry: it does the same.</summary>
+        public bool IsOfAnotherPlay { get; init; }
     }
 
     /// <summary>So long a way is the task of the player, e.g. to escort somebody.</summary>
@@ -78,6 +80,8 @@ public static class KillCredits
         IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, IReadOnlySet<SharedKill> shared, List<string> notes)
     {
         var found = new List<(SniffEvent Credit, CreditGiver Giver)>();
+        // (a spell which hits several of them gives one credit for each)
+        var rewarded = new HashSet<(int Packet, string Guid)>();
         foreach (var e in events)
         {
             // (the credit can come before the first step of the actor which was hit)
@@ -85,7 +89,9 @@ public static class KillCredits
                 || e.Id is not { } credit || !IsOfScript(e, credit, events, spells, shared))
                 continue;
             var time = e.TimeMs - sceneStart;
-            var hit = FindHitCreature(FindSpellOfPlayer(e, events), actors, objects);
+            var hit = FindHitCreature(FindSpellOfPlayer(e, events), e, actors, objects, events, rewarded);
+            if (hit.IsOfAnotherPlay)
+                continue;
             // (the credit for a talk to an actor comes before its first line)
             if (e.Packet < fromPacket && !hit.IsActor && sceneStart - e.TimeMs > SceneBuilder.SameMomentMs && !(steps.Exists(s => s.Entry == credit) && FindTalk(e, events, SniffEventType.GossipSelect) != null))
                 continue;
@@ -170,26 +176,35 @@ public static class KillCredits
     {
         SniffEvent? found = null;
         for (int i = events.FirstAt(credit.TimeMs - SpellBeforeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs; ++i)
-            if (SceneTrigger.IsSpellOfOwnPlayer(events[i]))
+            if (SceneTrigger.IsAimedByOwnPlayer(events[i]))
                 found = events[i];
         return found;
     }
 
-    /// <summary>An actor which was hit is the one who answers.</summary>
-    private static CreditGiver FindHitCreature(SniffEvent? spell, IReadOnlyCollection<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects)
+    /// <summary>An actor which was hit is the one who answers. When the spell hits several ones, each of them gives a credit.</summary>
+    private static CreditGiver FindHitCreature(SniffEvent? spell, SniffEvent credit, IReadOnlyCollection<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
+        IReadOnlyList<SniffEvent> events, HashSet<(int Packet, string Guid)> rewarded)
     {
         if (spell == null)
             return default;
-        CreditGiver other = default;
-        foreach (var guid in (spell.Targets ?? []).Prepend(spell.Target).OfType<string>())
-            if (objects.GetValueOrDefault(guid) is { IsCreature: true, Entry: > 0 } creature)
-            {
-                if (actors.Contains(guid))
-                    return new CreditGiver(creature.Entry, guid, true, true);
-                if (other.Entry == null)
-                    other = new CreditGiver(creature.Entry, guid, false, true);
-            }
-        return other;
+        var hit = (spell.Targets ?? []).Prepend(spell.Target).OfType<string>().Distinct().Where(guid => guid != spell.Guid && objects.GetValueOrDefault(guid) is { IsCreature: true, Entry: > 0 }).ToList();
+        if (hit.Count == 0)
+            return default;
+        var open = hit.Where(guid => !rewarded.Contains((spell.Packet, guid))).ToList();
+        var giver = open.Count == 0 ? hit.Find(actors.Contains) ?? hit[0]
+            : hit.Count == 1 ? hit[0] : open.OrderBy(guid => NextDeed(events, guid, credit)).ThenBy(guid => actors.Contains(guid) ? 0 : 1).First();
+        rewarded.Add((spell.Packet, giver));
+        var (entry, isActor) = (objects[giver].Entry, actors.Contains(giver));
+        return new CreditGiver(entry, giver, isActor, true) { IsOfAnotherPlay = !isActor && hit.Exists(guid => actors.Contains(guid) && objects[guid].Entry == entry) };
+    }
+
+    /// <returns>the packet of what it does right after the credit, the last one = nothing</returns>
+    private static int NextDeed(IReadOnlyList<SniffEvent> events, string guid, SniffEvent credit)
+    {
+        for (int i = events.FirstAt(credit.TimeMs); i < events.Count && events[i].TimeMs <= credit.TimeMs + CauseAfterMs; ++i)
+            if (events[i].Guid == guid && events[i].Packet > credit.Packet && SceneBuilder.IsStep(events[i]))
+                return events[i].Packet;
+        return int.MaxValue;
     }
 
     private static bool IsOfScript(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells, IReadOnlySet<SharedKill> shared)

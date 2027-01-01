@@ -39,7 +39,9 @@ public sealed class SniffStoryRow : SniffSuggestionParent
             }
         }
         Children = children;
-        Detail = isPlain ? string.Join(", ", Items.Select(i => i.Category.Name).Distinct()) : string.Join(" → ", story.Chapters.Where(c => c.At != null).Select(c => c.Title));
+        // a quest of which only its texts are missing happens at no moment either
+        var happens = !isPlain && story.Chapters.Any(c => c.At != null);
+        Detail = happens ? string.Join(" → ", story.Chapters.Where(c => c.At != null).Select(c => c.Title)) : string.Join(", ", Items.Select(i => i.Category.Name).Distinct());
     }
 
     public override string Key => story.Id;

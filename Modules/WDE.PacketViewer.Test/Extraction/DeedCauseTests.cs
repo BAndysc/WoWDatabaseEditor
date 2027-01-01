@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -50,6 +51,21 @@ public class DeedCauseTests
         SniffEvent Hit(long time) => new() { Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = 116, Target = "bunny", TimeMs = time };
         SniffEvent credit = new() { Type = SniffEventType.QuestKillCredit, TimeMs = 20050 };
         Assert.That(Find(Hit(1000), Cast(1100), Hit(20000), credit, Cast(20100), Hit(40000), Cast(40100))?.Trigger.TimeMs, Is.EqualTo(20000));
+    }
+
+    /// <summary>A cannon which the player drives hits them: each dies by its own spell, and gives a credit.</summary>
+    [TestCase(50, 2)]
+    [TestCase(5000, null, Description = "nobody gets anything for the hit")]
+    public void AHitWithACreditIsACauseAlsoInAFight(long creditAfter, int? times)
+    {
+        const uint own = 7;
+        SniffEvent Hit(long time) => new() { Type = SniffEventType.SpellCast, Guid = "cannon", Entry = 38526, ObjectType = UniversalHighGuid.Vehicle, ByPlayer = true, Spell = 72207, Targets = ["bunny"], TimeMs = time };
+        SniffEvent Credit(long time) => new() { Type = SniffEventType.QuestKillCredit, Id = 38536, TimeMs = time };
+        SniffEvent Dies(long time) { var cast = Cast(time); cast.InCombat = true; return cast; }
+        SniffEvent[] events = [Hit(1000), Dies(1050), Credit(1000 + creditAfter), Hit(20000), Dies(20050), Credit(20000 + creditAfter)];
+        var found = DeedCause.OfCreditedHits(events, Bunny, new HashSet<uint> { own }).ToList();
+        Assert.That(found is [var cause] ? cause.Times : (int?)null, Is.EqualTo(times));
+        Assert.That(DeedCause.OfCreditedHits(events, Bunny, new HashSet<uint> { 38536 }), Is.Empty, "the death gives it");
     }
 
     private static DeedCause? Find(params SniffEvent[] events) => DeedCause.Find([events], Bunny, new HashSet<SniffEventType> { SniffEventType.SpellCast }) is [var cause, ..] ? cause : null;

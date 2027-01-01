@@ -131,6 +131,16 @@ public class KillCreditsTests
         Assert.That(Add(Credit(2000), new SniffEvent { Type = SniffEventType.SpellCast, TimeMs = Start + 1900, Spell = OtherSpell }), Has.Count.EqualTo(5));
     }
 
+    /// <summary>A shot of a cannon hits two of an entry, and the player gets two credits.</summary>
+    [Test]
+    public void EachOneWhichIsHitGivesOneCredit()
+    {
+        SniffEvent shot = new() { Type = SniffEventType.SpellCast, Packet = 9, TimeMs = Start + 2000, Spell = OtherSpell, ObjectType = UniversalHighGuid.Vehicle, Guid = "cannon", ByPlayer = true, Targets = ["other", ActorOf(Speaker)] };
+        objects["other"] = new SniffObjectInfo { Guid = "other", ObjectType = UniversalHighGuid.Creature, Entry = Speaker };
+        Assert.That(Add(shot, Credit(2000), Credit(2000)).Where(s => s.Kind == SceneStepKind.KillCredit).Select(s => s.Entry), Is.EqualTo(new[] { Speaker }));
+        Assert.That(notes, Has.Count.EqualTo(1));
+    }
+
     [TestCase(Speaker, true)]
     [TestCase(Stranger, false, Description = "it is of another script")]
     public void WhoIsHitByThePlayerGivesIt(uint hit, bool isInScene)

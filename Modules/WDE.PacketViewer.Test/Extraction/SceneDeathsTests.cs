@@ -55,6 +55,14 @@ public class SceneDeathsTests
         Assert.That(steps.Exists(s => s.Kind == SceneStepKind.Despawn), Is.Not.EqualTo(isLeftOut));
     }
 
+    [Test]
+    public void ACorpseWhoseDeathStartsTheSceneGoesOnItsOwn()
+    {
+        const long start = Dies + 50;
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Wolf, Actor = WolfActor, Time = 0, Id = 5 }, new() { Kind = SceneStepKind.Despawn, Entry = Wolf, Actor = WolfActor, Time = 5000 }];
+        Assert.That(SceneDeaths.RemoveCorpses(steps, Events, start), Has.Count.EqualTo(1));
+    }
+
     [TestCase(Dies + 5000, 1, Description = "nobody tells the guard that the wolf is dead")]
     [TestCase(Dies - 5000, 0)]
     [TestCase(Dies + 50000, 0)]

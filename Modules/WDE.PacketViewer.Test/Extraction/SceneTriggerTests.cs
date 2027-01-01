@@ -188,6 +188,21 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 1300)!.Kind, Is.EqualTo(kind));
     }
 
+    /// <summary>A shot of the player makes it kill itself.</summary>
+    [TestCase(100, SceneTriggerKind.UseItem)]
+    [TestCase(0, SceneTriggerKind.Death, Description = "the shot killed it, and the spell is of its death")]
+    public void WhoKillsItselfAnswersTheHit(float health, SceneTriggerKind kind)
+    {
+        SniffEvent[] events =
+        [
+            new() { Packet = 1, TimeMs = 1000, Type = SniffEventType.SpellCast, Guid = "cannon", ObjectType = UniversalHighGuid.Vehicle, ByPlayer = true, Spell = 72207, Target = "a" },
+            new() { Packet = 2, TimeMs = 1000, Type = SniffEventType.SpellCast, Guid = "a", Entry = 7, ObjectType = UniversalHighGuid.Creature, Spell = 45254, Target = "a", HealthPct = health },
+            new() { Packet = 3, TimeMs = 1000, Type = SniffEventType.Death, Guid = "a", Entry = 7, ObjectType = UniversalHighGuid.Creature },
+            new() { Packet = 3, TimeMs = 1000, Type = SniffEventType.Death, Guid = "other", Entry = 7, ObjectType = UniversalHighGuid.Creature }
+        ];
+        Assert.That(SceneTrigger.Find(events, "a", new HashSet<string> { "a" }, 1000)!.Kind, Is.EqualTo(kind));
+    }
+
     [TestCase(1175, SceneTriggerKind.Death)]
     [TestCase(500, SceneTriggerKind.QuestReward, Description = "the line comes long after the death")]
     public void TheLastWordsComeFromTheDeath(int deathMs, SceneTriggerKind kind)

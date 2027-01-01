@@ -36,7 +36,8 @@ public static class SceneDeaths
         foreach (var gone in steps.Where(s => s is { Kind: SceneStepKind.Despawn, Actor: not null }).ToList())
         {
             SniffEvent? death = null;
-            for (int i = events.FirstAt(sceneStart + SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= sceneStart + gone.Time; ++i)
+            // (its death can also start the scene)
+            for (int i = events.FirstAt(sceneStart - SceneTrigger.MaxDelay); i < events.Count && events[i].TimeMs <= sceneStart + gone.Time; ++i)
                 if (events[i].Guid == gone.Actor)
                     death = events[i].Type switch { SniffEventType.Death => events[i], SniffEventType.Spawn => null, _ => death };
             if (death == null)

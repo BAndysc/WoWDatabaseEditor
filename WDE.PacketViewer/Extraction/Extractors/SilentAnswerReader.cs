@@ -52,7 +52,11 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
             var (sniff, entry) = (context.Sniffs[i], template.Entry);
             var causes = DeedCause.Find([sniff.Events], entry, types).Where(c => IsAnswer(c, entry, types == Changes)).ToList();
             if (existing == null)
+            {
                 causes.AddRange(DeedCause.OfOwnOptions(sniff.Events, entry, AtOnceMs).Where(own => !causes.Exists(c => c.Trigger.Deed == own.Trigger.Deed)));
+                causes.AddRange(DeedCause.OfCreditedHits(sniff.Events, entry, new HashSet<uint> { entry, template.KillCredit1, template.KillCredit2 })
+                    .Where(c => c.Times >= FewestOfOthers && !causes.Exists(known => known.Trigger.Deed == c.Trigger.Deed)));
+            }
             foreach (var cause in causes)
                 if (SilentAnswer.Find(sniff.Events, entry, cause.Trigger, cause.Times >= FewestOfOthers ? SceneTrigger.MaxDelay : AtOnceMs) is { } answer
                     && await SpellsWithoutCore(sniff, answer, cause.Trigger) is var left && (left.Count > 0 || answer.Becomes != null))

@@ -104,6 +104,48 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
         return false;
     }
 
+    /// <summary>So long after the hit the creature answers, and the player gets the credit.</summary>
+    private const int CreditMs = 300;
+
+    /// <summary>The spells of the player, or of what the player drives, which the creatures answer with a cast while the player gets a credit. Also in fights: e.g. a hit of a cannon ends them.</summary>
+    /// <param name="events">of the sniff, in the order of time</param>
+    /// <param name="entry">of the creatures</param>
+    /// <param name="ownCredits">which the player gets for their death anyway</param>
+    /// <returns>counted are the casts</returns>
+    public static IEnumerable<DeedCause> OfCreditedHits(IReadOnlyList<SniffEvent> events, uint entry, IReadOnlySet<uint> ownCredits)
+    {
+        var hits = new Dictionary<uint, List<SceneTrigger>>();
+        var casts = new Dictionary<uint, int>();
+        foreach (var cast in events)
+        {
+            if (cast is not { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: { } spell, Guid: { } guid } || cast.Entry != entry)
+                continue;
+            casts[spell] = casts.GetValueOrDefault(spell) + 1;
+            if (CreditedHitOn(events, guid, cast.TimeMs, ownCredits) is { } hit)
+            {
+                if (!hits.TryGetValue(spell, out var ofSpell))
+                    hits[spell] = ofSpell = [];
+                var trigger = SceneTrigger.OfHit(hit);
+                ofSpell.Add(trigger with { DelayMs = cast.TimeMs - hit.TimeMs, Description = OnIt(trigger) });
+            }
+        }
+        foreach (var (spell, found) in hits)
+            if (found.GroupBy(t => t.Id).MaxBy(g => g.Count()) is { } usual && Amounts.IsAtLeast(usual.Count(), casts[spell], MostTimes))
+                yield return new DeedCause(usual.Last(), usual.Count(), casts[spell]);
+    }
+
+    private static SniffEvent? CreditedHitOn(IReadOnlyList<SniffEvent> events, string guid, long castMs, IReadOnlySet<uint> ownCredits)
+    {
+        SniffEvent? hit = null;
+        var hasCredit = false;
+        for (int i = events.FirstAt(castMs - CreditMs); i < events.Count && events[i].TimeMs <= castMs + CreditMs; ++i)
+            if (events[i] is { Type: SniffEventType.QuestKillCredit, Id: { } credit })
+                hasCredit |= hit != null && !ownCredits.Contains(credit);
+            else if (events[i].TimeMs <= castMs && events[i].Guid != guid && SceneTrigger.IsAimedByOwnPlayer(events[i]) && events[i].IsOn(guid))
+                hit = events[i];
+        return hasCredit ? hit : null;
+    }
+
     /// <returns>null = nothing, or it only appeared: that is told in another place</returns>
     private static SceneTrigger? CauseOf(IReadOnlyList<SniffEvent> events, SniffEvent deed)
     {
@@ -116,8 +158,10 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
         if (trigger is not { Kind: SceneTriggerKind.UseItem, HitsMainActor: true })
             return trigger;
         // the player only attacks it. (but that alone makes no other creature of it)
-        return deed.Type != SniffEventType.EntryChanged && StartsFight(events, trigger.TimeMs, deed) ? null : trigger with { Description = $"{(trigger.IsOfVehicle ? "what the player controls" : "the player")} casts {trigger.Id} on it" };
+        return deed.Type != SniffEventType.EntryChanged && StartsFight(events, trigger.TimeMs, deed) ? null : trigger with { Description = OnIt(trigger) };
     }
+
+    private static string OnIt(SceneTrigger hit) => $"{(hit.IsOfVehicle ? "what the player controls" : "the player")} casts {hit.Id} on it";
 
     private static bool StartsFight(IReadOnlyList<SniffEvent> events, long hitMs, SniffEvent deed)
     {

@@ -199,6 +199,9 @@ public sealed record SceneTrigger
         if (spawn == null && hit != null && start - hit.TimeMs <= MaxAnswerMs && action is { HitsMainActor: false } earlier && earlier.TimeMs <= hit.TimeMs && earlier.Guid != mainActor && !isOfOtherActor
             && earlier.Kind is (SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject) && FindSpell(events, mainActor, start) is { } spell)
             return spell;
+        // (the same shot kills others)
+        if (spawn == null && killed != null && action == null && FindSpell(events, mainActor, start) is { HitsMainActor: true } shot)
+            return shot;
         // e.g. the player shoots again and again, but the scene comes when the enemy is dead. Or the player asked that one for a fight
         if (spawn == null && killed != null && (action == null || action.Guid != mainActor && !isOfOtherActor && start - action.TimeMs > MaxAnswerMs && (action.IsOf(killed)
             || action is { Kind: SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick, HitsMainActor: false })))
@@ -235,11 +238,16 @@ public sealed record SceneTrigger
     /// <summary>The main actor is dead when it does the first thing, and the event of the death comes at once.</summary>
     private static SceneTrigger? FindDeath(IReadOnlyList<SniffEvent> events, string mainActor, long start)
     {
-        SniffEvent? death = null;
+        SniffEvent? death = null, own = null;
         for (int i = events.FirstAt(start - MaxAnswerMs); i < events.Count && events[i].TimeMs <= start + SceneBuilder.SameMomentMs; ++i)
-            if (events[i].Guid == mainActor)
-                death = events[i].Type switch { SniffEventType.Death => events[i], SniffEventType.Spawn => null, _ => death };
-        return death == null ? null : OfDeath(death);
+            if (events[i] is var e && e.Guid == mainActor)
+            {
+                death = e.Type switch { SniffEventType.Death => e, SniffEventType.Spawn => null, _ => death };
+                if (death == null && e is { Type: SniffEventType.SpellCast, HealthPct: >= FullHealth } && e.IsOn(mainActor))
+                    own = e;
+            }
+        // (with full health it kills itself with that spell: its death is the end of the answer, not the start)
+        return death == null || own != null && FindSpell(events, mainActor, own.TimeMs) != null ? null : OfDeath(death);
     }
 
     /// <summary>Somebody dies, the main actor turns to the body and speaks about it after a while.</summary>
@@ -416,7 +424,8 @@ public sealed record SceneTrigger
         return OfHit(spell);
     }
 
-    private static SceneTrigger OfHit(SniffEvent spell) => new()
+    /// <param name="spell">which hits the main actor</param>
+    internal static SceneTrigger OfHit(SniffEvent spell) => new()
     {
         Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, IsOfVehicle = !IsSpellOfPlayer(spell),
         Description = $"{(IsSpellOfPlayer(spell) ? "the player" : $"{spell.Entry}, which the player controls,")} casts {spell.Spell} on the main actor"
@@ -451,8 +460,13 @@ public sealed record SceneTrigger
     }
 
     /// <summary>What the player drives or steers does it.</summary>
-    private static bool IsSpellOfVehicle(SniffEvent e, string mainActor) =>
-        e is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: > 0, IsOfStranger: not true } && (e.ByPlayer == true || e.WhileControlled == true) && e.Guid != mainActor;
+    private static bool IsSpellOfVehicle(SniffEvent e, string mainActor) => IsSpellOfVehicle(e) && e.Guid != mainActor;
+
+    private static bool IsSpellOfVehicle(SniffEvent e) =>
+        e is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: > 0, IsOfStranger: not true } && (e.ByPlayer == true || e.WhileControlled == true);
+
+    /// <summary>The player of the sniff casts it on others, also with a vehicle.</summary>
+    public static bool IsAimedByOwnPlayer(SniffEvent e) => IsSpellOfOwnPlayer(e) || IsSpellOfVehicle(e) && (e.Target is { } target && target != e.Guid || e.Targets?.Exists(t => t != e.Guid) == true);
 
     public static bool IsSpellOfPlayer(SniffEvent e) => e is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player, Spell: > 0 };
 
