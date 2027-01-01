@@ -54,6 +54,7 @@ public class LegionSpellService : IDbcSpellService, IDbcSpellLoader
         public SpellCastTime? CastTime;
         public SpellDuration? Duration;
         public SpellCooldown? Cooldown;
+        public uint? Focus;
         public SpellTargetFlags SpellTargetFlags;
         public SpellEffect[]? Effects;
     }
@@ -142,6 +143,15 @@ public class LegionSpellService : IDbcSpellService, IDbcSpellLoader
                 };
         }
         
+        foreach (var row in opener.Open(Path.Join(path, "SpellCastingRequirements.db2")))
+        {
+            var spellID = row.GetUInt(1);
+            var focus = row.GetUShort(4);
+
+            if (focus != 0 && spells.TryGetValue(spellID, out var spell))
+                spell.Focus = focus;
+        }
+
         foreach (var row in opener.Open(Path.Join(path, "SpellTargetRestrictions.db2")))
         {
             var id = row.GetUInt(0);
@@ -262,10 +272,7 @@ public class LegionSpellService : IDbcSpellService, IDbcSpellLoader
         return default;
     }
 
-    public uint? GetSpellFocus(uint spellId)
-    {
-        return default;
-    }
+    public uint? GetSpellFocus(uint spellId) => spells.TryGetValue(spellId, out var spell) ? spell.Focus : null;
 
     public TimeSpan? GetSpellCastingTime(uint spellId)
     {

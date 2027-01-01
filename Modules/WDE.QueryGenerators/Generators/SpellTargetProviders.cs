@@ -31,6 +31,7 @@ internal class TrinitySpellTargetProvider : ISpellTargetProvider
     public bool Supports(SpellTargetKind kind) => true;
 
     public bool SupportsSpawns => true;
+    public bool TakesFocusObjects => true;
 
     public async Task<KnownSpellTargets> GetTargets(uint spell)
     {
@@ -99,6 +100,7 @@ internal class MangosSpellTargetProvider : ISpellTargetProvider
     public bool Supports(SpellTargetKind kind) => kind != SpellTargetKind.Player;
 
     public bool SupportsSpawns => false;
+    public bool TakesFocusObjects => false;
 
     public async Task<KnownSpellTargets> GetTargets(uint spell)
     {

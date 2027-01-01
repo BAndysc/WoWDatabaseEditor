@@ -63,7 +63,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
                 || await check.Compare(seen) is not { } compared)
                 continue;
             // (the rows of another kind can allow them, too)
-            if ((compared.HitsAll || compared.Missing.Count == 0 || compared.Known.HasOther || IsOfOtherEffect(compared)) && !context.IncludeExisting)
+            if ((compared.HitsAll || compared.TakesFocus || compared.Missing.Count == 0 || compared.Known.HasOther || IsOfOtherEffect(compared)) && !context.IncludeExisting)
                 continue;
 
             var (_, hits, known, missing) = compared;
@@ -78,7 +78,7 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
                 Title = $"{name}: looks for {string.Join(", ", (missing.Count > 0 ? missing : hits.Select(h => h.Target)).Take(SpellTargetCheck.MaxShown).Select(check.Describe))}",
                 Details = new SeenTargets(seen.Spell, seen.Casts, seen.Search.EffectMask, seen.Casters,
                     hits.Select(h => new SeenTarget(h.Target.Kind, h.Target.Entry, h.Times)).ToList(), known.Targets),
-                CreateQuery = missing.Count == 0 || known.HasOther || substitute != null ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, targets.SupportsSpawns ? added : [.. missing.Select(m => new NewSpellTarget(m))], name)
+                CreateQuery = missing.Count == 0 || compared.TakesFocus || known.HasOther || substitute != null ? null : async _ => await targets.Add(seen.Spell, seen.Search.EffectMask, targets.SupportsSpawns ? added : [.. missing.Select(m => new NewSpellTarget(m))], name)
             });
         }
     }
@@ -136,8 +136,11 @@ public class SpellTargetExtractor : ISniffCandidateExtractor
         const int shown = SpellTargetCheck.MaxShown;
         var (seen, hits, known, _) = compared;
         var entries = known.Targets.Count > 0 ? string.Join(", ", known.Targets.Take(shown).Select(check.Describe)) : "no entries";
-        yield return known.IsEmpty ? $"The database does not say what the spell looks for: {SpellTargetCheck.EffectOf(seen.Search)}"
-            : $"The database has {entries}{(known.HasOther ? " and rows which choose the targets in another way" : "")}";
+        if (compared.TakesFocus)
+            yield return "It needs no rows: the spell can only be cast next to such an object (its spell focus), and without rows the server takes that one";
+        else
+            yield return known.IsEmpty ? $"The database does not say what the spell looks for: {SpellTargetCheck.EffectOf(seen.Search)}"
+                : $"The database has {entries}{(known.HasOther ? " and rows which choose the targets in another way" : "")}";
         var hitTimes = string.Join(", ", hits.Take(shown).Select(h => $"{check.Describe(h.Target)} {h.Times} times"));
         yield return $"In {seen.Casts} casts it hit {hitTimes}{(hits.Count > shown ? $" and {hits.Count - shown} more" : "")}";
         if (seen.IsFoundByPlace)

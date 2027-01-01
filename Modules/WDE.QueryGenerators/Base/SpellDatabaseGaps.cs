@@ -29,7 +29,7 @@ public class SpellDatabaseGaps(IDbcSpellService spells, IEnumerable<ISpellTarget
             if (a == SpellTarget.DestDb || b == SpellTarget.DestDb)
                 fixedPlaces.Add(i);
         }
-        if (nearby.Count > 0 && targets != null && (await targets.GetTargets(spell)).IsEmpty)
+        if (nearby.Count > 0 && targets != null && !(targets.TakesFocusObjects && spells.GetSpellFocus(spell) > 0) && (await targets.GetTargets(spell)).IsEmpty)
             gaps.Add($"{Effects(nearby)} for the closest creature or object of an entry which the database has to tell, and it does not: without implicit target conditions (spell_script_target on CMaNGOS) the cast fails, unless a script of the core finds the target");
         if (fixedPlaces.Count > 0 && places != null && (await places.GetPlaces(spell)).Count == 0)
             gaps.Add($"{Effects(fixedPlaces)} for a place of spell_target_position, and the spell has none there: the server doesn't know where it goes");

@@ -15,12 +15,15 @@ namespace WDE.PacketViewer.Extraction.Combat;
 /// <param name="HasOtherTargets">its other effects hit somebody, too</param>
 public readonly record struct SpellTargetSearch(uint EffectMask, bool IsNearby, bool HasOtherTargets)
 {
+    /// <summary>It goes to a random point around the found one.</summary>
+    public bool Scatters { get; init; }
+
     /// <returns>null = the spell does not look for an entry</returns>
     public static SpellTargetSearch? Of(IDbcSpellService spells, uint spell)
     {
         if (!spells.Exists(spell))
             return null;
-        var (mask, isNearby, hasOthers) = (0u, false, false);
+        var (mask, isNearby, hasOthers, scatters) = (0u, false, false, false);
         for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)
         {
             var (a, b) = spells.GetSpellEffectTargetType(spell, i);
@@ -28,11 +31,12 @@ public readonly record struct SpellTargetSearch(uint EffectMask, bool IsNearby, 
             {
                 mask |= 1u << i;
                 isNearby |= a.IsNearbyEntry() || b.IsNearbyEntry();
+                scatters |= b == SpellTarget.DestDestRandom;
             }
             else if (a is not (SpellTarget.NoTarget or SpellTarget.UnitCaster or SpellTarget.SrcCaster or SpellTarget.DestCaster) || b != SpellTarget.NoTarget)
                 hasOthers = true;
         }
-        return mask == 0 ? null : new SpellTargetSearch(mask, isNearby, hasOthers);
+        return mask == 0 ? null : new SpellTargetSearch(mask, isNearby, hasOthers) { Scatters = scatters };
     }
 }
 

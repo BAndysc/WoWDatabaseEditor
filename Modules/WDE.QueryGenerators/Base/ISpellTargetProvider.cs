@@ -36,6 +36,8 @@ public interface ISpellTargetProvider
     bool Supports(SpellTargetKind kind);
     /// <summary>A row can mean one spawn of the entry.</summary>
     bool SupportsSpawns { get; }
+    /// <summary>A spell which needs an object nearby and has no rows takes that object as its target.</summary>
+    bool TakesFocusObjects { get; }
     Task<KnownSpellTargets> GetTargets(uint spell);
     /// <summary>Adds the targets to the ones which the spell has.</summary>
     /// <param name="spell">the spell</param>

@@ -20,6 +20,8 @@ public sealed record CheckedSpellTargets(SeenSpellTargets Seen, IReadOnlyList<(S
 {
     /// <summary>Among many others it hit a rat or a frog, which nobody would choose.</summary>
     public bool HitsCritters { get; init; }
+    /// <summary>The spell needs such an object nearby, and without rows the server takes that one.</summary>
+    public bool TakesFocus { get; init; }
 
     /// <summary>With fewer entries the spell can still be meant for them, and the player only stood in the way.</summary>
     private const int ManyEntries = 2;
@@ -68,9 +70,14 @@ public class SpellTargetCheck
             hits.RemoveAll(h => h.Key.Kind == SpellTargetKind.Player);
         return new CheckedSpellTargets(seen, hits, known, hits.Select(h => h.Key).Where(h => !known.Targets.Contains(h)).ToList())
         {
+            TakesFocus = targets.TakesFocusObjects && seen.Search.IsNearby && known.IsEmpty && spells.GetSpellFocus(seen.Spell) is { } focus and > 0 && hits.TrueForAll(h => IsFocus(h.Key, focus)),
             HitsCritters = hits.Count > 1 && hits.Any(h => h.Key.Kind == SpellTargetKind.Creature && database.GetCachedCreatureTemplate(h.Key.Entry)?.Type == CritterType)
         };
     }
+
+    /// <summary>The object is what a spell with that requirement needs.</summary>
+    private bool IsFocus(SpellTargetEntry target, uint focus) => target.Kind == SpellTargetKind.GameObject &&
+        database.GetCachedGameObjectTemplate(target.Entry) is { Type: GameobjectType.SpellFocus } template && template[0] == focus;
 
     /// <summary>For the reader of a script: its casts are right, but on the server they hit nobody.</summary>
     /// <param name="sniffs">the events</param>
@@ -81,12 +88,12 @@ public class SpellTargetCheck
         if (targets == null || casts.Where(s => SpellTargetSearch.Of(spells, s) != null).ToHashSet() is not { Count: > 0 } wanted)
             return notes;
         foreach (var seen in SpellTargetFinder.Find(sniffs, spells, wanted))
-            if (await Compare(seen) is { HitsAll: false } check && (check.Known.IsEmpty || check.MissesAll))
+            if (await Compare(seen) is { HitsAll: false, TakesFocus: false } check && (check.Known.IsEmpty || check.MissesAll))
                 notes.Add((check.MissesAll
                               ? $"The database only lets {spells.Named(seen.Spell)} hit {string.Join(", ", check.Known.Targets.Take(MaxShown).Select(Describe))}: none of them was hit here. "
                               : $"{spells.Named(seen.Spell)} looks for its targets by their entry, but the database does not say which one: {EffectOf(seen.Search)}. ") +
                           $"In the sniff it hit {string.Join(", ", check.Hits.Take(MaxShown).Select(h => Describe(h.Target)))}: sniff_apply_candidates with '{check.Id}' adds that");
-            else if (seen is { Hits.Count: 0, EmptyPlaces: [var place] } && (await targets.GetTargets(seen.Spell)).IsEmpty && (await database.GetSpellScriptNames((int)seen.Spell)).Count == 0)
+            else if (seen is { Hits.Count: 0 } && UnseenSpellTargets.PlaceOf(seen) is { } place && (await targets.GetTargets(seen.Spell)).IsEmpty && (await database.GetSpellScriptNames((int)seen.Spell)).Count == 0)
                 notes.Add($"{spells.Named(seen.Spell)} goes to somebody at {SpellPlaceExtractor.Describe(place)} whom players can't see, and the database does not say whom: {EffectOf(seen.Search)}. " +
                           "Put an invisible trigger creature there and let the spell look for its entry, or set the place in a script of the spell");
         return notes;

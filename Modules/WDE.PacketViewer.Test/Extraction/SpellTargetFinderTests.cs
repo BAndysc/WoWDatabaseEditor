@@ -3,6 +3,7 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -67,6 +68,18 @@ public class SpellTargetFinderTests
             sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "player", Packet = packet, Map = 648, Targets = ["player"], Position = [10, 0, 0] });
         var seen = SpellTargetFinder.Find([sniff], Spells((SpellTarget.DestNearbyEntry, SpellTarget.NoTarget))).Single();
         Assert.That((seen.EmptyPlaces.Count, seen.Hits.Count), Is.EqualTo((emptyPlaces, 1 - emptyPlaces)));
+    }
+
+    [TestCase(SpellTarget.DestDestRandom, 13, true)]
+    [TestCase(SpellTarget.DestDestRandom, 200, false, Description = "its target moves")]
+    [TestCase(SpellTarget.NoTarget, 13, false, Description = "it always goes to the target itself")]
+    public void ASpellCanGoToRandomPointsAroundSomebody(SpellTarget b, float yards, bool isAround)
+    {
+        var sniff = SceneDoubtsTests.NewSniff();
+        foreach (var x in new[] { 0, yards })
+            sniff.Events.Add(new SniffEvent { Type = SniffEventType.SpellCast, Spell = Spell, Guid = "player", Packet = 5, Map = 648, Position = [x, 0, 0] });
+        var place = UnseenSpellTargets.PlaceOf(SpellTargetFinder.Find([sniff], Spells((SpellTarget.DestNearbyEntry, b))).Single());
+        Assert.That(place?.Position.X, Is.EqualTo(isAround ? yards / 2 : (float?)null));
     }
 
     private static IDbcSpellService Spells(params (SpellTarget, SpellTarget)[] effects)
