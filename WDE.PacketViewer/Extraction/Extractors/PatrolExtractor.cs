@@ -139,7 +139,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private async Task<SniffCandidate?> OfSpawn(SniffExtractionContext context, Walker walker, ICreature spawn, PathStopReader stops, SpawnFormations walkTogether)
     {
         var (unit, path) = (walker.Unit, walker.Path);
-        if (walkTogether.IsFollower(spawn.Guid) || context.OnlyEntry == null && (IsProbablyNoPath(path, spawn) || IsPartOfWandering(path, context.CreatureSpawns[spawn.Entry])))
+        var isRatherWandering = IsProbablyNoPath(path, spawn) || IsPartOfWandering(path, context.CreatureSpawns[spawn.Entry]) || path.Confidence != ExtractionConfidence.High && context.WanderDistances.Explains(walker.Units);
+        if (walkTogether.IsFollower(spawn.Guid) || context.OnlyEntry == null && isRatherWandering)
             return null;
         var home = new Vector3(spawn.X, spawn.Y, spawn.Z);
         if (context.OnlyEntry == null && path.IsRunTo(home) || path.Shape == PatrolShape.Partial && WayHome.AreAll(context.Sniffs, walker.Units, home))
@@ -154,6 +155,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
                       && await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var isKnown = existing is { Count: > 1 } && PathOwner.IsInDatabase(path, points, existing);
         var notes = NotesOf(walker, points, isKnown ? null : existing);
+        if (isRatherWandering)
+            notes.Insert(0, $"Rather no path: wandering around explains what was seen as well. It is only shown because this entry was asked for. Don't apply it together with a suggestion of the kind '{RandomMovementExtractor.CandidateKind}' for the same spawn");
         if (existing is not { Count: > 1 } && context.StopHabitsOf(spawn.Entry) is { Count: > 0 } habits)
             notes.Add($"The creatures of the entry do the same at all their stops: {string.Join(", ", habits.Select(Describe))}. The points of the path need scripts for that");
         notes.AddRange(await DeedsOnTheWay(context, walker, spawn));
