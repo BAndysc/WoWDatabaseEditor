@@ -65,7 +65,7 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
                     if (other.Guid == unit.GuidString || other.Map != unit.Map || Vector3.Distance(other.At, unit.Position!.Value) is not (<= TalkYards and var yards))
                         continue;
                     if (MeetingsWhenIndependent(EmotesOf(sniff, unit.GuidString), EmotesOf(sniff, other.Guid)) is { } meetings && meetings > bestMeetings)
-                        (best, bestMeetings) = (new TalkPartner(other.Entry, nameOf(other.Entry), yards, unit.GuidString, other.Guid, TalkRole.TakesTurns) { Clock = ClockOf([.. EmotesOf(sniff, unit.GuidString), .. EmotesOf(sniff, other.Guid)]) }, meetings);
+                        (best, bestMeetings) = (new TalkPartner(other.Entry, nameOf(other.Entry), yards, unit.GuidString, other.Guid, TalkRole.TakesTurns) { Gestures = CountGestures(sniff, other.Guid), Clock = ClockOf([.. EmotesOf(sniff, unit.GuidString), .. EmotesOf(sniff, other.Guid)]) }, meetings);
                     if (!isAnswering && other.Entry != entry && AreAnswers(EmotesOf(sniff, unit.GuidString), DeedsOf(sniff, other.Guid)))
                     {
                         isAnswering = true;
@@ -183,6 +183,9 @@ internal sealed class TalkPartners(IReadOnlyList<SniffEventCollector> sniffs, IR
         return longest <= shortest * MostSpread ? new TimeRange(shortest, longest) : null;
     }
 
+    private IReadOnlyDictionary<uint, int> CountGestures(int sniff, string guid) =>
+        sniffs[sniff].EventsByGuid[guid].Where(e => e is { Type: SniffEventType.Emote, Emote: > 0 } && e.InCombat != true).CountBy(e => (uint)e.Emote!.Value).ToDictionary();
+
     /// <param name="first">times of the gestures in ms, in order</param>
     /// <param name="second">the same of the other one</param>
     /// <returns>how often they would have played gestures at about the same time, null = they did</returns>
@@ -223,6 +226,10 @@ internal readonly record struct TalkPartner(uint Entry, string? Name, float Yard
 {
     /// <summary>The pauses between the gestures of both together, null = they have no common timer.</summary>
     public TimeRange? Clock { get; init; }
+    /// <summary>The emotes of the other one, with how often it played them. null = not counted</summary>
+    public IReadOnlyDictionary<uint, int>? Gestures { get; init; }
+
+    public string DescribePair() => $"It talks by gestures with {Name} ({Entry}), {Yards:0.#} yd away ({Unit} and {Other}): one lets the other one finish, or they nod in the same moment.";
 
     public string Describe() => Role switch
     {
@@ -230,7 +237,7 @@ internal readonly record struct TalkPartner(uint Entry, string? Name, float Yard
           "The script of that one has to play them, see sniff_scene_draft with both as actors: no timer of its own fits",
         TalkRole.IsAnswered => $"{Name} ({Entry}), {Yards:0.#} yd away, answers its gestures ({Unit} and {Other}): always the same time after what this one says or does. " +
           "The script of this one has to play both, see sniff_scene_draft with both as actors",
-        _ => $"It talks by gestures with {Name} ({Entry}), {Yards:0.#} yd away ({Unit} and {Other}): one lets the other one finish, or they nod in the same moment. " +
+        _ => $"{DescribePair()} " +
              "One script has to play the gestures of both, e.g. a random one of several action lists: two timers of their own would not fit together" +
              (Clock is { } clock ? $". A gesture of one of them comes every {clock}: that is the timer" : "")
     };

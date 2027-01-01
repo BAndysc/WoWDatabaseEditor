@@ -107,6 +107,7 @@ internal sealed class SmartEventReader
                 creature.EventsWithMore.Add(place.Index);
                 foreach (var list in action.RandomLists())
                     await AddList(list);
+                creature.StartedBy(place).IsOfTimer = e.Id == SmartEventType.UpdateOutOfCombat && !isOnce;
                 break;
             case SmartActionType.After or SmartActionType.Wait:
                 listTime = listTime.Later(new TimeRange((int)action.Params[0], (int)action.Params[1]));
@@ -232,7 +233,7 @@ internal sealed class SmartEventReader
             case SmartActionType.Talk when action.Source.SpeakerOf(0) == 0:
                 started.Lines.AddRange(texts[action.Params[0]]);
                 break;
-            case SmartActionType.Emote or SmartActionType.RandomEmote:
+            case SmartActionType.Emote or SmartActionType.RandomEmote when action.Source is null or { Id: SmartTargetType.None or SmartTargetType.Self }:
                 started.Emotes.UnionWith(EmotesOf(action));
                 break;
             case SmartActionType.Die when action.Source.SpeakerOf(0) == 0:

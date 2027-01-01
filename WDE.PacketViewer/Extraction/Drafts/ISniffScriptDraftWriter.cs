@@ -22,6 +22,8 @@ public sealed class AmbientAction
     public IReadOnlyList<uint> Emotes { get; init; } = [];
     /// <summary>How often each emote was seen, empty = not known.</summary>
     public IReadOnlyDictionary<uint, int> EmoteTimes { get; init; } = ReadOnlyDictionary<uint, int>.Empty;
+    /// <summary>Each time either this creature plays an emote or that one, null = only this one does.</summary>
+    public EmotePartner? OrPartner { get; init; }
     /// <summary>Played in the same moment as the emote, null = none.</summary>
     public uint? Sound { get; init; }
     /// <summary>The line, with the others which are said instead of it.</summary>
@@ -64,6 +66,12 @@ public sealed class AmbientAction
     /// <summary>The spell which makes it do that when it hits the creature, null = a timer does it.</summary>
     public SpellAnswer? Answers { get; init; }
 }
+
+/// <summary>Another creature whose emotes the script plays as well.</summary>
+/// <param name="Entry">the closest one of it</param>
+/// <param name="EmoteTimes">how often it was seen with each emote</param>
+/// <param name="Yards">how far away it stands</param>
+public sealed record EmotePartner(uint Entry, IReadOnlyDictionary<uint, int> EmoteTimes, float Yards);
 
 /// <summary>The creature goes to the closest one of an entry.</summary>
 /// <param name="Entry">to whom</param>
@@ -375,6 +383,9 @@ public interface ISniffScriptDraftWriter
 {
     /// <summary>It writes moves without a place, see <see cref="SceneStep.NeedsNoPlace"/>.</summary>
     bool CanWalkAhead { get; }
+
+    /// <summary>It writes <see cref="AmbientAction.OrPartner"/>.</summary>
+    bool PlaysEmotesOfPartner { get; }
 
     /// <summary>The script of a dead actor lets others go on, see <see cref="SceneStep.Told"/>.</summary>
     bool TellsDeaths { get; }

@@ -146,6 +146,8 @@ public sealed class StartedScript
 {
     /// <summary>From the spawn, when only that starts it. null = another event does</summary>
     public TimeRange? AfterSpawn { get; set; }
+    /// <summary>A timer outside of fights starts one of them again and again.</summary>
+    public bool IsOfTimer { get; set; }
     public HashSet<uint> Casts { get; } = new();
     public HashSet<uint> Emotes { get; } = new();
     public List<string> Lines { get; } = new();

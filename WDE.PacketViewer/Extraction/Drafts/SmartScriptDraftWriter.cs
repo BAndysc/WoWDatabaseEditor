@@ -38,6 +38,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     public bool CanWalkAhead => true;
     public bool TellsDeaths => true;
+    public bool PlaysEmotesOfPartner => true;
     public bool TellsDeathsOfSummons => dialect.TellsDeathsOfSummons;
     public bool HasEventInQuestFlags => dialect.HasEventInQuestFlags;
 

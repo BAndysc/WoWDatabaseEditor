@@ -72,6 +72,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
 
     public bool CanWalkAhead => false;
     public bool TellsDeaths => false;
+    public bool PlaysEmotesOfPartner => false;
     public bool TellsDeathsOfSummons => false;
     public bool HasEventInQuestFlags => false;
 

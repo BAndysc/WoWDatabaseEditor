@@ -9,6 +9,7 @@ using WDE.Module.Attributes;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -108,12 +109,53 @@ public class AmbientExtractor : ISniffCandidateExtractor
         return repeated;
     }
 
+    private enum TalkScript
+    {
+        /// <summary>The author has to write it.</summary>
+        None,
+        Drafted,
+        /// <summary>The draft of the partner has it.</summary>
+        OfPartner
+    }
+
+    /// <summary>The script of one of the two plays the gestures of both, when they have one timer.</summary>
+    private async Task<TalkScript> FindScriptOfTalk(uint entry, TalkPartner? talk)
+    {
+        if (talk is not { Clock: not null, Gestures: not null } both || both.Entry == entry || writers is not [{ PlaysEmotesOfPartner: true }, ..])
+            return TalkScript.None;
+        // (with more spawns the closest one can be of another pair)
+        foreach (var one in (uint[])[entry, both.Entry])
+            if ((await database.GetSpawnsOfCreatureAsync(one)).Count() > 1)
+                return TalkScript.None;
+        return both.Entry < entry ? TalkScript.OfPartner : TalkScript.Drafted;
+    }
+
+    private static void AddTalk(AmbientObservation own, TalkPartner talk, TalkScript script, List<AmbientAction> actions, List<string> notes)
+    {
+        if (script == TalkScript.OfPartner)
+        {
+            notes.Insert(0, $"{talk.DescribePair()} The draft of {talk.Entry} plays the gestures of both, this one has none. When the script of this one has a timer of gestures, take that out");
+            return;
+        }
+        var clock = talk.Clock!.Value;
+        actions.Add(new AmbientAction
+        {
+            Kind = AmbientKind.Emotes, Emotes = [.. own.Emotes.OrderByDescending(e => e.Value).Select(e => e.Key)], EmoteTimes = own.Emotes, OrPartner = new EmotePartner(talk.Entry, talk.Gestures!, talk.Yards),
+            RepeatMin = (int)TimeRounding.Nearest(clock.Min), RepeatMax = (int)TimeRounding.Nearest(clock.Max)
+        });
+        notes.Insert(0, $"{talk.DescribePair()} A gesture of one of them comes every {clock}: the draft has one timer, which plays a gesture of this one or of {talk.Entry}. " +
+                        $"When the script of {talk.Entry} has a timer of gestures, take that out");
+    }
+
     /// <summary>What else can be the reason of what the draft does.</summary>
-    private void AddNotes(SniffExtractionContext context, AmbientRecord record, IReadOnlyList<AmbientAction> actions, TalkPartner? talk, IReadOnlyDictionary<uint, HitCause> causes, List<string> notes)
+    private void AddNotes(SniffExtractionContext context, AmbientRecord record, IReadOnlyList<AmbientAction> actions, TalkPartner? talk, TalkScript script, IReadOnlyDictionary<uint, HitCause> causes, List<string> notes)
     {
         var (entry, things) = (record.Entry, record.Actions);
         if (talk is { } partner)
-            notes.Insert(0, DraftQuestion.Of(partner.Describe()));
+        {
+            if (script == TalkScript.None)
+                notes.Insert(0, DraftQuestion.Of(partner.Describe()));
+        }
         else if (things.ContainsKey(AmbientKey.Emotes) && CrowdGesture.Find(context.EmotesAndLines, entry) is { } crowd)
             notes.Insert(0, DraftQuestion.Of(crowd.Describe(database.GetCachedCreatureTemplate(crowd.Speaker)?.Name ?? "a creature", emotes.Of(crowd.Emote))));
         else if (things.ContainsKey(AmbientKey.Emotes) && SynchronousGesture.Find(context.EmotesAndLines, entry, context.AreNear) is { } together)
@@ -189,13 +231,16 @@ public class AmbientExtractor : ISniffCandidateExtractor
             if (existing != null && !context.IncludeExisting || context.HasNothingToScript(entry))
                 continue;
 
-            var (actions, notes) = new AmbientPlanner(record, repeated, namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
+            var script = await FindScriptOfTalk(entry, talk);
+            var (actions, notes) = new AmbientPlanner(record, script == TalkScript.None ? repeated : [.. repeated.Where(r => r.Key != AmbientKey.Emotes)], namer, spells, database, auras, context.CreatureSpawns.GetValueOrDefault(entry)?.Count ?? 0,
                 [.. context.Creatures.Where(c => c.Entry == entry)]).Plan();
             // (the auras are suggested as an addon, there is nothing to script)
             if (context.OnlyEntry == null && actions.Count == 0 && beams.Count == 0 && causes.Count == 0 && repeated.Count > 0 && record.LinesOfHits == null
                 && repeated.TrueForAll(r => r.Key.Kind == AmbientKind.Spell && r.Value.OnSelf == r.Value.Count && spells.IsOnlyEndlessAura(r.Key.Spell)))
                 continue;
-            AddNotes(context, record, actions, talk, causes, notes);
+            if (script != TalkScript.None)
+                AddTalk(record.Actions[AmbientKey.Emotes], talk!.Value, script, actions, notes);
+            AddNotes(context, record, actions, talk, script, causes, notes);
             if (await withoutScript.NoteOf(actions.Where(a => a.Kind == AmbientKind.Spell).Select(a => a.Spell), context.HitLines) is { } idle)
                 notes.Add(idle);
             if (existing != null)
@@ -209,7 +254,7 @@ public class AmbientExtractor : ISniffCandidateExtractor
                 Id = $"ambient:{entry}", Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = beams.SelectMany(c => c.Units).Concat(repeated.SelectMany(r => r.Value.Units)).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = beams.SelectMany(c => c.Packets).Concat(repeated.SelectMany(r => r.Value.Packets)).Concat(causes.Values.Select(c => c.Packet)).Concat(record.LinesOfHits?.Packets ?? []).Concat(record.EndsOfHits.SelectMany(e => e.Packets)).Order().Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = talk == null && summon is not { IsOfClass: true } && (repeated.Count + beams.Count > 0 || record.LinesOfHits is { IsSure: true }) && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
+                Confidence = (talk == null || script == TalkScript.Drafted) && summon is not { IsOfClass: true } && (repeated.Count + beams.Count > 0 || record.LinesOfHits is { IsSure: true }) && beams.All(c => c.IsOfMost) && repeated.All(r => IsSeenOften(record, r.Key, r.Value))
                     && actions.All(a => a.RepeatMax <= a.RepeatMin * AmbientObservation.MaxSpread) ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
                 Title = $"{template.Name} ({entry}): {string.Join("; ", WhatItDoes(record, beams, repeated, causes.Keys))}",
                 Details = repeated.Select(r => SeenAction.Of(r.Key, r.Value)).ToList(),

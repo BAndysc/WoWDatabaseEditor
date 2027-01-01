@@ -103,12 +103,14 @@ public sealed class CreatureScriptMerger
     {
         foreach (var differing in check.Checks.Where(c => c.Result == VerificationResult.Differs).GroupBy(c => c.Place))
             Correct(differing.Key, differing.ToList());
+        var unseen = check.Checks.Where(c => c.Result == VerificationResult.NotSeen).ToList();
+        unseen.RemoveAll(ReplaceEmotes);
         for (int i = 0; i < draft.Events; ++i)
             AddEvent(i);
         foreach (var line in check.Missing.Where(m => m.Text != null))
             AddLine(line);
-        foreach (var unseen in check.Checks.Where(c => c.Result == VerificationResult.NotSeen))
-            notes.Add($"{(unseen.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {unseen.Place.Index} is kept, but {unseen.What}: {unseen.Why}");
+        foreach (var kept in unseen)
+            notes.Add($"{(kept.Place.Part == ScriptPart.Event ? "Event" : "Spell list position")} {kept.Place.Index} is kept, but {kept.What}: {kept.Why}");
         return new MergePlan(taken, notes) { Lines = addedLines, Limited = limited };
     }
 
@@ -151,6 +153,17 @@ public sealed class CreatureScriptMerger
             });
         else
             notes.Add($"Event {index} differs, but it does several things, or shares them with other events. Change it by hand: {why}");
+    }
+
+    /// <summary>The timer of the script plays only emotes which nobody saw, and the one of the draft the ones which were seen.</summary>
+    private bool ReplaceEmotes(ScriptCheck unseen)
+    {
+        var emotes = new ScriptSubject(ScriptSubjectKind.AmbientEmotes, 0);
+        if (unseen.Place is not { Part: ScriptPart.Event, Index: var index } || script.EventsWithMore.Contains(index) || ownSubjects[index].Distinct().ToList() is not [var only] || only != emotes || known[emotes].Count() != 1
+            || drafted.FirstOrDefault(d => d.Count() == 1 && d.First() == emotes) is not { } better)
+            return false;
+        taken.Add(new TakenEvent(better.Key, index, [emotes], ReasonOf([unseen]), ScriptFaults.Action | ScriptFaults.FirstTime | ScriptFaults.Repeat));
+        return true;
     }
 
     private void CorrectSpellList(int position, IReadOnlyList<ScriptCheck> differing, string why)
@@ -364,5 +377,8 @@ public sealed class CreatureScriptMerger
             {
                 AmbientKind.Spell => ScriptSubjectKind.AmbientSpell, AmbientKind.Emotes => ScriptSubjectKind.AmbientEmotes, _ => ScriptSubjectKind.AmbientLines
             }, ambient.Action.Spell);
+        foreach (var (place, started) in script.Started)
+            if (started is { IsOfTimer: true, Emotes.Count: > 0, Casts.Count: 0, Lines.Count: 0 })
+                yield return Of(place, ScriptSubjectKind.AmbientEmotes);
     }
 }

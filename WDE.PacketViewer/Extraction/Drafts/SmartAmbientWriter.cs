@@ -136,21 +136,39 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         { Kind: AmbientKind.Spell, TakesAnyTarget: true, TargetEntry: { } target } => CastOnAny(action.Spell, target, action.SearchDistance),
         { Kind: AmbientKind.Spell } => CastOn(action.Spell, action.TargetEntry, action.SearchDistance),
         { Kind: AmbientKind.Lines } => Action(SmartActionType.Talk, null, [texts!.GroupOf(action.Line!, out _)]),
-        { Emotes: [var only] } => Action(SmartActionType.Emote, null, [only]),
-        _ => Action(SmartActionType.RandomEmote, null, [.. EmoteShares.Spread(action.Emotes, action.EmoteTimes, SmartDrafts.MaxRandomEmotes)])
+        { OrPartner: { } partner } => await OneOfBoth(action, partner),
+        _ => EmoteOf(action.Emotes, action.EmoteTimes, Self)
     };
+
+    private static SmartAction EmoteOf(IReadOnlyList<uint> emotes, IReadOnlyDictionary<uint, int> times, SmartTarget who) => emotes is [var only]
+        ? new SmartAction(SmartActionType.Emote, [only]) { Source = who } : new SmartAction(SmartActionType.RandomEmote, [.. EmoteShares.Spread(emotes, times, SmartDrafts.MaxRandomEmotes)]) { Source = who };
+
+    /// <summary>One list for the emotes of each of them. Who plays more has its list twice.</summary>
+    private async Task<SmartAction> OneOfBoth(AmbientAction action, EmotePartner partner)
+    {
+        var (own, others) = (action.EmoteTimes.Values.Sum(), partner.EmoteTimes.Values.Sum());
+        var ofPartner = partner.EmoteTimes.OrderByDescending(e => e.Value).Select(e => e.Key).ToList();
+        var self = await AddList(EmoteOf(action.Emotes, action.EmoteTimes, Self));
+        var other = await AddList(EmoteOf(ofPartner, partner.EmoteTimes, Closest(partner.Entry, SceneStep.SearchForPartner(partner.Yards))));
+        return Action(SmartActionType.CallRandomTimedActionList, null, own >= others * MuchMore ? [self, self, other] : others >= own * MuchMore ? [self, other, other] : [self, other]);
+    }
+
+    /// <summary>In parts of the other one: then one of them plays about two of three emotes.</summary>
+    private const float MuchMore = 1.5f;
+
+    private async Task<long> AddList(SmartAction action)
+    {
+        var id = await FindFreeList(lists.Count);
+        lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [action] }], SmartScriptType.TimedActionList));
+        return id;
+    }
 
     /// <summary>A random action exists only for lists.</summary>
     private async Task<SmartAction> OneOf(IReadOnlyList<AmbientSpell> choice)
     {
         var ids = new List<long>();
         foreach (var one in choice.Take(MaxRandomLists))
-        {
-            var id = await FindFreeList(lists.Count);
-            ids.Add(id);
-            lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [CastOn(one.Spell, one.TargetEntry, one.SearchDistance)] }],
-                SmartScriptType.TimedActionList));
-        }
+            ids.Add(await AddList(CastOn(one.Spell, one.TargetEntry, one.SearchDistance)));
         return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);
     }
 

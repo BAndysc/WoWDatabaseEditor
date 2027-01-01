@@ -42,6 +42,20 @@ public class CreatureScriptMergerTests
         Assert.That(plan.Notes, Is.Empty);
     }
 
+    [TestCase(true, "0->0", Description = "the draft plays the emotes which were seen")]
+    [TestCase(false, "")]
+    public void EmotesWhichNobodySawAreReplaced(bool hasOthers, string taken)
+    {
+        static ScriptedCreature Playing(uint emote) => new()
+        {
+            Origin = ScriptOrigin.Database, Events = 1,
+            Ambient = { new ScriptedAmbient(Event(0), new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [emote], RepeatMin = 4000, RepeatMax = 8000 }, true) }
+        };
+        var plan = CreatureScriptMerger.Plan(Playing(1), Check((Event(0), VerificationResult.NotSeen)), hasOthers ? Playing(396) : Script());
+        Assert.That(Taken(plan), Is.EqualTo(taken));
+        Assert.That(plan.Notes, Has.Count.EqualTo(hasOthers ? 0 : 1));
+    }
+
     [TestCase(DeadEventReason.NoPhases, "0->0")]
     [TestCase(DeadEventReason.Phase, "")]
     [TestCase(DeadEventReason.DebugOnly, "")]

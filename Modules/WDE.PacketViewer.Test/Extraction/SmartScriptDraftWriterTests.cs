@@ -52,6 +52,19 @@ public class SmartScriptDraftWriterTests
         Assert.That(Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!.Select(p => (int)p), Is.EqualTo(new[] { 700, 701 }));
     }
 
+    [TestCase(4, 5, "700 701")]
+    [TestCase(4, 9, "700 701 701")]
+    public async Task OneTimerPlaysTheGesturesOfBoth(int own, int others, string expected)
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Emotes, Emotes = [1, 6], EmoteTimes = new Dictionary<uint, int> { [1] = own - 1, [6] = 1 }, RepeatMin = 3500, RepeatMax = 6000,
+            OrPartner = new EmotePartner(9, new Dictionary<uint, int> { [273] = others }, 1.5f) };
+        var drafts = await Writer.Ambient(7, [action], new List<string>());
+        Assert.That(string.Join(" ", Json(drafts[2]).SelectToken("script.events[0].actions[0].params")!), Is.EqualTo(expected));
+        var gestures = drafts.Take(2).Select(d => Json(d).SelectToken("script.events[0].actions[0]")!).ToList();
+        Assert.That(gestures.Select(g => (int)g["id"]!), Is.EqualTo(new[] { 10, 5 }));
+        Assert.That((int)gestures[1].SelectToken("source.params[0]")!, Is.EqualTo(9));
+    }
+
     [TestCase(true, "10 0 0 1", 11)]
     [TestCase(false, "10", 19)]
     public async Task ARandomTargetIsOneOfAllAround(bool takesAny, string parameters, int target)
