@@ -18,7 +18,7 @@ internal class TbcDbcLoader : BaseDbcLoader
     }
     
     public override DBCVersions Version => DBCVersions.TBC_8606;
-    public override int StepsCount => 36;
+    public override int StepsCount => 37;
 
     protected override void LoadDbcCore(DbcData data, ITaskProgress progress)
     {
@@ -124,6 +124,7 @@ internal class TbcDbcLoader : BaseDbcLoader
             });
         });
         Load("LockType.dbc", 0, 1, data.LockTypeStore, true);
+        LoadLocks(data);
         LoadAndRegister(data, "SpellCastTimes.dbc", "SpellCastTimeParameter", 0, row => GetCastTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data, "SpellDuration.dbc", "SpellDurationParameter", 0, row => GetDurationTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data, "SpellRange.dbc", "SpellRangeParameter", 0, row => GetRangeDescription(row.GetFloat(1), row.GetFloat(2), row.GetString(4 + localeIndex)));

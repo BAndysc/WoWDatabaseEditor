@@ -44,12 +44,14 @@ public class SpawnExtractor : ISniffCandidateExtractor
     private readonly NewSpawnWriter writer;
     private readonly ISpawnPhaseProvider? phaseWriter;
     private readonly UnseenSpawns unseen;
+    private readonly ILockStore locks;
 
     public SpawnExtractor(ICachedDatabaseProvider database, IEnumerable<ICreatureEquipmentProvider> equipment, IParameterFactory parameters, CreatureLookReader lookReader,
         IEnumerable<ICreaturePathAttachmentProvider> attachments, SpawnFormationsLoader formations, IQueryGenerator<CreatureMovementUpdate> movement, IPhaseStore phaseStore,
         InvisibilityDetection invisibility, IEnumerable<IScriptedSummonsProvider> summons, PatrolPathWriter pathWriter, SharedSpotSuggestions sharedSpots, NewSpawnWriter writer,
-        IEnumerable<ISmartScriptDialect> dialects, IEnumerable<ICastsOfOtherScriptsProvider> otherScripts, IEnumerable<ISpawnPhaseProvider> spawnPhases)
+        IEnumerable<ISmartScriptDialect> dialects, IEnumerable<ICastsOfOtherScriptsProvider> otherScripts, IEnumerable<ISpawnPhaseProvider> spawnPhases, ILockStore locks)
     {
+        this.locks = locks;
         phaseWriter = spawnPhases.FirstOrDefault(p => p.PhaseIdColumn != null);
         scripts = new ScriptedPaths(database, dialects.FirstOrDefault(), otherScripts.FirstOrDefault());
         this.sharedSpots = sharedSpots;
@@ -81,7 +83,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations), scripts);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
         var events = await context.SpawnEventsOf(database);
-        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new WrongPhases(context.SpawnsOf), new SpawnPhases(context, phaseStore), events, await EventCompany.Find(context, database, places, events, token),
+        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load(), locks), new WrongPhases(context.SpawnsOf), new SpawnPhases(context, phaseStore), events, await EventCompany.Find(context, database, places, events, token),
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);

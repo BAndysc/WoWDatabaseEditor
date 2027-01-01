@@ -21,7 +21,7 @@ internal class MopDbcLoader : BaseDbcLoader
 
     public override DBCVersions Version => DBCVersions.MOP_18414;
 
-    public override int StepsCount => 49;
+    public override int StepsCount => 50;
     
     protected override void LoadDbcCore(DbcData data, ITaskProgress progress)
     {
@@ -180,6 +180,7 @@ internal class MopDbcLoader : BaseDbcLoader
             });
         });
         Load("LockType.dbc", 0, 1, data.LockTypeStore);
+        LoadLocks(data);
         Load("Vignette.dbc", 0, 1, data.VignetteStore);
         LoadAndRegister(data,"SpellCastTimes.dbc", "SpellCastTimeParameter", 0, row => GetCastTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data,"SpellDuration.dbc", "SpellDurationParameter", 0, row => GetDurationTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));

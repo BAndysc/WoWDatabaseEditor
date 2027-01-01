@@ -20,7 +20,7 @@ internal class WrathDbcLoader : BaseDbcLoader
     
     public override DBCVersions Version => DBCVersions.WOTLK_12340;
     
-    public override int StepsCount => 43;
+    public override int StepsCount => 44;
 
     protected override void LoadDbcCore(DbcData data, ITaskProgress progress)
     {
@@ -141,6 +141,7 @@ internal class WrathDbcLoader : BaseDbcLoader
             });
         });
         Load("LockType.dbc", 0, 1, data.LockTypeStore, true);
+        LoadLocks(data);
         LoadAndRegister(data, "SpellCastTimes.dbc", "SpellCastTimeParameter", 0, row => GetCastTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data, "SpellDuration.dbc", "SpellDurationParameter", 0, row => GetDurationTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data, "SpellRange.dbc", "SpellRangeParameter", 0, row => GetRangeDescription(row.GetFloat(1), row.GetFloat(3), row.GetString(6 + localeIndex), row.GetFloat(2), row.GetFloat(4)));

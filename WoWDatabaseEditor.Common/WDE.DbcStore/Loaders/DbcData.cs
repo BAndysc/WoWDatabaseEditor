@@ -15,6 +15,8 @@ public class DbcData
     public Dictionary<long, string> LanguageStore { get; } = new();
     public Dictionary<long, string> PhaseStore { get; } = new();
     public Dictionary<uint, int> PhaseFlags { get; } = new();
+    /// <summary>The ones which a herbalist or a miner opens.</summary>
+    public HashSet<uint> GatheringLocks { get; } = new();
     public Dictionary<long, string> AreaStore { get; } = new();
     public Dictionary<long, string> MapStore { get; } = new();
     public Dictionary<long, string> SoundStore { get; } = new();

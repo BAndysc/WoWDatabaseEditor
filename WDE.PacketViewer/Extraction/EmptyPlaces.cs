@@ -24,16 +24,24 @@ internal sealed class EmptyPlaces(SniffExtractionContext context, Func<uint, boo
     private readonly Dictionary<(uint Entry, int Map), Count?> counts = [];
 
     /// <returns>null = it is always at all of them, as far as that was seen</returns>
-    public Count? Of(SniffedObject item)
+    public Count? Of(SniffedObject item) => IsChestOfDungeon(item) ? CountOf(item.Entry, item.Map) : null;
+
+    /// <returns>another entry on the map which is only at some of its places, null = there is none</returns>
+    public uint? OtherLike(SniffedObject item) => !IsChestOfDungeon(item) ? null :
+        entriesOf[item.Map].Where(entry => entry != item.Entry && isUsedUp(entry) && CountOf(entry, item.Map) != null).Select(entry => (uint?)entry).FirstOrDefault();
+
+    private readonly ILookup<int, uint> entriesOf = context.GameObjects.Select(o => (o.Map, o.Entry)).Distinct().ToLookup(o => o.Map, o => o.Entry);
+
+    private bool IsChestOfDungeon(SniffedObject item) => item.IsGameObject && context.Sniffs[item.Sightings[0].Sniff].IsDungeon(item.Map) && isUsedUp(item.Entry);
+
+    private Count? CountOf(uint entry, int map)
     {
-        if (!item.IsGameObject || !context.Sniffs[item.Sightings[0].Sniff].IsDungeon(item.Map) || !isUsedUp(item.Entry))
-            return null;
-        if (!counts.TryGetValue((item.Entry, item.Map), out var count))
-            counts[(item.Entry, item.Map)] = count = CountOf(item.Entry, item.Map);
+        if (!counts.TryGetValue((entry, map), out var count))
+            counts[(entry, map)] = count = Compare(entry, map);
         return count;
     }
 
-    private Count? CountOf(uint entry, int map)
+    private Count? Compare(uint entry, int map)
     {
         // another entry can be at the place instead
         var seen = context.GameObjects.Where(o => o.Entry == entry && o.Map == map).Select(o => o.Position).OfType<Vector3>().ToList();

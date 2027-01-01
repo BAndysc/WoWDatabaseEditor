@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Database;
+using WDE.Common.DBC;
 using WDE.Common.Utils;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Formations;
@@ -14,7 +15,7 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 namespace WDE.PacketViewer.Extraction;
 
 /// <summary>Tells what speaks against a new spawn: something seen can be a known spawn which walked away, a respawn, a summon...</summary>
-internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabaseProvider database, KnownElsewhere known, InvisibilityDetection invisibility, ScriptedSummons summons)
+internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabaseProvider database, KnownElsewhere known, InvisibilityDetection invisibility, ScriptedSummons summons, ILockStore locks)
 {
     /// <summary>A moving creature this close to a spawn of its entry nobody was matched to is probably that spawn.</summary>
     private const float WanderingDistance = 60;
@@ -33,7 +34,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     private readonly HashSet<uint> livingEntries = context.Creatures.Where(c => !c.First.WasDeadAtFirst).Select(c => c.Entry).ToHashSet();
     private readonly RespawnedSpawns respawns = new(context.Creatures, context.CreatureSpawns);
     private readonly CrowdedPlaces crowds = new(context.Sniffs.Select(s => s.Events), context.Creatures, context.CreatureSpawns);
-    private readonly EmptyPlaces emptyPlaces = new(context, entry => IsUsedUp(database.GetCachedGameObjectTemplate(entry)?.Type));
+    private readonly EmptyPlaces emptyPlaces = new(context, entry => database.GetCachedGameObjectTemplate(entry) is var template && IsUsedUp(template?.Type) && !IsNode(template, locks));
     private readonly Visitors visitors = new(context.Creatures);
     private readonly Visitors visitingObjects = new(context.GameObjects.Where(o => !IsUsedUp(database.GetCachedGameObjectTemplate(o.Entry)?.Type)));
     private readonly PassersBy passers = new(context.Sniffs, context.Creatures);
@@ -102,6 +103,10 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     /// <summary>Who takes it makes it vanish.</summary>
     private static bool IsUsedUp(GameobjectType? type) => type is null or GameobjectType.Chest or GameobjectType.Goober or GameobjectType.GatheringNode or GameobjectType.FishingHole;
 
+    /// <summary>Only the newest cores have a type for herbs and ores: in the older ones the lock of the chest tells it.</summary>
+    internal static bool IsNode(IGameObjectTemplate? template, ILockStore locks) =>
+        template is { Type: GameobjectType.GatheringNode or GameobjectType.FishingHole } || template is { Type: GameobjectType.Chest } && locks.IsForGathering(template[0]);
+
     private void JudgePlace(SeenPlace place, WanderArea? area, SpawnPoolPlan? pool, bool hasPath, SuggestionVerdict verdict)
     {
         var hasPool = pool != null;
@@ -109,7 +114,7 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         var nearest = Free.Of(place);
         if (item.Moves == 0 && context.Arrivals.CountFrom(item) is > 0 and var others)
             verdict.HasNoHome(new NoNewSpawn(NoSpawnReason.OnTheWay), $"{others} other{(others == 1 ? "" : "s")} of the entry appeared here and went away to {(others == 1 ? "its place" : "their places")}: this one was only not seen leaving");
-        var isNode = item.IsGameObject && database.GetCachedGameObjectTemplate(item.Entry)?.Type is GameobjectType.GatheringNode or GameobjectType.FishingHole;
+        var isNode = item.IsGameObject && IsNode(database.GetCachedGameObjectTemplate(item.Entry), locks);
         if (item.Moves > 0)
         {
             var seenHere = area == null && !hasPath ? context.Creatures.Count(c => c.Entry == item.Entry && c.Map == item.Map && IsFirstSeenAt(c, place.Position)) : 0;
@@ -138,6 +143,8 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         else if (!hasPool && emptyPlaces.Of(item) is { } empty)
             verdict.AtMost(ExtractionConfidence.Low, $"{empty.Empty} of the {empty.Passed} places which the database has of the entry were empty when the player came by: only some of them have one at a time. " +
                 "All of them and this one need one pool, with fewer at once than places");
+        else if (!hasPool && emptyPlaces.OtherLike(item) is { } alike)
+            verdict.AtMost(ExtractionConfidence.Medium, $"{database.GetCachedGameObjectTemplate(alike)?.Name} ({alike}) is only at some of its places on this map at a time: probably this one, too, then both need a pool");
         else if (!hasPool && InTurnWith(item, place.Position) is { } turn)
             verdict.AtMost(ExtractionConfidence.Medium, $"Another one was seen {turn:0} yd away, but never both at once: probably they appear in turn, then they need a pool");
         else if (!hasPool && isNode)

@@ -65,7 +65,7 @@ namespace WDE.DbcStore
     [AutoRegister]
     [SingleInstance]
     public class DbcStore : IDbcStore, IDbcSpellService, IMapAreaStore, IFactionTemplateStore, IGarrMissionStore,
-        IItemStore, IConversationLineStore, IVehicleStore, IPlayerConditionStore, IPhaseStore, IRewardPackStore
+        IItemStore, IConversationLineStore, IVehicleStore, IPlayerConditionStore, IPhaseStore, IRewardPackStore, ILockStore
     {
         private readonly IDbcSettingsProvider dbcSettingsProvider;
         private readonly IMessageBoxService messageBoxService;
@@ -198,6 +198,9 @@ namespace WDE.DbcStore
         public PhaseXPhaseGroup? GetPhaseXPhaseGroupById(int id) => PhaseXPhaseGroupById.GetValueOrDefault(id);
         public Dictionary<uint, int> PhaseFlags { get; internal set; } = new();
         public bool? IsCosmetic(uint phase) => PhaseFlags.TryGetValue(phase, out var flags) ? (flags & 0x10) != 0 : null;
+
+        public HashSet<uint> GatheringLocks { get; internal set; } = new();
+        public bool IsForGathering(uint lockId) => GatheringLocks.Contains(lockId);
 
         public IReadOnlyList<IRewardPack> RewardPacks { get; internal set; } = Array.Empty<IRewardPack>();
         public Dictionary<uint, IRewardPack> RewardPackById { get; internal set; } = new();
@@ -351,6 +354,7 @@ namespace WDE.DbcStore
                     .Select(pair => new PhaseXPhaseGroup(pair.Key, pair.Select(x => x.PhaseId)))
                     .ToArray();
                 store.PhaseFlags = data.PhaseFlags;
+                store.GatheringLocks = data.GatheringLocks;
                 store.PhaseXPhaseGroupById = store.PhaseXPhaseGroups.ToDictionary(x => x.PhaseGroupId);
 
                 foreach (var (parameterName, options) in data.parametersToRegister)

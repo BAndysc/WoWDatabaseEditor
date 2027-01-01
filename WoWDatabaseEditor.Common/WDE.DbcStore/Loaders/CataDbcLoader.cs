@@ -19,7 +19,7 @@ internal class CataDbcLoader : BaseDbcLoader
 
     public override DBCVersions Version => DBCVersions.CATA_15595;
 
-    public override int StepsCount => 44;
+    public override int StepsCount => 45;
 
     protected override void LoadDbcCore(DbcData data, ITaskProgress progress)
     {
@@ -173,6 +173,7 @@ internal class CataDbcLoader : BaseDbcLoader
             });
         });
         Load("LockType.dbc", 0, 1, data.LockTypeStore);
+        LoadLocks(data);
         LoadAndRegister(data, "SpellCastTimes.dbc", "SpellCastTimeParameter", 0, row => GetCastTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data, "SpellDuration.dbc", "SpellDurationParameter", 0, row => GetDurationTimeDescription(row.GetInt(1), row.GetInt(2), row.GetInt(3)));
         LoadAndRegister(data, "SpellRange.dbc", "SpellRangeParameter", 0, row => GetRangeDescription(row.GetFloat(1), row.GetFloat(3), row.GetString(6), row.GetFloat(2), row.GetFloat(4)));

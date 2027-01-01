@@ -203,35 +203,27 @@ internal abstract class BaseDbcLoader : IDbcLoader
             areaGroupStore.Add(group, BuildAreaGroupName(data, list));
     }
 
-    protected string GetLockDescription(Func<int, long> getLockKeyType, Func<int, long> getLockProperty, Func<int, long> getSkill)
+    /// <summary>LockType.dbc</summary>
+    private const int Herbalism = 2, Mining = 3;
+    private const int KeysOfLock = 8;
+
+    /// <summary>The same file from The Burning Crusade to Mists of Pandaria: the types of all keys, then what each of them is.</summary>
+    protected void LoadLocks(DbcData data) => Load("Lock.dbc", row =>
     {
-        for (int i = 0; i < 8; ++i)
+        int keys = 0, gathering = 0;
+        for (int i = 0; i < KeysOfLock; ++i)
         {
-            var type = (LockKeyType)getLockKeyType(i);
-            
-            if (type == LockKeyType.None)
-                continue;
-            
-            var lockProperty = getLockProperty(i);
-            var skill = getSkill(i);
-
-            if (type == LockKeyType.Item)
-            {
-                
-            }
-            else if (type == LockKeyType.Skill)
-            {
-                
-            }
-            else if (type == LockKeyType.Spell)
-            {
-                
-            }
+            var type = (LockKeyType)row.GetInt(1 + i);
+            if (type != LockKeyType.None)
+                keys++;
+            if (type == LockKeyType.Skill && row.GetInt(1 + KeysOfLock + i) is Herbalism or Mining)
+                gathering++;
         }
+        // (what everybody can open as well is mostly a plant or a stone for a quest)
+        if (keys == 1 && gathering == 1)
+            data.GatheringLocks.Add(row.GetUInt(0));
+    });
 
-        return "";
-    }
-    
     private StringBuilder sb = new StringBuilder();
     
     protected string GetRangeDescription(float minHostile, float maxHostile, string name, float? minFriendly = null, float? maxFriendly = null)

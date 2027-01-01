@@ -1,6 +1,9 @@
 using System.Linq;
 using System.Numerics;
+using NSubstitute;
 using NUnit.Framework;
+using WDE.Common.Database;
+using WDE.Common.DBC;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -16,6 +19,20 @@ public class EmptyPlacesTests
     {
         Vector3[] passed = [.. Enumerable.Range(0, places).Select(i => new Vector3(i * 50, 0, 0))];
         Assert.That(EmptyPlaces.Compare(passed, [.. passed.Take(filled)])?.Empty, Is.EqualTo(empty));
+    }
+
+    [TestCase(GameobjectType.Chest, 29u, true, Description = "Peacebloom before the newest cores")]
+    [TestCase(GameobjectType.Chest, 57u, false)]
+    [TestCase(GameobjectType.Goober, 29u, false)]
+    [TestCase(GameobjectType.GatheringNode, 0u, true)]
+    public void HerbsAndOresAreKnownByTheirLock(GameobjectType type, uint lockId, bool expected)
+    {
+        var template = Substitute.For<IGameObjectTemplate>();
+        template.Type.Returns(type);
+        template[0].Returns(lockId);
+        var locks = Substitute.For<ILockStore>();
+        locks.IsForGathering(29).Returns(true);
+        Assert.That(SpawnDoubts.IsNode(template, locks), Is.EqualTo(expected));
     }
 
     [TestCase(575, 10, true)]
