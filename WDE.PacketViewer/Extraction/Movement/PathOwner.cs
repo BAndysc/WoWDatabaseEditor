@@ -50,6 +50,24 @@ internal static class PathOwner
         return path.Shape == PatrolShape.Partial || IsOn(old, seen) && (points.All(p => p.WaitMs is null or 0) || known.Any(p => p.WaitMs > 0));
     }
 
+    /// <summary>In yards: it stands exactly where the path has the point.</summary>
+    private const float SameStop = 2;
+
+    /// <summary>A stop of the known path where the creature was seen standing, but the new one doesn't wait there: in a tower with several floors only a part of the round can look like all of it.</summary>
+    /// <param name="tracks">of the creature</param>
+    /// <param name="points">what would be written</param>
+    /// <param name="known">the points of the path which the spawn has</param>
+    /// <returns>null = nothing is lost</returns>
+    public static Vector3? LostStop(IEnumerable<MovementTrack> tracks, IReadOnlyList<TrackPoint> points, IReadOnlyList<SpawnPathPoint> known)
+    {
+        // (the time of a stop is unknown where the track begins or ends)
+        List<Vector3> stood = [.. tracks.Where(t => !t.IsCyclic).SelectMany(t => t.Points).Where(p => p.WaitMs is null or > 0).Select(p => p.Position)];
+        foreach (var stop in known)
+            if (stop.WaitMs > 0 && stood.Exists(at => Vector3.Distance(at, stop.Position) <= SameStop) && !points.Any(p => p.WaitMs is null or > 0 && Vector3.Distance(p.Position, stop.Position) <= SamePath))
+                return stop.Position;
+        return null;
+    }
+
     /// <returns>how many yards are between them, null = it is on the path</returns>
     public static float? YardsBeside(PatrolPath path, Vector3 spawn) => path.DistanceTo(spawn) is > BesidePath and var yards ? yards : null;
 }

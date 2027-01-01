@@ -25,6 +25,20 @@ public class KnownPathTests
         Assert.That(PathOwner.IsInDatabase(path, points, known), Is.EqualTo(isKnown));
     }
 
+    /// <summary>It was seen standing at 60 yd, where the known path waits.</summary>
+    [TestCase(0u, 4000u, true)]
+    [TestCase(5000u, 4000u, false, Description = "the new one waits there, too")]
+    [TestCase(0u, 0u, false, Description = "the known one never waits")]
+    public void AStopWhichWasSeenIsNotLost(uint wait, uint knownWait, bool isLost)
+    {
+        var track = new MovementTrack();
+        track.Points.AddRange([new TrackPoint(new System.Numerics.Vector3(60, 0, 0), null), new TrackPoint(new System.Numerics.Vector3(20, 0, 0))]);
+        TrackPoint[] points = [new(new System.Numerics.Vector3(0, 0, 0)), new(new System.Numerics.Vector3(60, 0, 0), wait), new(new System.Numerics.Vector3(100, 0, 0))];
+        SpawnPathPoint[] known = [new(1, new System.Numerics.Vector3(0, 0, 0), false), new(2, new System.Numerics.Vector3(60, 0, 0), false, WaitMs: knownWait)];
+
+        Assert.That(PathOwner.LostStop([track], points, known), isLost ? Is.EqualTo(new System.Numerics.Vector3(60, 0, 0)) : Is.Null);
+    }
+
     [Test]
     public void WhoFallsFromTheSkyLivesWhereItLands()
     {

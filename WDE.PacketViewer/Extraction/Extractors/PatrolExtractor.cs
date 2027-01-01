@@ -197,6 +197,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
         await Judge(context, walker, spawn, existing is { Count: > 1 }, stops, walkTogether, verdict);
         if (isKnown)
             verdict.OnlyTell($"The path of {existing!.Count} points which the spawn has goes the same way{(path.Shape == PatrolShape.Partial ? ", only a part of it was seen" : "")}: nothing is written, it would lose the rest");
+        else if (existing is { Count: > 1 } && PathOwner.LostStop(walker.Units.SelectMany(u => u.Tracks), points, existing) is { } lost)
+            verdict.OnlyTell($"The path of {existing.Count} points which the spawn has waits at {lost.X:0.#} {lost.Y:0.#} {lost.Z:0.#}, where it was seen standing as well, and this one doesn't: nothing is written, compare them by hand");
         notes.AddRange(verdict.Notes);
         var drafts = existing is { Count: > 1 } ? [] : await AtStops(walker, spawn, points, ofEntry, stops, verdict.IsOnlyTold, notes);
         if (unit.DatabaseCreature == null && context.WalkCompanions.Of(unit.GuidString) is { } companion)
