@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
@@ -10,11 +11,15 @@ namespace WDE.SmartScriptEditor.Parameters;
 public class WaypointsPointParameter : IParameter<long>, ICustomPickerContextualParameter<long>
 {
     private readonly ITableEditorPickerService pickerService;
+    private readonly PathPointsTable paths;
+    private readonly long anyPoint;
     private readonly IParameterPickerService parameterPickerService;
 
     public WaypointsPointParameter(ITableEditorPickerService pickerService,
-        IParameterPickerService parameterPickerService)
+        IParameterPickerService parameterPickerService, ISmartScriptFeatures features)
     {
+        paths = features.PathPoints;
+        anyPoint = features.AnyPathPoint;
         this.pickerService = pickerService;
         this.parameterPickerService = parameterPickerService;
     }
@@ -24,7 +29,7 @@ public class WaypointsPointParameter : IParameter<long>, ICustomPickerContextual
         if (context is SmartBaseElement element)
         {
             var pathId = element.GetParameter(1).Value;
-            var newValue = await pickerService.PickByColumn(DatabaseTable.WorldTable("waypoints"), new DatabaseKey(pathId), "pointid", value, null, null);
+            var newValue = await pickerService.PickByColumn(DatabaseTable.WorldTable(paths.Table), new DatabaseKey(pathId), paths.PointColumn, value, null, null);
             return (newValue ?? 0, newValue.HasValue);
         }
         return await parameterPickerService.PickParameter(Parameter.Instance, value);
@@ -38,7 +43,7 @@ public class WaypointsPointParameter : IParameter<long>, ICustomPickerContextual
 
     public string ToString(long value)
     {
-        return value.ToString();
+        return value == anyPoint && anyPoint != 0 ? "any" : value.ToString();
     }
 
     public Dictionary<long, SelectOption>? Items => null;

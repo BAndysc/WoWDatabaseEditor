@@ -176,5 +176,5 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
             .Select(p => Of(DiagnosticSeverity.Error, $"The points of the path {p.Path} are in {p.TableName}, but this core looks for the paths of scripts in {PathTableName}: the creature will not move"));
     }
 
-    private string PathTableName => PathTable == WaypointTables.SmartScriptWaypoint ? "waypoints" : "waypoint_data";
+    private string PathTableName => currentCoreVersion.Current.SmartScriptFeatures.PathPoints.Table;
 }

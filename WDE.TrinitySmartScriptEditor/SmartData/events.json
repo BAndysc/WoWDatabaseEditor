@@ -1691,11 +1691,8 @@
             {
                 "name": "Point ID",
                 "description": "0 is the point 0 here and not any point, as in the other cores",
-                "type": "SwitchParameter",
-                "defaultVal": 4294967295,
-                "values": {
-                    "4294967295": "Any point"
-                }
+                "type": "AnyPointParameter",
+                "defaultVal": 4294967295
             }
         ],
         "description": "On movement {pram1value:choose(0):|of type {pram1} }inform{pram2value:choose(4294967295):|, point {pram2value}}",
@@ -1888,11 +1885,8 @@
             {
                 "name": "Point ID",
                 "description": "0 is the point 0 here and not any point, as in the other cores",
-                "type": "SwitchParameter",
-                "defaultVal": 4294967295,
-                "values": {
-                    "4294967295": "Any point"
-                }
+                "type": "PathPointParameter",
+                "defaultVal": 4294967295
             },
             {
                 "name": "Path",
@@ -2212,11 +2206,8 @@
             {
                 "name": "Point ID",
                 "description": "0 is the point 0 here and not any point, as in the other cores",
-                "type": "SwitchParameter",
-                "defaultVal": 4294967295,
-                "values": {
-                    "4294967295": "Any point"
-                }
+                "type": "PathPointParameter",
+                "defaultVal": 4294967295
             },
             {
                 "name": "Path",
@@ -2262,11 +2253,8 @@
             {
                 "name": "Point ID",
                 "description": "0 is the point 0 here and not any point, as in the other cores",
-                "type": "SwitchParameter",
-                "defaultVal": 4294967295,
-                "values": {
-                    "4294967295": "Any point"
-                }
+                "type": "PathPointParameter",
+                "defaultVal": 4294967295
             },
             {
                 "name": "Path",
@@ -2312,11 +2300,8 @@
             {
                 "name": "Point ID",
                 "description": "0 is the point 0 here and not any point, as in the other cores",
-                "type": "SwitchParameter",
-                "defaultVal": 4294967295,
-                "values": {
-                    "4294967295": "Any point"
-                }
+                "type": "PathPointParameter",
+                "defaultVal": 4294967295
             },
             {
                 "name": "Path",
@@ -2362,11 +2347,8 @@
             {
                 "name": "Point ID",
                 "description": "0 is the point 0 here and not any point, as in the other cores",
-                "type": "SwitchParameter",
-                "defaultVal": 4294967295,
-                "values": {
-                    "4294967295": "Any point"
-                }
+                "type": "PathPointParameter",
+                "defaultVal": 4294967295
             },
             {
                 "name": "Path",

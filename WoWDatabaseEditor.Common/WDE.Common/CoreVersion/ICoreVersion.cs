@@ -121,6 +121,10 @@ namespace WDE.Common.CoreVersion
         bool IsSupported => false;
     }
 
+    /// <param name="Table">of the paths which smart scripts start</param>
+    /// <param name="PointColumn">the number of the point in its path</param>
+    public readonly record struct PathPointsTable(string Table, string PointColumn);
+
     public interface ISmartScriptFeatures
     {
         ISet<SmartScriptType> SupportedTypes { get; }
@@ -134,6 +138,9 @@ namespace WDE.Common.CoreVersion
         bool SkipsInvalidBooleans => false;
         /// <summary>where the core looks for the paths which scripts start</summary>
         WaypointTables PathTable => WaypointTables.WaypointData;
+        PathPointsTable PathPoints => new("waypoint_data", "point");
+        /// <summary>targets like "closest creature" look around the player in scripts of area triggers, which have no object of their own</summary>
+        bool AreaTriggersSearchAroundPlayer => true;
         /// <summary>what events of paths and movements take for "any point"</summary>
         long AnyPathPoint => 0;
 

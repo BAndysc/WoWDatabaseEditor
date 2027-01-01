@@ -45,8 +45,9 @@ namespace WDE.SmartScriptEditor.Data
 
             if (!parameterFactory.IsRegisteredLong("StoredTargetParameter"))
             {
-                parameterFactory.Register("PathParameter", new WaypointsParameter(tableEditorPickerService));
-                parameterFactory.Register("PathPointParameter", new WaypointsPointParameter(tableEditorPickerService, pickerService));
+                parameterFactory.Register("PathParameter", new WaypointsParameter(tableEditorPickerService, currentCoreVersion.Current.SmartScriptFeatures.PathPoints));
+                parameterFactory.Register("PathPointParameter", new WaypointsPointParameter(tableEditorPickerService, pickerService, currentCoreVersion.Current.SmartScriptFeatures));
+                parameterFactory.Register("AnyPointParameter", new AnyPointParameter(currentCoreVersion.Current.SmartScriptFeatures.AnyPathPoint));
                 parameterFactory.Register("LinkParameter", new Parameter());
                 parameterFactory.Register("TimedActionListParameter", containerProvider.Resolve<TimedActionListParameter>());
                 parameterFactory.Register("GossipMenuOptionParameter", new GossipMenuOptionParameter(databaseProvider, tableEditorPickerService, itemFromListProvider));

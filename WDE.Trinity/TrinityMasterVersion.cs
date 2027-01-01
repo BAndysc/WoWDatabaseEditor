@@ -31,6 +31,7 @@ namespace WDE.Trinity
 
         public bool SkipsInvalidBooleans => true;
         public long AnyPathPoint => uint.MaxValue;
+        public PathPointsTable PathPoints => new("waypoint_path_node", "NodeId");
         public ISet<SmartScriptType> SupportedTypes { get; } = new HashSet<SmartScriptType>
         {
             SmartScriptType.Creature,
