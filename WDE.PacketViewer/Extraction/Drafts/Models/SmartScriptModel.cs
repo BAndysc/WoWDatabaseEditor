@@ -91,6 +91,7 @@ public enum SmartActionType
     RandomPhase = 30,
     RandomPhaseOfRange = 31,
     CallKilledMonster = 33,
+    Follow = 29,
     UpdateTemplate = 36,
     Die = 37,
     Despawn = 41,

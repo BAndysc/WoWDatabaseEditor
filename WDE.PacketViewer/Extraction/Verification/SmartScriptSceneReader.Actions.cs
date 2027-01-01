@@ -110,6 +110,8 @@ public partial class SmartScriptSceneReader
                     return UnitFlags((uint)GameDefines.UnitFlags.Uninteractible, id != 0);
                 case SmartActionType.SetFaction:
                     return step with { Kind = SceneStepKind.Faction, Ids = [id] };
+                case SmartActionType.Follow:
+                    return step with { Kind = SceneStepKind.Follow };
                 case SmartActionType.UpdateTemplate:
                     return step with { Kind = SceneStepKind.UpdateTemplate, Ids = [id] };
                 case SmartActionType.CallKilledMonster:

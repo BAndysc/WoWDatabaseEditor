@@ -30,9 +30,46 @@ public static class SceneFollowers
             if ((e.Packet < fromPacket || e.Packet > toPacket) && e is { Type: SniffEventType.Move or SniffEventType.Teleported, Entry: { } entry } && companions.TryGetValue(entry, out var moves))
                 companions[entry] = moves + 1;
         var behind = player == null ? [] : MovesBehind(steps.Where(s => s.Kind == SceneStepKind.Move && companions.ContainsKey(s.Entry)).Select(s => events.First(e => e.Packet == s.Packet && e.Guid == s.Actor)), player);
-        return LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn or SceneStepKind.Teleport, TargetsPlayer: false }
+        var left = AddFollowers(steps, behind);
+        left.AddRange(LeftOutSteps.Remove(steps, s => s is { Kind: SceneStepKind.Move or SceneStepKind.Turn or SceneStepKind.Teleport, TargetsPlayer: false }
             && (companions.GetValueOrDefault(s.Entry) >= MinOtherMoves || s.Kind == SceneStepKind.Move && behind.Contains(s.Packet)),
-            "it follows the player: a companion does that on its own, any other creature needs a script which lets it follow");
+            "it follows the player: a companion does that on its own, any other creature needs a script which lets it follow"));
+        return left;
+    }
+
+    /// <summary>Once can be by chance.</summary>
+    private const int SurelyFollows = 2;
+    /// <summary>So many gestures of a silent companion come from a timer.</summary>
+    private const int ManyGestures = 5;
+    private const int LongStayMs = 30_000;
+
+    /// <summary>Who goes behind the player again and again gets an order for that, instead of all the places where the player stopped.</summary>
+    /// <param name="steps">of the scene</param>
+    /// <param name="behind">the packets of the moves behind the player</param>
+    private static List<LeftOutSteps> AddFollowers(List<SceneStep> steps, HashSet<int> behind)
+    {
+        var left = new List<LeftOutSteps>();
+        foreach (var actor in steps.Where(s => s.Kind == SceneStepKind.Move && behind.Contains(s.Packet)).GroupBy(s => s.Actor).Where(g => g.Count() >= SurelyFollows).Select(g => g.Key).ToList())
+        {
+            var last = steps.FindLastIndex(s => s.Actor == actor && s.Kind == SceneStepKind.Move && behind.Contains(s.Packet));
+            // (only who has something to do there goes somewhere on its own afterwards)
+            var until = steps.FindIndex(last, s => s.Actor == actor && s.Kind is SceneStepKind.Talk or SceneStepKind.Cast or SceneStepKind.Attack) < 0 ? int.MaxValue : steps[last].Packet;
+            var first = steps.Find(s => s.Actor == actor)!;
+            steps.Insert(steps.IndexOf(first), new SceneStep
+            {
+                Kind = SceneStepKind.Follow, Entry = first.Entry, Actor = actor, Number = first.Number, SpawnGuid = first.SpawnGuid, AppearedAt = first.AppearedAt, Time = first.Time, Packet = first.Packet, TargetsPlayer = true
+            });
+            left.AddRange(LeftOutSteps.Remove(steps, s => s.Actor == actor && s.Packet <= until && s.Kind is SceneStepKind.Move or SceneStepKind.Turn,
+                "it follows the player and stays near: one order to follow does that"));
+            if (!steps.Exists(s => s.Actor == actor && s.Kind == SceneStepKind.Talk) && steps.Count(s => s.Actor == actor && s.Kind == SceneStepKind.Emote) >= ManyGestures)
+                left.AddRange(LeftOutSteps.Remove(steps, s => s.Actor == actor && s.Kind == SceneStepKind.Emote,
+                    "it makes them now and then while it follows: a repeated event with random emotes does that, sniff_creature_draft writes it", "emotes"));
+            // (a companion stays as long as the player needs it)
+            if (steps.FindAll(s => s.Actor == actor) is [.., var before, { Kind: SceneStepKind.Despawn } goes] && goes.Time - before.Time >= LongStayMs)
+                left.AddRange(LeftOutSteps.Remove(steps, s => s == goes, $"it goes {(goes.Time - before.Time).Seconds()} after it did something: that is no timer of the scene. The end of the quest, of the aura of the player or of its time does that " +
+                    "(the duration of the spell which summons it)", "despawn"));
+        }
+        return left;
     }
 
     /// <summary>Who follows is where the player was so long ago, a guide is where the player will be.</summary>

@@ -114,6 +114,35 @@ public class SceneEndTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(false, new[] { SceneStepKind.Follow, SceneStepKind.Cast }, Description = "where it stands in the end is up to the player")]
+    [TestCase(true, new[] { SceneStepKind.Follow, SceneStepKind.Cast, SceneStepKind.Move, SceneStepKind.Talk }, Description = "it goes somewhere to say something")]
+    public void WhoGoesBehindThePlayerAllTheTimeIsToldToFollow(bool speaks, SceneStepKind[] kinds)
+    {
+        List<SceneStep> steps = [Step(1, A, SceneStepKind.Cast), Step(2, A, SceneStepKind.Move), Step(3, A, SceneStepKind.Turn), .. Enumerable.Range(4, 5).Select(i => Step(i, A, SceneStepKind.Emote)), Step(10, A, SceneStepKind.Move), Step(11, A, SceneStepKind.Move)];
+        if (!speaks)
+            steps.Add(Step(1200, A, SceneStepKind.Despawn));
+        else
+        {
+            steps.RemoveAll(s => s.Kind == SceneStepKind.Emote);
+            steps.Add(Step(12, A));
+        }
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = A, SummonedByPlayer = true } };
+        var player = new PlayerTrack();
+        for (int time = 0; time <= 40_000; time += 500)
+            player.Add(time, new ScenePosition(time / 100f, 0, 0));
+        SniffEvent[] moves = [Behind(2, 10_000), Behind(10, 20_000), Event(11, SniffEventType.Move)];
+        moves[^1].TimeMs = 60_000;
+        SceneFollowers.RemoveMoves(steps, moves, objects, 1, 12, player);
+        Assert.That(steps.Select(s => s.Kind), Is.EqualTo(kinds));
+
+        static SniffEvent Behind(int packet, int time)
+        {
+            var move = Event(packet, SniffEventType.Move);
+            (move.TimeMs, move.DurationMs, move.From, move.Position, move.Waits) = (time, 8000, [time / 100f - 10, 0, 0], [time / 100f + 70, 0, 0], [343]);
+            return move;
+        }
+    }
+
     [TestCase(1, true)]
     [TestCase(2, false)]
     public void OneOffLinesOfACompanionHaveNoTimer(int times, bool isOnce)

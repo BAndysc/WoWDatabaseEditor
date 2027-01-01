@@ -27,7 +27,7 @@ public static class SceneArrivals
         foreach (var actor in actors.Skip(1))
             if (objects[actor] is { IsSummon: true } info && !ofScript.Contains(actor) && actors.Count(a => objects[a].Entry == info.Entry) == 1
                 && steps.FirstOrDefault(s => s.Actor == actor) is { AppearedAt: { } appeared, Hit: null } first && first.Time - appeared is >= -EarlyMs and <= SoonMs and var delay
-                && DoAll(info.Entry, first, delay + ToleranceMs, events))
+                && (first.Kind == SceneStepKind.Follow || DoAll(info.Entry, first, delay + ToleranceMs, events)))
                 first.StartsWithSummon = true;
     }
 

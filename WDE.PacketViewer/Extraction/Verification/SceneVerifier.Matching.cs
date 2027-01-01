@@ -37,7 +37,7 @@ public sealed partial class SceneVerifier
             SceneStepKind.Talk => script.Texts.Any(t => SceneText.IsSameLine(t, step.Text) || step.OtherTexts.Any(other => SceneText.IsSameLine(t, other))),
             SceneStepKind.Move or SceneStepKind.Jump or SceneStepKind.Teleport => DistanceOf(script, step) <= SameMoveYards,
             _ when IsOfFlags(script.Kind) => script.Ids.Any(id => (id & step.Id) != 0),
-            SceneStepKind.Turn or SceneStepKind.Despawn => true,
+            SceneStepKind.Turn or SceneStepKind.Despawn or SceneStepKind.Follow => true,
             SceneStepKind.Equip => script.Equipment == null || script.Equipment == step.Equipment,
             SceneStepKind.Attack => script.TargetEntry == step.TargetEntry,
             _ => script.Ids.Contains(step.Id)

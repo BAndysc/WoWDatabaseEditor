@@ -371,6 +371,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
             case SceneStepKind.Faction:
                 Add(SmartActionType.SetFaction, [step.Id]);
                 break;
+            case SceneStepKind.Follow:
+                Add(SmartActionType.Follow, new SmartTarget(SmartTargetType.OwnerOrSummoner), default);
+                break;
             case SceneStepKind.UpdateTemplate:
                 Add(SmartActionType.UpdateTemplate, [step.Id]);
                 break;
