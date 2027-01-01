@@ -23,6 +23,11 @@ public sealed class QuestNpcDto
     public string? Name { get; init; }
 }
 
+/// <param name="Quest">the other one</param>
+/// <param name="Title">of it</param>
+/// <param name="Objective">the creature, or the object with a minus where the core has both in one column</param>
+public readonly record struct SharedObjective(uint Quest, string? Title, long Objective);
+
 public sealed class QuestInfoOutput
 {
     public required uint Quest { get; init; }
@@ -33,6 +38,8 @@ public sealed class QuestInfoOutput
     public required List<QuestNpcDto> EndedBy { get; init; }
     [Description("The same quest for other classes or races, from the same giver: a script for this one has to work with all of them")]
     public IReadOnlyList<uint>? CopiesForOthers { get; init; }
+    [Description("Other quests with the same creature or object as an objective, e.g. the one of the other faction: what you change for this quest must not break them")]
+    public IReadOnlyList<SharedObjective>? SharedObjectives { get; init; }
     [Description("quest_details / quest_request_items / quest_offer_reward rows (non-default columns)")]
     public Dictionary<string, Dictionary<string, object?>>? Texts { get; init; }
     [Description("SmartScripts referencing the quest (events on accept/reward, quest actions)")]
@@ -58,6 +65,10 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
 
     public override string Name => "quest_info";
     public override string Description => "Everything about a quest in one call: quest_template (non-default columns), objectives, which creatures/gameobjects start and end it, its details/request/offer texts, and the SmartScripts and conditions that reference it. For all other references (EventAI, dbscripts, spawns...) use find_anywhere.";
+
+    /// <summary>The names of the columns in the different cores, without the number.</summary>
+    private static readonly string[] RequiredCreatures = ["RequiredNpcOrGo", "ReqCreatureOrGOId"];
+    private static readonly char[] Slots = ['1', '2', '3', '4'];
 
     private static bool IsZero(object? value)
     {
@@ -158,10 +169,10 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
         if (tables.Contains("smart_scripts"))
         {
             // events: 19 accepted quest, 20 rewarded quest, 47/48 quest accepted/objective completed...; actions:
-            // 6 fail quest, 7 offer quest, 15 area explored or event happens, 26 group event happens
+            // 6 fail quest, 7 offer quest, 15 area explored or event happens, 26 group event happens, 152 complete quest
             var result = await executor.ExecuteSelectSql(
                 $"SELECT `entryorguid`, `source_type`, `id`, `comment` FROM `smart_scripts` WHERE " +
-                $"(`event_type` IN (19, 20, 47, 48, 49, 50) AND `event_param1` = {q}) OR (`action_type` IN (6, 7, 15, 26) AND `action_param1` = {q}) LIMIT 100");
+                $"(`event_type` IN (19, 20, 47, 48, 49, 50) AND `event_param1` = {q}) OR (`action_type` IN (6, 7, 15, 26, 152) AND `action_param1` = {q}) LIMIT 100");
             smart = result.Select(row => $"{result.Value(row, 0)}/{result.Value(row, 1)} #{result.Value(row, 2)}: {result.Value(row, 3)}").ToList();
         }
 
@@ -177,6 +188,31 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
                 (Convert.ToInt64(result.Value(row, 5)) != 0 ? " (negated)" : "") + $" - {result.Value(row, 6)}").ToList();
         }
 
+        async Task<IReadOnlyList<SharedObjective>> ReadSharedObjectives()
+        {
+            const int maxShared = 20;
+            const int creature = 0, gameObject = 2;
+            var titles = await KeyColumn("quest_template", "LogTitle", "Title");
+            List<string> queries = [];
+            if (tables.Contains("quest_objectives"))
+                queries.Add($"SELECT other.`QuestID`, t.`{titles}`, other.`ObjectID` FROM `quest_objectives` own JOIN `quest_objectives` other ON other.`Type` = own.`Type` AND other.`ObjectID` = own.`ObjectID` " +
+                            $"JOIN `quest_template` t ON t.`{templateKey}` = other.`QuestID` WHERE own.`QuestID` = {q} AND other.`QuestID` <> {q} AND own.`Type` IN ({creature}, {gameObject}) AND own.`ObjectID` <> 0");
+            else
+                foreach (var (column, value) in template.Where(c => RequiredCreatures.Contains(c.Key.TrimEnd(Slots), StringComparer.OrdinalIgnoreCase) && c.Value is IConvertible and not string))
+                {
+                    var prefix = column.TrimEnd(Slots);
+                    queries.Add($"SELECT `{templateKey}`, `{titles}`, {value} FROM `quest_template` WHERE {value} IN ({string.Join(", ", Slots.Select(i => $"`{prefix}{i}`"))}) AND `{templateKey}` <> {q}");
+                }
+            var shared = new HashSet<SharedObjective>();
+            foreach (var query in queries)
+            {
+                var result = await executor.ExecuteSelectSql($"{query} LIMIT {maxShared}");
+                foreach (var row in result)
+                    shared.Add(new SharedObjective(Convert.ToUInt32(result.Value(row, 0)), result.Value(row, 1) as string, Convert.ToInt64(result.Value(row, 2))));
+            }
+            return [.. shared];
+        }
+
         return new QuestInfoOutput
         {
             Quest = q,
@@ -185,6 +221,7 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
             StartedBy = startedBy,
             EndedBy = endedBy,
             CopiesForOthers = await databaseProvider.CopiesOf(q) is { Count: > 0 } copies ? copies : null,
+            SharedObjectives = await ReadSharedObjectives() is { Count: > 0 } shared ? shared : null,
             Texts = texts.Count > 0 ? texts : null,
             SmartScripts = smart is { Count: > 0 } ? smart : null,
             Conditions = conditions is { Count: > 0 } ? conditions : null,
