@@ -11,6 +11,7 @@ using WDE.EventAiEditor.Data;
 using WDE.EventAiEditor.Editor;
 using WDE.EventAiEditor.Editor.ViewModels;
 using WDE.EventAiEditor.Models;
+using WDE.SqlInterpreter.Changes;
 
 namespace WDE.MangosEventAiEditor.Mcp
 {
@@ -165,7 +166,7 @@ namespace WDE.MangosEventAiEditor.Mcp
             }
         }
 
-        private const int MaxActions = 3;
+        internal const int MaxActions = 3;
 
         /// <summary>Builds detached model events from the JSON representation, validating ids and parameters.</summary>
         internal static List<EventAiEvent> BuildEvents(EventAiScriptJson json, IEventAiFactory factory)
@@ -270,13 +271,15 @@ namespace WDE.MangosEventAiEditor.Mcp
         // The inspections are synchronous and never looked the texts and relays up: ACTION_T_TEXT of a text id that
         // doesn't exist passed validation and said nothing in game.
         internal static async Task<List<EventAiProblemJson>> MissingReferences(EventAiScript script,
-            WDE.Common.Parameters.IParameterFactory parameterFactory, WDE.Common.Database.IMangosDatabaseProvider database)
+            WDE.Common.Parameters.IParameterFactory parameterFactory, WDE.Common.Database.IMangosDatabaseProvider database, SqlChanges? added = null)
         {
             var problems = new List<EventAiProblemJson>();
             foreach (var action in script.Events.SelectMany(e => e.Actions).Where(a => a.Id == ActionStartRelay))
             {
                 // a negative id is a random template
                 var relay = action.GetParameter(0).Value;
+                if (added != null && (relay >= 0 ? added.RowsOf("dbscripts_on_relay") : added.RowsOf("dbscript_random_templates")).Any(row => row.Number("id") == Math.Abs(relay)))
+                    continue;
                 if (relay >= 0
                         ? relay <= uint.MaxValue && (await database.GetDbScript("dbscripts_on_relay", (uint)relay)).Count > 0
                         : await database.GetScriptRandomTemplates((uint)-relay, WDE.Common.Database.IMangosDatabaseProvider.RandomTemplateType.RelayScript) is not { Count: 0 })
@@ -300,7 +303,7 @@ namespace WDE.MangosEventAiEditor.Mcp
                     for (int i = 0; i < action.ParametersCount; ++i)
                     {
                         var holder = action.GetParameter(i);
-                        if (!ReferenceEquals(holder.Parameter, textParameter) || holder.Value == 0 || !holder.IsUsed)
+                        if (!ReferenceEquals(holder.Parameter, textParameter) || holder.Value == 0 || !holder.IsUsed || added?.RowsOf("broadcast_text").Any(row => row.Number("Id") == holder.Value) == true)
                             continue;
                         if (holder.Value < 0 || holder.Value > uint.MaxValue || await database.GetBroadcastTextByIdAsync((uint)holder.Value) == null)
                             problems.Add(new EventAiProblemJson

@@ -16,6 +16,7 @@ using WDE.DbScriptsEditor.Editor.ViewModels;
 using WDE.DbScriptsEditor.Exporter;
 using WDE.DbScriptsEditor.Models;
 using WDE.Module.Attributes;
+using WDE.SqlInterpreter.Changes;
 
 namespace WDE.DbScriptsEditor.Mcp;
 
@@ -319,7 +320,7 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
         return (script, false);
     }
 
-    protected static List<DbScriptRowJson> RowsToJson(EditableDbScript script)
+    internal static List<DbScriptRowJson> RowsToJson(EditableDbScript script)
     {
         var rows = new List<DbScriptRowJson>();
         foreach (var row in script.Rows)
@@ -609,7 +610,7 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
         return null;
     }
 
-    protected static List<DbScriptProblem> InspectScript(EditableDbScript script)
+    internal static List<DbScriptProblem> InspectScript(EditableDbScript script)
     {
         var steps = script.Steps;
         var perStep = DbScriptInspections.Inspect(steps, script.TypeInfo);
@@ -632,7 +633,7 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
 
     // The inspections are synchronous and never looked texts up: a Talk of a text id that doesn't exist passed
     // validation and said nothing in game.
-    protected static async Task<List<DbScriptProblem>> MissingReferences(EditableDbScript script, WDE.Common.Database.IDatabaseProvider database, IDbScriptDatabaseProvider relays, long? startedRelay)
+    internal static async Task<List<DbScriptProblem>> MissingReferences(EditableDbScript script, WDE.Common.Database.IDatabaseProvider database, IDbScriptDatabaseProvider relays, long? startedRelay, SqlChanges? added = null)
     {
         var problems = new List<DbScriptProblem>();
         var steps = script.Steps;
@@ -646,7 +647,7 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
                 if (parameter.Type is not ("DbScriptTextParameter" or DbScriptEditableParameter.RelayType))
                     continue;
                 var value = steps[i].GetLongColumn(parameter.Destination).Value;
-                if (value == 0)
+                if (value == 0 || added?.RowsOf(parameter.Type == DbScriptEditableParameter.RelayType ? DbScriptTypes.TableName(DbScriptType.Relay) : "broadcast_text").Any(row => row.Number("id") == value) == true)
                     continue;
                 if (parameter.Type == DbScriptEditableParameter.RelayType)
                 {
