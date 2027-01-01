@@ -82,6 +82,20 @@ public class DbScriptSceneReaderTests
         Assert.That((step.Kind, step.Entry, step.Ids.Single()), Is.EqualTo((SceneStepKind.SummonObject, Entry, 190643u)));
     }
 
+    [Test]
+    public async Task AnEventWithoutARelayIsASceneToo()
+    {
+        var tools = new Scripts
+        {
+            Events = """{"id": 8, "params": [48845, -1, 0, 0], "actions": [{"id": 5, "params": [113, 0, 0]}, {"id": 22, "params": [2, 0, 0]}]}, {"id": 8, "params": [5, -1, 0, 0], "actions": [{"id": 22, "params": [2, 0, 0]}]}"""
+        };
+        var reader = new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), tools, []);
+        var scene = (await reader.Read(new SceneScripts(null, null, ScriptDrafts.None), new SceneContent(Entry, [Entry], []))).Single();
+        Assert.That(scene.Trigger, Has.Property(nameof(ScriptedTrigger.Id)).EqualTo(48845u));
+        Assert.That(scene.Steps.Single(), Has.Property(nameof(ScriptedStep.Kind)).EqualTo(SceneStepKind.Emote));
+        Assert.That(scene.Notes.Single(), Does.Contain("changes the phase"));
+    }
+
     [TestCase("OriginalTarget", LostReason.None)]
     [TestCase("OriginalSource", LostReason.NoPlayer)]
     public async Task ACreditNeedsAPlayer(string target, LostReason lost)

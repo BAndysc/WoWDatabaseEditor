@@ -87,6 +87,9 @@ public sealed record SceneVerification
     public string? Leader { get; init; }
     [JsonIgnore]
     public ScriptedTrigger? StartedBy { get; init; }
+    /// <summary>The script which starts this one, null = not known</summary>
+    [JsonIgnore]
+    public string? StartedByScript { get; init; }
     /// <summary>How exact <see cref="StartsAt"/> is.</summary>
     [JsonIgnore]
     public int StartSlackMs { get; init; }

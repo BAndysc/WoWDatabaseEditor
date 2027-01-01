@@ -100,7 +100,7 @@ public sealed partial class SceneVerifier
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification
         {
-            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start,
+            Script = script.Name, Origin = script.Origin, StartedBy = script.Trigger, StartEvent = script.Start, StartedByScript = script.StartedByScript,
             Summoned = [.. verifier.summons.Select(s => s.Key)], NeverStarts = script.NeverStarts, Compared = compared, Confirmed = confirmed, StartsAt = start,
             StartSlackMs = SlackOf(script.Steps), SaysLine = verifier.SaysLine(), Steps = checks, Missing = missing,
             Notes = [.. script.Notes, .. verifier.LinesOfOtherTypes(), .. verifier.WideWaits(script.Travels)]

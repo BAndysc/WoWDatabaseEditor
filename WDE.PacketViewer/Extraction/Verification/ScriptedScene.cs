@@ -145,6 +145,8 @@ public sealed class ScriptedScene
     public ScriptedTrigger? Trigger { get; set; }
     /// <summary>The event which starts it, when that is no <see cref="Trigger"/>. null = nothing which can be compared.</summary>
     public ScriptedStart? Start { get; set; }
+    /// <summary>The script which starts it, when a sniff doesn't show its event, e.g. a timer. null = not known</summary>
+    public string? StartedByScript { get; set; }
     /// <summary>Why nothing ever starts it, null = something can.</summary>
     public string? NeverStarts { get; set; }
     /// <summary>Its start has a chance or a condition: without the scene it can be right, too.</summary>

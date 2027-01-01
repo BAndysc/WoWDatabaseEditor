@@ -60,6 +60,8 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         foreach (var root in (await FindRoots(reading)).Where(r => r.Script == null || !startedAtSpawn.Contains(r.Script)).Take(MaxScripts))
             if (await ReadRoot(root, reading, lost) is { } scene)
                 scenes.Add(scene);
+        if (scripts.DbScript == null && (reading.Drafts.Count == 0 || reading.Ai.Origin == ScriptOrigin.Draft))
+            scenes.AddRange(await ReadHits(reading, [.. scenes.Select(s => s.Trigger).OfType<ScriptedTrigger>()]));
         lost.TellIn(scenes);
         return scenes;
     }
@@ -134,6 +136,28 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         return scene;
     }
 
+    /// <summary>What the events of the main actor do themselves when a spell hits it, without a relay.</summary>
+    /// <param name="reading">of this call</param>
+    /// <param name="read">what starts the scenes which are read already: the events for it are in them</param>
+    private async Task<IReadOnlyList<ScriptedScene>> ReadHits(Reading reading, IReadOnlyList<ScriptedTrigger> read)
+    {
+        var scenes = new List<ScriptedScene>();
+        var seen = read.Where(t => t.Kind == SceneTriggerKind.UseItem).Select(t => t.Id).ToHashSet();
+        foreach (var (i, e) in reading.Ai.Events.Index())
+        {
+            if (reading.Dead.ContainsKey(i) || ScriptedTrigger.Of(e) is not { Kind: SceneTriggerKind.UseItem } trigger || !seen.Add(trigger.Id))
+                continue;
+            var scene = new ScriptedScene { Name = ScriptedScene.NameOfEvent(reading.MainEntry, i), Origin = reading.Ai.Origin, Trigger = trigger };
+            await reading.Expand(this, scene).AddSameMoment(trigger, reading.Ai.Events, reading.Dead);
+            if (scene.Steps.Count == 0)
+                continue;
+            if (e.Actions?.Any(a => a.Id is EventAiActionType.SetPhase or EventAiActionType.ChangePhase) == true)
+                scene.Notes.Add($"{scene.Name} changes the phase: what the timers of the new phase do comes after it and is not compared, read them before you call a step missing");
+            scenes.Add(scene);
+        }
+        return scenes;
+    }
+
     /// <returns>null = nothing of it can be compared</returns>
     private async Task<ScriptedScene?> ReadRoot(Root root, Reading reading, LostDrafts lost)
     {
@@ -146,6 +170,9 @@ public partial class DbScriptSceneReader : ISniffSceneReader
         var expansion = reading.Expand(this, scene);
         if (root.Script is { Type: DbScriptTable.Relay, Id: var startedRelay })
             await expansion.FindStart(startedRelay, reading.Ai.Events, reading.Dead, reading.Drafts.Count > 1 || reading.Drafts.Count > 0 && reading.Ai.Origin == ScriptOrigin.Draft);
+        else if (root.Script is { Type: DbScriptTable.Spell, Id: var hit })
+            scene.StartedByScript = reading.Ai.Events.Index().Where(e => !reading.Dead.ContainsKey(e.Index) && (e.Item.Actions ?? []).Any(a => a.Id == EventAiActionType.Cast && a.Params[0] == hit))
+                .Select(e => $"{ScriptedScene.NameOfEvent(reading.MainEntry, e.Index)} casts {hit} and").FirstOrDefault();
         else if (root.Script is { } used && UserOf(used.Type) is { } user && await FindUsers(user, used.Id, reading.Scripts.Drafts) is var users)
             (scene.Trigger, scene.NeverStarts) = users.Count > 0 ? (user.TriggerOf(users[0]), null) : (scene.Trigger, $"No row of {user.Table} has the {user.Column} {used.Id}");
         var otherGiver = root.Script is { Type: DbScriptTable.QuestStart or DbScriptTable.QuestEnd } && scene.Trigger is { Id: > 0 and var quest }

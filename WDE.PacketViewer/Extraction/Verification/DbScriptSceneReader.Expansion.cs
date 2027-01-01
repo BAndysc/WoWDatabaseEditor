@@ -201,7 +201,7 @@ public partial class DbScriptSceneReader
         }
 
         /// <summary>When a spell hits the creature, or its health gets low, all of its events for it run: what they do comes together with the relay.</summary>
-        private async Task AddSameMoment(ScriptedTrigger trigger, IReadOnlyList<EventAiEvent> events, IReadOnlyDictionary<int, DeadEventReason> dead)
+        public async Task AddSameMoment(ScriptedTrigger trigger, IReadOnlyList<EventAiEvent> events, IReadOnlyDictionary<int, DeadEventReason> dead)
         {
             if (trigger.Kind is not (SceneTriggerKind.UseItem or SceneTriggerKind.LowHealth))
                 return;
