@@ -276,7 +276,7 @@
         "id": 7,
         "name": "SMART_TARGET_ACTION_INVOKER",
         "name_readable": "Action invoker",
-        "help": "Unit who caused the event to occur",
+        "help": "Unit who caused the event to occur. When nobody did, e.g. a timer, it is the last one who caused any event of this script. Nobody after an evade",
         "description": "{invoker}",
         "types": "Unit,Self",
         "is_invoker": true

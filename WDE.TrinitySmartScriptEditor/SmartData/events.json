@@ -3,6 +3,7 @@
         "id": 0,
         "name": "SMART_EVENT_UPDATE_IC",
         "name_readable": "Every X seconds (in combat)",
+        "help": "Only in combat. The timer stands still out of combat, and starts again after an evade and with each spawn",
         "parameters": [
             {
                 "name": "Initial Minimum",
@@ -77,6 +78,7 @@
         "id": 1,
         "name": "SMART_EVENT_UPDATE_OOC",
         "name_readable": "Every X seconds (out of combat)",
+        "help": "Only out of combat. The timer stands still in combat, and starts again after an evade and with each spawn",
         "parameters": [
             {
                 "name": "Initial Minimum",
@@ -327,6 +329,7 @@
         "id": 7,
         "name": "SMART_EVENT_EVADE",
         "name_readable": "On evade",
+        "help": "It leaves the fight, before it walks home. Reset comes when it is there",
         "description": "On evade",
         "usable_with_script_types": "Creature"
     },
@@ -601,6 +604,7 @@
         "id": 11,
         "name": "SMART_EVENT_RESPAWN",
         "name_readable": "On respawn",
+        "help": "With each spawn, also the first one and the one of a summon. Not after an evade, that is Reset",
         "parameters": [
             {
                 "name": "Respawn type",
@@ -1024,6 +1028,7 @@
         "id": 19,
         "name": "SMART_EVENT_ACCEPTED_QUEST",
         "name_readable": "On quest accept",
+        "help": "In the script of the creature or object which gives the quest. The action invoker is the player",
         "parameters": [
             {
                 "name": "Quest",
@@ -1052,6 +1057,7 @@
         "id": 20,
         "name": "SMART_EVENT_REWARD_QUEST",
         "name_readable": "On quest reward",
+        "help": "In the script of the creature or object which takes the quest. The action invoker is the player",
         "parameters": [
             {
                 "name": "Quest",
@@ -1080,6 +1086,7 @@
         "id": 21,
         "name": "SMART_EVENT_REACHED_HOME",
         "name_readable": "On home reached",
+        "help": "It is back home after an evade. Not with a spawn",
         "description": "On home reached",
         "usable_with_script_types": "Creature"
     },
@@ -1185,6 +1192,7 @@
         "id": 25,
         "name": "SMART_EVENT_RESET",
         "name_readable": "On reset",
+        "help": "With each spawn, and each time it is back home after an evade",
         "description": "On reset",
         "usable_with_script_types": "Creature"
     },
@@ -1742,6 +1750,7 @@
         "id": 38,
         "name": "SMART_EVENT_DATA_SET",
         "name_readable": "On data set",
+        "help": "Another script sent data to this one. The action invoker is the sender",
         "parameters": [
             {
                 "name": "Id",
@@ -2080,6 +2089,7 @@
         "id": 54,
         "name": "SMART_EVENT_JUST_SUMMONED",
         "name_readable": "On self summon",
+        "help": "This creature was summoned. The action invoker is the summoner",
         "description": "On just summoned",
         "invoker": {
             "name": "Summoner",
@@ -2181,6 +2191,7 @@
         "id": 60,
         "name": "SMART_EVENT_UPDATE",
         "name_readable": "Every X seconds",
+        "help": "In and out of combat. The timer starts again after an evade and with each spawn",
         "parameters": [
             {
                 "name": "Initial Minimum",

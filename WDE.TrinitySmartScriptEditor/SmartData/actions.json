@@ -23,7 +23,7 @@
             },
             {
                 "name": "UseTalkTarget",
-                "description": "Talker will target {target}",
+                "description": "For a creature as target: yes = this creature talks to it, no = the target says the line. To a player it always talks itself",
                 "type": "BoolParameter"
             }
         ],
@@ -735,6 +735,7 @@
         "id": 22,
         "name": "SMART_ACTION_SET_EVENT_PHASE",
         "name_readable": "Set event phase",
+        "help": "TrinityCore keeps the phase after an evade: set it back with Reset when needed. AzerothCore sets it back to 0",
         "parameters": [
             {
                 "name": "Phase",
@@ -1261,6 +1262,7 @@
         "id": 41,
         "name": "SMART_ACTION_FORCE_DESPAWN",
         "name_readable": "Force despawn",
+        "help": "The linked actions after it still run. Without a respawn timer a spawn comes back after its own respawn time",
         "parameters": [
             {
                 "name": "Delay",
@@ -1286,6 +1288,7 @@
         "id": 41,
         "name": "SMART_ACTION_FORCE_DESPAWN_AC",
         "name_readable": "Force despawn",
+        "help": "The linked actions after it still run. Without a respawn timer a spawn comes back after its own respawn time",
         "parameters": [
             {
                 "name": "Delay",
@@ -1619,6 +1622,7 @@
             },
             {
                 "name": "Path ID",
+                "description": "TrinityCore master: tables waypoint_path and waypoint_path_node. Cataclysm: table waypoints, not waypoint_data",
                 "type": "Parameter",
                 "required": true
             },
@@ -1673,6 +1677,7 @@
             },
             {
                 "name": "Path ID",
+                "description": "Table waypoints, not waypoint_data",
                 "type": "Parameter",
                 "required": true
             },
@@ -1720,6 +1725,7 @@
             },
             {
                 "name": "Path ID",
+                "description": "Table waypoint_data",
                 "type": "Parameter",
                 "required": true
             },
@@ -2065,6 +2071,7 @@
         "id": 64,
         "name": "SMART_ACTION_STORE_TARGET_LIST",
         "name_readable": "Store target list",
+        "help": "For later actions and events of the same script, e.g. the player of a quest: the action invoker can be somebody else by then",
         "parameters": [
             {
                 "name": "Variable ID",
@@ -2384,6 +2391,7 @@
             },
             {
                 "name": "Slot mask",
+                "description": "1 = main hand, 2 = off hand, 4 = ranged, 0 = all",
                 "type": "FlagParameter",
                 "values": {
                     "1": "slot 1",
@@ -2709,6 +2717,7 @@
         "id": 80,
         "name": "SMART_ACTION_CALL_TIMED_ACTIONLIST",
         "name_readable": "Call timed action list",
+        "help": "Each row of the list waits for its own time after the row before. A creature runs only one list at a time, and a list can not start another list for the same creature",
         "parameters": [
             {
                 "name": "ID",
@@ -2716,6 +2725,7 @@
             },
             {
                 "name": "Update type",
+                "description": "When the timers of the list run. A list which waits out of combat stands still in a fight, and goes on afterwards",
                 "type": "SwitchParameter",
                 "values": {
                     "0": "update out of combat",
@@ -2725,6 +2735,7 @@
             },
             {
                 "name": "Allow override",
+                "description": "If not, the call is ignored as long as another list of this creature runs",
                 "type": "BoolParameter"
             }
         ],
@@ -2736,6 +2747,7 @@
         "id": 81,
         "name": "SMART_ACTION_SET_NPC_FLAG",
         "name_readable": "Set NPC flags",
+        "help": "An evade does not undo it, only the next respawn: change it back on every way the script can end, e.g. when a fight is lost",
         "parameters": [
             {
                 "name": "Flags",
@@ -2750,6 +2762,7 @@
         "id": 82,
         "name": "SMART_ACTION_ADD_NPC_FLAG",
         "name_readable": "Add NPC flag",
+        "help": "An evade does not undo it, only the next respawn: change it back on every way the script can end, e.g. when a fight is lost",
         "parameters": [
             {
                 "name": "Flags",
@@ -2764,6 +2777,7 @@
         "id": 83,
         "name": "SMART_ACTION_REMOVE_NPC_FLAG",
         "name_readable": "Remove NPC flag",
+        "help": "An evade does not undo it, only the next respawn: change it back on every way the script can end, e.g. when a fight is lost",
         "parameters": [
             {
                 "name": "Flags",
@@ -3943,10 +3957,12 @@
         "parameters": [
             {
                 "name": "EquipmentId",
+                "description": "ID from table creature_equip_template, 0 = none",
                 "type": "Parameter"
             },
             {
                 "name": "Force",
+                "description": "Only for equipment 0: takes all items away",
                 "type": "BoolParameter"
             }
         ],
