@@ -96,8 +96,22 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, M
     /// <summary>The relay of an event has who made it happen as its source, and the creature as its target.</summary>
     private void FinishScript()
     {
+        JoinWaits(rows);
         scripts.Add(DbScript(current.Type, current.Id, isReversed ? [.. rows.Select(row => row.Reversed())] : rows));
         isReversed = false;
+    }
+
+    /// <summary>A step between them was left out, or one after the last.</summary>
+    private static void JoinWaits(List<DbScriptRow> rows)
+    {
+        for (int i = rows.Count - 1; i > 0; --i)
+            if (rows[i] is { Kind: DbScriptRowKind.Wait } wait && rows[i - 1] is { Kind: DbScriptRowKind.Wait } before)
+            {
+                rows[i - 1] = DbScriptRow.Wait((before.Milliseconds ?? 0) + (wait.Milliseconds ?? 0));
+                rows.RemoveAt(i);
+            }
+        if (rows is [.., { Kind: DbScriptRowKind.Wait }])
+            rows.RemoveAt(rows.Count - 1);
     }
 
     // ---- one step ----------------------------------------------------------------------------------
@@ -222,6 +236,9 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, M
                 break;
             case SceneStepKind.Despawn:
                 Despawn(roles);
+                break;
+            case SceneStepKind.Follow:
+                notes.Add($"{step.Entry} begins to follow the player at {step.Time} ms (packet {step.Packet}), and no script of the database can start that on this core. It follows on its own when a spell summons it as a guardian or charms it: look for that spell, otherwise it needs a script in the code of the core");
                 break;
             default:
                 notes.Add(SceneNotes.NotWritten(step));

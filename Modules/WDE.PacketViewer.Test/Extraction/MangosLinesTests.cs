@@ -55,6 +55,16 @@ public class MangosLinesTests
     }
 
     [Test]
+    public async Task AStepWhichIsLeftOutLeavesOnePause()
+    {
+        List<string> notes = [];
+        var drafts = await Writer().Scene(Entry, [Line(1), new SceneStep { Kind = SceneStepKind.Follow, Entry = Entry, Time = 2000 }, Line(1, 9000), new SceneStep { Kind = SceneStepKind.Follow, Entry = Entry, Time = 12000 }], null, null, notes);
+        var rows = drafts.Select(d => d.Arguments).OfType<DbScriptDraft>().Single().Rows;
+        Assert.That(rows.Select(r => r.Milliseconds ?? 0), Is.EqualTo(new[] { 0, 9000, 0 }));
+        Assert.That(notes.Count(n => n.Contains("begins to follow")), Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task TheSameLinesOfASceneAreOneTemplate()
     {
         var drafts = await Writer().Scene(Entry, [Line(6), Line(6, 5000), Line(4, 9000)], null, null, []);
