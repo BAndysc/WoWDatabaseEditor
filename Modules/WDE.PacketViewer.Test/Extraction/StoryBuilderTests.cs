@@ -155,6 +155,37 @@ public class StoryBuilderTests
         Assert.That(whole.Notes, Has.Exactly(isAgain ? 2 : 1).Items);
     }
 
+    /// <summary>Butcherbots 39696 for the dead of quest 25111: each corpse summons its own one.</summary>
+    [Test]
+    public void TheNextTargetOfAnItemIsAnotherPlay()
+    {
+        const uint deploy = 74175, summon = 74176, nextWolf = Wolf + 1000, nextBot = Driver + 1000;
+        Add(500, SniffEventType.CombatEnter, Wolf);
+        Add(900, SniffEventType.Death, Wolf);
+        var use = Use(2000, Wolf);
+        Add(2200, SniffEventType.SpellCast, Wolf);
+        events[^1].Spell = summon;
+        Add(2200, SniffEventType.Spawn, Driver);
+        Add(6000, SniffEventType.Chat, Driver, text: "Hooray for meat!");
+        Use(7000, nextWolf);
+        Add(7200, SniffEventType.Spawn, nextBot);
+        var leaves = Add(9000, SniffEventType.Despawn, Driver);
+        Scene(use, Add(12_000, SniffEventType.Chat, nextBot, text: "Chop!"), Driver, nextBot, nextWolf);
+        Add(12_000, SniffEventType.QuestKillCredit, quest: Quest);
+
+        var whole = Build().SelectMany(s => s.Chapters).SelectMany(c => c.Parts).First(p => p.Candidate.Id == $"story:{Quest}:Action:{use}").Candidate;
+        Assert.That(whole.SniffGuids, Is.EquivalentTo(new[] { Guid(Wolf), Guid(Driver) }), "the corpse answers, though it was in a fight");
+        Assert.That(whole.Scene!.ToPacket, Is.EqualTo(leaves));
+
+        int Use(long time, uint target)
+        {
+            var used = Add(time, SniffEventType.PlayerUseItem);
+            events[^1].Spell = deploy;
+            events.Add(new SniffEvent { Packet = used + 1, TimeMs = time + 150, Type = SniffEventType.SpellCast, Spell = deploy, Guid = "player", ObjectType = UniversalHighGuid.Player, Target = Guid(target) });
+            return used;
+        }
+    }
+
     [TestCase(0, false, true)]
     [TestCase(3, false, false, Description = "it trains everybody")]
     [TestCase(3, true, true, Description = "the credit tells that it is of the quest")]
