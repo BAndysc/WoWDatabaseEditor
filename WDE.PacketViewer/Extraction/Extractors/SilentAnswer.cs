@@ -16,6 +16,8 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
 {
     /// <summary>What comes after a longer pause is something else.</summary>
     private const int MaxPause = 3000;
+    /// <summary>But when it is gone then, that is the end of it.</summary>
+    private const int MaxPauseToDespawn = 8000;
     /// <summary>What it did that long before it does anyway.</summary>
     private const int HabitTime = 120000;
 
@@ -31,11 +33,13 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
         if (guid == null)
             return null;
         var habits = HabitsOf(events, guid, deed.TimeMs);
-        SniffEvent? first = null, last = null;
+        SniffEvent? first = null, last = null, credit = null;
         var spells = new List<uint>();
         for (int i = start; i < events.Count && events[i].TimeMs <= (last?.TimeMs + MaxPause ?? deed.TimeMs + withinMs); ++i)
         {
             var e = events[i];
+            if (e.Type == SniffEventType.QuestKillCredit && first == null)
+                credit ??= e;
             if (e.Guid != guid)
                 continue;
             if (e.Type is SniffEventType.Chat or SniffEventType.CombatEnter)
@@ -47,7 +51,16 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
             if (IsCast(e) && !spells.Contains(e.Spell!.Value))
                 spells.Add(e.Spell.Value);
         }
-        return spells.Count == 0 ? null : new SilentAnswer(guid, first!.Packet, last!.Packet, spells);
+        return spells.Count == 0 ? null : new SilentAnswer(guid, (credit ?? first)!.Packet, (DespawnAfter(events, guid, last!) ?? last)!.Packet, spells);
+    }
+
+    /// <returns>null = it does something else before, or it stays</returns>
+    private static SniffEvent? DespawnAfter(IReadOnlyList<SniffEvent> events, string guid, SniffEvent last)
+    {
+        for (int i = events.FirstAt(last.TimeMs); i < events.Count && events[i].TimeMs <= last.TimeMs + MaxPauseToDespawn; ++i)
+            if (events[i] is var e && e.Guid == guid && e.Packet > last.Packet && (e.Type == SniffEventType.Despawn || SceneBuilder.IsStep(e)))
+                return e.Type == SniffEventType.Despawn ? e : null;
+        return null;
     }
 
     private static HashSet<ActorHabit<string>> HabitsOf(IReadOnlyList<SniffEvent> events, string guid, long before)

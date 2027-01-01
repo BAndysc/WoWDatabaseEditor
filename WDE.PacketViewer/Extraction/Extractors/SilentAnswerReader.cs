@@ -47,7 +47,7 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
     private static bool IsAnswer(DeedCause cause, uint entry) => cause.Trigger switch
     {
         { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect } deed when deed.Entry == entry => true,
-        { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.UseGameObject } => cause.Times >= FewestOfOthers,
+        { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.UseGameObject } or { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } => cause.Times >= FewestOfOthers,
         _ => false
     };
 

@@ -43,5 +43,14 @@ public class DeedCauseTests
         Assert.That(Find(hit, fight, Cast(1200)), Is.Null);
     }
 
+    /// <summary>When the quest is complete the creature does the same without a credit.</summary>
+    [Test]
+    public void ThePlayWithTheCreditIsTheExample()
+    {
+        SniffEvent Hit(long time) => new() { Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = 116, Target = "bunny", TimeMs = time };
+        SniffEvent credit = new() { Type = SniffEventType.QuestKillCredit, TimeMs = 20050 };
+        Assert.That(Find(Hit(1000), Cast(1100), Hit(20000), credit, Cast(20100), Hit(40000), Cast(40100))?.Trigger.TimeMs, Is.EqualTo(20000));
+    }
+
     private static DeedCause? Find(params SniffEvent[] events) => DeedCause.Find([events], Bunny, new HashSet<SniffEventType> { SniffEventType.SpellCast }) is [var cause, ..] ? cause : null;
 }

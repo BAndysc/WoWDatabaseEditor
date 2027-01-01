@@ -36,6 +36,8 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
     public static IReadOnlyList<DeedCause> Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry, IReadOnlyCollection<SniffEventType> types)
     {
         var causes = new List<SceneTrigger?>();
+        // (when the quest is complete there are no more: such a play lacks a step)
+        var credited = new HashSet<SceneTrigger>();
         foreach (var events in sniffs)
         {
             long? last = null;
@@ -44,7 +46,12 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
                 if (e.Entry != entry || !e.IsOfCreature || e.Guid == null || !types.Contains(e.Type) || e.InCombat == true)
                     continue;
                 if (last is not { } before || e.TimeMs - before > SameDeedMs)
-                    causes.Add(CauseOf(events, e));
+                {
+                    var cause = CauseOf(events, e);
+                    causes.Add(cause);
+                    if (cause != null && GivesCredit(events, cause.TimeMs))
+                        credited.Add(cause);
+                }
                 last = e.TimeMs;
                 if (causes.Count == MaxLooked)
                     break;
@@ -52,8 +59,16 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
         }
         if (causes.OfType<SceneTrigger>().GroupBy(c => c.Description).MaxBy(g => g.Count()) is { } usual && Amounts.IsAtLeast(usual.Count(), causes.Count, MostTimes)
             && (causes.Count > 1 || usual.First().DelayMs <= AtOnceMs))
-            return [new DeedCause(usual.Last(), usual.Count(), causes.Count)];
+            return [new DeedCause(usual.LastOrDefault(credited.Contains) ?? usual.Last(), usual.Count(), causes.Count)];
         return OfQuests(causes);
+    }
+
+    private static bool GivesCredit(IReadOnlyList<SniffEvent> events, long timeMs)
+    {
+        for (int i = events.FirstAt(timeMs); i < events.Count && events[i].TimeMs <= timeMs + SceneBuilder.SameMomentMs; ++i)
+            if (events[i].Type == SniffEventType.QuestKillCredit)
+                return true;
+        return false;
     }
 
     /// <summary>Who has several quests does something else at each.</summary>
@@ -98,7 +113,7 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
         if (trigger is not { Kind: SceneTriggerKind.UseItem, HitsMainActor: true })
             return trigger;
         // the player only attacks it
-        return StartsFight(events, trigger.TimeMs, deed) ? null : trigger with { Description = $"the player casts {trigger.Id} on it" };
+        return StartsFight(events, trigger.TimeMs, deed) ? null : trigger with { Description = $"{(trigger.IsOfVehicle ? "what the player controls" : "the player")} casts {trigger.Id} on it" };
     }
 
     private static bool StartsFight(IReadOnlyList<SniffEvent> events, long hitMs, SniffEvent deed)

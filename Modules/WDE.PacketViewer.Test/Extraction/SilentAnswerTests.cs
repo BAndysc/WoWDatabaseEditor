@@ -30,6 +30,14 @@ public class SilentAnswerTests
         Assert.That(answer.Spells, Is.EqualTo(new[] { Spell }));
     }
 
+    [TestCase(205_000, 13)]
+    [TestCase(215_000, 12, Description = "it has nothing to do with it any more")]
+    public void TheEndOfTheCreatureCanComeLater(long despawn, int last)
+    {
+        var answer = Find(Event(11, 200_050, SniffEventType.QuestKillCredit), Event(12, 200_100, SniffEventType.SpellCast, Spell), Event(13, despawn, SniffEventType.Despawn))!.Value;
+        Assert.That((answer.FromPacket, answer.ToPacket), Is.EqualTo((11, last)), "the credit belongs to it, too");
+    }
+
     [Test]
     public void ALineMakesItAScene() => Assert.That(Find(Event(11, 200_100, SniffEventType.SpellCast, Spell), Event(12, 201_000, SniffEventType.Chat)), Is.Null);
 
