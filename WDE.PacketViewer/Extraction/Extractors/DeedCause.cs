@@ -43,7 +43,7 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
             long? last = null;
             foreach (var e in events)
             {
-                if (e.Entry != entry || !e.IsOfCreature || e.Guid == null || !types.Contains(e.Type) || e.InCombat == true && e.Type != SniffEventType.EntryChanged)
+                if (e.Entry != entry || !e.IsOfCreature || e.Guid == null || !types.Contains(e.Type) || e.InCombat == true && e.Type != SniffEventType.EntryChanged || IsBackAgain(e))
                     continue;
                 if (last is not { } before || e.TimeMs - before > SameDeedMs)
                 {
@@ -62,6 +62,9 @@ internal readonly record struct DeedCause(SceneTrigger Trigger, int Times, int A
             return [new DeedCause(usual.LastOrDefault(credited.Contains) ?? usual.Last(), usual.Count(), causes.Count)];
         return OfQuests(causes);
     }
+
+    /// <summary>It was another creature for a while, and that is over.</summary>
+    internal static bool IsBackAgain(SniffEvent e) => e.Type == SniffEventType.EntryChanged && e.Id == e.Entry;
 
     private static bool GivesCredit(IReadOnlyList<SniffEvent> events, long timeMs)
     {

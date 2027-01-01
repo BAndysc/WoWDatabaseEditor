@@ -147,7 +147,7 @@ public sealed record SceneTrigger
         SceneTrigger? spawn = null, otherSpawn = null, action = null, beforeObject = null;
         SniffEvent? killed = null, hit = null;
         string? usedObject = null;
-        var isOfOtherActor = false;
+        var (isOfOtherActor, isAnswered) = (false, false);
         for (int i = events.FirstAt(start - MaxDelay); i < events.Count && events[i].TimeMs <= start; ++i)
         {
             var e = events[i];
@@ -155,6 +155,7 @@ public sealed record SceneTrigger
                 killed = e;
             if (IsSpellOfPlayer(e) && e.IsOn(mainActor))
                 hit = e;
+            isAnswered |= e.Guid == mainActor && SceneBuilder.IsStep(e);
             if (e.Type == SniffEventType.PlayerEnterAreatrigger && isFarAway?.Invoke(e) == true)
                 continue;
             if (Of(e) is not { } found)
@@ -171,6 +172,11 @@ public sealed record SceneTrigger
             {
                 if (found.Kind == SceneTriggerKind.UseGameObject)
                     (beforeObject, usedObject) = (action, e.Guid);
+                // the actor did not answer what the player did with it yet, and this is for something else
+                if (action is not null && !isAnswered && (action.HitsMainActor || action.Guid == mainActor) && e.Guid != mainActor && found.Kind is (SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick)
+                    && !(e.Guid != null && actors.Contains(e.Guid)))
+                    continue;
+                isAnswered = false;
                 // both at once: the one which starts the scene does it every time
                 if (!(found.Kind == SceneTriggerKind.UseGameObject && action is { Kind: SceneTriggerKind.AreaTrigger } area && StartsItAgain(events, area, mainActor, start)))
                     (action, isOfOtherActor) = (found, e.Guid != null && e.Guid != mainActor && actors.Contains(e.Guid));
@@ -189,8 +195,12 @@ public sealed record SceneTrigger
         if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } used)
             // (the player used the item on somebody else once more)
             action = FindLateHit(events, used, mainActor, start) ?? (hit?.Spell == used.Id ? used with { HitsMainActor = true, TimeMs = hit.TimeMs } : used);
+        // (what the player used before is somewhere else, and this one is hit)
+        if (spawn == null && hit != null && start - hit.TimeMs <= MaxAnswerMs && action is { HitsMainActor: false } earlier && earlier.TimeMs <= hit.TimeMs && earlier.Guid != mainActor && !isOfOtherActor
+            && earlier.Kind is (SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject) && FindSpell(events, mainActor, start) is { } spell)
+            return spell;
         // e.g. the player shoots again and again, but the scene comes when the enemy is dead. Or the player asked that one for a fight
-        if (spawn == null && killed != null && (action == null || !isOfOtherActor && start - action.TimeMs > MaxAnswerMs && (action.IsOf(killed)
+        if (spawn == null && killed != null && (action == null || action.Guid != mainActor && !isOfOtherActor && start - action.TimeMs > MaxAnswerMs && (action.IsOf(killed)
             || action is { Kind: SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject or SceneTriggerKind.SpellClick, HitsMainActor: false })))
             return OfDeath(killed);
         if (spawn != null && FindBefore(events, spawn.TimeMs) is { } before)
@@ -250,12 +260,14 @@ public sealed record SceneTrigger
 
     private bool IsOf(SniffEvent dead) => !IsGameObject && Entry != null && Entry == dead.Entry;
 
-    /// <summary>What comes at once after a death is of it, and not of what the player did long before.</summary>
+    /// <summary>What comes at once after a death is of it, and not of what the player did long before. The same is true for a hit on the main actor.</summary>
     /// <param name="later">the start which was found for the first line, it comes after other steps. null = none</param>
     /// <param name="atFirstStep">the one of the first step</param>
     /// <param name="mainEntry">of the scene</param>
     internal static SceneTrigger? Closer(SceneTrigger? later, SceneTrigger? atFirstStep, uint mainEntry) =>
-        later == null || atFirstStep is { Kind: SceneTriggerKind.Death } death && death.Entry != mainEntry && later.TimeMs < death.TimeMs && later is { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth), HitsMainActor: false }
+        later == null || atFirstStep is { HitsMainActor: true } && later is { HitsMainActor: false, Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth or SceneTriggerKind.Death) }
+            && later.TimeMs <= atFirstStep.TimeMs && (later.IsGameObject || later.Entry != mainEntry)
+        || atFirstStep is { Kind: SceneTriggerKind.Death } death && death.Entry != mainEntry && later.TimeMs < death.TimeMs && later is { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth), HitsMainActor: false }
             && (later.IsGameObject || later.Entry != mainEntry) ? atFirstStep : later;
 
     /// <summary>Somebody dies, and that starts it.</summary>

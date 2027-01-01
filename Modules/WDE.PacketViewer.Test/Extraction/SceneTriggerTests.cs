@@ -268,6 +268,51 @@ public class SceneTriggerTests
         Assert.That(SceneTrigger.Closer(At(5500), At(2503), 5)!.Kind, Is.EqualTo(kind));
     }
 
+    /// <summary>Enemies die around it all the time, but the player clicked on the actor itself.</summary>
+    [TestCase("construct", SceneTriggerKind.SpellClick)]
+    [TestCase("other", SceneTriggerKind.Death)]
+    public void AClickOnTheActorIsNearerThanADeath(string clicked, SceneTriggerKind kind)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 2000, Type = SniffEventType.PlayerSpellClick, Guid = clicked, Entry = 5, ObjectType = UniversalHighGuid.Creature },
+            new SniffEvent { TimeMs = 2800, Type = SniffEventType.Death, Guid = "enemy", Entry = 9, ObjectType = UniversalHighGuid.Creature }
+        ];
+        Assert.That(SceneTrigger.Find(events, "construct", new HashSet<string> { "construct" }, 3000)!.Kind, Is.EqualTo(kind));
+    }
+
+    /// <summary>The player uses an object of another quest, and a bandage on the wounded one after that: it gets up at once and speaks later.</summary>
+    [Test]
+    public void AHitOnTheActorIsNearerThanAnObject()
+    {
+        const uint bandage = 80987;
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.PlayerUseGameobject, Guid = "part", Entry = 205208, ObjectType = UniversalHighGuid.GameObject },
+            new SniffEvent { TimeMs = 3000, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = bandage, Targets = ["wounded"] }
+        ];
+        SceneTrigger At(long time) => SceneTrigger.Find(events, "wounded", new HashSet<string> { "wounded" }, time)!;
+        Assert.That((At(3000).HitsMainActor, At(3000).Id), Is.EqualTo((true, bandage)));
+        Assert.That(At(5700).Kind, Is.EqualTo(SceneTriggerKind.UseGameObject), "of the first line alone");
+        Assert.That(SceneTrigger.Closer(At(5700), At(3000), 43229)!.Id, Is.EqualTo(bandage));
+    }
+
+    [TestCase(false, SceneTriggerKind.UseItem)]
+    [TestCase(true, SceneTriggerKind.UseGameObject, Description = "it did something for the item already")]
+    public void TheActorTakesItsTimeToAnswer(bool answersBefore, SceneTriggerKind kind)
+    {
+        const uint bandage = 80987;
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.PlayerUseItem, Spell = bandage },
+            new SniffEvent { TimeMs = 2000, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = bandage, Targets = ["wounded"] }
+        ];
+        if (answersBefore)
+            events.Add(new SniffEvent { TimeMs = 2500, Type = SniffEventType.Emote, Id = 1, Guid = "wounded", Entry = 43229, ObjectType = UniversalHighGuid.Creature });
+        events.Add(new SniffEvent { TimeMs = 4000, Type = SniffEventType.PlayerUseGameobject, Guid = "part", Entry = 205208, ObjectType = UniversalHighGuid.GameObject });
+        Assert.That(SceneTrigger.Find(events, "wounded", new HashSet<string> { "wounded" }, 5000)!.Kind, Is.EqualTo(kind));
+    }
+
     /// <summary>The spell of the player hits one actor after another, each reacts to its own hit.</summary>
     [Test]
     public void TheItemWasUsedOnSomebodyElseOnceMore()

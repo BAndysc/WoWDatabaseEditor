@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -52,6 +53,16 @@ public class DeathAnswersTests
 
         var lines = StartLines.FindAfterDeath(sniff, $"{Prisoner} 0", Prisoner)!;
         Assert.That((lines.Dead, lines.Actors.Count, lines.Lines.Count), Is.EqualTo((Jailer, Cages - 1, 1)));
+    }
+
+    /// <summary>The player kills somebody next to each of them and clicks on it after that.</summary>
+    [Test]
+    public void WhoIsClickedAnswersThat()
+    {
+        var sniff = Sniff(_ => 3000);
+        foreach (var line in sniff.Events.Where(e => e.Type == SniffEventType.Chat && e.Text!.StartsWith("Thanks")).ToList())
+            sniff.Events.Insert(sniff.Events.IndexOf(line), new SniffEvent { Packet = line.Packet, TimeMs = line.TimeMs - 300, Type = SniffEventType.PlayerSpellClick, Guid = line.Guid, Entry = Prisoner, ObjectType = UniversalHighGuid.Creature });
+        Assert.That(new DeathAnswerFinder([sniff]).Of(Prisoner), Is.Null);
     }
 
     [Test]

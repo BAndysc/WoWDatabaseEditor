@@ -72,7 +72,7 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
     /// <param name="isChange">it becomes another creature: that is so rare that once is enough</param>
     private static bool IsAnswer(DeedCause cause, uint entry, bool isChange) => cause.Trigger switch
     {
-        { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect } deed when deed.Entry == entry => true,
+        { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.SpellClick } deed when deed.Entry == entry => true,
         { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect or SceneTriggerKind.UseGameObject } or { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } =>
             cause.Times >= FewestOfOthers || isChange && cause.Trigger.DelayMs <= AtOnceMs,
         _ => false

@@ -61,7 +61,7 @@ internal sealed class DeathAnswerFinder(IReadOnlyList<SniffEventCollector> sniff
         var answers = new List<DeathAnswer>();
         foreach (var (sniff, line) in lines[entry])
             // (only the first line is the answer)
-            if (ClosestDeath(sniff, line) is { } death && !answers.Exists(a => a.Sniff == sniff && a.Death == death))
+            if (ClosestDeath(sniff, line) is { } death && !IsAsked(sniff, line) && !answers.Exists(a => a.Sniff == sniff && a.Death == death))
                 answers.Add(new DeathAnswer(sniff, death, line));
         if (answers.Count < LeastAnswers)
             return null;
@@ -72,6 +72,9 @@ internal sealed class DeathAnswerFinder(IReadOnlyList<SniffEventCollector> sniff
         var (all, answered) = CountDeaths(entry, dead);
         return Amounts.IsAtLeast(answered, all, MostlyAnswered) ? new AnswersToDeath(dead, all, answered, ofOne) : null;
     }
+
+    /// <summary>The player clicks on the speaker itself right before, and by chance somebody died as well.</summary>
+    private bool IsAsked(int sniff, SniffEvent line) => sniffs[sniff].EventsByGuid[line.Guid!].Any(e => e.Type is (SniffEventType.PlayerSpellClick or SniffEventType.GossipSelect) && e.TimeMs <= line.TimeMs && line.TimeMs - e.TimeMs <= LatestMs);
 
     private SniffEvent? ClosestDeath(int sniff, SniffEvent line)
     {

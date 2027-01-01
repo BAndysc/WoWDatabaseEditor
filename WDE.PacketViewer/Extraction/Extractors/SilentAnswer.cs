@@ -19,6 +19,8 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
     private const int MaxPause = 3000;
     /// <summary>But when it is gone then, that is the end of it.</summary>
     private const int MaxPauseToDespawn = 8000;
+    /// <summary>What it says so soon after it changed is about that, also when it fights already.</summary>
+    private const int LineOfChangeMs = 1000;
     /// <summary>What it did that long before it does anyway.</summary>
     private const int HabitTime = 120000;
 
@@ -46,10 +48,10 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
                 credit ??= e;
             if (e.Guid != guid)
                 continue;
-            if (e.Type == SniffEventType.Chat || e.Type == SniffEventType.CombatEnter && change == null)
+            if (change == null && e.Type is (SniffEventType.Chat or SniffEventType.CombatEnter))
                 return null;
             fights |= e.Type == SniffEventType.CombatEnter;
-            if (fights && e.Packet > change!.Packet)
+            if (fights && e.TimeMs > change!.TimeMs + (e.Type == SniffEventType.Chat ? LineOfChangeMs : SceneBuilder.SameMomentMs))
                 break;
             if (!SceneBuilder.IsStep(e) || habits.Contains(ActorHabit.Of(guid, e)))
                 continue;
@@ -81,7 +83,7 @@ internal readonly record struct SilentAnswer(string Guid, int FromPacket, int To
 
     private static bool IsDeed(SniffEvent e) => IsCast(e) || IsChange(e);
 
-    private static bool IsChange(SniffEvent e) => e is { Type: SniffEventType.EntryChanged, Id: > 0 };
+    private static bool IsChange(SniffEvent e) => e is { Type: SniffEventType.EntryChanged, Id: > 0 } && !DeedCause.IsBackAgain(e);
 
     private static bool IsCast(SniffEvent e) => e is { Type: SniffEventType.SpellCast, Spell: > 0, IsOfCreature: true };
 }

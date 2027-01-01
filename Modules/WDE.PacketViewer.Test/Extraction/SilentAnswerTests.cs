@@ -60,6 +60,16 @@ public class SilentAnswerTests
     }
 
     [Test]
+    public void WhoBecomesAnotherCreatureCanSpeakAsWell()
+    {
+        SniffEvent changed = Event(11, 200_100, SniffEventType.EntryChanged), back = Event(13, 204_000, SniffEventType.EntryChanged);
+        (changed.Id, back.Id) = (43996, Entry);
+        Assert.That(Find(changed, Event(12, 200_100, SniffEventType.Chat))!.Value.Becomes, Is.EqualTo(43996));
+        Assert.That(Find(changed, Event(12, 200_100, SniffEventType.CombatEnter), Event(13, 200_500, SniffEventType.Chat), Event(14, 202_000, SniffEventType.Chat))!.Value.ToPacket, Is.EqualTo(13), "the rest is of the fight");
+        Assert.That(Find(back), Is.Null, "it only becomes again what it was");
+    }
+
+    [Test]
     public void AFightAloneIsNoAnswer() => Assert.That(Find(Event(11, 200_100, SniffEventType.SpellCast, Spell), Event(12, 200_200, SniffEventType.CombatEnter)), Is.Null);
 
     /// <summary>It casts all the time in its fights as well, but at once after its option there is a cast each time.</summary>
