@@ -45,9 +45,31 @@ public readonly record struct SceneSpawns(int Playing, int Silent)
     /// <returns>how many, 0 = it can be the reason</returns>
     public static int CountWithoutCause(IReadOnlyList<SniffEvent> events, SceneTrigger spawn)
     {
-        if (spawn is not { Before: { } cause, Guid: { } guid } || events.FirstOrDefault(e => e.Type == SniffEventType.Spawn && e.Guid == guid) is not { } own || ScenePosition.Of(own.Position) is not { } place)
+        if (spawn is not { Before: { } cause, Guid: { } guid })
             return 0;
-        var others = events.Where(e => e.Type == SniffEventType.Spawn && e.Entry == own.Entry && e.Guid != guid && Math.Abs(e.TimeMs - own.TimeMs) >= OwnSpawnMs && ScenePosition.Of(e.Position)?.DistanceTo(place) <= SamePlace).ToList();
+        var others = OthersAtPlace(events, guid);
         return others.Count >= ManyTimes && others.TrueForAll(e => SceneTrigger.FindBefore(events, e.TimeMs)?.IsSameAs(cause) != true) ? others.Count : 0;
     }
+
+    /// <summary>The pauses between the creatures of the entry which appeared at the place of this one.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="guid">one of them</param>
+    /// <returns>empty = no other one came there</returns>
+    public static IReadOnlyList<int> PausesAtPlace(IReadOnlyList<SniffEvent> events, string guid)
+    {
+        if (SpawnOf(events, guid) is not { } own)
+            return [];
+        List<long> times = [own.TimeMs];
+        // (several can come together)
+        foreach (var time in OthersAtPlace(events, guid).Select(e => e.TimeMs))
+            if (time - times[^1] >= OwnSpawnMs || time < own.TimeMs)
+                times.Add(time);
+        times.Sort();
+        return [.. times.Zip(times.Skip(1), (first, next) => (int)(next - first)).Where(pause => pause >= OwnSpawnMs)];
+    }
+
+    private static SniffEvent? SpawnOf(IReadOnlyList<SniffEvent> events, string guid) => events.FirstOrDefault(e => e.Type == SniffEventType.Spawn && e.Guid == guid);
+
+    private static List<SniffEvent> OthersAtPlace(IReadOnlyList<SniffEvent> events, string guid) => SpawnOf(events, guid) is not { } own || ScenePosition.Of(own.Position) is not { } place ? []
+        : [.. events.Where(e => e.Type == SniffEventType.Spawn && e.Entry == own.Entry && e.Guid != guid && Math.Abs(e.TimeMs - own.TimeMs) >= OwnSpawnMs && ScenePosition.Of(e.Position)?.DistanceTo(place) <= SamePlace)];
 }

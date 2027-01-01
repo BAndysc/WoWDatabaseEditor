@@ -91,6 +91,10 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             ? await SummonFinder.Find(scene, trigger, (await WithGiver(cause, scene.MainEntry)) with { Quest = quest }, database, spells) : null;
         if (trigger is { Kind: SceneTriggerKind.Spawn, Before: null } && trigger.Entry == scene.MainEntry && summon == null && DeathWith(trigger.TimeMs) is { } enemy)
             notes.Add($"In the moment in which {scene.MainEntry} appears {enemy.Entry} dies (packet {enemy.Packet}): its death can be what summons it, when all of its group are dead. Nothing in the draft does that");
+        if (trigger is { Kind: SceneTriggerKind.Spawn, Before: null } && trigger.Entry == scene.MainEntry && summon == null && SceneSpawns.PausesAtPlace(events, scene.MainActor) is { Count: > 0 } pauses
+            && !(await database.GetSpawnsOfCreatureAsync(scene.MainEntry)).Any())
+            notes.Add($"The database has no spawn of {scene.MainEntry}. In the sniff {pauses.Count + 1} of them came to this place, {TimeRange.Of(pauses)} after each other (longer when some were out of sight): " +
+                      $"somebody who is always there, e.g. an invisible creature, has to summon it on such a timer, or it gets a spawn with that respawn time");
         if (trigger is { Kind: SceneTriggerKind.Death, Entry: { } waited } && waited != scene.MainEntry && SpawnSummon.Find(scene.Content.Objects.Values.ToList(), scene.MainEntry, waited) is { } brought
             && !(await database.GetSpawnsOfCreatureAsync(waited)).Any())
         {

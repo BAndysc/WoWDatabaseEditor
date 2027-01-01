@@ -27,6 +27,17 @@ public class SceneSpawnsTests
         Assert.That(SceneSpawns.Count(events, Defender, []), Is.EqualTo(default(SceneSpawns)));
     }
 
+    [Test]
+    public void ThePausesBetweenTheVisitorsAreSeen()
+    {
+        static SniffEvent Spawn(int id, long time, float x) => new() { Type = SniffEventType.Spawn, TimeMs = time, Entry = Defender, Guid = $"c{id}", Position = [x, 0, 0] };
+        // (the second one of the same visit, and one elsewhere)
+        SniffEvent[] events = [Spawn(0, 125_000, 0), Spawn(1, 126_000, 1), Spawn(2, 300_000, 50), Spawn(3, 486_000, 0), Spawn(4, 741_000, 2), Spawn(5, 741_500, 1)];
+        Assert.That(SceneSpawns.PausesAtPlace(events, "c0"), Is.EqualTo(new[] { 361_000, 255_000 }));
+        Assert.That(SceneSpawns.PausesAtPlace(events, "c3"), Is.EqualTo(new[] { 360_000, 255_000 }));
+        Assert.That(SceneSpawns.PausesAtPlace(events, "c2"), Is.Empty);
+    }
+
     [TestCase(2, 0, 2, Description = "a timer brings them, and the player talked to somebody by chance")]
     [TestCase(1, 0, 0, Description = "the other one can have another reason")]
     [TestCase(2, 1, 0, Description = "it was the same option")]
