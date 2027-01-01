@@ -60,6 +60,7 @@ public sealed class SmartSqlValidateOutput
 [SingleInstance]
 public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
     Lazy<IDatabaseProvider> database,
+    Lazy<IMySqlExecutor> executor,
     Lazy<ISmartScriptDatabaseProvider> scriptDatabase,
     Lazy<ISmartFactory> smartFactory,
     Lazy<ISmartDataManager> smartDataManager,
@@ -75,12 +76,15 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
 
     public override string Name => "smart_sql_validate";
-    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
+    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells tables and columns which the database doesn't have, rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
 
     protected override async Task<SmartSqlValidateOutput> Execute(SmartSqlValidateInput input, CancellationToken token)
     {
-        var content = SmartSqlContent.Read(evaluator.Value.Extract(input.Sql, out var notUnderstood));
+        var queries = evaluator.Value.Extract(input.Sql, out var notUnderstood).ToList();
+        var content = SmartSqlContent.Read(queries);
         var problems = content.Problems.Select(p => Of(DiagnosticSeverity.Warning, p)).ToList();
+        if (executor.Value.IsConnected)
+            problems.AddRange(SmartSqlColumnChecks.ProblemsOf(queries, await ColumnsOf(SmartSqlColumnChecks.TablesOf(queries))).Select(p => Of(DiagnosticSeverity.Critical, p)));
         problems.AddRange(ProblemsOfTexts(content));
         problems.AddRange(ProblemsOfPaths(content));
 
@@ -124,6 +128,16 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
             Problems = problems,
             NotUnderstood = notUnderstood.Count == 0 ? null : [.. notUnderstood.Select(s => s.Length > MaxStatementLength ? s[..MaxStatementLength] + "..." : s)]
         };
+    }
+
+    /// <summary>Without the tables which the database doesn't have.</summary>
+    private async Task<IReadOnlyDictionary<string, IReadOnlySet<string>>> ColumnsOf(IEnumerable<string> tables)
+    {
+        var existing = (await executor.Value.GetTables()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var columns = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in tables.Where(existing.Contains))
+            columns[table] = (await executor.Value.GetTableColumns(table)).Select(c => c.ColumnName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return columns;
     }
 
     private WaypointTables PathTable => currentCoreVersion.Current.SmartScriptFeatures.PathTable;

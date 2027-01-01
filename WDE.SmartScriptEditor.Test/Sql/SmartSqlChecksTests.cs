@@ -47,6 +47,24 @@ public class SmartSqlChecksTests
     }
 
     [Test]
+    public void TablesAndColumnsOfAnotherCoreAreTold()
+    {
+        const string sql = "DELETE FROM `creature_text` WHERE `creatureid` = 1; INSERT INTO `creature_text` (`CreatureID`, `Words`) VALUES (1, 'Hi'); UPDATE `creature` SET `id1` = 5 WHERE `guid` = 1; DELETE FROM `waypoint_path` WHERE `PathId` = 1;";
+        var columns = new Dictionary<string, IReadOnlySet<string>>(System.StringComparer.OrdinalIgnoreCase)
+        {
+            ["creature_text"] = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "CreatureID", "Text" },
+            ["creature"] = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "guid", "id" }
+        };
+
+        var problems = SmartSqlColumnChecks.ProblemsOf([.. new BaseQueryEvaluator("world", null, DataDatabaseType.World).Extract(sql)], columns).ToList();
+
+        Assert.That(problems, Has.Count.EqualTo(3));
+        Assert.That(problems, Has.One.Contains("no table waypoint_path"));
+        Assert.That(problems, Has.One.Contains("no column words"));
+        Assert.That(problems, Has.One.Contains("no column id1"));
+    }
+
+    [Test]
     public void ReadsScriptsTextsPathsAndAiNames()
     {
         var content = Read($"""
