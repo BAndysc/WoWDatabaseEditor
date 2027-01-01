@@ -104,6 +104,17 @@ public class SceneNotesTests
     public void ADespawnRightAfterTheSceneIsTold(long time, int notes) =>
         Assert.That(SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, time, SniffEventType.Despawn)], [], new HashSet<string> { "a" }, 10).Count(), Is.EqualTo(notes));
 
+    [TestCase(false, 1)]
+    [TestCase(true, 0, Description = "it can be clicked again")]
+    public void WhatWasUsedHasToGo(bool isGivenBack, int notes)
+    {
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.RemoveNpcFlags, Entry = 1, Actor = "a", Time = 0 }];
+        if (isGivenBack)
+            steps.Add(new() { Kind = SceneStepKind.AddNpcFlags, Entry = 1, Actor = "a", Time = 1000 });
+        var told = SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, 50_000, SniffEventType.Despawn)], steps, new HashSet<string> { "a" }, 10).ToList();
+        Assert.That(told.Count(DraftQuestion.Is), Is.EqualTo(notes));
+    }
+
     [TestCase(0, 0)]
     [TestCase(5000, 1)]
     public void AFightInTheMiddleIsTold(long fight, int notes) =>

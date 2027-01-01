@@ -389,17 +389,37 @@ public static class SceneNotes
     public static IEnumerable<string> OfLaterDespawns(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int toPacket)
     {
         long? end = null;
+        var used = FindUsedUp(steps);
         foreach (var e in events)
             if (e.Packet <= toPacket)
                 end = e.TimeMs;
-            else if (e.TimeMs - end > SoonAfterMs)
+            else if (e.TimeMs - end > (used.Count > 0 ? UsedUpMs : SoonAfterMs))
                 yield break;
-            else if (e is { Type: SniffEventType.Despawn, Guid: { } guid } && actors.Contains(guid) && !steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == guid))
+            else if (e is not { Type: SniffEventType.Despawn, Guid: { } guid } || !actors.Contains(guid) || steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == guid))
+                continue;
+            else if (used.Contains(guid))
+                yield return DraftQuestion.Of($"{e.Entry} loses its npc flags in the scene and never gets them back: after the draft nobody can click it again. In the sniff it despawns {(e.TimeMs - end)!.Value.Seconds()} after the last packet " +
+                    $"of the scene (packet {e.Packet}), and a new one comes. Add a despawn to the end, other plays can tell when");
+            else if (e.TimeMs - end <= SoonAfterMs)
                 yield return $"{e.Entry} despawns {e.TimeMs - end} ms after the last packet of the scene (packet {e.Packet}): it is not in the draft. " +
                     $"Take packets up to {e.Packet} when it belongs to the scene";
     }
 
     private const int SoonAfterMs = 10000;
+    /// <summary>What was used waits for some time until it goes.</summary>
+    private const int UsedUpMs = 120_000;
+
+    /// <summary>The guids of the actors which can't be clicked any more at the end.</summary>
+    private static HashSet<string> FindUsedUp(IReadOnlyList<SceneStep> steps)
+    {
+        var used = new HashSet<string>();
+        foreach (var step in steps)
+            if (step is { Kind: SceneStepKind.RemoveNpcFlags, Actor: { } loses })
+                used.Add(loses);
+            else if (step is { Kind: SceneStepKind.AddNpcFlags, Actor: { } gets })
+                used.Remove(gets);
+        return used;
+    }
 
     /// <summary>Other creatures of the entry which go somewhere else after the same line, or stand somewhere else: a script with one place sends all of them there.</summary>
     /// <param name="events">of the sniff</param>
