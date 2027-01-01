@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using NSubstitute;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
@@ -538,6 +539,21 @@ public class SmartScriptDraftWriterTests
         Assert.That(texts.Select(g => (g.Key, string.Concat(g))), Is.EqualTo(new[] { (0, "ab"), (1, "c") }));
         var said = Json(drafts.Single(d => d.Tool != "table_change")).SelectTokens("$..actions[?(@.id == 1)]").Select(a => (int?)a.SelectToken("params[0]") ?? 0);
         Assert.That(said, Is.EqualTo(new[] { 0, 0, 1 }));
+    }
+
+    /// <summary>Who wrote the texts gave each line a group of its own.</summary>
+    [TestCase(1, true)]
+    [TestCase(0, false)]
+    public async Task RandomLinesOfSeveralGroupsAreTold(byte secondGroup, bool isTold)
+    {
+        var database = Substitute.For<IDatabaseProvider>();
+        database.GetCreatureTextsByEntryAsync(1).Returns([new AbstractCreatureText { GroupId = 0, Id = 0, Text = "a" }, new AbstractCreatureText { GroupId = secondGroup, Id = 1, Text = "b" }]);
+        var notes = new List<string>();
+        var say = new SceneStep { Kind = SceneStepKind.Talk, Entry = 1, Time = 0, Text = "a" };
+        say.AddOthers([new SpokenLine("b"), new SpokenLine("a"), new SpokenLine("b")]);
+        Assert.That(say.OtherTexts, Is.EqualTo(new[] { "b" }));
+        await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new WrathSmartScriptDialect()).Scene(1, [say], null, null, notes);
+        Assert.That(notes.Exists(n => n.Contains("in groups of their own: 1.")), Is.EqualTo(isTold));
     }
 
     [Test]

@@ -44,10 +44,17 @@ internal sealed class SmartCreatureTexts
                 added.Add(NewText(group, nextId++, variant));
         nextIds[group] = nextId;
         return group;
-
-        // (the text of the database can have a typo which the broadcast text does not have)
-        bool IsSame(ICreatureText text, string line) => SceneText.IsSameLine(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.Of(line)?.Id == text.BroadcastTextId;
     }
+
+    /// <summary>The database has the lines, one of which is said at random, in groups of their own: a script can only say one group.</summary>
+    /// <param name="line">with the others</param>
+    /// <param name="group">which the draft uses for all of them</param>
+    /// <returns>the other groups which have one of them, mostly none</returns>
+    public IReadOnlyList<byte> OtherGroupsOf(SceneStep line, long group) =>
+        line.Others.Count == 0 ? [] : [.. existing.Where(t => t.GroupId != group && line.Texts.Any(text => IsSame(t, text))).Select(t => t.GroupId).Distinct().Order()];
+
+    // (the text of the database can have a typo which the broadcast text does not have)
+    private bool IsSame(ICreatureText text, string line) => SceneText.IsSameLine(text.Text, line) || text.BroadcastTextId != 0 && broadcastTexts.Of(line)?.Id == text.BroadcastTextId;
 
     private long? GroupOfAny(List<SpokenLine> variants)
     {

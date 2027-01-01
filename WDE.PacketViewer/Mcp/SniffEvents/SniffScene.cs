@@ -136,8 +136,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var start = steps.Count > 0 ? SceneBuilder.StartOf(sniff.Events, steps) : 0;
         if (startLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
-            var known = line.Texts.ToHashSet();
-            line.Others.AddRange(startLines.Lines.Where(l => known.Add(l.Text!)).Select(SpokenLine.Of));
+            line.AddOthers(startLines.Lines.Select(SpokenLine.Of));
             notes.Add($"{startLines.Actors.Count} other creatures {line.Entry} say one line {startLines.What}, too, but not always the same one: " +
                 $"the draft says a random one of the {line.Others.Count + 1} lines");
         }

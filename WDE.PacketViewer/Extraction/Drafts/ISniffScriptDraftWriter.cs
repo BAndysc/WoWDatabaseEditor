@@ -255,6 +255,14 @@ public sealed class SceneStep
     public IEnumerable<string> Texts => Text == null ? [] : OtherTexts.Prepend(Text);
     /// <summary>All lines, the most frequent one first.</summary>
     public IEnumerable<SpokenLine> Lines => Text == null ? [] : Others.Prepend(new SpokenLine(Text, Id, Voice, ChatType, Language));
+    /// <summary>The lines which are not known yet are said instead of it, too.</summary>
+    public void AddOthers(IEnumerable<SpokenLine> lines)
+    {
+        foreach (var line in lines)
+            if (!Texts.Contains(line.Text))
+                Others.Add(line);
+    }
+
     /// <summary>Of an emote: what it played instead in other plays, a random one is played.</summary>
     public IReadOnlyList<uint> OtherEmotes { get; set; } = [];
     public float[]? Position { get; init; }

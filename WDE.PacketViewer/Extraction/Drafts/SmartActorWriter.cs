@@ -426,6 +426,9 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     private void Talk(SceneStep step)
     {
         var group = texts.GroupOf(step, out var known);
+        if (texts.OtherGroupsOf(step, group) is { Count: > 0 } apart)
+            notes.Add($"creature_text {step.Entry} has lines, one of which is said at random, in groups of their own: {string.Join(", ", apart)}. One action can only say a random line of one group, " +
+                      $"so the draft adds them to the group {group}. Delete the other rows afterwards when no script uses their groups");
         // (the player of the event hears it anyway. In an event of another creature that one would be named)
         if (player.Id != SmartTargetType.Invoker && (SceneText.HasPlayerVariable(step.Text ?? "") || step.Others.Any(line => SceneText.HasPlayerVariable(line.Text))))
             actions.Add(new SmartAction(SmartActionType.Talk, [group, 0, 1]) { Source = player }); // (the editor writes the listener as the source)

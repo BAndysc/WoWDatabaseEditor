@@ -16,7 +16,7 @@ public sealed record SceneLineVariants(SceneStep Line, IReadOnlyList<SniffEvent>
         "The draft says a random one of them";
 
     /// <summary>The draft says a random one.</summary>
-    public void Merge() => Line.Others.AddRange(Instead.Select(SpokenLine.Of));
+    public void Merge() => Line.AddOthers(Instead.Select(SpokenLine.Of));
 
     /// <param name="events">of the sniff</param>
     /// <param name="entry">the main actor</param>
