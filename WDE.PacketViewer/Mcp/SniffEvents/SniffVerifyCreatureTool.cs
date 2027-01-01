@@ -37,6 +37,8 @@ public class SniffVerifyCreatureInput
     public uint? SpawnGuid { get; init; }
     [Description("Scripts which are not saved yet, checked instead of the ones in the editor: the 'drafts' of sniff_extract_candidates, or your changed version of them")]
     public List<ScriptDraftInput>? Drafts { get; init; }
+    [Description("Scripts as SQL (INSERT, UPDATE and DELETE of the script, text and path tables), e.g. your whole finished file: compared instead of the ones in the editor. Nothing is run")]
+    public string? Sql { get; init; }
     [Description("Without entries: also the creatures without a script")]
     public bool IncludeWithoutScript { get; init; }
     [Description("Without entries: max creatures to return (default 30)")]
@@ -62,6 +64,8 @@ public sealed class SniffVerifyCreatureOutput
     public required int WithProblems { get; init; }
     [Description("What makes all results less reliable. Omitted = nothing")]
     public string? Warning { get; init; }
+    [Description("What of the SQL was not read. Omitted = nothing, or no SQL was given")]
+    public IReadOnlyList<string>? SqlNotes { get; init; }
     [Description("The entries which could not be checked, and why. Omitted = none")]
     public IReadOnlyList<string>? Skipped { get; init; }
     public required IReadOnlyList<VerifiedCreatureDto> Creatures { get; init; }
@@ -83,11 +87,13 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ICurrentCoreVersion core;
     private readonly IHitScriptsProvider? hitScripts;
+    private readonly SqlDrafts sqlDrafts;
 
     public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index,
         Lazy<IDbcSpellService> spells, EmoteNames emotes, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools, ICurrentCoreVersion core, IEnumerable<IHitScriptsProvider> hitScripts)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools, ICurrentCoreVersion core, IEnumerable<IHitScriptsProvider> hitScripts, SqlDrafts sqlDrafts)
     {
+        this.sqlDrafts = sqlDrafts;
         this.hitScripts = hitScripts.FirstOrDefault();
         this.core = core;
         this.tools = tools;
@@ -108,7 +114,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         "running for help, and what they repeat outside of combat. Every part of the script is Confirmed, " +
         "Plausible (nothing is against it, but it was seen too few times to tell that it is right), " +
         "Differs (with the reason and the times which were seen), NotSeen (it had to happen but never did) or CantTell (the sniff has no occasion for it); " +
-        "'missing' is what the sniff shows and the script lacks. Use it after sniff_extract_candidates to check a draft before saving it, " +
+        "'missing' is what the sniff shows and the script lacks. Use it after sniff_extract_candidates to check a draft, or your finished SQL (sql), before saving it, " +
         "to find mistakes in existing scripts, and again after each fix until nothing is wrong. A sniff has few and short fights: " +
         "prefer times which hold for all fights over the exact ones of a single fight, and look at the packets with sniff_events when in doubt. " +
         "Drafts are checked by the script editor of the core, too (draftProblems).";
@@ -138,7 +144,8 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
                 throw new McpToolException(string.Join("; ", skipped));
         }
 
-        var drafts = ScriptDraftInput.Read(input.Drafts);
+        var given = ScriptDraftInput.Read(input.Drafts);
+        var (drafts, sqlNotes) = await sqlDrafts.Join(input.Sql, given, token);
         // the scripts of a spawn have no scenes of their own
         var plays = entries != null && input.SpawnGuid == null && sceneReader != null ? new ScriptPlays(sceneReader, reader, database, spells.Value, hitScripts) : null;
         var creatures = new List<VerifiedCreatureDto>();
@@ -163,11 +170,11 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
         }
 
         var wrong = creatures.Where(c => c.Verification.HasProblems || c.Scenes?.DescribeWrong() != null).ToList();
-        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, documents.SelectMany(d => d.Sniff.Events))];
+        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, given, token), .. DraftedTexts.Check(drafts, documents.SelectMany(d => d.Sniff.Events))];
         return new SniffVerifyCreatureOutput
         {
             DraftProblems = problems.Count > 0 ? problems : null, Skipped = skipped.Count > 0 ? skipped : null,
-            Warning = spells.Value.WarningOfMissingData(), Checked = creatures.Count, WithProblems = wrong.Count,
+            SqlNotes = sqlNotes.Count > 0 ? sqlNotes : null, Warning = spells.Value.WarningOfMissingData(), Checked = creatures.Count, WithProblems = wrong.Count,
             Creatures = entries != null ? creatures : wrong.OrderBy(c => c.Verification.Score).ThenBy(c => c.Entry).Take(input.Limit)
                 .Select(c => new VerifiedCreatureDto { Entry = c.Entry, Name = c.Name, Verification = c.Verification.OnlyProblems() }).ToList()
         };

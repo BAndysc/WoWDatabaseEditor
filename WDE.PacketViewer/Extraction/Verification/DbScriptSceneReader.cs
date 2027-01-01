@@ -114,7 +114,7 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     }
 
     private async Task<IReadOnlyList<Root>> FindRoots(Reading reading) => reading.Scripts.DbScript is { } wanted ? [new Root(wanted, null)]
-        : await JoinPaths(reading.Drafts.Count > 0 ? NotStartedByOthers(reading.Drafts) : await Find(reading.Content, reading.Ai.Events), reading.MainEntry);
+        : await JoinPaths(reading.Drafts.Count > 0 ? NotStartedByOthers(reading.Drafts) : await Find(reading.Content, reading.Ai.Events), reading.MainEntry, reading.Scripts.Drafts);
 
     /// <summary>What the main actor does after its spawn.</summary>
     /// <param name="reading">of this call</param>
@@ -274,12 +274,12 @@ public partial class DbScriptSceneReader : ISniffSceneReader
     private static string NameOf(DbScriptReference script) => new SniffScriptUse(script.Type, script.Id).ToString();
 
     /// <summary>The scripts at the points of one path are one scene.</summary>
-    private async Task<IReadOnlyList<Root>> JoinPaths(IReadOnlyList<DbScriptReference> scripts, uint entry)
+    private async Task<IReadOnlyList<Root>> JoinPaths(IReadOnlyList<DbScriptReference> scripts, uint entry, ScriptDrafts drafts)
     {
         var atPoints = scripts.Where(s => s.Type == DbScriptTable.CreatureMovement).Select(s => s.Id).ToList();
         if (atPoints.Count == 0)
             return [.. scripts.Select(s => new Root(s, null))];
-        var pathOf = await CreaturePath.WithScripts(executor, entry, atPoints);
+        var pathOf = await CreaturePath.WithScripts(executor, entry, atPoints, drafts);
         return [.. scripts.Select(s => s.Type == DbScriptTable.CreatureMovement && pathOf.TryGetValue(s.Id, out var path) ? new Root(null, path) : new Root(s, null)).Distinct()];
     }
 

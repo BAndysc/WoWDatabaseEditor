@@ -48,6 +48,8 @@ public class SniffVerifySceneInput
     public SmartScriptEventInput? SmartScript { get; init; }
     [Description("Scripts which are not saved yet, they come before the ones of the editor: the 'drafts' of sniff_scene_draft, or your changed version of them")]
     public List<ScriptDraftInput>? Drafts { get; init; }
+    [Description("Scripts as SQL (INSERT, UPDATE and DELETE of the script, text and path tables), e.g. your whole finished file: compared instead of the ones in the editor. Nothing is run")]
+    public string? Sql { get; init; }
     [Description("True = without the steps which are right, for a short answer")]
     public bool OnlyProblems { get; init; }
 }
@@ -87,11 +89,13 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly WaitCorrector waits;
     private readonly IMcpToolCaller tools;
     private readonly IHitScriptsProvider? hitScripts;
+    private readonly SqlDrafts sqlDrafts;
 
     public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells,
         Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools,
-        IEnumerable<IHitScriptsProvider> hitScripts)
+        IEnumerable<IHitScriptsProvider> hitScripts, SqlDrafts sqlDrafts)
     {
+        this.sqlDrafts = sqlDrafts;
         this.hitScripts = hitScripts.FirstOrDefault();
         this.tools = tools;
         this.database = database;
@@ -110,7 +114,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         "a packet range and its actors. The steps are paired, and each step of the script is Confirmed, Differs (another time, place, run or walk, facing), " +
         "NotSeen or CantTell; 'missing' is what happened in the sniff and the script does not do. " +
         "Times are compared after the starts of both are laid over each other, and a wrong pause is reported only at the step after it. " +
-        "Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff: " +
+        "Use it after sniff_scene_draft to check a draft, your changed version of it or your finished SQL (sql), and to find out how an existing script differs from the sniff: " +
         "'correctedWaits' has its timed lists or dbscripts with the waits of the sniff then.";
 
     protected override async Task<SniffVerifySceneOutput> Execute(SniffVerifySceneInput input, CancellationToken token)
@@ -124,8 +128,10 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             throw new McpToolException("The actors do nothing in this packet range");
         AddLinesOfOtherPlays(input, sniff, scene);
 
-        var drafts = ScriptDraftInput.Read(input.Drafts);
-        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, sniff.Events)];
+        var given = ScriptDraftInput.Read(input.Drafts);
+        var (drafts, sqlNotes) = await sqlDrafts.Join(input.Sql, given, token);
+        notes.AddRange(sqlNotes);
+        List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, given, token), .. DraftedTexts.Check(drafts, sniff.Events)];
         var scripts = new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
             input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, drafts);
         var results = (await scene.Compare(reader, creatureReader, scripts, spells.Value)).ToList();

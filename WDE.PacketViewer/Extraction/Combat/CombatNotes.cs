@@ -121,9 +121,8 @@ internal sealed class CombatNotes(CombatRecord record, IDbcSpellService spells)
         if (record.SpawnFaction is { } becomes)
             notes.Add($"Takes the faction {becomes.Faction} {becomes.After} after its spawn ({becomes.Count} times, packet {becomes.Packet}), which the draft does not add, unless the script which is there does it already: without it the creature can be friendly and never fight. " +
                 $"An event of the spawn has to do it, sniff_scene_draft with the actor {becomes.Guid} drafts it");
-        if (record.QuietDeaths is { Timer: { } dies } deaths)
-            notes.Add(DraftQuestion.Of($"It dies by itself {dies} after its spawn ({deaths.Count} times, first in packet {deaths.FirstPacket}), nobody fought it. The draft does not do that: " +
-                "a timer from its spawn on has to kill it, unless a spell or the script which is there does it already"));
+        if (record.QuietDeaths.Question is { } whyItDies)
+            notes.Add(whyItDies);
         if (record.TimedStates.Find().ToList() is { Count: > 0 } states)
             notes.Add($"Something changes always the same time after its spawn, before anybody fights it: {string.Join(", ", states.Select(s => $"{s.What} after {s.After} ({s.Count} times, first in packet {s.FirstPacket})"))}. " +
                 "The draft does not do that: a list which starts with the spawn, or the end of its way, has to, unless the script which is there does it already. sniff_scene_draft from its spawn on drafts it");

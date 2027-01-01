@@ -148,7 +148,7 @@ public static class CreatureVerifier
             Origin = script.Origin, Events = script.Events, Fights = fights.Fights.Count, Deaths = fights.Deaths,
             Confirmed = confirmed, Plausible = plausible, WithReservation = checks.Count(c => c.HasReservation), NotCompared = notCompared, Score = Amounts.Percent(confirmed + plausible, compared),
             Checks = checks.OrderBy(c => c.Place.Part).ThenBy(c => c.Place.Index).ToList(), Missing = comparison.Missing,
-            Notes = script.Notes.Concat(fights.LineNotes).Distinct().ToList()
+            Notes = script.Notes.Concat(fights.LineNotes.Where(note => !script.Dies || note != fights.QuietDeaths.Question)).Distinct().ToList()
         };
     }
 }

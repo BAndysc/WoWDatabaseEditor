@@ -9,6 +9,7 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
+using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Verification;
@@ -387,6 +388,21 @@ public class DbScriptSceneReaderTests
 
         // (its own relay is not one of the main actor)
         Assert.That((await reader.Read(new SceneScripts(second, null, ScriptDrafts.None), content)).Single().Steps.Single().Entry, Is.EqualTo(other));
+    }
+
+    [Test]
+    public async Task ScriptsAtThePointsOfADraftedPathAreOneScene()
+    {
+        static SniffScriptDraft AtPoint(long id) => MangosDrafts.DbScript(DbScriptTable.CreatureMovement, id,
+            [new DbScriptRow { Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Emote, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.OriginalSource, Params = [new DbScriptParameter("Emote", 5)] }]);
+        var path = SniffScriptDraft.Insert<MangosPathPoint>(MangosMovementTables.OfEntry, [new() { Entry = Entry, Point = 1, X = 5, WaitTime = 2000, ScriptId = 70 }, new() { Entry = Entry, Point = 2, X = 30, ScriptId = 71 }]);
+
+        var scene = (await new DbScriptSceneReader(Substitute.For<IDatabaseProvider>(), Substitute.For<IMySqlExecutor>(), new Scripts(), [])
+            .Read(new SceneScripts(null, null, ScriptDrafts.Of([AtPoint(70), AtPoint(71), path])), new SceneContent(Entry, [Entry], []))).Single();
+
+        Assert.That(scene.Steps.Select(s => s.Kind), Is.EqualTo(new[] { SceneStepKind.Emote, SceneStepKind.Move, SceneStepKind.Emote }));
+        // it waits at the first point, and walks 25 yards in 10 s
+        Assert.That(scene.Steps[^1].Time, Is.EqualTo(new TimeRange(10500, 13500)));
     }
 
     [TestCase(false, 1)]

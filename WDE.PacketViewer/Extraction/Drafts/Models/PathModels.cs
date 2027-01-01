@@ -123,6 +123,30 @@ public sealed record MangosWaypointRow
     public long ScriptId { get; init; }
 }
 
+/// <summary>A point of any path of CMaNGOS as it is in a draft: with what matters for the times of a scene.</summary>
+public sealed record MangosPathPoint
+{
+    /// <summary>0 = not in the table.</summary>
+    [JsonPropertyName(nameof(Entry))]
+    public uint Entry { get; init; }
+    [JsonPropertyName(nameof(PathId))]
+    public long PathId { get; init; }
+    [JsonPropertyName(nameof(Point))]
+    public int Point { get; init; }
+    [JsonPropertyName("PositionX")]
+    public float X { get; init; }
+    [JsonPropertyName("PositionY")]
+    public float Y { get; init; }
+    [JsonPropertyName("PositionZ")]
+    public float Z { get; init; }
+    /// <summary>In milliseconds.</summary>
+    [JsonPropertyName(nameof(WaitTime))]
+    public int WaitTime { get; init; }
+    /// <summary>In dbscripts_on_creature_movement, 0 = none.</summary>
+    [JsonPropertyName(nameof(ScriptId))]
+    public long ScriptId { get; init; }
+}
+
 /// <summary>The paths which creatures walk on their own (CMaNGOS).</summary>
 public static class MangosMovementTables
 {

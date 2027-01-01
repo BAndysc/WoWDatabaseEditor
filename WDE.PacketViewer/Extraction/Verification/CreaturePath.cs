@@ -64,10 +64,9 @@ public readonly record struct CreaturePath(uint? Entry, long Id)
     /// <summary>Its points, when a draft adds it.</summary>
     public IReadOnlyList<PathPoint> Read(ScriptDrafts drafts)
     {
-        if (Entry != null)
-            return [];
-        var id = Id;
-        return [.. drafts.RowsOf<MangosWaypointRow>(MangosWaypointRow.Table).Where(r => r.PathId == id).OrderBy(r => r.Point).Select(r => new PathPoint(new ScenePosition(r.X, r.Y, r.Z), 0, r.ScriptId))];
+        var (entry, id) = (Entry ?? 0, Id);
+        return [.. drafts.RowsOf<MangosPathPoint>(entry != 0 ? MangosMovementTables.OfEntry : MangosMovementTables.OfFormation).Where(r => r.Entry == entry && r.PathId == id).OrderBy(r => r.Point)
+            .Select(r => new PathPoint(new ScenePosition(r.X, r.Y, r.Z), r.WaitTime, r.ScriptId))];
     }
 
     public async Task<IReadOnlyList<PathPoint>> Read(IMySqlExecutor executor)
@@ -81,12 +80,14 @@ public readonly record struct CreaturePath(uint? Entry, long Id)
         })];
     }
 
-    /// <summary>The paths of the entry which start the scripts, by the script.</summary>
-    public static async Task<IReadOnlyDictionary<long, CreaturePath>> WithScripts(IMySqlExecutor executor, uint entry, IReadOnlyCollection<long> scripts)
+    /// <summary>The paths of the entry which start the scripts, by the script. The ones of the drafts come first.</summary>
+    public static async Task<IReadOnlyDictionary<long, CreaturePath>> WithScripts(IMySqlExecutor executor, uint entry, IReadOnlyCollection<long> scripts, ScriptDrafts drafts)
     {
         var rows = await executor.ExecuteSelectSql($"SELECT `ScriptId`, `PathId` FROM `creature_movement_template` WHERE `Entry` = {entry} AND `ScriptId` IN " +
             $"({string.Join(", ", scripts)}) ORDER BY `PathId`, `Point`");
         var result = new Dictionary<long, CreaturePath>();
+        foreach (var point in drafts.RowsOf<MangosPathPoint>(MangosMovementTables.OfEntry).Where(p => p.Entry == entry && scripts.Contains(p.ScriptId)).OrderBy(p => p.PathId).ThenBy(p => p.Point))
+            result.TryAdd(point.ScriptId, new CreaturePath(entry, point.PathId));
         foreach (var row in rows)
             result.TryAdd(Convert.ToInt64(rows.Value(row, 0)), new CreaturePath(entry, Convert.ToInt64(rows.Value(row, 1))));
         return result;

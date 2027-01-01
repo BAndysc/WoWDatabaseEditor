@@ -314,6 +314,7 @@ public class CombatObserverTests
         }
         Add(SniffEventType.CombatEnter, 200000, guid: "c");
         Assert.That(Observe().QuietDeaths.Timer != null, Is.EqualTo(isTimer));
+        Assert.That(Observe().QuietDeaths.Question != null, Is.EqualTo(isTimer));
     }
 
     [TestCase(3, 51000, false, true)]
