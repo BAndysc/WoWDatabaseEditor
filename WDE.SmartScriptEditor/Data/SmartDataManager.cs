@@ -45,6 +45,13 @@ namespace WDE.SmartScriptEditor.Data
         SmartGenericJsonData? GetDefaultEvent(SmartScriptType type);
     }
 
+    public static class SmartDataManagerExtensions
+    {
+        /// <returns>true = the target is no object which could do something, only a place</returns>
+        public static bool IsPlace(this ISmartDataManager manager, int targetId) =>
+            manager.TryGetRawData(SmartType.SmartTarget, targetId, out var data) && data.IsOnlyTarget;
+    }
+
     [AutoRegister]
     [SingleInstance]
     public class SmartDataManager : ISmartDataManager, IGlobalAsyncInitializer

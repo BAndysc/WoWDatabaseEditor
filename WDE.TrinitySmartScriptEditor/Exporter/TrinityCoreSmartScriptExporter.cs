@@ -409,7 +409,9 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 smartFactory.UpdateSource(action.Source,
                     smartDataManager.GetDataByName(SmartType.SmartSource, actionData.ImplicitSource).Id);
 
-            if (actionData.TargetIsSource)
+            var keepsPlace = smartDataManager.IsPlace(action.Target.Id) &&
+                             (action.Source.Id == SmartConstants.SourceNone || actionData.TargetTypes.HasFlagFast(SmartSourceTargetType.Position));
+            if (actionData.TargetIsSource && !keepsPlace)
             {
                 smartFactory.UpdateTarget(action.Target, action.Source.Id);
                 for (int i = 0; i < action.Target.ParametersCount; ++i)

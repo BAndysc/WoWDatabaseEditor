@@ -159,7 +159,13 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 if (action != null)
                 {
                     var raw = smartDataManager.GetRawData(SmartType.SmartAction, line.ActionType);
-                    if (raw.TargetIsSource)
+                    if (raw.TargetIsSource && smartDataManager.IsPlace(action.Target.Id))
+                    {
+                        // a place can't do anything: the owner of the script does it there
+                        var usesPlace = raw.TargetTypes.HasFlagFast(SmartSourceTargetType.Position);
+                        script.SafeUpdateSource(action.Source, usesPlace ? SmartConstants.SourceSelf : SmartConstants.SourceNone);
+                    }
+                    else if (raw.TargetIsSource)
                     {
                         script.SafeUpdateSource(action.Source, action.Target.Id);
                         for (int i = 0; i < action.Source.ParametersCount; ++i)
