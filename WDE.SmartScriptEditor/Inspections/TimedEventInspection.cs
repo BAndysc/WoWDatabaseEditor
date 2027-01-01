@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using WDE.Common.Database;
 using WDE.Common.Managers;
 using WDE.SmartScriptEditor.Models;
 
@@ -14,7 +15,10 @@ namespace WDE.SmartScriptEditor.Inspections
             handledEvents.Clear();
             timedEvents.Clear();
             timedActions.Clear();
-            
+            // a list runs in the script which starts it: the timed events are there
+            bool isList = script.SourceType == SmartScriptType.TimedActionList;
+            bool startsLists = false;
+
             foreach (var ev in script.Events)
             {
                 if (ev.Id == SmartConstants.EventTriggerTimed)
@@ -25,6 +29,7 @@ namespace WDE.SmartScriptEditor.Inspections
 
                 foreach (var a in ev.Actions)
                 {
+                    startsLists |= a.Id is SmartConstants.ActionCallTimedActionList or SmartConstants.ActionCallRandomTimedActionList or SmartConstants.ActionCallRandomRangeTimedActionList;
                     if (a.Id == SmartConstants.ActionCreateTimed ||
                         a.Id == SmartConstants.ActionTriggerTimed || 
                         a.Id == SmartConstants.ActionTriggerRandomTimed ||
@@ -57,7 +62,7 @@ namespace WDE.SmartScriptEditor.Inspections
                     }
                 }
 
-                if (!found)
+                if (!found && !startsLists)
                 {
                     yield return new InspectionResult()
                     {
@@ -68,6 +73,9 @@ namespace WDE.SmartScriptEditor.Inspections
                 }
             }
             
+            if (isList)
+                yield break;
+
             foreach (var action in timedActions)
             {
                 bool found = false;
@@ -79,7 +87,7 @@ namespace WDE.SmartScriptEditor.Inspections
                     if (end >= start + 10)
                         end = start + 10;
                     found = true;
-                    for (id = start; id < end; ++id)
+                    for (id = start; id <= end; ++id)
                     {
                         if (!handledEvents.Contains((int) id))
                         {
