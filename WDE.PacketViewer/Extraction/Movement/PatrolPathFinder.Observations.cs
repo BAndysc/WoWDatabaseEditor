@@ -75,7 +75,7 @@ public static partial class PatrolPathFinder
                 return;
             }
             else if (lastEnd is { } standsSince)
-                AddWait(track, standsSince, path);
+                AddWait(track, standsSince, path.PathStartTime, path.FirstPacketNumber);
 
             foreach (var segment in path.Segments)
             {
@@ -86,23 +86,30 @@ public static partial class PatrolPathFinder
                     Finish();
                     break;
                 }
+                // (it only paused on its way)
+                if (segment is { Wait: { } wait, StartTime: { } goesOn } && track.Points.Count > 0)
+                    AddWait(track, goesOn - wait, goesOn, segment.PacketNumber);
                 AddSegment(track, segment);
             }
-            lastEnd = path.PathStartTime + TimeSpan.FromMilliseconds(path.TotalMoveTime);
+            lastEnd = path.EndTime;
         }
 
         private static bool IsTurn(IWaypointProcessor.Path path, Vector3 start) =>
             path.Segments.TrueForAll(s => !s.JumpGravity.HasValue && (s.Flags & UniversalSplineFlag.Falling) == 0 && s.Waypoints.TrueForAll(w => IsSamePlace(ToVector(w), start)));
 
-        private static void AddWait(MovementTrack track, DateTime since, IWaypointProcessor.Path next)
+        /// <param name="track">ends where it waits</param>
+        /// <param name="since">when it came there</param>
+        /// <param name="until">when it went on</param>
+        /// <param name="packet">which tells that it goes on</param>
+        private static void AddWait(MovementTrack track, DateTime since, DateTime until, int packet)
         {
-            var wait = (next.PathStartTime - since).TotalMilliseconds;
+            var wait = (until - since).TotalMilliseconds;
             if (wait < MinWaitMs)
                 return;
             var isPartOfPath = wait <= MaxWaitMs;
             track.Points[^1] = track.Points[^1] with { WaitMs = isPartOfPath ? (uint)wait : null };
             if (isPartOfPath)
-                track.Stops.Add(new TrackStop(track.Points[^1].Position, since, next.PathStartTime, next.FirstPacketNumber));
+                track.Stops.Add(new TrackStop(track.Points[^1].Position, since, until, packet));
         }
 
         private static void AddSegment(MovementTrack track, IWaypointProcessor.Segment segment)

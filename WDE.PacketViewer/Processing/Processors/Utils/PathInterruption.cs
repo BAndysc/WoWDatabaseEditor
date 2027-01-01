@@ -15,12 +15,19 @@ public sealed class PathInterruption(DateTime since, Vec3? at)
     private static readonly TimeSpan MaxReturnTime = TimeSpan.FromSeconds(10);
     private const float SamePlace = 3;
 
-    public DateTime Since { get; } = since;
+    public DateTime Since { get; private set; } = since;
     public DateTime? Until { get; private set; }
     public Vec3? At { get; private set; } = at;
 
     /// <summary>The first thing which the unit does in the fight tells where it was.</summary>
     public void LeavesWayAt(Vec3 position) => At ??= position;
+
+    /// <summary>The unit went on with its way in the fight, and only stops now.</summary>
+    public void StopsAt(Vec3 position, DateTime time)
+    {
+        if (At == null)
+            (At, Since) = (position, time);
+    }
 
     public void End(DateTime time) => Until ??= time;
 

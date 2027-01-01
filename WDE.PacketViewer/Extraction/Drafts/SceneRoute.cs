@@ -109,7 +109,7 @@ public sealed record SceneRoute(ScenePosition From, IReadOnlyList<ScenePosition>
             length += last.DistanceTo(next);
             last = next;
         }
-        return length / (move.DurationMs.Value / 1000f);
+        return length / ((move.DurationMs.Value - (move.PausesMs ?? 0)) / 1000f);
     }
 
     /// <summary>How far the two are from each other when both are followed at the same time, each at its own speed and never

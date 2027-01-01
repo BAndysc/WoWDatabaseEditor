@@ -38,7 +38,7 @@ public sealed class WalkTimeline
             var time = (path.PathStartTime - DateTime.UnixEpoch).TotalSeconds;
             foreach (var segment in path.Segments)
             {
-                time += segment.Wait?.TotalSeconds ?? 0;
+                time = segment.StartTime is { } start ? (start - DateTime.UnixEpoch).TotalSeconds : time + (segment.Wait?.TotalSeconds ?? 0);
                 Add(segment, time);
                 time += segment.MoveTime / (double)Amounts.MsPerSecond;
             }

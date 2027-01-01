@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using WDE.PacketViewer.Extraction.Drafts;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
@@ -99,6 +100,9 @@ public static class SniffEventLine
             line.Append(CultureInfo.InvariantCulture, $" over {points.Count} points");
         AddAll(line, "waits", e.Waits);
         Add(line, "for", e.DurationMs, "ms");
+        // (the next order of the server always comes some milliseconds late)
+        if (e.PausesMs >= SceneBuilder.SameMomentMs)
+            Add(line, "with pauses of", e.PausesMs, "ms");
         Flag(line, "smooth", e.Smooth);
         Flag(line, "falls", e.Falls);
         return line.ToString();

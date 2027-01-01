@@ -50,7 +50,17 @@ namespace WDE.PacketViewer.Processing.Processors
             public bool DestroysAfterPath;
             public bool IsFirstPathAfterSpawn;
             public bool IsFirstPathAfterCombat;
+            /// <summary>Without the pauses on the way.</summary>
             public uint TotalMoveTime => (uint)Segments.Sum(s => s.MoveTime);
+            /// <summary>So long the unit really moved: less than planned when something stopped it at last.</summary>
+            public uint RealMoveTime => Segments is [.., { Stop: { } stop } last] ? TotalMoveTime - (uint)((1 - stop.Done) * last.MoveTime) : TotalMoveTime;
+            /// <summary>When the unit is at the end, or where something stopped it: the pauses and fights on the way count.</summary>
+            public DateTime EndTime => Segments switch
+            {
+                [.., { Stop: { } stop }] => stop.Time,
+                [.., { StartTime: { } start } last] => start + TimeSpan.FromMilliseconds(last.MoveTime),
+                _ => PathStartTime + TimeSpan.FromMilliseconds(TotalMoveTime)
+            };
         }
 
         public class Segment
@@ -67,6 +77,8 @@ namespace WDE.PacketViewer.Processing.Processors
             /// <summary>Whom the unit faces at the end.</summary>
             public UniversalGuid? FinalTarget { get; set; }
             public uint MoveTime { get; set; }
+            public DateTime? StartTime { get; set; }
+            public int PacketNumber { get; set; }
             public Vec3 InitialNpcPosition { get; }
             public List<Vec3> Waypoints { get; } = new();
             /// <summary>Where the unit was sent, also when something else stopped it on the way. The waypoints end where it got.</summary>
@@ -153,6 +165,8 @@ namespace WDE.PacketViewer.Processing.Processors
             state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(moveTime, distance, points[0], finalOrientation));
             state.LastSegment = state.Paths[^1].Segments[^1];
             state.LastSegment.Flags = moveData->Flags;
+            state.LastSegment.StartTime = startTime;
+            state.LastSegment.PacketNumber = basePacket.Number;
 
             foreach (ref readonly var point in points)
                 state.LastSegment.Waypoints.Add(point);
@@ -173,7 +187,10 @@ namespace WDE.PacketViewer.Processing.Processors
             var state = Get(packet.Mover);
             if (state.InCombat)
             {
-                state.Interruption?.LeavesWayAt(packet.Position);
+                if (packet.Points.Count == 0 && packet.FacingCase == PacketMonsterMove.FacingOneofCase.None && IsOnWay(state, basePacket.Time.ToDateTime()))
+                    state.Interruption?.StopsAt(packet.Position, basePacket.Time.ToDateTime());
+                else
+                    state.Interruption?.LeavesWayAt(packet.Position);
                 return true;
             }
 
@@ -202,8 +219,10 @@ namespace WDE.PacketViewer.Processing.Processors
             if (state.Interruption?.IsReturn(packet.Position, packet.Points[^1], time) == true)
                 return true;
             var goesOnAfterFight = state.Interruption?.IsResumedAt(packet.Position, time) == true;
+            var stop = goesOnAfterFight ? null : state.LastSegment?.Stop;
+            var goesOnAfterStop = stop != null && IsResumed(state, stop.Value, in packet, time);
             // the time of the fight is none of the way
-            var timeSinceLastMovement = (goesOnAfterFight ? state.Interruption!.Since : time) - state.LastMovement;
+            var timeSinceLastMovement = (goesOnAfterFight ? state.Interruption!.Since : goesOnAfterStop ? stop!.Value.Time : time) - state.LastMovement;
             state.Interruption = null;
             // if > 0, then it has finished, if < 0 it hasn't finished yet
             var timeAfterLastMovementShallFinish = timeSinceLastMovement.TotalMilliseconds - state.LastMoveTime;
@@ -232,8 +251,10 @@ namespace WDE.PacketViewer.Processing.Processors
             else if (state.Paths.Count > 0 && !resumeAfterPause && !waitAfterTheLast.HasValue)
             {
                 PacketToOriginalSplinePacket[basePacket.Number] = state.Paths[^1].FirstPacketNumber;
-                CutLastSegment(state, packet.Position, timeSinceLastMovement);
+                CutLastSegment(state, packet.Position, stop is { } last ? last.Time - state.LastMovement : timeSinceLastMovement);
             }
+            if (goesOnAfterStop)
+                waitAfterTheLast = time - stop!.Value.Time;
 
             float distance = 0;
             if (packet.PackedPoints.Count > 0)
@@ -247,6 +268,8 @@ namespace WDE.PacketViewer.Processing.Processors
             state.Paths[^1].Segments.Add(new IWaypointProcessor.Segment(packet.MoveTime, distance, packet.Position, finalOrientation));
             state.LastSegment = state.Paths[^1].Segments[^1];
             state.LastSegment.Wait = waitAfterTheLast;
+            state.LastSegment.StartTime = time;
+            state.LastSegment.PacketNumber = basePacket.Number;
             state.LastSegment.Flags = packet.Flags;
             if (packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookTarget && !packet.LookTarget.Target.IsEmpty())
                 state.LastSegment.FinalTarget = packet.LookTarget.Target;
@@ -278,6 +301,29 @@ namespace WDE.PacketViewer.Processing.Processors
             state.LastMovementNumber = basePacket.Number;
             
             return true;
+        }
+
+        private static bool IsOnWay(IWaypointProcessor.UnitMovementState state, DateTime time) => state.LastSegment != null && (time - state.LastMovement).TotalMilliseconds < state.LastMoveTime;
+
+        /// <summary>Who waits longer on its way does something else there.</summary>
+        private static readonly TimeSpan LongestStop = TimeSpan.FromMinutes(1);
+        /// <summary>In yards. The end is told exactly, and who wanders in a small area goes to other places close to it.</summary>
+        private const float SamePlace = 1, SameEnd = 0.1f;
+
+        /// <summary>The unit only paused: it goes on to where it was sent before.</summary>
+        private static bool IsResumed(IWaypointProcessor.UnitMovementState state, SplineStop stop, ref readonly PacketMonsterMove packet, DateTime time) =>
+            state is { LastDestroyed: 0, LastSegment.Destination: { } planned } && time - stop.Time <= LongestStop && stop.Position.Distance3D(packet.Position) <= SamePlace &&
+            planned.Distance3D(packet.Points[^1]) <= SameEnd && IsAsFast(state.LastSegment, in packet);
+
+        /// <summary>Who walked before and runs now got another order.</summary>
+        private static bool IsAsFast(IWaypointProcessor.Segment before, ref readonly PacketMonsterMove packet)
+        {
+            const float slack = 0.15f;
+            if (before.MoveTime == 0 || packet.MoveTime == 0)
+                return false;
+            var length = packet.PackedPoints.Count > 0 ? packet.Position.TotalDistance(packet.PackedPoints, packet.Points[0]) : packet.Position.TotalDistance(packet.Points);
+            var (then, now) = (before.OriginalDistance / before.MoveTime, length / packet.MoveTime);
+            return MathF.Abs(then - now) <= MathF.Max(then, now) * slack;
         }
 
         /// <summary>Remembers where the unit stopped, when its last spline was still going on. The path stays as it was planned.</summary>
@@ -346,6 +392,7 @@ namespace WDE.PacketViewer.Processing.Processors
         {
             if (state.LastSegment is not { } last)
                 return;
+            last.Stop = null;
             var done = since.TotalMilliseconds / state.LastMoveTime;
             if (InterruptedSpline.Cut(last.InitialNpcPosition, last.Waypoints, position, done))
                 last.MoveTime = (uint)(done * last.MoveTime);

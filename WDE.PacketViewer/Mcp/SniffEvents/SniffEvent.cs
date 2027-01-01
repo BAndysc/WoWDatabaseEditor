@@ -105,7 +105,10 @@ public sealed class SniffEvent
     /// <summary>The move is a fall: the server makes it when nothing carries the creature any more.</summary>
     public bool? Falls { get; set; }
     public List<uint>? Waits { get; set; }
+    /// <summary>Of a move: until it is there, with its pauses.</summary>
     public uint? DurationMs { get; set; }
+    /// <summary>Of a move: so long it stood still or fought on the way.</summary>
+    public uint? PausesMs { get; set; }
     public uint? Quest { get; set; }
     public List<uint>? Quests { get; set; }
     public uint? Id { get; set; }

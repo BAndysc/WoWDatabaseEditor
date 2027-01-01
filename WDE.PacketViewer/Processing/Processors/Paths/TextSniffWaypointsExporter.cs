@@ -67,7 +67,7 @@ public class TextSniffWaypointsExporter : ISniffWaypointsExporter
                 sb.AppendLine("    (object destroyed, so this is the last point for sure)");
             sb.AppendLine("");
 
-            prevPathFinishedTime = path.PathStartTime + TimeSpan.FromMilliseconds(path.TotalMoveTime);
+            prevPathFinishedTime = path.EndTime;
         }
     }
 }

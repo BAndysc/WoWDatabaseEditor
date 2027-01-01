@@ -93,4 +93,45 @@ public class InterruptedPathTests
 
         Assert.That(paths.State.Values.Single().Paths, Has.Count.EqualTo(2));
     }
+
+    /// <summary>It waits for something and goes on to the same place: one way with a pause, however long that is.</summary>
+    [TestCase(StopsAt + 2000, 40, 1)]
+    [TestCase(StopsAt + 20000, 40, 1, Description = "it had been there long ago without the stop")]
+    [TestCase(StopsAt + 20000, 90, 2, Description = "it goes somewhere else")]
+    public void AUnitWhichStoppedGoesOn(int goesOnAt, float destination, int count)
+    {
+        const int MsPerYard = 100;
+        var sniff = new SniffPackets().Create(0, Wolf, 0, 0, 0).Add(1, p => p.MonsterMove = Move(0, 20, 40)).Add(StopsAt, p => p.MonsterMove = Move(10))
+            .Add(goesOnAt, p =>
+            {
+                p.MonsterMove = Move(10, 20, destination);
+                p.MonsterMove.MoveTime = (uint)((destination - 10) * MsPerYard);
+            });
+        var processor = new WaypointsProcessor();
+        sniff.Feed(processor);
+
+        var paths = processor.State.Values.Single().Paths;
+
+        Assert.That(paths, Has.Count.EqualTo(count));
+        if (count > 1)
+            return;
+        Assert.That(paths[0].Segments.SelectMany(s => s.Waypoints).Select(p => p.X), Is.EqualTo(new float[] { 10, 20, 40 }));
+        Assert.That(paths[0].TotalMoveTime, Is.EqualTo(4000).Within(10), "without the pause");
+        Assert.That(paths[0].Segments[1].Wait!.Value.TotalMilliseconds, Is.EqualTo(goesOnAt - StopsAt).Within(1));
+        Assert.That((paths[0].EndTime - paths[0].PathStartTime).TotalMilliseconds, Is.EqualTo(goesOnAt - 1 + 3000).Within(1));
+    }
+
+    /// <summary>A vehicle rolls on while somebody attacks it, and stops only later.</summary>
+    [Test]
+    public void WhoGoesOnInAFightStopsLater()
+    {
+        var sniff = new SniffPackets().Create(0, Wolf, 0, 0, 0).Add(1, p => p.MonsterMove = Move(0, 20, 40)).Add(StopsAt, p => p.UpdateObject = Fights())
+            .Add(StopsAt + 1000, p => p.MonsterMove = Move(20)).Add(StopsAt + 9000, p => p.UpdateObject = Fights(false)).Add(StopsAt + 10000, p => p.MonsterMove = Move(20, 40));
+        var paths = new WaypointsProcessor();
+        sniff.Feed(paths);
+
+        var path = paths.State.Values.Single().Paths.Single();
+
+        Assert.That(path.Segments.Select(s => s.MoveTime), Is.EqualTo(new uint[] { 2000, 4000 }).Within(2));
+    }
 }

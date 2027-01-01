@@ -190,7 +190,8 @@ public unsafe partial class SniffEventCollector
         random = random && path.Segments is not [.., { FinalOrientation: not null } or { FinalTarget: not null }] && !IsMostlyVertical(path) && !(state.Paths.Count < MovesToTellRandom && Guid(mover) is { } walker && IsAnswerToPlayer(walker, TimeOf(basePacket.Time.ToDateTime())));
 
         var move = Add(basePacket, random ? SniffEventType.MoveRandom : SniffEventType.Move, mover);
-        move.DurationMs = path.TotalMoveTime;
+        move.DurationMs = (uint)Math.Max(0, (path.EndTime - path.PathStartTime).TotalMilliseconds);
+        move.PausesMs = path.Segments.Count > 1 && move.DurationMs > path.RealMoveTime ? move.DurationMs - path.RealMoveTime : null;
         if (path.Segments.Count > 0)
         {
             // the facing at the end
@@ -204,8 +205,6 @@ public unsafe partial class SniffEventCollector
         foreach (var segment in path.Segments)
             foreach (var p in WayOf(segment))
                 points.Add(Vec(p));
-        if (path.Segments is [.., { Stop: { } stop } stopped])
-            move.DurationMs = path.TotalMoveTime - (uint)((1 - stop.Done) * stopped.MoveTime);
         if (points.Count > 0)
         {
             move.Position = points[^1];
