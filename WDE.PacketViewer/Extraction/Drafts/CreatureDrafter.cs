@@ -91,7 +91,8 @@ public class CreatureDrafter
     {
         if (summon is { Kind: PlayerSummonKind.OfClass } ofClass)
             return new CreatureWithoutDraft(entry, "It belongs to a class of players, a draft has to be asked for this entry alone", [ofClass.Note]);
-        var checkedNotes = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None)).Notes;
+        var verification = checker.Verify(entry, await checker.Read(entry, null, ScriptDrafts.None));
+        var checkedNotes = verification.Missing.Where(m => m.Text != null).Select(m => $"Its script lacks {m.What}: '{m.Text}'").Concat(verification.Notes);
         var notes = candidates.SelectMany(c => c.Notes).Concat(checkedNotes).Where(n => !n.EndsWith(SniffCandidate.MergeHint, StringComparison.Ordinal)).Distinct().ToList();
         var drafted = candidates.Any(c => c.Drafts.Count > 0) ? (await checker.Read(entry, null, ScriptDrafts.Of(composer!.Join([.. candidates.SelectMany(c => c.Drafts)])))).AllCasts.ToList() : [];
         if (await OthersOf(entry, drafted) is { Text: { } others })
