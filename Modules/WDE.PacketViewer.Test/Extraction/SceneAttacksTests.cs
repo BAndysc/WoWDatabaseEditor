@@ -131,4 +131,21 @@ public class SceneAttacksTests
         melee.Add(Npc, Player, Start + 3100);
         Assert.That(Attack(), Is.Null);
     }
+
+    [TestCase(true, false, true)]
+    [TestCase(false, false, false, Description = "nobody asked it")]
+    [TestCase(true, true, false, Description = "the other one began")]
+    public void ItAttacksAnotherCreatureWhenThePlayerClicksIt(bool isClicked, bool isHitFirst, bool attacks)
+    {
+        events.Clear();
+        if (isClicked)
+            Happens(-300, SniffEventType.PlayerSpellClick);
+        if (isHitFirst)
+            melee.Add(Beast, Npc, Start - 100);
+        Happens(0, SniffEventType.CombatEnter);
+        Happens(0, SniffEventType.Chat);
+        melee.Add(Npc, Beast, Start + 5000);
+
+        Assert.That(Attack()?.TargetEntry, Is.EqualTo(attacks ? Objects[Beast].Entry : (uint?)null));
+    }
 }

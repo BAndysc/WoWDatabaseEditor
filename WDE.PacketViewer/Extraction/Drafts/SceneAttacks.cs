@@ -7,7 +7,7 @@ using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>Actors which attack the player when they are done with their part. How the fight goes on tells who begins it.</summary>
+/// <summary>Actors which attack the player when they are done with their part, or another creature as the answer to the player. How the fight goes on tells who begins it.</summary>
 /// <param name="events">of the sniff</param>
 /// <param name="melee">of the sniff</param>
 /// <param name="objects">all objects of the sniff by the guid</param>
@@ -23,6 +23,8 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
     private const int AnswerMs = 300;
     /// <summary>It hits its enemy, or casts something on it, so soon after the fight began.</summary>
     private const int FirstHitMs = 10000;
+    /// <summary>What the player did to it is answered so soon.</summary>
+    private const int AnswerToPlayerMs = 500;
 
     /// <summary>The moves to the player are replaced by the attack: the server makes them.</summary>
     /// <param name="steps">of the scene, sorted by time</param>
@@ -42,7 +44,7 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
 
     private SceneStep? Find(List<SceneStep> steps, string actor, long startMs, int toPacket)
     {
-        if (FindAnswer(actor, startMs) is { } answer)
+        if ((FindAnswer(actor, startMs) ?? FindAttackOnCreature(actor, startMs)) is { } answer)
             return answer;
         if (FirstFightOf(actor, startMs) is not { Entry: { } entry } fight || HasPlayerBegun(actor, fight.TimeMs))
             return null;
@@ -67,6 +69,25 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
                 && HitOutcomes.Of(events, objects, entry, spell).IsChoice)
                 return new SceneStep { Kind = SceneStepKind.Attack, Entry = entry, Actor = actor, Time = Math.Max(0, fight.TimeMs - startMs), Packet = fight.Packet, TargetsPlayer = true };
         return null;
+    }
+
+    /// <summary>The player clicks it, talks to it or casts something on it, and it attacks another creature at once.</summary>
+    private SceneStep? FindAttackOnCreature(string actor, long startMs)
+    {
+        for (int i = events.FirstAt(startMs - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= startMs + AnswerToPlayerMs; ++i)
+            if (events[i] is { Type: SniffEventType.CombatEnter, Entry: { } entry } fight && fight.Guid == actor && IsAskedByPlayer(actor, fight.TimeMs)
+                && melee.FirstAttackerOf(actor, fight.TimeMs - OpenedBySpellMs, fight.TimeMs) == null
+                && VictimOf(actor, fight.TimeMs) is { } victim && objects.TryGetValue(victim, out var info) && info is { IsCreature: true, SummonedByPlayer: false } && info.Entry != entry)
+                return new SceneStep { Kind = SceneStepKind.Attack, Entry = entry, Actor = actor, Time = Math.Max(0, fight.TimeMs - startMs), Packet = fight.Packet, TargetEntry = info.Entry };
+        return null;
+    }
+
+    private bool IsAskedByPlayer(string actor, long fightMs)
+    {
+        for (int i = events.FirstAt(fightMs - AnswerToPlayerMs); i < events.Count && events[i].TimeMs <= fightMs; ++i)
+            if (events[i] is var e && (SceneTrigger.IsSpellOfPlayer(e) ? e.IsOn(actor) : e.Guid == actor && SceneTrigger.Of(e) is { Kind: SceneTriggerKind.SpellClick or SceneTriggerKind.GossipSelect or SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward }))
+                return true;
+        return false;
     }
 
     /// <returns>the spell of a player which hits it right before the fight, null = none</returns>
@@ -113,14 +134,16 @@ public sealed class SceneAttacks(IReadOnlyList<SniffEvent> events, MeleeLog mele
     }
 
     /// <summary>Its first victim, or the first one on whom it casts something.</summary>
-    private bool IsOnPlayer(string actor, long fightMs)
+    private bool IsOnPlayer(string actor, long fightMs) => IsPlayer(VictimOf(actor, fightMs));
+
+    private string? VictimOf(string actor, long fightMs)
     {
         if (melee.FirstVictimOf(actor, fightMs - SameHitMs, fightMs + FirstHitMs) is { } victim)
-            return IsPlayer(victim);
+            return victim;
         for (int i = events.FirstAt(fightMs - SameHitMs); i < events.Count && events[i].TimeMs <= fightMs + FirstHitMs; ++i)
             if (events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, Target: { } target } cast && cast.Guid == actor && target != actor)
-                return IsPlayer(target);
-        return false;
+                return target;
+        return null;
     }
 
     /// <summary>Then that makes it attack, and not the scene.</summary>

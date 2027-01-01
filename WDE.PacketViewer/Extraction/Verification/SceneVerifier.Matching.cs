@@ -39,8 +39,7 @@ public sealed partial class SceneVerifier
             _ when IsOfFlags(script.Kind) => script.Ids.Any(id => (id & step.Id) != 0),
             SceneStepKind.Turn or SceneStepKind.Despawn => true,
             SceneStepKind.Equip => script.Equipment == null || script.Equipment == step.Equipment,
-            // (the sniff has only the attacks on the player)
-            SceneStepKind.Attack => script.TargetEntry == null,
+            SceneStepKind.Attack => script.TargetEntry == step.TargetEntry,
             _ => script.Ids.Contains(step.Id)
         };
     }

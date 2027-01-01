@@ -107,7 +107,7 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
     {
         if (GoesToThing(step))
             return new Roles(DbScriptObject.OriginalSource, DbScriptObject.Buddy, Nearest(step.Goal!.Target.Entry, step.Goal.SearchDistance) with { IsGameObject = step.Goal.Target.Kind == SpellTargetKind.GameObject ? true : null });
-        var hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Turn && !step.TargetsSelf;
+        var hasTarget = step.Kind is SceneStepKind.Cast or SceneStepKind.Attack or SceneStepKind.Turn && !step.TargetsSelf;
         var isOnSelf = step.Kind == SceneStepKind.Cast && step.TargetsSelf;
         if (Actor.Of(step) != leader)
             return new Roles(DbScriptObject.Buddy, isOnSelf ? DbScriptObject.Buddy
@@ -215,9 +215,10 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
                 Add(roles, DbScriptCommand.Active, [new(DbScriptParameters.Active, step.Id)]);
                 break;
             case SceneStepKind.Attack:
-                if (!hasPlayer)
+                if (step.TargetEntry == null && !hasPlayer)
                     notes.Add($"{step.Entry} attacks the player, who has to be the target of the script: start the relay from what the player does");
-                Add(roles, DbScriptCommand.AttackStart, []);
+                if (!await StartsRelayOfBuddy(step, roles, DbScriptCommand.AttackStart, []))
+                    Add(roles, DbScriptCommand.AttackStart, []);
                 break;
             case SceneStepKind.Despawn:
                 Despawn(roles);
@@ -279,22 +280,28 @@ internal sealed class MangosSceneWriter(uint mainEntry, SceneTrigger? trigger, S
             Add(roles, DbScriptCommand.Sound, [new(DbScriptParameters.Sound, step.Voice)]);
     }
 
+    /// <summary>A row has only one buddy: the actor gets a relay of its own, where the other one is the buddy.</summary>
+    /// <returns>false = it needs none, or the other one is not known</returns>
+    private async Task<bool> StartsRelayOfBuddy(SceneStep step, Roles roles, DbScriptCommand command, IReadOnlyList<DbScriptParameter> parameters)
+    {
+        if (!HasNoRow(step, roles) || step.TargetEntry is not { } target)
+            return false;
+        var ofActor = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
+        scripts.Add(DbScript(DbScriptTable.Relay, ofActor, [new DbScriptRow
+        {
+            Kind = DbScriptRowKind.Step, Command = command, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy, Buddy = Nearest(target, step.TargetSearchDistance), Params = [.. parameters]
+        }]));
+        Add(roles, DbScriptCommand.StartRelay, [new(DbScriptParameters.Relay, ofActor)]);
+        return true;
+    }
+
+    private static bool HasNoRow(SceneStep step, Roles roles) => roles is { IsByBuddy: true, Target: DbScriptObject.OriginalTarget } && !step.TargetsPlayer;
+
     private async Task Cast(SceneStep step, Roles roles)
     {
-        var hasNoRow = roles is { IsByBuddy: true, Target: DbScriptObject.OriginalTarget } && !step.TargetsPlayer;
-        if (hasNoRow && step.TargetEntry is { } target)
-        {
-            // a row has only one buddy: the caster gets a relay of its own, where the other one is the buddy
-            var ofCaster = newestRelay = await freeIds.FindRelay(mainEntry, newestRelay + 1);
-            scripts.Add(DbScript(DbScriptTable.Relay, ofCaster, [new DbScriptRow
-            {
-                Kind = DbScriptRowKind.Step, Command = DbScriptCommand.Cast, Source = DbScriptObject.OriginalSource, Target = DbScriptObject.Buddy,
-                Buddy = Nearest(target, step.TargetSearchDistance), Params = [new DbScriptParameter(DbScriptParameters.Spell, step.Id)]
-            }]));
-            Add(roles, DbScriptCommand.StartRelay, [new(DbScriptParameters.Relay, ofCaster)]);
+        if (await StartsRelayOfBuddy(step, roles, DbScriptCommand.Cast, [new(DbScriptParameters.Spell, step.Id)]))
             return;
-        }
-        if (hasNoRow)
+        if (HasNoRow(step, roles))
             notes.Add($"{step.Entry} casts {step.Id} on something unknown: the draft casts it on the target of the script, fix the target");
         Add(roles, DbScriptCommand.Cast, [new(DbScriptParameters.Spell, step.Id)]);
     }

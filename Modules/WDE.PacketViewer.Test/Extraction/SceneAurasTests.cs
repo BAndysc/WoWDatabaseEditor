@@ -16,7 +16,7 @@ public class SceneAurasTests
 
     private static readonly EndedAura[] TheAura = [new(EndPacket, Actor, Spell)];
 
-    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false, bool isHitForScripts = false, SpellEffectType effectOfHit = SpellEffectType.None)
+    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false, bool isHitForScripts = false, SpellEffectType effectOfHit = SpellEffectType.None, bool becomesAnother = false)
     {
         var spells = Substitute.For<IDbcSpellService>();
         spells.Exists(Spell).Returns(true);
@@ -35,6 +35,8 @@ public class SceneAurasTests
         if (atTheEnd != null)
             events.Add(atTheEnd);
         events.Add(Event(EndPacket, 9000, SniffEventType.AuraRemoved, Actor, Spell));
+        if (becomesAnother)
+            events.Add(Event(EndPacket, 9000, SniffEventType.EntryChanged, Actor));
         return SceneAuras.EndedByScript(events, new HashSet<string> { Actor }, 1, EndPacket, spells);
     }
 
@@ -62,6 +64,10 @@ public class SceneAurasTests
     [TestCase(SniffEventType.Move, false, false, Description = "only a channel ends with the next step")]
     public void SomethingElseEndsIt(SniffEventType type, bool isChannel, bool isExplained) =>
         Assert.That(EndedByScript(Event(9, 8990, type, Actor), isChannel), Has.Count.EqualTo(isExplained ? 0 : 1));
+
+    [Test]
+    public void WhoBecomesAnotherAndFightsLosesItByTheScript() =>
+        Assert.That(EndedByScript(Event(9, 8990, SniffEventType.CombatEnter, Actor), becomesAnother: true), Is.EquivalentTo(TheAura));
 
     [Test]
     public void AnotherAuraOfTheSamePacketIsNotOfTheScript() =>

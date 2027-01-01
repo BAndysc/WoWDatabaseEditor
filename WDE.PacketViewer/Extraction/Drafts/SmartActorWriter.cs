@@ -399,7 +399,7 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
                 Add(SmartActionType.SetActive, [step.Id]);
                 break;
             case SceneStepKind.Attack:
-                Add(SmartActionType.AttackStart, player, default);
+                Add(SmartActionType.AttackStart, step.TargetEntry is { } enemy ? Closest(enemy, step.TargetSearchDistance) : player, default);
                 break;
             case SceneStepKind.Despawn:
                 if (step.RespawnSeconds != null)

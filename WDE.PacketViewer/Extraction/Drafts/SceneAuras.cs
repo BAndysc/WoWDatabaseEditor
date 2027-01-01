@@ -70,11 +70,20 @@ internal static class SceneAuras
         {
             var e = events[i];
             if (e.Guid == end.Guid
-                    ? e.Type is SniffEventType.Death or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Despawn or SniffEventType.OutOfRange
+                    // (the script which turns it into another one lets it fight as well)
+                    ? e.Type == SniffEventType.CombatEnter && !BecomesAnother(events, e) || e.Type is SniffEventType.Death or SniffEventType.CombatExit or SniffEventType.Despawn or SniffEventType.OutOfRange
                       || isChannel && e.Type is SniffEventType.Move or SniffEventType.Jump or SniffEventType.SpellCast or SniffEventType.SpellCastStart
                     : e.Type == SniffEventType.SpellCast && e.IsOn(end.Guid!) && !spells.DoesNothingAlone(e.Spell ?? 0) && !spells.OnlyHeals(e.Spell ?? 0))
                 return true;
         }
+        return false;
+    }
+
+    private static bool BecomesAnother(IReadOnlyList<SniffEvent> events, SniffEvent moment)
+    {
+        for (int i = events.FirstAt(moment.TimeMs - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= moment.TimeMs + SceneBuilder.SameMomentMs; ++i)
+            if (events[i].Type == SniffEventType.EntryChanged && events[i].Guid == moment.Guid)
+                return true;
         return false;
     }
 }
