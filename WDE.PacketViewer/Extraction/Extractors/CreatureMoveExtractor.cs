@@ -66,16 +66,16 @@ public class CreatureMoveExtractor(ICachedDatabaseProvider database, IEnumerable
             SniffGuids = [.. units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids)],
             Packets = [.. units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets)],
             Confidence = units.Count >= Many ? ExtractionConfidence.High : ExtractionConfidence.Medium,
-            Title = $"{name} ({missing.Entry}): {Describe(missing)}",
+            Title = $"{name} ({missing.Entry}): {Describe(missing, units.TrueForAll(u => u.Moves == 0))}",
             Details = new { seen = units.Count, flies = missing.Flies, neverMoves = missing.IsRooted },
             CreateQuery = _ => Task.FromResult<IQuery?>(moves!.Add(missing, name))
         };
     }
 
-    private static string Describe(CreatureMoveState state) => state switch
+    private static string Describe(CreatureMoveState state, bool standsStill) => state switch
     {
         { Flies: true, IsRooted: true } => "floats and never leaves its place",
-        { Flies: true } => "flies",
+        { Flies: true } => standsStill ? "floats (no gravity)" : "flies",
         _ => "never leaves its place"
     };
 }

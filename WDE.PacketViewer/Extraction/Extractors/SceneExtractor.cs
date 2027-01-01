@@ -88,8 +88,8 @@ public class SceneExtractor : ISniffCandidateExtractor
             var notes = new List<string>();
             if (ofOldQuest is { } speaker)
                 notes.Add($"{database.GetCachedCreatureTemplate(speaker.Entry)?.Name} ({speaker.Entry}) has a script, but that one waits until a player {speaker.Event.Moment}, and {speaker.Event.Why}: it never runs. " +
-                          "The draft keeps the old events, remove them");
-            if (lines.Count - missing.Count is > 0 and var scripted)
+                          (lines.TrueForAll(known.Contains) ? $"All its lines are in the scripts already: only the event has to change, to {(scene.Trigger!.Kind == SceneTriggerKind.QuestAccept ? "the accept" : "the reward")} of quest {scene.Trigger.Id}" : "The draft keeps the old events, remove them"));
+            else if (lines.Count - missing.Count is > 0 and var scripted)
                 notes.Add($"{scripted} of {lines.Count} lines are scripted already" + (missing.Count is > 0 and <= ShownItems.InNote ? $", not {string.Join(", ", missing)}" : ""));
             var start = starts.Of(context, plays, scenes);
             await starts.AddNotes(context, plays, start, notes);
