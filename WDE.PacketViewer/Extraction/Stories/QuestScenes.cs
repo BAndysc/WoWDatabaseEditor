@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
+using WowPacketParser.Proto;
 
 namespace WDE.PacketViewer.Extraction.Stories;
 
@@ -31,12 +32,61 @@ public sealed record QuestScene(uint Quest, QuestStep Step, SniffEvent Trigger, 
     public List<(int From, int To)> Ranges { get; } = [];
     /// <summary>How often the player did it, also when nobody answered</summary>
     public int Times { get; init; } = 1;
+    /// <summary>null = the player gets on nothing</summary>
+    public PlayerRide? Ride { get; init; }
+}
+
+/// <summary>The player sits in what it clicked, or in what that summons, and often does all of the objective from there.</summary>
+/// <param name="Vehicle">the guid of it</param>
+/// <param name="OnPacket">when the player gets on it</param>
+/// <param name="FromMs">the same</param>
+/// <param name="ToMs">when the player leaves it. null = nothing tells that, some clients don't</param>
+/// <param name="Casts">the spells which come from the vehicle in that time</param>
+/// <param name="Credits">which the quests get in that time</param>
+public sealed record PlayerRide(string Vehicle, int OnPacket, long FromMs, long? ToMs, IReadOnlyDictionary<uint, int> Casts, IReadOnlyDictionary<uint, int> Credits)
+{
+    /// <summary>It puts the player on the vehicle that soon.</summary>
+    private const int BoardsAfterMs = 3000;
+
+    /// <param name="events">in the order of time</param>
+    /// <param name="deed">of the player</param>
+    /// <param name="player">its guid. null = unknown, then only the clicked thing itself counts</param>
+    /// <returns>null = the player doesn't get on anything</returns>
+    public static PlayerRide? Of(IReadOnlyList<SniffEvent> events, SniffEvent deed, string? player)
+    {
+        int i = events.FirstAt(deed.TimeMs);
+        while (i < events.Count && events[i].TimeMs <= deed.TimeMs + BoardsAfterMs && !IsBoarding(events[i]))
+            ++i;
+        if (i >= events.Count || !IsBoarding(events[i]) || events[i] is not { Target: { } vehicle } on)
+            return null;
+        var (casts, credits) = (new Dictionary<uint, int>(), new Dictionary<uint, int>());
+        long? end = null;
+        for (++i; i < events.Count; ++i)
+        {
+            var e = events[i];
+            var isLeft = e.Guid == on.Guid && e.Type == SniffEventType.VehicleExit || e.Guid == vehicle && e.Type == SniffEventType.Despawn;
+            if (isLeft)
+                end = e.TimeMs;
+            // (it is out of sight or the player sits on something else: that one was left before)
+            if (isLeft || e.Guid == on.Guid && e.Type == SniffEventType.VehicleEnter || e.Guid == vehicle && e.Type == SniffEventType.OutOfRange)
+                break;
+            if (e is { Type: SniffEventType.SpellCast, Spell: { } spell } && e.Guid == vehicle)
+                casts[spell] = casts.GetValueOrDefault(spell) + 1;
+            else if (e is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
+                credits[quest] = credits.GetValueOrDefault(quest) + (e.Type == SniffEventType.QuestKillCredit ? 1 : 0);
+        }
+        return new PlayerRide(vehicle, on.Packet, on.TimeMs, end, casts, credits);
+
+        bool IsBoarding(SniffEvent e) => e is { Type: SniffEventType.VehicleEnter, ObjectType: UniversalHighGuid.Player, Target: not null }
+            && (player != null ? e.Guid == player : deed.Type == SniffEventType.PlayerSpellClick && e.Target == deed.Guid);
+    }
 }
 
 /// <summary>Finds what the player did for each quest of a sniff.</summary>
 /// <param name="events">in the order of time</param>
 /// <param name="findScene">what belongs to an action of the player, null = nothing came of it</param>
-public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEvent, RelatedScene?> findScene)
+/// <param name="player">the guid of the player, null = unknown</param>
+public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEvent, RelatedScene?> findScene, string? player = null)
 {
     /// <summary>The credit for an objective comes that long after the end of its scene.</summary>
     private const int CreditAfterMs = 5000;
@@ -74,7 +124,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         return quests;
     }
 
-    private readonly record struct Step(uint Quest, QuestStep Kind, SniffEvent Trigger, RelatedScene? Scene, string Why);
+    private readonly record struct Step(uint Quest, QuestStep Kind, SniffEvent Trigger, RelatedScene? Scene, string Why, PlayerRide? Ride = null);
 
     /// <summary>In the order of time, the same thing done several times only once.</summary>
     public List<QuestScene> Find()
@@ -88,7 +138,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         foreach (var step in steps)
         {
             var isOfOther = step.Scene is { } scene && FindBeginning(scene, steps) is { } beginning && !IsSameAction(owners[beginning], step.Trigger);
-            Add(result, step.Quest, step.Kind, step.Trigger, isOfOther ? null : step.Scene, step.Why);
+            Add(result, step.Quest, step.Kind, step.Trigger, isOfOther ? null : step.Scene, step.Why, step.Ride);
         }
         return [.. result.Select(scene => scene.Step == QuestStep.Action ? scene with { Times = CountOf(scene) } : scene)];
     }
@@ -160,19 +210,28 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             if (known != QuestStep.Action)
             {
                 if (e.Quest is { } own)
-                    steps.Add(new Step(own, known, e, findScene(e), ""));
+                    steps.Add(new Step(own, known, e, findScene(e), "", known == QuestStep.Accept ? PlayerRide.Of(events, e, player) : null));
             }
             // nobody reacts to most of what the player clicks
-            else if (quests.Values.Any(q => IsOn(q, e.TimeMs)) && findScene(e) is { Actors.Count: > 0 } scene && FindQuest(e, scene) is var (quest, why))
-                steps.Add(new Step(quest, known, e, scene, why));
+            else if (quests.Values.Any(q => IsOn(q, e.TimeMs)))
+            {
+                var ride = PlayerRide.Of(events, e, player);
+                var scene = findScene(e);
+                if (scene is not { Actors.Count: > 0 })
+                    scene = ride == null ? null : new RelatedScene { FromPacket = e.Packet, ToPacket = ride.OnPacket, TriggerPacket = e.Packet, Actors = [ride.Vehicle], Packets = [e.Packet, ride.OnPacket] };
+                if (scene != null && FindQuest(e, scene, ride) is var (quest, why))
+                    steps.Add(new Step(quest, known, e, scene, why, ride));
+            }
         }
         return steps;
     }
 
     private static bool IsOn(Taken quest, long time) => quest.From <= time && time <= quest.To;
 
-    private (uint Quest, string Why)? FindQuest(SniffEvent action, RelatedScene scene)
+    private (uint Quest, string Why)? FindQuest(SniffEvent action, RelatedScene scene, PlayerRide? ride)
     {
+        if (ride?.Credits.Keys.ToList() is [var ridden])
+            return (ridden, "it got credit while the player was on it");
         var (_, to) = TimeOf(scene, action);
         uint? credited = null;
         for (int i = events.FirstAt(action.TimeMs); i < events.Count && events[i].TimeMs <= to + CreditAfterMs; ++i)
@@ -217,7 +276,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         return (first < events.Count ? Math.Min(events[first].TimeMs, trigger.TimeMs) : trigger.TimeMs, last < events.Count ? Math.Max(events[last].TimeMs, trigger.TimeMs) : trigger.TimeMs);
     }
 
-    private void Add(List<QuestScene> result, uint quest, QuestStep step, SniffEvent trigger, RelatedScene? scene, string why)
+    private void Add(List<QuestScene> result, uint quest, QuestStep step, SniffEvent trigger, RelatedScene? scene, string why, PlayerRide? ride)
     {
         var range = scene == null ? (From: trigger.Packet, To: trigger.Packet) : (From: scene.FromPacket, To: scene.ToPacket);
         // an item which is used on an object is one action, told twice; and the objects of an objective are used one after another
@@ -226,13 +285,13 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         if (same == null)
         {
             var (from, to) = scene == null ? (trigger.TimeMs, trigger.TimeMs) : TimeOf(scene, trigger);
-            result.Add(same = new QuestScene(quest, step, trigger, from, to, why) { FirstActors = [.. scene?.Actors ?? []] });
+            result.Add(same = new QuestScene(quest, step, trigger, from, to, why) { FirstActors = [.. scene?.Actors ?? []], Ride = ride });
         }
         // the player gave up before: that one has not all of the scene
         else if (scene != null && !HasCredit(same.Trigger, quest) && HasCredit(trigger, quest))
         {
             var (from, to) = TimeOf(scene, trigger);
-            result[known] = same = same with { Trigger = trigger, FromMs = from, ToMs = to, FirstActors = [.. scene.Actors] };
+            result[known] = same = same with { Trigger = trigger, FromMs = from, ToMs = to, FirstActors = [.. scene.Actors], Ride = ride };
             range.From = Math.Max(range.From, trigger.Packet);
             same.Ranges.Insert(0, range);
         }
@@ -242,6 +301,8 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             same.Actors.UnionWith(scene.Actors);
         if (trigger.Guid != null)
             same.Actors.Add(trigger.Guid);
+        if (ride != null)
+            same.Actors.Add(ride.Vehicle);
     }
 
     /// <summary>The quest goes on before the player does the same once more.</summary>

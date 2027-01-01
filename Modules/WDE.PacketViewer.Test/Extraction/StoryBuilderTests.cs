@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Stories;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Extraction.Movement;
@@ -218,6 +219,56 @@ public class StoryBuilderTests
         Add(6000, SniffEventType.QuestKillCredit, quest: OtherQuest);
 
         Assert.That(Describe(Build(Suggest("vehicle", Wagon)).Single()), Is.EqualTo($"Quest quest8: Click on npc{Wagon} [vehicle {Wagon}]"));
+    }
+
+    /// <summary>What the player shoots at from there dies, and nobody answers the click itself.</summary>
+    [TestCase(50_000, true)]
+    [TestCase(70_000, false, Description = "the player was off it")]
+    public void WhatTheQuestGetsDuringARideIsOfTheClick(int credit, bool isOfQuest)
+    {
+        const uint shot = 64711;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(0, SniffEventType.QuestAccept, Giver, OtherQuest);
+        Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        events.Add(new SniffEvent { Packet = 4, TimeMs = 5100, Type = SniffEventType.VehicleEnter, Guid = "player", ObjectType = UniversalHighGuid.Player, Target = Guid(Wagon) });
+        Add(credit < 60_000 ? 49_900 : 50_000, SniffEventType.SpellCast, Wagon);
+        events[^1].Spell = shot;
+        void Credit()
+        {
+            Add(credit, SniffEventType.Death, Wolf);
+            Add(credit, SniffEventType.QuestKillCredit, quest: OtherQuest);
+        }
+        if (credit < 60_000)
+            Credit();
+        events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = 60_000, Type = SniffEventType.VehicleExit, Guid = "player", ObjectType = UniversalHighGuid.Player });
+        if (credit > 60_000)
+            Credit();
+
+        var target = new SniffCandidate { Id = "t", Kind = "spelltarget", Title = "t", Confidence = ExtractionConfidence.High, Details = new SpellTargetExtractor.SeenTargets(shot, 1, 1, [], [], []) };
+        var stories = Build(Suggest("vehicle", Wagon), target);
+        if (!isOfQuest)
+            Assert.That(stories.Select(s => s.Kind), Has.None.EqualTo(StoryKind.Quest));
+        else
+        {
+            Assert.That(Describe(stories.Single()), Is.EqualTo($"Quest quest8: Click on npc{Wagon} [vehicle {Wagon}, spelltarget ]"));
+            Assert.That(stories.Single().Chapters.Single().Facts, Has.Some.EqualTo($"The player sits on npc{Wagon} for 54.9 s, which casts spell64711. The quest gets credit then (once)"));
+        }
+    }
+
+    [TestCase("player", true)]
+    [TestCase("stranger", false, Description = "somebody else gets on at that time")]
+    public void AClickCanSummonWhatThePlayerSitsOn(string rider, bool isRide)
+    {
+        var click = new SniffEvent { Packet = 1, TimeMs = 0, Type = SniffEventType.PlayerSpellClick, Guid = "npc" };
+        SniffEvent[] seen =
+        [
+            click, new() { Packet = 2, TimeMs = 1200, Type = SniffEventType.VehicleEnter, Guid = rider, ObjectType = UniversalHighGuid.Player, Target = "vehicle" },
+            new() { Packet = 3, TimeMs = 9000, Type = SniffEventType.OutOfRange, Guid = "vehicle", ObjectType = UniversalHighGuid.Creature }, new() { Packet = 4, TimeMs = 9500, Type = SniffEventType.QuestKillCredit, Quest = Quest }
+        ];
+        var ride = PlayerRide.Of(seen, click, "player");
+        Assert.That(ride?.Vehicle, Is.EqualTo(isRide ? "vehicle" : null));
+        Assert.That((ride?.ToMs, ride?.Credits.Count ?? 0), Is.EqualTo(((long?)null, 0)), "nothing tells when the player got off, but it was before");
+        Assert.That(PlayerRide.Of(seen, click, null), Is.Null, "nobody knows who the player is");
     }
 
     [Test]

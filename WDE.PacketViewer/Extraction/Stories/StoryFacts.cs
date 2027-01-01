@@ -45,6 +45,12 @@ internal static class StoryFacts
         var facts = new List<string>();
         if (come.Count > 0)
             facts.Add($"Appear: {Join(come.CountBy(entry => entry).Select(c => database.Object(c.Key, false) + (c.Value > 1 ? $" ×{c.Value}" : "")))}");
+        if (scene.Ride is { } ride && objects.TryGetValue(ride.Vehicle, out var mount))
+        {
+            var name = database.Object(mount.Entry, false);
+            boards.RemoveAll(board => board == name);
+            facts.Add(Describe(ride, name, scene.Quest, database));
+        }
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
         facts.AddRange(moves.OrderByDescending(m => m.Value).Take(MaxNames).Select(m => $"{database.Object(m.Key, false)} is on its way for {((long)m.Value).Seconds()}"));
         // (the end of a fight, or a talk of others: it only happened to be then)
@@ -56,6 +62,13 @@ internal static class StoryFacts
                 if (HitOutcomes.Of(events, objects, entry, spell) is { IsChoice: true } outcomes)
                     facts.Add($"{database.Object(entry, false)} answers {database.Spell(spell)} in two ways: {outcomes.Describe()}");
         return facts;
+    }
+
+    private static string Describe(PlayerRide ride, string vehicle, uint quest, IStoryDatabase database)
+    {
+        var casts = ride.Casts.OrderByDescending(c => c.Value).Select(c => $"{database.Spell(c.Key)}{(c.Value > 1 ? $" ×{c.Value}" : "")}").ToList();
+        return $"The player sits on {vehicle} {(ride.ToMs is { } end ? $"for {(end - ride.FromMs).Seconds()}" : "(when it gets off is not in the sniff)")}" + (casts.Count > 0 ? $", which casts {Join(casts)}" : "")
+            + (ride.Credits.TryGetValue(quest, out var credits) && credits > 0 ? $". The quest gets credit then ({credits.Times()})" : "");
     }
 
     /// <summary>What an enemy of the player says is garbled, unless the player knows its language.</summary>

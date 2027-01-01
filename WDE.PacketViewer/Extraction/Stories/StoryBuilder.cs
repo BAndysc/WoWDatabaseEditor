@@ -5,6 +5,7 @@ using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
+using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction.Stories;
 
@@ -28,7 +29,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
         {
             var related = RelatedSceneFinder.Of(sniff);
             return new Sniff(i, sniff.Events, sniff.Objects.Values.DistinctBy(o => o.Guid).ToDictionary(o => o.Guid),
-                new QuestScenes(sniff.Events, e => related.Find(e.Packet, e.TimeMs, e.Guid, out _)));
+                new QuestScenes(sniff.Events, e => related.Find(e.Packet, e.TimeMs, e.Guid, out _), sniff.PlayerGuid is { } player ? player.ToHexString() : null));
         })], candidates);
 
     /// <param name="events">of one sniff</param>
@@ -70,6 +71,8 @@ public sealed class StoryBuilder(IStoryDatabase database)
                     if (reveals.Count > 0)
                         facts.Add($"Come into sight right after it: {StoryFacts.Join(reveals.OrderBy(r => r.Key.IsGameObject).ThenByDescending(r => r.Value).Select(r => $"{database.Object(r.Key.Entry, r.Key.IsGameObject)} ×{r.Value}"))}");
                     var parts = TakeOf(candidates, sniff, scene.Actors, scene.Ranges, new StartOfChapter(scene.Step, scene.Trigger, starts[sniff.Index]));
+                    if (scene.Ride is { } ride)
+                        parts.AddRange(Take(candidates, c => c.Details is SpellTargetExtractor.SeenTargets seen && ride.Casts.ContainsKey(seen.Spell) ? "it is cast from there" : null));
                     if (WholeScene.Of(sniff.Index, sniff.Events, sniff.Objects, sniff.Fights, scene, [.. scenes[sniff.Index].Where(s => s != scene && s.Quest == quest)], [.. scenes[sniff.Index].Where(s => s.Step == QuestStep.Action).Select(s => s.Trigger)], TitleOf(scene), [.. parts.Select(p => p.Candidate)], database) is { } whole)
                         parts = [new StoryPart(whole.Candidate, "it is all of the scene at once"), .. parts.Where(p => !whole.Replaces.Contains(p.Candidate))];
                     if (reveals.Count > 0)
