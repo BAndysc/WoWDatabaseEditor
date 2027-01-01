@@ -19,6 +19,8 @@ public static class SceneFinder
     private const int LastLineMs = 12000;
     /// <summary>The scene goes on after the last line as long as the actors do something new, but no longer than that.</summary>
     private const int LongestEnding = 30000;
+    /// <summary>Who comes into the world and speaks first so soon afterwards does all of it because it was summoned.</summary>
+    private const int AfterSpawnMs = 15000;
     /// <summary>What an actor did that long before the scene it does anyway.</summary>
     private const int HabitTime = 120000;
     private const float MaxDistance = 60;
@@ -176,6 +178,9 @@ public static class SceneFinder
         if (escort != null && FirstStepOf(escort, events) is { } setsOff && setsOff.Packet < from)
             (start, from) = (setsOff.TimeMs, setsOff.Packet);
         var trigger = SceneTrigger.Find(events, escort?.Guid ?? lines[0].Guid!, actors, start);
+        // (others can come later, the first speaker calls them)
+        if (escort == null && (trigger == null || trigger.Kind == SceneTriggerKind.Spawn && trigger.Guid != lines[0].Guid) && SpawnOfSpeaker(lines[0], events) is { } spawn)
+            trigger = SceneTrigger.Of(spawn);
         // all what they do since then, e.g. the gossip flag is removed at once
         if (trigger != null)
             for (int i = events.FirstAt(trigger.TimeMs); i < events.Count && events[i].Packet < from; ++i)
@@ -186,6 +191,16 @@ public static class SceneFinder
             Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Escort = escort, Listeners = listeners, Summons = [.. summons.Select(s => s.Guid!)],
             Carriers = [.. SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!)]
         };
+    }
+
+    /// <returns>null = it was there before, or fights since then</returns>
+    private static SniffEvent? SpawnOfSpeaker(SniffEvent line, IReadOnlyList<SniffEvent> events)
+    {
+        SniffEvent? spawn = null;
+        for (int i = events.FirstAt(line.TimeMs - AfterSpawnMs); i < events.Count && events[i].Packet < line.Packet; ++i)
+            if (events[i].Guid == line.Guid)
+                spawn = events[i].Type switch { SniffEventType.Spawn => events[i], SniffEventType.CombatEnter => null, _ => spawn };
+        return spawn;
     }
 
     /// <summary>From the spell to the death which it causes.</summary>

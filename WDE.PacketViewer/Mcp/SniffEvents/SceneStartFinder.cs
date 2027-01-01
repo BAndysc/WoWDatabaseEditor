@@ -83,12 +83,23 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         var quest = SceneQuests.OnlyOne(events, trigger.Before ?? trigger, input.ToPacket);
         var summon = trigger is { Kind: SceneTriggerKind.Spawn, Before: { } cause } && trigger.Entry == scene.MainEntry
             ? await SummonFinder.Find(scene, trigger, (await WithGiver(cause, scene.MainEntry)) with { Quest = quest }, database, spells) : null;
+        if (trigger is { Kind: SceneTriggerKind.Spawn, Before: null } && trigger.Entry == scene.MainEntry && summon == null && DeathWith(trigger.TimeMs) is { } enemy)
+            notes.Add($"In the moment in which {scene.MainEntry} appears {enemy.Entry} dies (packet {enemy.Packet}): its death can be what summons it, when all of its group are dead. Nothing in the draft does that");
         return trigger with
         {
             Quest = quest, Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay,
             IsOfSummon = trigger.Entry == scene.MainEntry && scene.Content.Objects[scene.MainActor].IsSummon,
             SummonedByPlayer = SceneTrigger.IsSummonOfPlayer(scene.Content.Objects[scene.MainActor], events, trigger.TimeMs)
         };
+
+        // an enemy next to it
+        SniffEvent? DeathWith(long time)
+        {
+            for (int i = events.FirstAt(time - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= time + SceneBuilder.SameMomentMs; ++i)
+                if (events[i] is { Type: SniffEventType.Death, IsOfCreature: true, Guid: { } guid } death && !starters.Contains(guid) && DistanceToMain(scene, guid, time) <= NextTo)
+                    return death;
+            return null;
+        }
 
         SceneStep? FirstCast() => steps.Find(s => s.Entry == scene.MainEntry && s.Kind is SceneStepKind.Cast && s.Time <= SceneBuilder.SameMomentMs);
 
@@ -105,6 +116,8 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
 
     /// <summary>Fewer can have another reason.</summary>
     private const int EnoughStartsWithout = 3;
+    /// <summary>In yards. Farther away others die for other reasons.</summary>
+    private const float NextTo = 40;
     /// <summary>In yards. A script does not find a creature which is farther away.</summary>
     private const float FarthestSignal = 200;
 

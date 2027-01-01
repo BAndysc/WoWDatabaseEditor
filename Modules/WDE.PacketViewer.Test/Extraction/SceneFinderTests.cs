@@ -30,6 +30,16 @@ public class SceneFinderTests
         Assert.That(scene.Trigger?.Description, Is.EqualTo("quest 77 is accepted"));
     }
 
+    [TestCase(11000, 2, "a")]
+    [TestCase(30000, 4, "b", Description = "it stands there for a while")]
+    public void TheSceneOfASummonBeginsWhenItComes(int line, int fromPacket, string startsWith)
+    {
+        List<SniffEvent> events = [Event(1, 1000, SniffEventType.Spawn, "a"), Event(2, 1000, SniffEventType.SpellCast, "a"), Event(3, line - 200, SniffEventType.Spawn, "b"),
+            Event(4, line - 200, SniffEventType.Move, "b"), Event(5, line, SniffEventType.Chat, "a", "Who dares?"), Event(6, line + 4000, SniffEventType.Chat, "b", "It's over!")];
+        var scene = SceneFinder.Find(events, [At("a", 0), At("b", 10)], 0).Single();
+        Assert.That((scene.FromPacket, scene.Trigger?.Guid), Is.EqualTo((fromPacket, startsWith)));
+    }
+
     [Test]
     public void WhoSetsOffAndSpeaksIsStillNear()
     {
