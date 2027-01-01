@@ -65,4 +65,17 @@ public class ArrivalDeedsTests
         Assert.That(CountOf(Worker(3, 5000), Worker(3, 5000)), Is.EqualTo(6));
         Assert.That(CountOf(Worker(3, 5000), Worker(3, 5000, afterMs: 1500)), Is.Zero, "it casts on its way");
     }
+
+    [Test]
+    public void WhoOnlyTurnsAroundBeforeItsCastArrivesNowhere()
+    {
+        List<SniffEvent> events = [];
+        for (int i = 1; i <= 6; ++i)
+        {
+            var (turn, cast) = (Of(i * 25_000, SniffEventType.Move), Of(i * 25_000 + 1200, SniffEventType.SpellCast));
+            (turn.From, turn.Position, turn.DurationMs, turn.Target, cast.Spell) = ([5, 5, 5], [5, 5, 5], 0, "b", 68844);
+            events.AddRange([turn, cast]);
+        }
+        Assert.That(CountOf(events, events), Is.Zero);
+    }
 }

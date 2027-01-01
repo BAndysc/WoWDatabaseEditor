@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -62,6 +63,8 @@ internal static class ArrivalDeeds
             long? came = null, sets = null;
             foreach (var e in events)
             {
+                if (OnlyTurns(e))
+                    continue;
                 if (e.Type is SniffEventType.Move or SniffEventType.MoveRandom && e.InCombat != true)
                     _ = e.Type == SniffEventType.Move ? ++moves : ++randomMoves;
                 if (e.Type == SniffEventType.Move)
@@ -95,6 +98,12 @@ internal static class ArrivalDeeds
             return [];
         return deeds.Where(d => !onlyCasts || d.Step.Kind == SceneStepKind.Cast).GroupBy(d => d.Step).Where(same => IsOfArrival(same, randomMoves >= moves));
     }
+
+    /// <summary>Some clients are told about it with a move which goes nowhere.</summary>
+    private static bool OnlyTurns(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: 0 } && ScenePosition.Of(e.From) is { } from && ScenePosition.Of(e.Position) is { } to && from.DistanceTo(to) < SamePlace;
+
+    /// <summary>In yards.</summary>
+    private const float SamePlace = 0.1f;
 
     private static bool IsOnAnother(SniffEvent e) => e.Type == SniffEventType.SpellCast && (e.Target ?? e.Targets?.FirstOrDefault()) is { } target && target != e.Guid;
 
