@@ -220,7 +220,10 @@ public sealed partial class SceneVerifier
         return done;
     }
 
-    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others, long start)
+    /// <param name="others">the steps of the other scripts, and the ones which this script repeats</param>
+    /// <param name="scenes">the other scripts</param>
+    /// <param name="start">when the script starts in the scene</param>
+    private List<MissingSceneStep> Missing(IReadOnlyList<ScriptedStep> others, IReadOnlyList<ScriptedScene> scenes, long start)
     {
         var missing = new List<MissingSceneStep>();
         var doneByTwins = DoneByTwins();
@@ -234,8 +237,7 @@ public sealed partial class SceneVerifier
                         "The database has no spawn there and nothing in the scripts summons it" : Describe(seen[i]) + (seen[i].Kind == SceneStepKind.Attack ? " the player (nothing is missing when its faction is hostile by then: it attacks on its own)" : ""),
                     SeenAt = seen[i].Time,
                         Packet = seen[i].Packet != 0 ? seen[i].Packet : null,
-                    // (every script turns and despawns somebody)
-                    DoneBy = doneByTwins.TryGetValue(i, out var ofTwin) ? ofTwin : seen[i].Kind is SceneStepKind.Turn or SceneStepKind.Despawn ? null : others.Where(s => IsSame(s, seen[i]) || EndsOnWay(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
+                    DoneBy = doneByTwins.TryGetValue(i, out var ofTwin) ? ofTwin : IsOfEveryScript(seen[i].Kind) ? DoneWithMore(seen[i], scenes) : others.Where(s => IsSame(s, seen[i]) || EndsOnWay(s, seen[i])).MinBy(s => DistanceOf(s, seen[i]))?.Place
                 });
         for (int i = 0; i < scripted.Count; ++i)
             if (scripted[i].LineEmotes is { Count: 0 } && matches[i] != -1 && seen[matches[i]] is { Id: > 0 } line && !partsTaken.Contains((line, false)) && !HasEmoteAt(line, start))
@@ -246,6 +248,19 @@ public sealed partial class SceneVerifier
         // a pulse is one thing which the script lacks
         return missing.GroupBy(m => (m.What, m.DoneBy))
             .SelectMany(same => same.Count() is >= MinPulses and var times ? [same.First() with { Times = times }] : same.AsEnumerable()).OrderBy(m => m.SeenAt).ToList();
+    }
+
+    /// <summary>Every script turns and despawns somebody.</summary>
+    private static bool IsOfEveryScript(SceneStepKind kind) => kind is SceneStepKind.Turn or SceneStepKind.Despawn;
+
+    /// <returns>where a script does it which does also something else of what the creature did, null = none</returns>
+    private ScriptRow? DoneWithMore(SceneStep step, IReadOnlyList<ScriptedScene> scenes)
+    {
+        foreach (var scene in scenes)
+            if (scene.Steps.FirstOrDefault(s => IsSame(s, step)) is { } same && scene.Steps.Any(s => !IsOfEveryScript(s.Kind) &&
+                    seen.Any(other => other.Actor == step.Actor && !IsOfEveryScript(other.Kind) && other.Entry == step.Entry && (IsSame(s, other) || EndsOnWay(s, other)))))
+                return same.Place;
+        return null;
     }
 
     /// <summary>The script goes a way with the place where the move ends.</summary>

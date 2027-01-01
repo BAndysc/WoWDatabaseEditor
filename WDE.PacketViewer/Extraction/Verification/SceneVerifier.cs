@@ -93,7 +93,7 @@ public sealed partial class SceneVerifier
         // a script does not explain what it does too rarely itself
         var own = script.Steps.Select(s => (s.Place.Script, s.Place.Row)).ToHashSet();
         var repeated = script.Steps.Where(s => s.IsRepeated || script.Start is { Repeats: true });
-        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).Concat(repeated).ToList(), start);
+        var missing = verifier.Missing(others.SelectMany(o => o.Steps).Where(s => !own.Contains((s.Place.Script, s.Place.Row))).Concat(repeated).ToList(), others, start);
         var confirmed = checks.Count(c => c.Result == VerificationResult.Confirmed);
         var compared = checks.Count(c => c.Result != VerificationResult.CantTell) + missing.Count(m => m.DoneBy == null);
         return new SceneVerification

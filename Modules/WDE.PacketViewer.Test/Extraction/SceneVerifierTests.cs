@@ -584,6 +584,33 @@ public class SceneVerifierTests
         Assert.That(result.Score, Is.EqualTo(100));
     }
 
+    [TestCase(true, Description = "that script plays the creature")]
+    [TestCase(false, Description = "every script despawns somebody")]
+    public void AnotherScriptWhichPlaysTheCreatureDespawnsIt(bool saysItToo)
+    {
+        Says(0, "One");
+        Says(4000, "Two");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Despawn, Entry = Actor, Time = 9000 });
+        ScriptSays(0, "One");
+        var other = NewScript("other");
+        other.Steps.Add(Step(other, 0, SceneStepKind.Talk) with { Texts = [saysItToo ? "Two" : "Something else"] });
+        other.Steps.Add(Step(other, 60000, SceneStepKind.Despawn));
+        Assert.That(Verify(other).Missing.Single(m => m.Kind == SceneStepKind.Despawn).DoneBy, saysItToo ? Is.EqualTo(new ScriptRow("other", 1)) : Is.Null);
+    }
+
+    /// <summary>A player spoke to it on its way: the script did start with the accept, and only the end is late.</summary>
+    [Test]
+    public void AWayWithPausesDoesNotMoveTheStart()
+    {
+        ScenePosition from = new(0, 0, 0), to = new(18, 0, 0);
+        script.Steps.Add(Step(script, 0, SceneStepKind.Move) with { Route = [from, to], Position = to, Arrival = new TimeRange(7500, 7500) });
+        script.Steps.Add(Step(script, 7500, SceneStepKind.Turn));
+        seen.Add(new SceneStep { Kind = SceneStepKind.Move, Entry = Actor, Time = 0, MovesMs = 12000, PausesMs = 4500, Position = [18, 0, 0], Route = new SceneRoute(from, [to], 0, 2.5f, false) });
+        seen.Add(new SceneStep { Kind = SceneStepKind.Turn, Entry = Actor, Time = 12000 });
+        var result = Verify();
+        Assert.That((result.StartsAt, Results(result)), Is.EqualTo((0L, "Confirmed Confirmed")));
+    }
+
     [Test]
     public void AfterTheEndOfThePacketRange()
     {

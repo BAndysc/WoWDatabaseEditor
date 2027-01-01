@@ -55,7 +55,7 @@ public sealed partial class SceneVerifier
         {
             foreach (var script in scripted)
                 if (!onlyDistinctive || IsDistinctive(script.Kind))
-                    offsets.AddRange(seen.Where(s => IsSame(script, s) || !onlyDistinctive && IsGestureOf(script, s)).Select(s => s.Time - MiddleOf(script.Time)));
+                    offsets.AddRange(seen.Where(s => IsSame(script, s) || !onlyDistinctive && IsGestureOf(script, s)).SelectMany(s => StartsFor(s, MiddleOf(script.Time))));
             if (offsets.Count > 0)
                 break;
         }
@@ -68,6 +68,14 @@ public sealed partial class SceneVerifier
             offsets.RemoveAll(o => Math.Abs(o - trigger) > TimeTolerance);
         // the one with the most others around it, the closest ones count more; then the closest to the start
         return offsets.Distinct().OrderByDescending(o => offsets.Sum(other => Math.Max(0, TimeTolerance - Math.Abs(other - o)))).ThenBy(Math.Abs).First();
+    }
+
+    /// <summary>A creature which stood on its way, e.g. because a player spoke to it, does the rest so much later than its script would.</summary>
+    private IEnumerable<long> StartsFor(SceneStep step, long scriptedAt)
+    {
+        yield return step.Time - scriptedAt;
+        if (PausesBefore(step) is > TimeTolerance and var stood)
+            yield return step.Time - scriptedAt - stood;
     }
 
     private void Match(long start)
