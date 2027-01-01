@@ -33,6 +33,7 @@ public class StretchStackPanel : Panel
     {
         Avalonia.Controls.Controls children = Children;
         int visibleChildrenCount = 0;
+        double desiredWidth = 0, widest = 0;
         int index = 0;
         for (int count = children.Count; index < count; ++index)
         {
@@ -42,10 +43,17 @@ public class StretchStackPanel : Panel
             
             bool isVisible = control.IsVisible;
             if (isVisible)
+            {
                 visibleChildrenCount++;
+                desiredWidth += control.DesiredSize.Width;
+                widest = Math.Max(widest, control.DesiredSize.Width);
+            }
         }
         
         double singleWidth = (finalSize.Width - Spacing * Math.Max(0, visibleChildrenCount - 1)) / visibleChildrenCount;
+        // when equal parts would cut off the widest child, everyone gets what it needs and an equal part of the rest
+        bool isEqual = widest <= singleWidth;
+        double shared = singleWidth - desiredWidth / Math.Max(1, visibleChildrenCount);
         double x = 0;
         double widthLeft = finalSize.Width;
         bool stretch = Stretch;
@@ -62,7 +70,9 @@ public class StretchStackPanel : Panel
             if (!isVisible)
                 continue;
 
-            var width = stretch ? singleWidth : Math.Clamp(control.DesiredSize.Width, 0, widthLeft);
+            var width = stretch
+                ? isEqual ? singleWidth : shared >= 0 ? control.DesiredSize.Width + shared : control.DesiredSize.Width * Math.Max(0, singleWidth * visibleChildrenCount / desiredWidth)
+                : Math.Clamp(control.DesiredSize.Width, 0, widthLeft);
             control.Arrange(new Rect(x, finalSize.Height / 2 - control.DesiredSize.Height/2, width, control.DesiredSize.Height));
             x += width + Spacing;
             widthLeft -= width + Spacing;
