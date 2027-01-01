@@ -37,7 +37,7 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
             case SceneTriggerKind.Spawn when SummonOf(trigger) is { IsCastOfPlayer: true } called:
                 return [.. await OfCause(called.Cause, null, [.. Pause(called.Step.Time), CastOfPlayer(called.Step.Id)]), StartWithSpawn()];
             case SceneTriggerKind.Spawn when SummonOf(trigger) is { } summon:
-                notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft lets {summon.Cause.Description} summon it, " +
+                notes.Add($"No spell summons {mainEntry}: a script has to do it. The draft lets {summon.Cause.Description} summon it, " +
                           "and that script starts the relay with the player as its target");
                 return await OfCause(summon.Cause, summon.Event, [.. Pause(summon.Step.Time), SummonRow(summon.Step), StartRelay(summon.Cause, summon.Event != null, summon.Step.SearchDistance)]);
             case SceneTriggerKind.Spawn when trigger.Entry == mainEntry:

@@ -17,11 +17,12 @@ public static class CalledSpawns
     /// <param name="events">of the sniff</param>
     /// <param name="entries">of the creatures</param>
     /// <param name="cause">what the player did before one of them came</param>
+    /// <param name="isSignal">the cause does nothing else than to tell a script of the server: who comes in that very moment comes because of it, also when it was seen only once</param>
     /// <returns>the entries with how often they were called: none came without the cause, or only while its battle went on</returns>
-    public static IReadOnlyDictionary<uint, int> Find(IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries, SceneTrigger cause)
+    public static IReadOnlyDictionary<uint, int> Find(IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries, SceneTrigger cause, bool isSignal = false)
     {
         var called = new Dictionary<uint, HashSet<int>>();
-        var alone = new HashSet<uint>();
+        var (alone, atOnce) = (new HashSet<uint>(), new HashSet<uint>());
         (int Packet, long TimeMs)? last = null;
         foreach (var e in events)
         {
@@ -33,14 +34,19 @@ public static class CalledSpawns
                     if (last == null || !called.ContainsKey(entry) || e.TimeMs - last.Value.TimeMs > BattleMs)
                         alone.Add(entry);
                 }
-                else if (called.TryGetValue(entry, out var times))
-                    times.Add(before.Packet);
                 else
-                    called.Add(entry, [before.Packet]);
+                {
+                    if (called.TryGetValue(entry, out var times))
+                        times.Add(before.Packet);
+                    else
+                        called.Add(entry, [before.Packet]);
+                    if (isSignal && e.TimeMs - before.TimeMs <= SceneBuilder.SameMomentMs)
+                        atOnce.Add(entry);
+                }
             }
             else if (SceneTrigger.Of(e)?.IsSameAs(cause) == true)
                 last = (e.Packet, e.TimeMs);
         }
-        return called.Where(c => c.Value.Count >= FewestTimes && !alone.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value.Count);
+        return called.Where(c => (c.Value.Count >= FewestTimes || atOnce.Contains(c.Key)) && !alone.Contains(c.Key)).ToDictionary(c => c.Key, c => c.Value.Count);
     }
 }

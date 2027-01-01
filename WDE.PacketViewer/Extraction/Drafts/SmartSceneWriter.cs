@@ -141,18 +141,19 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     {
         if (summon.Event is { } sent)
         {
-            notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The spell {summon.Cause.Id} of the item sends the event {sent}, " +
-                      "which no SmartScript gets: something else has to summon it");
-            return null;
+            notes.Add($"No spell summons {mainEntry}: a script has to do it. The spell {summon.Cause.Id} of the item sends the event {sent}, " +
+                      (dialect.HasScriptsOfEvents ? "and the draft does it in the script of that event" : "which no SmartScript gets: something else has to summon it"));
+            return dialect.HasScriptsOfEvents ? new OwnedEvent(SmartScriptType.Event, sent, new SmartEvent { Id = SmartEventType.EventSent, Actions = SummonAfter(Summon(summon.Step)) }) : null;
         }
         if (EventOf(summon.Cause) is not { } cause)
             return null;
         if (!summon.IsCastOfPlayer)
-            notes.Add($"No spell summons {mainEntry} and it is not in the creature table there: a script has to do it. The draft does it when {summon.Cause.Description}");
+            notes.Add($"No spell summons {mainEntry}: a script has to do it. The draft does it when {summon.Cause.Description}");
         var brings = summon.IsCastOfPlayer
             ? new SmartAction(SmartActionType.CrossCast, [summon.Step.Id]) { Source = new SmartTarget(SmartTargetType.Invoker), Target = new SmartTarget(SmartTargetType.Invoker) } : Summon(summon.Step);
-        List<SmartAction> actions = summon.Step.Time < SceneBuilder.SameMomentMs ? [brings] : [BeginList(), Pause(summon.Step.Time), brings];
-        return ScriptOf(summon.Cause, cause with { Actions = AnswerTo(summon.Cause, actions) });
+        return ScriptOf(summon.Cause, cause with { Actions = AnswerTo(summon.Cause, SummonAfter(brings)) });
+
+        List<SmartAction> SummonAfter(SmartAction action) => summon.Step.Time < SceneBuilder.SameMomentMs ? [action] : [BeginList(), Pause(summon.Step.Time), action];
     }
 
     private void TellStart(long lastSignal)

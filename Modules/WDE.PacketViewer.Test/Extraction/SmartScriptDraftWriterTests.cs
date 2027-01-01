@@ -685,6 +685,19 @@ public class SmartScriptDraftWriterTests
         Assert.That(scripts, expected == null ? Has.Count.EqualTo(1) : Has.One.EqualTo(expected));
     }
 
+    /// <summary>TrinityCore master runs a SmartScript for the event which a spell sends.</summary>
+    [Test]
+    public async Task TheScriptOfAnEventSummonsTheActor()
+    {
+        var cause = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 83851, TimeMs = 0, Description = "" };
+        var summon = new SceneStep { Kind = SceneStepKind.Summon, Entry = 0, Id = 1, Time = 0, Position = [1, 2, 3] };
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = 1, TimeMs = 0, Description = "", Summon = new SceneSummon(cause, 25897, summon) };
+        var writer = new SmartScriptDraftWriter(Substitute.For<IDatabaseProvider>(), new NoMcpToolCaller(), new MasterSmartScriptDialect());
+        var drafts = await writer.Scene(1, [new SceneStep { Kind = SceneStepKind.Emote, Entry = 1, Time = 0, Id = 5 }], null, trigger, []);
+        var script = drafts.Select(Json).Single(d => $"{d["scriptType"]}" == "Event");
+        Assert.That($"{script["entryOrGuid"]}: {script.SelectToken("script.events[0].id")} {script.SelectToken("script.events[0].actions[0].id")}", Is.EqualTo("25897: 87 12"));
+    }
+
     /// <summary>The option makes the player cast the spell which summons the main actor.</summary>
     [Test]
     public async Task TheOptionLetsThePlayerSummonTheActor()

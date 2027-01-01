@@ -152,13 +152,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var objects = scene.Content.Objects;
         var first = scene.Content.Actors.Select(a => objects[a]).DistinctBy(o => o.Entry).ToDictionary(o => o.Entry);
         List<uint> permanent = [];
-        var called = CalledSpawns.Find(scene.Sniff.Events, first.Keys.ToHashSet(), cause);
+        var sent = cause.Kind == SceneTriggerKind.UseItem ? spells.Value.EventOf(cause.Id) : null;
+        var called = CalledSpawns.Find(scene.Sniff.Events, first.Keys.ToHashSet(), cause, sent != null);
         foreach (var entry in called.Keys)
             if (ScenePosition.Of(first[entry].FirstPosition) is { } place && await SummonFinder.IsInDatabase(database, entry, first[entry].Map, place))
                 permanent.Add(entry);
         if (permanent.Count == 0)
             return null;
-        var sent = cause.Kind == SceneTriggerKind.UseItem ? spells.Value.EventOf(cause.Id) : null;
         return DraftQuestion.Of($"The database has permanent spawns of {string.Join(", ", permanent)}, but in the sniff they came {called.Values.Max().Times()} right after {cause.Description}, and never before it. " +
             "As they are now they stand there all the time, and the scene is played with every respawn. Take these spawns away and summon the creatures" +
             (sent != null ? $" by a script of the event {sent}, which the spell {cause.Id} sends" : " when that happens"));

@@ -29,6 +29,12 @@ public class CalledSpawnsTests
     [Test]
     public void OnceCanBeARespawn() => Assert.That(Find(Use(1, 0), Spawn(2, 0), Spawn(3, 100)), Is.Empty);
 
+    /// <summary>The spell only sends an event to a script of the server.</summary>
+    [TestCase(0, 1)]
+    [TestCase(700, 0)]
+    public void OnceIsEnoughInTheMomentOfASignal(long time, int found) =>
+        Assert.That(CalledSpawns.Find([Use(1, 0), Spawn(2, time)], new HashSet<uint> { Mylra }, SceneTrigger.Of(Use(0, 0))!, true), Has.Count.EqualTo(found));
+
     [TestCase(95_000, 1, Description = "one more in the same battle")]
     [TestCase(300_000, 0)]
     public void WhoAlsoComesAloneIsNotCalled(long time, int found) => Assert.That(Find(Use(1, 0), Spawn(2, 0), Use(4, 90_000), Spawn(5, 90_200), Spawn(6, time)), Has.Count.EqualTo(found));

@@ -68,6 +68,8 @@ public interface ISmartScriptDialect
     bool TellsDeathsOfSummons { get; }
     /// <summary>A quest waits for a script because of <see cref="WDE.Common.Database.QuestFlags"/> of its template. false = because of its special flags.</summary>
     bool HasEventInQuestFlags { get; }
+    /// <summary>An event which a spell or an object sends can have a SmartScript.</summary>
+    bool HasScriptsOfEvents { get; }
     /// <summary>What <see cref="SmartActionType.WaypointStart"/> says about it, null = it moves as before.</summary>
     bool? RunsOnPath(ScriptParameters action);
 }
@@ -133,6 +135,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
     public virtual bool HasCurvedPaths => false;
     public virtual bool TellsDeathsOfSummons => true;
     public virtual bool HasEventInQuestFlags => false;
+    public virtual bool HasScriptsOfEvents => false;
     public virtual SmartEventType PathPointReached => SmartEventType.WaypointReached;
 
     public virtual bool ListsDifficulties => false;
@@ -260,6 +263,7 @@ public class MasterSmartScriptDialect : WrathSmartScriptDialect
     public override bool HasPathSpeeds => true;
     public override bool HasCurvedPaths => true;
     public override bool HasEventInQuestFlags => true;
+    public override bool HasScriptsOfEvents => true;
     public override bool HasAnimKits => true;
     public override PathPointColumns PointColumns => WaypointPathNodeRow.Columns;
     public override bool ListsDifficulties => true;

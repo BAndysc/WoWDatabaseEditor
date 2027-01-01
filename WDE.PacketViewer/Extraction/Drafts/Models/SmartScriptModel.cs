@@ -60,7 +60,9 @@ public enum SmartEventType
     FriendlyHealth = 74,
     /// <summary>Only AzerothCore: of a path which <see cref="SmartActionType.MovementPathStart"/> started.</summary>
     MovementPathReached = 108,
-    MovementPathEnded = 109
+    MovementPathEnded = 109,
+    /// <summary>Only TrinityCore master, in the script of the event itself.</summary>
+    EventSent = 87
 }
 
 [JsonConverter(typeof(JsonNumberEnumConverter<SmartActionType>))]

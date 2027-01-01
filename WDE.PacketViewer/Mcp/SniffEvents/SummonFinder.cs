@@ -46,16 +46,19 @@ internal static class SummonFinder
             SceneTriggerKind.UseItem => sent != null,
             _ => false
         };
-        if (!hasScript || await IsInDatabase(database, summoned.Entry, summoned.Map, place))
+        if (!hasScript || await IsInDatabase(database, summoned.Entry, summoned.Map, place) &&
+            !CalledSpawns.Find(scene.Sniff.Events, new HashSet<uint> { summoned.Entry }, cause, sent != null).ContainsKey(summoned.Entry))
             return null;
-        var isDespawnedByScene = scene.Steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == scene.MainActor);
+        // (the time of a corpse is no time for the living one: another player needs longer for the fight)
+        var leavesOnItsOwn = scene.Steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == scene.MainActor) ||
+            scene.Sniff.Events.Any(e => e.Type == SniffEventType.Death && e.Guid == scene.MainActor);
         // (the event of a spell comes with the end of its cast)
         var startMs = sent == null ? cause.TimeMs : LastCast(scene.Sniff.Events, cause.Id, spawn.TimeMs) ?? cause.TimeMs;
         return new SceneSummon(cause, sent, new SceneStep
         {
             Kind = SceneStepKind.Summon, Entry = cause.Entry ?? 0, Id = summoned.Entry, Time = spawn.TimeMs - startMs, SummonedActor = scene.MainActor,
             Position = summoned.FirstPosition, Orientation = summoned.FirstOrientation, TargetsSelf = true,
-            StaysMs = isDespawnedByScene ? null : SceneStepReader.StayOf(spawn.TimeMs, scene.Sniff.Events.LastOrDefault(e => e.Type == SniffEventType.Despawn && e.Guid == scene.MainActor)?.TimeMs),
+            StaysMs = leavesOnItsOwn ? null : SceneStepReader.StayOf(spawn.TimeMs, scene.Sniff.Events.LastOrDefault(e => e.Type == SniffEventType.Despawn && e.Guid == scene.MainActor)?.TimeMs),
             FromMain = objects.Values.Where(o => o.Entry == cause.Entry).Select(o => ScenePosition.Of(o.FirstPosition)?.DistanceTo(place)).Min()
         });
     }
