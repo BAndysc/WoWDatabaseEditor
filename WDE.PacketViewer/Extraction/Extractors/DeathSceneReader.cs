@@ -54,7 +54,7 @@ internal sealed class DeathSceneReader(ICachedDatabaseProvider database)
         {
             Id = IdOf(template.Entry, answers.Dead), Kind = SceneExtractor.KindName, Entry = template.Entry, Notes = notes,
             SniffGuids = [.. plays.Select(p => p.Guid).Distinct().Take(SniffCandidate.MaxGuids)], Packets = [best.FromPacket, best.ToPacket],
-            Scene = new SniffSceneRange(best.Sniff, best.FromPacket, best.ToPacket, [best.Guid]),
+            Scene = new SniffSceneRange(best.Sniff, best.FromPacket, best.ToPacket, [best.Guid]) { StartedByDeathOf = answers.Dead },
             Confidence = answers.Answers.Count >= ManyAnswers ? ExtractionConfidence.High : ExtractionConfidence.Medium,
             Title = $"{template.Name} ({template.Entry}): the death of {dead} sets it off, it says \"{SceneText.Shorten(answers.Answers.First(a => a.Line.Guid == best.Guid).Line.Text!)}\"",
             Summary = texts,

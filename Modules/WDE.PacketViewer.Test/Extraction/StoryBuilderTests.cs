@@ -312,6 +312,35 @@ public class StoryBuilderTests
         Assert.That(quest.Chapters.Single().Facts, Has.Some.EqualTo($"It gives the player item{item}"));
     }
 
+    [TestCase(1000, true)]
+    [TestCase(60_000, false, Description = "it was there already when the creature died")]
+    public void ABossWhichLeavesTheItemIsOfTheQuest(long appearsAfter, bool isLeft)
+    {
+        const uint egg = 500, item = 50261;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(5000, SniffEventType.Death, Wolf);
+        events[^1].Position = [10, 10, 0];
+        var appears = Add(5000 + appearsAfter, SniffEventType.Spawn, egg);
+        objects[^1] = new SniffObjectInfo { Guid = Guid(egg), Entry = egg, ObjectType = UniversalHighGuid.GameObject, FirstPacket = appears, FirstPosition = [11, 10, 0] };
+        Add(70_000, SniffEventType.Loot, egg);
+        events[^1].ObjectType = UniversalHighGuid.GameObject;
+        Add(71_000, SniffEventType.ItemReceived);
+        events[^1].Id = item;
+        Add(71_000, SniffEventType.QuestObjectivesComplete, quest: Quest);
+        var waits = Suggest("scene", Driver);
+        waits = new SniffCandidate { Id = waits.Id, Kind = waits.Kind, Title = waits.Title, Confidence = waits.Confidence, Entry = Driver, Scene = new SniffSceneRange(0, 2, 2, [Guid(Driver)]) { StartedByDeathOf = Wolf } };
+
+        var stories = Build(Suggest("combat", Wolf), waits);
+        if (!isLeft)
+        {
+            Assert.That(stories.Select(s => s.Kind), Has.None.EqualTo(StoryKind.Quest));
+            return;
+        }
+        var quest = stories.Single(s => s.Kind == StoryKind.Quest);
+        Assert.That(Describe(quest), Is.EqualTo($"Quest quest7: Collecting item{item} from npc{egg} [combat {Wolf}, scene {Driver}]"));
+        Assert.That(quest.Chapters.Single().Facts, Is.EqualTo(new[] { $"npc{egg} appears where npc{Wolf} dies" }));
+    }
+
     [Test]
     public void WithTwoQuestsAndNoCreditItIsOfNone()
     {

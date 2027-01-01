@@ -83,11 +83,20 @@ public sealed class StoryBuilder(IStoryDatabase database)
         foreach (var quest in quests)
             foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) is > 0).Select(e => (s.Index, e))).DistinctBy(t => WantedBy(t.e)))
             {
-                var parts = Take(candidates, c => c.Entry == WantedBy(target) && !IsOfOneSpawn(c) ? "the quest wants it" : null);
+                var parts = TakeTarget(candidates, new LootSource(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false }), "the quest wants it");
                 if (target.Entry == null)
                     parts.AddRange(TakeGivers(candidates, sniffs[sniff], [.. sniffs[sniff].Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) == WantedBy(target)).Select(e => e.TimeMs)]));
                 if (parts.Count > 0)
                     chapters[quest].Add(new StoryChapter($"Objective: {database.Object(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false })}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
+            }
+        foreach (var sniff in sniffs)
+            foreach (var item in QuestItems.Find(sniff.Events, sniff.Objects).DistinctBy(i => i.Quest))
+            {
+                List<StoryPart> parts = [.. item.Dead.SelectMany(dead => TakeTarget(candidates, new LootSource(dead, false), "it leaves the item")),
+                    .. item.Sources.SelectMany(source => TakeTarget(candidates, source, "it has the item of the quest"))];
+                List<string> facts = item.Dead.Count == 0 ? [] : [$"{StoryFacts.Join(item.Sources.Select(NameOf))} appears where {StoryFacts.Join(item.Dead.Select(dead => database.Object(dead, false)))} dies"];
+                if ((parts.Count > 0 || facts.Count > 0) && chapters.TryGetValue(item.Quest, out var ofQuest))
+                    ofQuest.Add(new StoryChapter($"Collecting {database.Item(item.Item)} from {StoryFacts.Join(item.Sources.Select(NameOf))}", facts, parts) { At = new PacketOfSniff(sniff.Index, item.Packet) });
             }
         // (who is wanted by a quest is rather of that one)
         foreach (var (things, parts) in revealed)
@@ -96,6 +105,22 @@ public sealed class StoryBuilder(IStoryDatabase database)
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
                 stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), [.. chapters[quest].Select(WithOtherSpawns)]) { Quest = quest });
+    }
+
+    private string NameOf(LootSource source) => database.Object(source.Entry, source.IsGameObject);
+
+    /// <summary>All of a creature or an object which a quest needs, and who waits for its death.</summary>
+    /// <param name="candidates">all of them</param>
+    /// <param name="target">which the player looks for</param>
+    /// <param name="why">it is of the quest</param>
+    private List<StoryPart> TakeTarget(IReadOnlyList<SniffCandidate> candidates, LootSource target, string why)
+    {
+        var parts = Take(candidates, c => c.Entry == target.Entry && c.IsGameObject == target.IsGameObject && !IsOfOneSpawn(c) ? why : null);
+        if (target.IsGameObject)
+            return parts;
+        var waiting = Take(candidates, c => c.Scene?.StartedByDeathOf == target.Entry ? "it waits for the death" : null);
+        var entries = waiting.Select(p => p.Candidate.Entry).OfType<uint>().ToHashSet();
+        return [.. parts, .. waiting, .. Take(candidates, c => c is { IsGameObject: false, Entry: { } entry } && entries.Contains(entry) && !IsOfOneSpawn(c) ? "it is of the creature which waits for the death" : null)];
     }
 
     /// <summary>Only the spawns which were seen to take part are of the chapter, the others of the same creature are missing just as well.</summary>

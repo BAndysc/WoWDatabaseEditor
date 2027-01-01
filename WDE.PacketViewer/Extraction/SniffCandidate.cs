@@ -94,6 +94,8 @@ public sealed record SniffSceneRange(int Sniff, int FromPacket, int ToPacket, IR
     public long? StartedAtMs { get; init; }
     /// <summary>It is played each time when this spell of the player hits the creature, null = something else starts it</summary>
     public uint? StartedBySpell { get; init; }
+    /// <summary>It is played each time when a creature of this entry dies next to it, null = something else starts it</summary>
+    public uint? StartedByDeathOf { get; init; }
 }
 
 public sealed class SniffScriptDraft
