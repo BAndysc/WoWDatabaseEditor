@@ -88,6 +88,8 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         }
         starts.CompareWithOtherPlays(scene, trigger);
         trigger = await loader.WithSpawn(scene, trigger, token);
+        if (trigger is { Kind: SceneTriggerKind.Spawn, Before: { } cause } && await NoteOfCalled(scene, cause) is { } calledSpawns)
+            scene.Notes.Add(calledSpawns);
         if (trigger != null && await gossipOptions.NoteOf(trigger) is { } otherNumbers)
             scene.Notes.Add(otherNumbers);
         if (trigger != null && scene.Steps.Count > 0)
@@ -135,6 +137,24 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             Verification = verification == null ? null : scene.Content.WithTrigger(verification).OnlyDoubts(),
             DraftProblems = problems.Count > 0 ? problems : null
         };
+    }
+
+    /// <summary>The database lets creatures stand there all the time though the player has to call them.</summary>
+    private async Task<string?> NoteOfCalled(DraftedScene scene, SceneTrigger cause)
+    {
+        var objects = scene.Content.Objects;
+        var first = scene.Content.Actors.Select(a => objects[a]).DistinctBy(o => o.Entry).ToDictionary(o => o.Entry);
+        List<uint> permanent = [];
+        var called = CalledSpawns.Find(scene.Sniff.Events, first.Keys.ToHashSet(), cause);
+        foreach (var entry in called.Keys)
+            if (ScenePosition.Of(first[entry].FirstPosition) is { } place && await SummonFinder.IsInDatabase(database, entry, first[entry].Map, place))
+                permanent.Add(entry);
+        if (permanent.Count == 0)
+            return null;
+        var sent = cause.Kind == SceneTriggerKind.UseItem ? spells.Value.EventOf(cause.Id) : null;
+        return DraftQuestion.Of($"The database has permanent spawns of {string.Join(", ", permanent)}, but in the sniff they came {called.Values.Max().Times()} right after {cause.Description}, and never before it. " +
+            "As they are now they stand there all the time, and the scene is played with every respawn. Take these spawns away and summon the creatures" +
+            (sent != null ? $" by a script of the event {sent}, which the spell {cause.Id} sends" : " when that happens"));
     }
 
     /// <summary>What else happens in the packets, and is no step.</summary>
