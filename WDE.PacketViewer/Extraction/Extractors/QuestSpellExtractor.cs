@@ -52,7 +52,9 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
             // (one which only makes the player cast another spell: scripts often cast that one themselves)
             foreach (var cast in known == first.Spell ? [] : spells.TriggeredSpells(first.Spell).Prepend(first.Spell))
                 isScripted |= await questSpells.IsCastByScript(first.Quest, cast);
-            if ((known == first.Spell || isScripted) && !context.IncludeExisting)
+            var ofItem = first.IsByPlayer ? await questSpells.IsCastByStartItem(first.Quest, first.Spell) : false;
+            var isMaybeOfItem = ofItem == null && ofQuest.All(cast => cast.ComesWithItem);
+            if ((known == first.Spell || isScripted || ofItem == true) && !context.IncludeExisting)
                 continue;
             var name = spells.Named(first.Spell);
             var (exists, times) = (spells.SpellCount == 0 || spells.Exists(first.Spell), ofQuest.Count());
@@ -66,6 +68,10 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
                 notes.Add("The client data has no such spell: it can be of a newer client");
             if (isScripted)
                 notes.Add("A script casts it when the quest is accepted. The field of the quest does the same without a script: use only one of them");
+            if (ofItem == true)
+                notes.Add("The item which the quest gives has this spell, and the core casts it when the player gets the item: with the field of the quest it would be cast twice");
+            if (isMaybeOfItem)
+                notes.Add("The player gets an item with the quest: when this is a spell of the item, the server casts it already. Look at the item in the client data first");
             var isEmpty = first.IsByPlayer && exists && spells.DoesNothingAlone(first.Spell) && !spells.HasAura(first.Spell, a => a != SpellAuraType.None);
             if (isEmpty)
                 notes.Add("The spell does nothing on its own: maybe the server only updates something with it");
@@ -73,10 +79,10 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
             {
                 Id = $"{CandidateKind}:{first.Quest}", Kind = Kind, Quest = first.Quest, Notes = notes, Entry = first.Accept.IsOfCreature ? first.Accept.Entry : null,
                 Packets = ofQuest.Select(f => f.Cast.Packet).Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !exists || isEmpty || first.IsByPlayer && !onCaster && times == 1 ? ExtractionConfidence.Low : known != 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+                Confidence = !exists || isEmpty || isMaybeOfItem || first.IsByPlayer && !onCaster && times == 1 ? ExtractionConfidence.Low : known != 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = $"\"{quest.Name}\" ({first.Quest}): {name} is cast on the player when it is accepted",
                 Details = new SeenSpell(first.Quest, first.Spell, known, times),
-                CreateQuery = !exists || isScripted || known == first.Spell ? null : _ => Task.FromResult<IQuery?>(questSpells.SetAcceptSpell(first.Quest, first.Spell, quest.Name))
+                CreateQuery = !exists || isScripted || ofItem == true || known == first.Spell ? null : _ => Task.FromResult<IQuery?>(questSpells.SetAcceptSpell(first.Quest, first.Spell, quest.Name))
             });
         }
     }

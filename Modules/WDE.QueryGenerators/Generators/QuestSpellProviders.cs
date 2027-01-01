@@ -39,6 +39,21 @@ internal abstract class QuestSpellProvider(IMySqlExecutor executor, string table
         return rows.Any(row => Convert.ToInt64(rows.Value(row, 0)) > 0);
     }
 
+    /// <summary>With the item which the quest gives, null = the items are only in the client data.</summary>
+    protected virtual string? StartItemColumn => null;
+    /// <summary>The core casts it when the item comes into the bags.</summary>
+    private const int TriggerObtained = 5;
+    private const int SpellsOfItem = 5;
+
+    public async Task<bool?> IsCastByStartItem(uint quest, uint spell)
+    {
+        if (StartItemColumn is not { } item)
+            return null;
+        var isCast = string.Join(" OR ", Enumerable.Range(1, SpellsOfItem).Select(i => $"`spellid_{i}` = {spell} AND `spelltrigger_{i}` = {TriggerObtained}"));
+        var rows = await executor.ExecuteSelectSql($"SELECT COUNT(*) FROM `{QuestTable}` JOIN `item_template` ON `item_template`.`entry` = `{QuestTable}`.`{item}` WHERE `{QuestTable}`.`{QuestKey}` = {quest} AND ({isCast})");
+        return rows.Any(row => Convert.ToInt64(rows.Value(row, 0)) > 0);
+    }
+
     public virtual IQuery SetAcceptSpell(uint quest, uint spell, string? comment)
     {
         var transaction = Queries.BeginTransaction(DataDatabaseType.World);
@@ -49,8 +64,16 @@ internal abstract class QuestSpellProvider(IMySqlExecutor executor, string table
 
 [AutoRegister]
 [SingleInstance]
-[RequiresCore("TrinityCata", "TrinityWrath", "Azeroth")]
-internal class TrinityQuestSpellProvider(IMySqlExecutor executor) : TrinityQuestSpellProviderBase(executor, "RewardSpell", "RewardDisplaySpell");
+[RequiresCore("TrinityWrath", "Azeroth")]
+internal class TrinityQuestSpellProvider(IMySqlExecutor executor) : TrinityQuestSpellProviderBase(executor, "RewardSpell", "RewardDisplaySpell")
+{
+    protected override string StartItemColumn => "StartItem";
+}
+
+[AutoRegister]
+[SingleInstance]
+[RequiresCore("TrinityCata")]
+internal class TrinityCataQuestSpellProvider(IMySqlExecutor executor) : TrinityQuestSpellProviderBase(executor, "RewardSpell", "RewardDisplaySpell");
 
 [AutoRegister]
 [SingleInstance]
@@ -88,6 +111,7 @@ internal abstract class TrinityQuestSpellProviderBase(IMySqlExecutor executor, p
 internal class MangosQuestSpellProvider(IMySqlExecutor executor) : QuestSpellProvider(executor, "quest_template", "entry", "SrcSpell", "RewSpellCast", "RewSpell")
 {
     protected override string QuestKey => "entry";
+    protected override string StartItemColumn => "SrcItemId";
     private const int CommandCastSpell = 15;
 
     protected override string ScriptsQuery(uint quest, uint spell) =>

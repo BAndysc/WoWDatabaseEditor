@@ -509,6 +509,7 @@ public class QueryGeneratorTester
             yield return () =>
             {
                 questSpell.GetAcceptSpell(1).GetAwaiter().GetResult();
+                questSpell.IsCastByStartItem(1, 1).GetAwaiter().GetResult();
                 questSpell.IsCastByScript(1, 2).GetAwaiter().GetResult();
                 questSpell.GetRewardSpells(1).GetAwaiter().GetResult();
                 return questSpell.SetAcceptSpell(0xFFFFFF - 1, 46598, "it's");

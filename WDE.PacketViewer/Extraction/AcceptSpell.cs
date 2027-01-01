@@ -21,6 +21,9 @@ internal readonly record struct AcceptSpell(SniffEvent Accept, SniffEvent Cast)
     public uint Quest => Accept.Quest!.Value;
     public uint Spell => Cast.Spell!.Value;
 
+    /// <summary>The player gets an item with the quest: the spell can be the one of the item.</summary>
+    public bool ComesWithItem { get; init; }
+
     public static IEnumerable<AcceptSpell> Find(SniffEventCollector sniff) => sniff.PlayerGuid is { } player ? Find(sniff.Events, player.ToHexString()) : [];
 
     /// <summary>The spell gives an aura to the player, directly or through what it casts.</summary>
@@ -60,7 +63,15 @@ internal readonly record struct AcceptSpell(SniffEvent Accept, SniffEvent Cast)
                     yield return new AcceptSpell(accept, ofGiver);
             }
             else if (ofPlayer != null && !CastsAnyway(player, giver, ofPlayer.Spell!.Value))
-                yield return new AcceptSpell(accept, ofPlayer);
+                yield return new AcceptSpell(accept, ofPlayer) { ComesWithItem = GetsItem(accept.TimeMs, ofPlayer.TimeMs + OfPlayerMs) };
+        }
+
+        bool GetsItem(long from, long until)
+        {
+            for (var i = events.FirstAt(from); i < events.Count && events[i].TimeMs <= until; ++i)
+                if (events[i].Type == SniffEventType.ItemReceived)
+                    return true;
+            return false;
         }
 
         // (a buff of somebody who casts it on everybody)

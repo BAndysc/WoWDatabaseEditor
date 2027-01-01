@@ -39,6 +39,18 @@ public class AcceptSpellTests
         Assert.That(AcceptSpell.Find([Accept(1000), Cast(time, Player, Player), Cast(60000, Player, Player)], Player), Is.Empty, "the player casts it at other times, too");
     }
 
+    /// <summary>The item can cast it when the player gets it.</summary>
+    [TestCase(1100, true)]
+    [TestCase(900, false, Description = "before it")]
+    [TestCase(5000, false, Description = "much later")]
+    public void TellsIfTheQuestGivesAnItem(long time, bool comesWithItem)
+    {
+        var item = new SniffEvent { Packet = (int)time, TimeMs = time, Type = SniffEventType.ItemReceived };
+        List<SniffEvent> events = [.. new[] { Accept(1000), item, Cast(1140, Player, Player) }.OrderBy(e => e.TimeMs)];
+
+        Assert.That(AcceptSpell.Find(events, Player).Single().ComesWithItem, Is.EqualTo(comesWithItem));
+    }
+
     [Test]
     public void ABuffWhichItCastsAnywayIsNotOfTheQuest() =>
         Assert.That(AcceptSpell.Find([Accept(1000), Cast(1100, Giver, Player), Cast(60000, Giver, Player)], Player), Is.Empty);
