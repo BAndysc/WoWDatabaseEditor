@@ -35,6 +35,8 @@ public sealed class CreatureInfoDto
     public string? Name { get; init; }
     [Description("The rows of the creature, its spawns, texts, scripts with the lists and relays they start, and conditions. A table which is not here has nothing for it")]
     public required List<TableRowsDto> Tables { get; init; }
+    [Description("Only when the creature has no spawn: what of the database summons it, or that nothing does")]
+    public string? NoSpawn { get; init; }
 }
 
 public sealed class CreatureInfoOutput
@@ -68,6 +70,24 @@ public class CreatureInfoTool(IMySqlExecutor executor, ICachedDatabaseProvider d
 
     private static readonly CreatureTable[] OfSpawn = [new("creature_addon", "guid"), new("creature_spawn_data", "Guid"), new("creature_linking", "guid"), new("pool_creature", "guid")];
 
+    private static readonly string[] SpawnEntryColumns = ["id", "id1", "id2", "id3"];
+
+    /// <param name="Table">with rows which summon a creature</param>
+    /// <param name="Key">the column with its entry</param>
+    /// <param name="Condition">of the rows, empty = all</param>
+    private readonly record struct Summoner(string Table, string Key, string Condition = "");
+
+    private const string TemporarySpawn = " AND `command` = 10";
+
+    private static readonly Summoner[] Summoners =
+    [
+        new(SmartScripts, "action_param1", " AND `action_type` = 12"), new("creature_summon_groups", "entry"), new("vehicle_template_accessory", "accessory_entry"), new("vehicle_accessory", "accessory_entry"),
+        .. from script in (string[])["creature_death", "creature_movement", "event", "go_template_use", "go_use", "gossip", "quest_end", "quest_start", "relay", "spell"]
+           select new Summoner($"dbscripts_on_{script}", "datalong", TemporarySpawn),
+        .. from action in Enumerable.Range(1, ActionsOfEvent) select new Summoner(EventAi, $"action{action}_param1", $" AND `action{action}_type` IN (12, 32)")
+    ];
+
+    private const string SpawnChoices = "creature_spawn_entry";
     private const string Spawns = "creature", SmartScripts = "smart_scripts", Conditions = "conditions", EventAi = "creature_ai_scripts";
     private const string MovementOfEntry = "creature_movement_template", MovementOfSpawn = "creature_movement", MovementScripts = "dbscripts_on_creature_movement";
     private const string Relays = "dbscripts_on_relay", RandomTemplates = "dbscript_random_templates", SpellListOfCreature = "creature_spell_list";
@@ -97,9 +117,35 @@ public class CreatureInfoTool(IMySqlExecutor executor, ICachedDatabaseProvider d
             token.ThrowIfCancellationRequested();
             var reader = new Reader(executor, tables, limit);
             await Read(reader, entry);
-            creatures.Add(new CreatureInfoDto { Entry = entry, Name = databaseProvider.GetCachedCreatureTemplate(entry)?.Name, Tables = reader.Found });
+            creatures.Add(new CreatureInfoDto { Entry = entry, Name = databaseProvider.GetCachedCreatureTemplate(entry)?.Name, Tables = reader.Found, NoSpawn = await NoSpawnOf(reader, entry) });
         }
         return new CreatureInfoOutput { Creatures = creatures };
+    }
+
+    /// <returns>null = it has spawns</returns>
+    private static async Task<string?> NoSpawnOf(Reader reader, uint entry)
+    {
+        if (reader.Found.Exists(t => t.Table == Spawns))
+            return null;
+        List<string> summoners = [];
+        foreach (var (table, key, condition) in Summoners)
+            if (await reader.Has(table, key) && (await reader.Numbers($"SELECT COUNT(*) FROM `{table}` WHERE `{key}` = {entry}{condition}"))[0][0] is > 0 and var rows)
+                summoners.Add($"{table} ({rows})");
+        return summoners.Count > 0
+            ? $"No spawn, it is summoned by: {string.Join(", ", summoners)}"
+            : "No spawn, and no script of the database summons it: unless a spell or a script in the source of the core does it, players never see it. What you write for it needs a spawn or a summon, too";
+    }
+
+    /// <summary>The rows of the table creature with this entry: some versions have several columns, CMaNGOS has a table for spawns with a choice.</summary>
+    private static async Task<string> SpawnsOf(Reader reader, uint entry)
+    {
+        List<string> ways = [];
+        foreach (var column in SpawnEntryColumns)
+            if (await reader.Has(Spawns, column))
+                ways.Add($"`{column}` = {entry}");
+        if (reader.HasTable(SpawnChoices))
+            ways.Add($"`guid` IN (SELECT `guid` FROM `{SpawnChoices}` WHERE `entry` = {entry})");
+        return $"({string.Join(" OR ", ways)})";
     }
 
     private static async Task Read(Reader reader, uint entry)
@@ -108,20 +154,21 @@ public class CreatureInfoTool(IMySqlExecutor executor, ICachedDatabaseProvider d
             // (the equipment of CMaNGOS has its own id)
             if (await reader.Has(table, key))
                 await reader.Add(table, $"`{key}` = {entry}");
-        var ofSpawns = $"IN (SELECT `guid` FROM `{Spawns}` WHERE `id` = {entry})";
-        await reader.Add(Spawns, $"`id` = {entry}");
+        var spawns = await SpawnsOf(reader, entry);
+        var ofSpawns = $"IN (SELECT `guid` FROM `{Spawns}` WHERE {spawns})";
+        await reader.Add(Spawns, spawns);
         foreach (var (table, key) in OfSpawn)
             if (await reader.Has(table, key))
                 await reader.Add(table, $"`{key}` {ofSpawns}");
         if (reader.HasTable(SmartScripts))
-            await ReadSmartScripts(reader, entry);
+            await ReadSmartScripts(reader, entry, spawns);
         if (reader.HasTable(EventAi))
             await ReadMangosScripts(reader, entry, ofSpawns);
     }
 
-    private static async Task ReadSmartScripts(Reader reader, uint entry)
+    private static async Task ReadSmartScripts(Reader reader, uint entry, string spawns)
     {
-        var own = $"`source_type` = {CreatureSource} AND (`entryorguid` = {entry} OR `entryorguid` IN (SELECT -CAST(`guid` AS SIGNED) FROM `{Spawns}` WHERE `id` = {entry}))";
+        var own = $"`source_type` = {CreatureSource} AND (`entryorguid` = {entry} OR `entryorguid` IN (SELECT -CAST(`guid` AS SIGNED) FROM `{Spawns}` WHERE {spawns}))";
         var lists = new SortedSet<long>();
         foreach (var call in await reader.Numbers($"SELECT `action_type`, `action_param1`, `action_param2`, `action_param3`, `action_param4`, `action_param5`, `action_param6` FROM `{SmartScripts}` " +
                                                   $"WHERE {own} AND `action_type` IN ({CallTimedList}, {CallRandomList}, {CallRandomRange})"))
