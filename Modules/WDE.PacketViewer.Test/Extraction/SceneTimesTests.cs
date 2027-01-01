@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
@@ -14,6 +15,15 @@ public class SceneTimesTests
     [TestCase(-700, new long[] { 0, 1000 }, new long[] { -200, 800 }, Description = "0.5 and 1.5 seconds after the trigger")]
     public void TimesCountFromTheStartOfTheScript(long start, long[] seen, long[] written) =>
         Assert.That(SceneTimes.Round([.. seen.Select(t => At(t))], start).Select(s => s.Time), Is.EqualTo(written));
+
+    [TestCase(1204, 1204, 1500)]
+    [TestCase(1000, 1204, 1000)]
+    [TestCase(2700, 1204, 1000, Description = "it turns on its way")]
+    public void WhoWalksDoesNotTurn(int movesMs, long turns, long written)
+    {
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Move, Entry = 1, Actor = "a", Time = 0, MovesMs = movesMs }, new() { Kind = SceneStepKind.Turn, Entry = 1, Actor = "a", Time = turns }];
+        Assert.That(SceneTimes.Round(steps, 0)[1].Time, Is.EqualTo(written));
+    }
 
     [Test]
     public void WhoIsSummonedIsThereForItsSteps()

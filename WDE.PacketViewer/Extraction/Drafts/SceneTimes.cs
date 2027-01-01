@@ -9,6 +9,9 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// </summary>
 public static class SceneTimes
 {
+    /// <summary>The next step can be told a bit before the end of the way.</summary>
+    private const int LagMs = 100;
+
     /// <summary>The steps as a script does them.</summary>
     /// <param name="steps">as they were seen</param>
     /// <param name="startMs">of the script, in the time of the scene</param>
@@ -16,17 +19,41 @@ public static class SceneTimes
     public static List<SceneStep> Round(IReadOnlyList<SceneStep> steps, long startMs)
     {
         var rounded = new Dictionary<long, long>();
+        var ways = WaysBefore(steps);
         long first = startMs, last = startMs;
         foreach (var time in steps.Select(s => s.Time).Concat(steps.Select(s => s.AppearedAt).OfType<long>()).Where(t => t >= startMs).Distinct().Order())
         {
             if (time - first >= TimeRounding.TogetherMs)
                 (first, last) = (time, startMs + TimeRounding.Nearest(time - startMs));
+            if (ways.TryGetValue(time, out var way) && Of(way.Time) + way.MovesMs > last)
+                last = startMs + TimeRounding.Up((int)(Of(way.Time) + way.MovesMs - startMs));
             rounded[time] = last;
         }
         return [.. steps.Select(s => s.At(Of(s.Time), s.AppearedAt is { } appeared ? Of(appeared) : null))];
 
         // (what was before the start is only in an order)
         long Of(long time) => rounded.GetValueOrDefault(time, time);
+    }
+
+    /// <summary>Who still walks doesn't turn, and casts nothing which takes time: the ways which are over when it does that.</summary>
+    /// <returns>by the time of what comes after the way</returns>
+    private static Dictionary<long, SceneStep> WaysBefore(IReadOnlyList<SceneStep> steps)
+    {
+        var (ways, found) = (new Dictionary<string, SceneStep>(), new Dictionary<long, SceneStep>());
+        for (int i = 0; i < steps.Count; ++i)
+        {
+            var step = steps[i];
+            if (step.Actor is not { } actor)
+                continue;
+            if (step.Kind is SceneStepKind.Move or SceneStepKind.Jump)
+                ways.Remove(actor);
+            // (after a long way and one to a thing the script waits for the arrival itself)
+            if (step is { Kind: SceneStepKind.Move, Goal: null, WaitsForArrival: false } && !SceneWay.IsLong(steps, i, out _))
+                ways[actor] = step;
+            else if (step.Kind is SceneStepKind.Turn or SceneStepKind.Cast && ways.Remove(actor, out var way) && step.Time >= way.Time + way.MovesMs - LagMs)
+                found.TryAdd(step.Time, way);
+        }
+        return found;
     }
 
     /// <summary>The trigger whose script summons the main actor some time later.</summary>
