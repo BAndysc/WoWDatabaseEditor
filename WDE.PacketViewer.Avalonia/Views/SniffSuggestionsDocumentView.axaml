@@ -287,13 +287,15 @@
                                 </ScrollViewer>
                             </Border>
                         </StackPanel>
-                        <TextBlock Classes="caption" Text="{CompiledBinding PreviewCaption}" IsVisible="{CompiledBinding HasPreview}" />
                     </StackPanel></ScrollViewer>
                     <GridSplitter Grid.Row="1" Classes="horizontal" IsVisible="{CompiledBinding HasPreview}" />
-                    <avaloniaEdit:TextEditor Grid.Row="2" IsVisible="{CompiledBinding HasPreview}" IsReadOnly="True" ShowLineNumbers="True" Padding="2" WordWrap="True"
-                                             Document="{CompiledBinding Preview, Converter={x:Static NativeTextDocumentConverter.Instance}}"
-                                             AvalonEditExtra.SyntaxExtension="sql"
-                                             FontFamily="Consolas,Menlo,Courier,Courier New" />
+                    <DockPanel Grid.Row="2" IsVisible="{CompiledBinding HasPreview}">
+                        <TextBlock DockPanel.Dock="Top" Classes="caption" Text="{CompiledBinding PreviewCaption}" Margin="12,6,12,4" />
+                        <avaloniaEdit:TextEditor IsReadOnly="True" ShowLineNumbers="True" Padding="2" WordWrap="True"
+                                                 Document="{CompiledBinding Preview, Converter={x:Static NativeTextDocumentConverter.Instance}}"
+                                                 AvalonEditExtra.SyntaxExtension="sql"
+                                                 FontFamily="Consolas,Menlo,Courier,Courier New" />
+                    </DockPanel>
                 </Grid>
             </Panel>
         </Grid>
