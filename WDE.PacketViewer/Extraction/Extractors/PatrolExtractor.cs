@@ -76,6 +76,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var rests = new RestsBetweenLaps(context.Sniffs, context.Creatures);
         // what all of an entry do is told once
         var toldRests = new HashSet<uint>();
+        var passing = new List<Walker>();
         foreach (var units in groups)
         {
             token.ThrowIfCancellationRequested();
@@ -111,9 +112,31 @@ public class PatrolExtractor : ISniffCandidateExtractor
                     result.Add(candidate);
             }
             else if (context.OnlyEntry.HasValue)
-                result.Add(WithoutSpawn(walker, summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry), IsOnTransport(context, walker.Unit)));
+            {
+                var (isSummoned, isOnTransport) = (summons != null && (await summons.Load()).Contains(false, walker.Unit.Entry), IsOnTransport(context, walker.Unit));
+                if (walker.Path.Shape == PatrolShape.Partial && !isSummoned && !isOnTransport)
+                    passing.Add(walker);
+                else
+                    result.Add(WithoutSpawn(walker, isSummoned, isOnTransport));
+            }
         }
+        if (passing.Count > MostPassing)
+            result.Add(Passing(passing));
+        else
+            result.AddRange(passing.Select(walker => WithoutSpawn(walker, false, false)));
     }
+
+    /// <summary>More of them are one suggestion: they only walked by, and nothing can be written for them.</summary>
+    private const int MostPassing = 3;
+
+    /// <param name="walkers">of one entry, without spawns in the database, which were only seen on a part of their way</param>
+    private SniffCandidate Passing(List<Walker> walkers) => new()
+    {
+        Id = $"patrol:passing:{walkers[0].Unit.Entry}", Kind = Kind, Entry = walkers[0].Unit.Entry, SniffGuids = [.. walkers.SelectMany(w => w.Guids).Take(SniffCandidate.MaxGuids)],
+        Packets = [.. walkers.SelectMany(w => w.Packets).Order().Take(SniffCandidate.MaxPackets)], Confidence = ExtractionConfidence.Low,
+        Title = $"{walkers[0].Name}: {walkers.Count.Creatures()} walked by, but the database has no spawns there",
+        Notes = ["Only a part of the way of each was seen, so no path can be written. The kind 'spawn' of the entry tells if they are probably some of the database which stand somewhere else, or new ones. sniff_paths shows the way of each"]
+    };
 
     /// <summary>All creatures on which another creature gets while they are in sight, and the ones which get on: a script lets them do it, and go away.</summary>
     private static HashSet<string> RidersOf(IReadOnlyList<SniffEventCollector> sniffs)
