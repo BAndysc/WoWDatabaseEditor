@@ -157,6 +157,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     /// <returns>null = it is not known</returns>
     protected virtual Task<JsonObject?> EventAt(uint entry, int position) => Task.FromResult<JsonObject?>(null);
 
+    public virtual Task<CorrectedList?> WithWaits(SeenList list) => Task.FromResult<CorrectedList?>(null);
+
     public async Task<IReadOnlyList<SniffScriptDraft>> Merge(long entryOrGuid, IReadOnlyList<SniffScriptDraft> joined, MergePlan plan)
     {
         var index = joined.ToList().FindIndex(d => d.Tool == UpdateTool && (long)d.ToJson()[EntryOrGuid]! == entryOrGuid);
@@ -214,7 +216,8 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private const string Name = "name";
     private const ScriptFaults Times = ScriptFaults.FirstTime | ScriptFaults.Repeat;
     /// <summary>The slots of all events which are compared.</summary>
-    private const int FirstMin = 0, RepeatMin = 2;
+    protected const int FirstMin = 0;
+    private const int RepeatMin = 2;
     /// <summary>So few of them tell only that the times of the user are too narrow.</summary>
     private const int FewTimes = 3;
     /// <summary>So many times longer or shorter is no limit of the same timer.</summary>
@@ -313,9 +316,9 @@ public abstract class ScriptComposerBase(IMcpToolCaller tools) : ISniffScriptCom
     private bool HasRepeat(JsonObject e) => HasUsualSlots((int)e[Id]!) && RangeAt(ParametersOf(e), RepeatMin).Max > 0;
 
     /// <summary>The highest value is in the next slot.</summary>
-    private static TimeRange RangeAt(ScriptParameters values, int slot) => new((int)values[slot], (int)Math.Max(values[slot], values[slot + 1]));
+    protected static TimeRange RangeAt(ScriptParameters values, int slot) => new((int)values[slot], (int)Math.Max(values[slot], values[slot + 1]));
 
-    private static ScriptParameters WithRange(ScriptParameters values, int slot, TimeRange range) => values.With(slot, range.Min).With(slot + 1, range.Max);
+    protected static ScriptParameters WithRange(ScriptParameters values, int slot, TimeRange range) => values.With(slot, range.Min).With(slot + 1, range.Max);
 
     /// <summary>The times of the user, only wider so that they have what was seen, or the ones of the draft: the draft knows only the sniff.</summary>
     private static TimeRange BetterOf(TimeRange old, TimeRange draft, SeenRange? seen, int count)

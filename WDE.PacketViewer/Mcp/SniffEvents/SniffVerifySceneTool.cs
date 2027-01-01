@@ -58,12 +58,23 @@ public sealed class OtherSceneScript
     public required int? Score { get; init; }
 }
 
+public sealed class CorrectedWaits
+{
+    public required IReadOnlyList<string> Changes { get; init; }
+    [Description("Like 'score' of the verification, but with the drafts")]
+    public required int? Score { get; init; }
+    [Description("Arguments for the update tool, all of the list each. The times are of this one play: compare them with other plays when there are some")]
+    public required IReadOnlyList<SniffScriptDraft> Drafts { get; init; }
+}
+
 public sealed class SniffVerifySceneOutput
 {
     [Description("What the script editor finds wrong in the drafts: a reference which does not exist, a missing parameter, an argument which the update tool refuses, and texts whose type, sound or emote is another one in the sniff. The score does not count them. Omitted = nothing")]
     public IReadOnlyList<DraftProblem>? DraftProblems { get; init; }
     [Description("The script which is the most like the scene. Omitted = there is no script to compare")]
     public SceneVerification? Verification { get; init; }
+    [Description("The timed lists of the script with the waits of the sniff, when only that makes it more like the scene. Other things which differ are not changed. Omitted = no wait is wrong, or the script is a draft")]
+    public CorrectedWaits? CorrectedWaits { get; init; }
     [Description("Other scripts which were compared, too")]
     public IReadOnlyList<OtherSceneScript>? Others { get; init; }
     public required IReadOnlyList<string> Notes { get; init; }
@@ -82,10 +93,11 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly Lazy<SpellTargetCheck> spellTargets;
     private readonly ISniffSceneReader? reader;
     private readonly ISniffScriptReader? creatureReader;
+    private readonly ISniffScriptComposer? composer;
     private readonly IMcpToolCaller tools;
 
     public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells,
-        Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IMcpToolCaller tools)
+        Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools)
     {
         this.tools = tools;
         this.database = database;
@@ -95,6 +107,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         this.spellTargets = spellTargets;
         reader = readers.FirstOrDefault();
         creatureReader = creatureReaders.FirstOrDefault();
+        composer = composers.FirstOrDefault();
     }
 
     public override string Name => "sniff_verify_scene";
@@ -103,7 +116,8 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         "a packet range and its actors. The steps are paired, and each step of the script is Confirmed, Differs (another time, place, run or walk, facing), " +
         "NotSeen or CantTell; 'missing' is what happened in the sniff and the script does not do. " +
         "Times are compared after the starts of both are laid over each other, and a wrong pause is reported only at the step after it. " +
-        "Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff.";
+        "Use it after sniff_scene_draft to check a draft or your changed version of it, and to find out how an existing script differs from the sniff: " +
+        "'correctedWaits' has its timed lists with the waits of the sniff then.";
 
     protected override async Task<SniffVerifySceneOutput> Execute(SniffVerifySceneInput input, CancellationToken token)
     {
@@ -118,9 +132,9 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
 
         var drafts = ScriptDraftInput.Read(input.Drafts);
         List<DraftProblem> problems = [.. await DraftValidator.Validate(tools, drafts, token), .. DraftedTexts.Check(drafts, sniff.Events)];
-        var results = (await scene.Compare(reader, creatureReader,
-            new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
-                input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, drafts), spells.Value)).ToList();
+        var scripts = new SceneScripts(input.DbScript is { } db ? new DbScriptReference(db.Type, db.Id) : null,
+            input.SmartScript is { } smart ? new SmartSceneReference(smart.EntryOrGuid, smart.ScriptType, smart.Event) : null, drafts);
+        var results = (await scene.Compare(reader, creatureReader, scripts, spells.Value)).ToList();
         // a script which was only found by one of its lines
         if (input.DbScript == null && input.SmartScript == null && results.All(r => r.Origin != ScriptOrigin.Draft))
             results.RemoveAll(r => r.Matched == 0);
@@ -141,8 +155,39 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         {
             DraftProblems = problems.Count > 0 ? problems : null,
             Verification = input.OnlyProblems ? results.FirstOrDefault()?.OnlyProblems() : results.FirstOrDefault(),
+            CorrectedWaits = results.Count > 0 ? await CorrectWaits(scene, scripts, results[0]) : null,
             Others = results.Count > 1 ? results.Skip(1).Take(MaxOthers).Select(r => new OtherSceneScript { Script = r.Script, Score = r.Score }).ToList()
             : null, Notes = notes
+        };
+    }
+
+    /// <returns>null = nothing to correct, or it makes the script no better</returns>
+    private async Task<CorrectedWaits?> CorrectWaits(SniffScene scene, SceneScripts scripts, SceneVerification verification)
+    {
+        if (composer == null || verification.Origin == ScriptOrigin.Draft)
+            return null;
+        var lists = new List<CorrectedList>();
+        var (tried, after) = (new HashSet<long>(), verification);
+        // (a list which another one starts comes later with the new waits of that one: one after the other)
+        while (ListWaits.Wrong(after).FirstOrDefault(l => tried.Add(l.Id)) is { } list)
+        {
+            if (await composer.WithWaits(list) is not { } corrected)
+                continue;
+            var drafts = ScriptDrafts.Of([.. lists.Select(l => l.Draft), corrected.Draft]);
+            var better = (await scene.Compare(reader!, creatureReader, scripts with { Drafts = new ScriptDrafts([.. scripts.Drafts.All, .. drafts.All]) }, spells.Value))
+                .Where(r => r.Script == verification.Script).Select(scene.WithTrigger).FirstOrDefault();
+            if (better == null || !(better.Score > after.Score))
+                continue;
+            lists.Add(corrected);
+            after = better;
+        }
+        // (a script which has hardly anything of the scene is another one: its waits only fit by chance)
+        if (lists.Count == 0 || after.IsMostlyWrong)
+            return null;
+        return new CorrectedWaits
+        {
+            Changes = [.. lists.SelectMany(l => l.Waits.Select(w => $"List {l.Id}, event {w.Row} waits {w.After} instead of {w.Before}")
+                .Concat(l.Pauses.Select(p => $"List {l.Id}, event {p.Row} pauses the path for {p.After} instead of {p.Before}: it would walk on before the list ends")))], Score = after.Score, Drafts = [.. lists.Select(l => l.Draft)]
         };
     }
 

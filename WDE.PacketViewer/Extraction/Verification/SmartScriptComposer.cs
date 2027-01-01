@@ -43,6 +43,51 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
         return deeds;
     }
 
+    public override async Task<CorrectedList?> WithWaits(SeenList list)
+    {
+        var events = await ReadEvents(new SmartScriptReference(list.Id, SmartScriptType.TimedActionList));
+        var changes = ListWaits.Correct([.. events.Select(e => RangeAt(ParametersOf(e!.AsObject()), FirstMin))], list);
+        if (changes.Count == 0)
+            return null;
+        var before = StartsOf(events);
+        foreach (var change in changes)
+            events[change.Row]![Params] = WithRange(ParametersOf(events[change.Row]!.AsObject()), FirstMin, change.After).ToIndexedJson();
+        var pauses = LongerPauses(events, before);
+        // (the reference and the script are the arguments of the update tool)
+        var arguments = DraftJson.ToJson(new SmartScriptReference(list.Id, SmartScriptType.TimedActionList));
+        arguments[Script] = new JsonObject { [Events] = events };
+        return new CorrectedList(list.Id, new SniffScriptDraft { Tool = UpdateTool, Arguments = arguments }, changes, pauses);
+    }
+
+    /// <summary>When the rows of a list run, in milliseconds from its start.</summary>
+    private static int[] StartsOf(JsonArray events)
+    {
+        var starts = new int[events.Count];
+        for (int i = 0; i < events.Count; ++i)
+            starts[i] = (i == 0 ? 0 : starts[i - 1]) + RangeAt(ParametersOf(events[i]!.AsObject()), FirstMin).Middle;
+        return starts;
+    }
+
+    /// <summary>The creature must not walk on while its list still runs, when it waited for the end of it before.</summary>
+    /// <param name="events">of the list, they get the longer pauses</param>
+    /// <param name="startsBefore">of the events, with the old waits</param>
+    private static List<CorrectedWait> LongerPauses(JsonArray events, int[] startsBefore)
+    {
+        var starts = StartsOf(events);
+        var changes = new List<CorrectedWait>();
+        for (int i = 0; i < events.Count; ++i)
+            foreach (var action in events[i]![Actions]!.AsArray().OfType<JsonObject>().Where(a => (int)a[Id]! == (int)SmartActionType.WaypointPause))
+            {
+                var parameters = ParametersOf(action);
+                int before = (int)parameters[0], needed = starts[^1] - starts[i];
+                if (before >= needed || before < startsBefore[^1] - startsBefore[i])
+                    continue;
+                action[Params] = parameters.With(0, needed).ToIndexedJson();
+                changes.Add(new CorrectedWait(i, new TimeRange(before, before), new TimeRange(needed, needed)));
+            }
+        return changes;
+    }
+
     private static IReadOnlyList<SmartAction> ActionsOf(JsonNode e) => DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
 
     /// <summary>The menu and its option.</summary>

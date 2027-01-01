@@ -47,6 +47,25 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf(drafts[0])[0]!["readable"], Is.Null);
     }
 
+    /// <summary>Like 2784201 of Fenrick, who kneels for 19.5 s and not for 11 s: pause for 13 s, kneel, stand up.</summary>
+    [TestCase(13_000, 19_500)]
+    [TestCase(60_000, 60_000)]
+    [TestCase(5_000, 5_000, Description = "it did not wait for the end of the list before")]
+    public async Task ALongerListPausesThePathForLonger(int pause, int longer)
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs(DraftJson.ToJson(new SmartScript([
+            new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [new SmartAction(SmartActionType.WaypointPause, [pause])] },
+            new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [11_000, 11_000, 0, 0], Actions = [new SmartAction(SmartActionType.Cast, [Bolt])] }])).ToJsonString());
+
+        var list = (await composer.WithWaits(new SeenList(5, [new SeenRow(0, default, 0), new SeenRow(1, new TimeRange(11_000, 11_000), 19_422)], null)))!;
+
+        Assert.That(list.Waits, Is.EqualTo(new[] { new CorrectedWait(1, new TimeRange(11_000, 11_000), new TimeRange(19_500, 19_500)) }));
+        var script = ScriptDrafts.Of([list.Draft]).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Single();
+        Assert.That((script.EntryOrGuid, script.ScriptType), Is.EqualTo((5, SmartScriptType.TimedActionList)));
+        Assert.That(script.Script.Events[0].Actions![0].Params[0], Is.EqualTo(longer));
+        Assert.That(script.Script.Events[1].Params, Is.EqualTo(new long[] { 19_500, 19_500, 0, 0 }));
+    }
+
     [Test]
     public async Task ATextWhichNoEventSaysIsNotAdded()
     {

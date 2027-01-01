@@ -15,7 +15,7 @@ public sealed partial class SceneVerifier
     /// <summary>The same step again and again.</summary>
     private const int MinPulses = 4;
     /// <summary>The timers of the servers are not exact, and the packets come late.</summary>
-    private const int TimeTolerance = 1000;
+    internal const int TimeTolerance = 1000;
     /// <summary>Two scripts say the same line once each.</summary>
     private const int SameLineMs = 5000;
     /// <summary>A move to somewhere else is another move.</summary>
@@ -271,15 +271,19 @@ public sealed partial class SceneVerifier
         if (step.Kind == SceneStepKind.Summon && LeavesTooEarly(step, match) is { } early)
             problems.Add(early);
         string? stood = null;
+        var timing = StepTiming.InTime;
         var drift = last is { } previous ? DriftOf(previous, offset) : 0;
         if (!IsInTime(step, match, offset) && !IsInTime(step, match, offset + drift))
         {
             var late = match.Time - offset - drift - MiddleOf(step.Time);
             var comes = $"It comes {Math.Abs(late).Seconds()} {(late > 0 ? "later" : "earlier")} in the sniff";
             if (late > 0 && late <= PausesBefore(match) + TimeTolerance)
-                stood = $"{comes}: {match.Entry} stood on its way in between, e.g. to fight, and the script waits for it";
+                (stood, timing) = ($"{comes}: {match.Entry} stood on its way in between, e.g. to fight, and the script waits for it", StepTiming.HeldUp);
             else
+            {
                 problems.Insert(0, comes);
+                timing = StepTiming.Wrong;
+            }
             // the steps after it are late as well, only what is wrong with their own pauses counts for them
             var next = Enumerable.Range(index + 1, scripted.Count - index - 1).Where(n => matches[n] != -1 && scripted[n].Place.Script == step.Place.Script).Cast<int?>().FirstOrDefault();
             var from = OffsetOf(index);
@@ -287,9 +291,12 @@ public sealed partial class SceneVerifier
                 moved = from;
         }
         else if (last is { } before && WrongPause(before, index) is { } wrongPause)
+        {
             problems.Insert(0, wrongPause);
+            timing = StepTiming.Wrong;
+        }
 
-        check = check with { SeenAt = match.Time, Packet = match.Packet != 0 ? match.Packet : null };
+        check = check with { SeenAt = match.Time, Timing = timing, Packet = match.Packet != 0 ? match.Packet : null };
         if (problems.Count > 0)
             return check with { Result = VerificationResult.Differs, Why = string.Join("; ", problems) };
         if (step.TurnsTo == TurnTo.Home && match.Orientation is { } facing)

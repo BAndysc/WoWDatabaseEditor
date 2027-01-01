@@ -18,6 +18,8 @@ public sealed record SceneStepCheck
     [Description("When it was seen, in ms from the start of the scene in the sniff")]
     public long? SeenAt { get; init; }
     public int? Packet { get; init; }
+    [JsonIgnore]
+    public StepTiming Timing { get; init; }
     /// <summary>The script does it twice: the other step, and the packet where it happened once.</summary>
     [JsonIgnore]
     public RepeatedStep? Repeats { get; init; }
