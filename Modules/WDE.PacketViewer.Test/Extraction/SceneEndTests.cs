@@ -41,6 +41,15 @@ public class SceneEndTests
     }
 
     [Test]
+    public void TheServerCastsOnWhoIsNotThereYet()
+    {
+        List<SceneStep> steps = [Step(1, A), Step(8, B)];
+        SniffEvent spawn = new() { Packet = 6, TimeMs = 500, Type = SniffEventType.Spawn, Guid = GuidOf(B), Entry = B, ObjectType = UniversalHighGuid.Creature };
+        Assert.That(NextOf(steps, null, Cast(5, B), spawn), Is.Null);
+        Assert.That(NextOf(steps, null, spawn, Cast(7, B)), Is.Not.Null);
+    }
+
+    [Test]
     public void TheSceneGoesOnWhenTheSameActorAnswers()
     {
         List<SceneStep> steps = [Step(1, A), Step(6, A), Step(8, B)];

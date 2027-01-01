@@ -36,7 +36,7 @@ public static class SceneNotes
         var summoned = steps.Select(s => s.SummonedActor).OfType<string>().ToHashSet();
         summoned.UnionWith(actors.Where(guid => objects.GetValueOrDefault(guid) is { CreatedBySpell: > 0 and var spell } info &&
             steps.Any(s => s.Id == spell && (s.Kind == SceneStepKind.PlayerCast || s.Kind == SceneStepKind.Cast && (info.SummonedBy == null || info.SummonedBy == s.Actor))
-                || s is { Kind: SceneStepKind.Cast, TargetsPlayer: true } && spells.TriggeredSpells(s.Id).Contains(spell))));
+                || s.Kind == SceneStepKind.Cast && spells.TriggeredSpells(s.Id).Contains(spell))));
         return summoned;
     }
 

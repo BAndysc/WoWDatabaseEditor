@@ -72,6 +72,13 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         // (the start leaves out steps which the timeline has)
         List<SceneStep> seen = [.. scene.Steps];
 
+        if (SummonsByPlayer.CallerOf(scene.Steps, scene.StartMs, scene.MainActor, scene.Content.Objects, scene.Sniff.Events) is { } caller)
+        {
+            var draft = await Execute(input.With([caller, .. scene.Content.Actors.Where(a => a != caller)]), token);
+            draft.Notes.Insert(0, $"{scene.MainEntry} only comes because {scene.Content.Objects[caller].Entry} makes the player summon it: {scene.Content.Objects[caller].Entry} is the main actor of this draft");
+            return draft;
+        }
+
         await knownScripts.AddNotes(scene);
         AddNotesOfRange(scene);
         var trigger = await starts.Find(scene);

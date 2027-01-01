@@ -43,6 +43,24 @@ public class SummonsByPlayerTests
     public void AnItemUsedRightBeforeTheSceneIsNoScript(long usedAt, int steps) =>
         Assert.That(Add(Order, OfPlayer(SniffEventType.PlayerUseItem, usedAt, Summons), OfPlayer(SniffEventType.SpellCast, 600, Summons)).Steps, Has.Count.EqualTo(steps));
 
+    [TestCase(Order, true)]
+    [TestCase(Order + 1, false, Description = "the cast is no step of the scene")]
+    public void WhoMakesThePlayerSummonTheMainActorBeginsTheScene(uint step, bool isCaller)
+    {
+        SniffEvent[] events =
+        [
+            new() { Type = SniffEventType.SpellCast, Packet = 1, TimeMs = Start, Spell = Order, ObjectType = UniversalHighGuid.Creature, Guid = ActorOf(Jokkum), Entry = Jokkum, Targets = ["player"] },
+            OfPlayer(SniffEventType.SpellCast, 0, Summons),
+            new() { Type = SniffEventType.Spawn, Packet = 60, TimeMs = Start, ObjectType = UniversalHighGuid.Creature, Guid = ActorOf(Veranus), Entry = Veranus }
+        ];
+        var objects = new[] { Jokkum, Veranus }.ToDictionary(ActorOf,
+            entry => new SniffObjectInfo { Guid = ActorOf(entry), Entry = entry, FirstPacket = entry == Veranus ? 60 : 1, CreatedBySpell = entry == Veranus ? Summons : null });
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Jokkum, Actor = ActorOf(Jokkum), Time = 0, Id = step, TargetsPlayer = true }];
+
+        Assert.That(SummonsByPlayer.CallerOf(steps, Start, ActorOf(Veranus), objects, events), Is.EqualTo(isCaller ? ActorOf(Jokkum) : null));
+        Assert.That(SummonsByPlayer.CallerOf(steps, Start, ActorOf(Jokkum), objects, events), Is.Null);
+    }
+
     [Test]
     public void TheScriptMakesThePlayerCastWhatSummonsAnActor()
     {

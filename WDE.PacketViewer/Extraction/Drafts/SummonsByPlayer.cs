@@ -50,6 +50,23 @@ public static class SummonsByPlayer
         }
     }
 
+    /// <summary>A step of another actor makes the player cast what summons the main one: with the script on the main one nothing would ever begin.</summary>
+    /// <param name="steps">of the scene</param>
+    /// <param name="sceneStart">the time of the first step in the sniff</param>
+    /// <param name="main">the main actor</param>
+    /// <param name="objects">all objects of the sniff by the guid</param>
+    /// <param name="events">of the sniff</param>
+    /// <returns>the guid of the other actor, null = there is none</returns>
+    public static string? CallerOf(IReadOnlyList<SceneStep> steps, long sceneStart, string main, IReadOnlyDictionary<string, SniffObjectInfo> objects, IReadOnlyList<SniffEvent> events)
+    {
+        if (objects[main] is not { CreatedBySpell: > 0 and var spell, FirstPacket: var appears })
+            return null;
+        var spawn = events.FirstOfPacket(appears);
+        if (spawn >= events.Count || FindCast(spell, sceneStart, events[spawn].TimeMs, events) is not { } cast || FindOrder(cast, events) is not { Guid: { } caller } order || caller == main)
+            return null;
+        return steps.Any(s => s.Kind == SceneStepKind.Cast && s.Actor == caller && s.Id == order.Spell) ? caller : null;
+    }
+
     /// <summary>The last spell of a creature on the player before it.</summary>
     private static SniffEvent? FindOrder(SniffEvent cast, IReadOnlyList<SniffEvent> events)
     {

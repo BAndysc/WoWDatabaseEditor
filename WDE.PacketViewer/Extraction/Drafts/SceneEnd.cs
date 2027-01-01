@@ -38,13 +38,24 @@ public static class SceneEnd
                 return null;
             if (e.Quest is { } quest && questsOfOthers?.Contains(quest) == true)
                 continue;
-            if (SceneNotes.DescribeOfPlayer(e, guids) is not { } what || !IsSameStart(e, trigger) && !IsOfOthers(e))
+            if (SceneNotes.DescribeOfPlayer(e, guids) is not { } what || !IsSameStart(e, trigger) && !IsOfOthers(e) || IsOnNewcomer(e))
                 continue;
             var next = steps.Where(s => s.Packet > e.Packet).ToList();
             steps.RemoveAll(s => s.Packet > e.Packet);
             return new NextScene(what, e.Packet, next.Select(s => s.Entry).Distinct().ToList());
         }
         return null;
+
+        // (nobody can choose a target which is not there yet: the server casts it for the player, e.g. to get on what was summoned)
+        bool IsOnNewcomer(SniffEvent e)
+        {
+            if (e.Type != SniffEventType.SpellCast)
+                return false;
+            for (int i = events.FirstOfPacket(e.Packet); i < events.Count && events[i].TimeMs <= e.TimeMs + SceneBuilder.SameMomentMs; ++i)
+                if (events[i] is { Type: SniffEventType.Spawn, Guid: { } spawned } && guids.Contains(spawned) && e.IsOn(spawned))
+                    return true;
+            return false;
+        }
 
         // only actors which had no part in it before go on, and at once
         bool IsOfOthers(SniffEvent e)
