@@ -154,7 +154,7 @@ public class PatrolPathWriter
         if (ofEntry)
         {
             var template = attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
-            var entryPathId = attachment.ResolveAttachedPathId(spawn.Guid, template, spawn.MovementType) ?? await attachment.FindEntryPathId(database, spawn.Entry);
+            var entryPathId = await PathIdOf(attachment, spawn, template, true);
             AddPoints(query, attachment.EntryPathTable, entryPathId, points, path, Runs(path, spawn.Entry), CommentOf(name, spawn, true));
             if (attachment.EntryPathNeedsAddon)
                 query.Add(addons.TryUpdate(attachment.EntryAddon(spawn.Entry, template, entryPathId, movement)));
@@ -163,8 +163,7 @@ public class PatrolPathWriter
         }
 
         var addon = await database.GetCreatureAddon(spawn.Entry, spawn.Guid);
-        // the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced
-        var pathId = attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await attachment.FindPathId(database, spawn.Guid);
+        var pathId = await PathIdOf(attachment, spawn, addon, false);
         AddPoints(query, attachment.PathTable, pathId, points, path, Runs(path, spawn.Entry), CommentOf(name, spawn, false));
         // a row of the spawn replaces the whole template addon: keep its values
         if (attachment.PathTable != WaypointTables.MangosCreatureMovement && addon == null && !hasNewAddon && await database.GetCreatureTemplateAddon(spawn.Entry) is { } shared)
@@ -175,6 +174,24 @@ public class PatrolPathWriter
         else
             query.Add(attachment.Attach(spawn.Guid, pathId, movement));
         return query.Close();
+    }
+
+    /// <param name="attachment">of the core</param>
+    /// <param name="spawn">which walks it</param>
+    /// <param name="addon">of the entry, or of the spawn: the path of the template addon is shared by every spawn, only a path of the spawn itself is replaced</param>
+    /// <param name="ofEntry">all spawns of the entry get it</param>
+    private async Task<uint> PathIdOf(ICreaturePathAttachmentProvider attachment, ICreature spawn, IBaseCreatureAddon? addon, bool ofEntry) =>
+        attachment.ResolveAttachedPathId(spawn.Guid, addon, spawn.MovementType) ?? await (ofEntry ? attachment.FindEntryPathId(database, spawn.Entry) : attachment.FindPathId(database, spawn.Guid));
+
+    /// <summary>The path as it is in the database after <see cref="Write"/>.</summary>
+    /// <returns>null = the core has no paths of creatures</returns>
+    internal async Task<SpawnPath?> AfterWrite(ICreature spawn, IReadOnlyList<TrackPoint> points, bool ofEntry)
+    {
+        if (attachment == null)
+            return null;
+        IBaseCreatureAddon? addon = !ofEntry ? await database.GetCreatureAddon(spawn.Entry, spawn.Guid) : attachment.EntryPathNeedsAddon ? await database.GetCreatureTemplateAddon(spawn.Entry) : null;
+        return new SpawnPath(ofEntry ? attachment.EntryPathTable : attachment.PathTable, await PathIdOf(attachment, spawn, addon, ofEntry),
+            [.. points.Select((p, i) => new SpawnPathPoint(PointId(i), p.Position, false, false, (uint)TimeRounding.Nearest(p.WaitMs ?? 0), p.Orientation != null))]);
     }
 
     /// <summary>A path which belongs to no creature (waypoint_path of CMaNGOS).</summary>

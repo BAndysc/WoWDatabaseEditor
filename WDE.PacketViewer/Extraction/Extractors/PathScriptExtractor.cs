@@ -127,7 +127,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         where wait != null
         select new OtherWait(path, new SeenWait(spawn, points[0].Id, points[0].WaitMs, wait.Value, stay.Visits));
 
-    private static IEnumerable<SniffScriptDraft> PointChanges(ISniffScriptDraftWriter writer, IEnumerable<PathWithStops> walked) =>
+    internal static IEnumerable<SniffScriptDraft> PointChanges(ISniffScriptDraftWriter writer, IEnumerable<PathWithStops> walked) =>
         from path in walked
         from stop in path.Stops
         from point in path.Path.Points
@@ -153,7 +153,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
                $"The draft gives the point {NeededStay(stop.Stop).Seconds()} like in the sniff";
 
     /// <returns>only the stops at points without a script, where the path lacks something</returns>
-    private static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops, IReadOnlyList<PathStay> stays)
+    internal static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops, IReadOnlyList<PathStay> stays)
     {
         var result = new List<StopOnPath>();
         foreach (var stop in stops)

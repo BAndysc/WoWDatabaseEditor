@@ -33,10 +33,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly ScriptedPaths scripts;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly IScriptedSummonsProvider? summons;
+    private readonly ISniffScriptDraftWriter? scriptWriter;
 
     public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
-        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<IScriptedSummonsProvider> summons, IParameterFactory parameters)
+        IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<IScriptedSummonsProvider> summons, IParameterFactory parameters,
+        IEnumerable<ISniffScriptDraftWriter> scriptWriters)
     {
+        scriptWriter = scriptWriters.FirstOrDefault();
         this.writer = writer;
         this.parameters = parameters;
         this.database = database;
@@ -147,7 +150,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         var ofEntry = !context.Creatures.Exists(c => c.Entry == spawn.Entry && c is { DatabaseGuid: null, IsSummon: false, IsPassenger: false, WasAlreadyThere: true })
                       && await writer.IsOfEntry(spawn, context.CreatureSpawns[spawn.Entry]);
         var isKnown = existing is { Count: > 1 } && PathOwner.IsInDatabase(path, points, existing);
-        var notes = NotesOf(walker, points, isKnown ? null : existing, stops);
+        var notes = NotesOf(walker, points, isKnown ? null : existing);
         if (existing is not { Count: > 1 } && context.StopHabitsOf(spawn.Entry) is { Count: > 0 } habits)
             notes.Add($"The creatures of the entry do the same at all their stops: {string.Join(", ", habits.Select(Describe))}. The points of the path need scripts for that");
         notes.AddRange(await DeedsOnTheWay(context, walker, spawn));
@@ -166,6 +169,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         if (isKnown)
             verdict.OnlyTell($"The path of {existing!.Count} points which the spawn has goes the same way{(path.Shape == PatrolShape.Partial ? ", only a part of it was seen" : "")}: nothing is written, it would lose the rest");
         notes.AddRange(verdict.Notes);
+        var drafts = existing is { Count: > 1 } ? [] : await AtStops(walker, spawn, points, ofEntry, stops, verdict.IsOnlyTold, notes);
         if (unit.DatabaseCreature == null && context.WalkCompanions.Of(unit.GuidString) is { } companion)
             notes.Add(companion.Describe(false));
         List<ICreature> onPath = path.Confidence == ExtractionConfidence.Low ? [] : WalkedSpawns.Doubles(context, unit, path, spawn.Guid);
@@ -180,7 +184,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         return new SniffCandidate
         {
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
-            Notes = notes, Confidence = verdict.Confidence, Details = Details(path, points),
+            Notes = notes, Confidence = verdict.Confidence, Details = Details(path, points), Drafts = drafts,
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
             CreateQuery = verdict.IsOnlyTold ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
@@ -307,8 +311,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
     /// <param name="walker">with a spawn in the database</param>
     /// <param name="points">the new path</param>
     /// <param name="existing">the path in the database, null = none</param>
-    /// <param name="stops">tells what it does on the way</param>
-    private static List<string> NotesOf(Walker walker, List<TrackPoint> points, IReadOnlyList<SpawnPathPoint>? existing, PathStopReader stops)
+    private static List<string> NotesOf(Walker walker, List<TrackPoint> points, IReadOnlyList<SpawnPathPoint>? existing)
     {
         var path = walker.Path;
         var notes = new List<string> { path.Reason };
@@ -322,14 +325,38 @@ public class PatrolExtractor : ISniffCandidateExtractor
         if (walker.Unit.AlternativeSpawns.Count > 0)
             notes.Add($"Other spawns of the entry at the same place: {string.Join(", ", walker.Unit.AlternativeSpawns)}");
 
-        if (existing is not { Count: > 1 })
-        {
-            if (stops.Read(walker.Units) is { Count: > 0 } busy)
-                notes.Add($"It does something at {busy.Count} of its stops: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
-        }
-        else if (existing.Any(p => p.HasScript))
+        if (existing?.Count > 1 && existing.Any(p => p.HasScript))
             notes.Add("Points of the path in the database start scripts: the new points have none, set them again");
         return notes;
+    }
+
+    /// <summary>What it does at the stops of its new path.</summary>
+    /// <param name="walker">without a path in the database</param>
+    /// <param name="spawn">which gets the path</param>
+    /// <param name="points">of the path</param>
+    /// <param name="ofEntry">all spawns of the entry get it</param>
+    /// <param name="stops">tells what it does there</param>
+    /// <param name="isOnlyTold">nothing writes the path</param>
+    /// <param name="notes">get what the reader has to know</param>
+    /// <returns>the scripts of the points</returns>
+    private async Task<IReadOnlyList<SniffScriptDraft>> AtStops(Walker walker, ICreature spawn, List<TrackPoint> points, bool ofEntry, PathStopReader stops, bool isOnlyTold, List<string> notes)
+    {
+        if (stops.Read(walker.Units) is not { Count: > 0 } busy)
+            return [];
+        var told = $"It does something at {busy.Count} of its stops";
+        if (!isOnlyTold && scriptWriter != null && await writer.AfterWrite(spawn, points, ofEntry) is { } path
+            && PathScriptExtractor.OnPath(path, busy, stops.StaysOf(walker.Units)) is { Count: > 0 } onPath)
+        {
+            PathWithStops walked = new(path, onPath, spawn.Guid);
+            List<SniffScriptDraft> drafts = [.. await scriptWriter.AtStops(spawn.Entry, [walked], notes), .. PathScriptExtractor.PointChanges(scriptWriter, [walked])];
+            if (drafts.Count > 0)
+            {
+                notes.Add($"{told}: the drafts are the scripts of its points. Add the path first, they need its id {path.Id}");
+                return drafts;
+            }
+        }
+        notes.Add($"{told}: add the path, then look for the scripts of its points (kind '{PathScriptExtractor.KindName}')");
+        return [];
     }
 
     private static bool IsOnTransport(SniffExtractionContext context, SniffedObject unit) =>

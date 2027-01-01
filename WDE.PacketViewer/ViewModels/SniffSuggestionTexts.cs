@@ -51,14 +51,19 @@ internal sealed class SniffSuggestionTexts(ScriptSuggestions scripts)
     private async Task<string> Describe(SniffCandidate candidate)
     {
         if (candidate.CreateQuery is { } create)
-            return (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
+        {
+            var query = (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
+            return candidate.Drafts.Count == 0 || candidate.HasWholeScripts ? query : $"{query}\n\n-- not applied with it: scripts which need the rows above. Compare the sniff again after you applied them\n\n{TextOf(candidate.Drafts)}";
+        }
         if (await scripts.SqlOfDrafts(candidate) is { } sql)
             return $"-- a draft: the script editor adds it to the script which is there\n{sql}";
         if (candidate.Drafts.Count > 0)
-            return string.Join("\n\n", candidate.Drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + draft.ToReadableText()));
+            return TextOf(candidate.Drafts);
         // (the summary and the notes tell it in words)
         return candidate is { Summary.Count: 0, Notes.Count: 0 } && candidate.Details is { } details ? "-- what was seen\n" + JsonSerializer.Serialize(details, DraftFormat) : "";
     }
+
+    private static string TextOf(IReadOnlyList<SniffScriptDraft> drafts) => string.Join("\n\n", drafts.Select(draft => $"-- a draft of a script, as {draft.Tool} takes it\n" + draft.ToReadableText()));
 
     /// <summary>To execute: new spawns and paths get ids of the user.</summary>
     /// <param name="items">all have SQL</param>
