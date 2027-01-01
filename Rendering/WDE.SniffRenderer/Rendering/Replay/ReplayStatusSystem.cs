@@ -170,7 +170,7 @@ public sealed class ReplayStatusSystem
         if (cast == null)
             return text.ToString();
         if (!cast.Target.IsEmpty())
-            text.Append("\nTarget: ").Append(cast.Target == cast.Caster ? "itself" : names.WithEntry(cast.Target));
+            text.Append("\nTarget: ").Append(cast.Target == cast.Caster ? "itself" : names.WithEntry(cast.Target, cast.StartTime));
         if (cast.TargetPosition is { } spot)
             text.Append($"\nAt {spot.X:0.#}, {spot.Y:0.#}, {spot.Z:0.#}");
         // what is only at its target was told already
@@ -185,7 +185,7 @@ public sealed class ReplayStatusSystem
                 return;
             text.Append(title);
             for (int i = 0; i < targets.Length && i < MaxTargetsTold; ++i)
-                text.Append(i == 0 ? "" : ", ").Append(targets[i] == cast.Caster ? "itself" : names.WithEntry(targets[i]));
+                text.Append(i == 0 ? "" : ", ").Append(targets[i] == cast.Caster ? "itself" : names.WithEntry(targets[i], cast.StartTime));
             if (targets.Length > MaxTargetsTold)
                 text.Append(" and ").Append(targets.Length - MaxTargetsTold).Append(" more");
         }

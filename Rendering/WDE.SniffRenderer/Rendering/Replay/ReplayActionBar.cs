@@ -103,7 +103,7 @@ public sealed class ReplayActionBar : IDisposable
         foreach (var button in bar.Buttons)
             slots = Math.Max(slots, button.Position + 1);
         var buttonsWidth = slots * size + (slots + 1) * gap;
-        var name = names.Of(bar.Unit);
+        var name = names.Of(bar.Unit, time);
         var width = Math.Max(buttonsWidth, ImGui.CalcTextSize(name).X + gap * 2);
         var hint = GameViewInspector.LastHintRect;
         var bottom = (hint.Height > 0 ? hint.Y : view.Bottom) - AboveHint;

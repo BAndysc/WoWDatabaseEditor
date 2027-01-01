@@ -31,11 +31,16 @@ public sealed class ReplayNames
         ? replay.PlayerNames.GetValueOrDefault(guid) ?? "Player"
         : ReplayScene.IsGameObject(guid) ? OfGameObject(replay.GetEntry(guid)) : OfCreature(replay.GetEntry(guid));
 
-    /// <summary>With the entry of who has one</summary>
-    public string WithEntry(UniversalGuid guid)
+    /// <summary>At a time: a script can turn a creature into another one</summary>
+    public string Of(UniversalGuid guid, long time) => IsAnother(guid, time, out var entry) ? OfCreature(entry) : Of(guid);
+
+    private bool IsAnother(UniversalGuid guid, long time, out uint entry) => (entry = replay.GetEntry(guid, time)) != replay.GetEntry(guid);
+
+    /// <summary>With the entry of who has one, at a time</summary>
+    public string WithEntry(UniversalGuid guid, long time)
     {
-        var name = Of(guid);
-        if (guid.Type is UniversalHighGuid.Player || replay.GetEntry(guid) is not (> 0 and var entry) ||
+        var name = Of(guid, time);
+        if (guid.Type is UniversalHighGuid.Player || replay.GetEntry(guid, time) is not (> 0 and var entry) ||
             namesOfUnnamed.TryGetValue((entry, ReplayScene.IsGameObject(guid)), out var unnamed) && ReferenceEquals(unnamed, name))
             return name;
         ref var withEntry = ref CollectionsMarshal.GetValueRefOrAddDefault(namesWithEntries, (name, entry), out _);
@@ -111,7 +116,7 @@ public sealed class ReplayNames
         if (outcome.IsNothing)
             return "";
         var text = outcome.Spell != 0 ? $": {OfSpell(outcome.Spell)} ({outcome.Spell})" : ":";
-        return outcome.Vehicle.IsEmpty() ? text : $"{text}{(outcome.Spell != 0 ? "," : "")} rides {WithEntry(outcome.Vehicle)}, seat {outcome.Seat}";
+        return outcome.Vehicle.IsEmpty() ? text : $"{text}{(outcome.Spell != 0 ? "," : "")} rides {WithEntry(outcome.Vehicle, time)}, seat {outcome.Seat}";
     }
 
     public string OfTextEmote(uint textEmote) => replay.TextEmoteNames.GetValueOrDefault(textEmote) ?? "Emote " + textEmote;

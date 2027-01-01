@@ -344,7 +344,7 @@ public sealed class ReplayWindow
     private readonly CountLabel aurasLabel = new("Player auras", "auras");
 
     private readonly List<(int Index, float Distance)> nearby = new();
-    private readonly Dictionary<int, string> nearbyLabels = new();
+    private readonly Dictionary<(int Index, uint Entry), string> nearbyLabels = new();
     private long nearbyMadeAt;
     private int requestedSelection = -1;
 
@@ -397,12 +397,13 @@ public sealed class ReplayWindow
 
         foreach (var (index, distance) in nearby)
         {
-            if (!nearbyLabels.TryGetValue(index, out var label))
+            var guid = scene.GetGuid(index);
+            var key = (index, replay.GetEntry(guid, scene.Clock.Time));
+            if (!nearbyLabels.TryGetValue(key, out var label))
             {
-                var guid = scene.GetGuid(index);
-                nearbyLabels[index] = label = guid.Type is UniversalHighGuid.Player
+                nearbyLabels[key] = label = guid.Type is UniversalHighGuid.Player
                     ? $"{names.Of(guid)}##nearby{index}"
-                    : $"{names.WithEntry(guid)}##nearby{index}";
+                    : $"{names.WithEntry(guid, scene.Clock.Time)}##nearby{index}";
             }
             if (ImGui.Selectable(label, index == selected, ImGuiSelectableFlags.AllowDoubleClick))
             {
@@ -428,9 +429,9 @@ public sealed class ReplayWindow
         else if (guid.Type is UniversalHighGuid.Player)
             ImGuiEx.Text($"Player: {names.Of(guid)}");
         else if (ReplayScene.IsGameObject(guid))
-            ImGuiEx.Text($"Gameobject: {names.WithEntry(guid)}");
+            ImGuiEx.Text($"Gameobject: {names.WithEntry(guid, scene.Clock.Time)}");
         else
-            ImGuiEx.Text($"Unit: {names.WithEntry(guid)}");
+            ImGuiEx.Text($"Unit: {names.WithEntry(guid, scene.Clock.Time)}");
         var auras = scene.GetObject(index).Auras.GetValueAt(scene.Clock.Time);
         if (auras.Count > 0)
         {
@@ -520,7 +521,7 @@ public sealed class ReplayWindow
         var guid = scene.GetGuid(index);
         var obj = scene.GetObject(index);
         uint vehicleId = obj.VehicleId.GetValueAt(time);
-        string label = seat < 0 ? $"{names.WithEntry(guid)}" : $"seat {seat}: {names.WithEntry(guid)}";
+        string label = seat < 0 ? $"{names.WithEntry(guid, scene.Clock.Time)}" : $"seat {seat}: {names.WithEntry(guid, scene.Clock.Time)}";
         if (vehicleId != 0)
             label += $"  [vehicle {vehicleId}]";
         vehicleTree.Add((index, depth, seat));
@@ -574,7 +575,7 @@ public sealed class ReplayWindow
         if (guid.Type is UniversalHighGuid.Player)
             ImGui.TextUnformatted(names.Of(guid));
         else
-            ImGuiEx.Text($"{names.WithEntry(guid)}");
+            ImGuiEx.Text($"{names.WithEntry(guid, scene.Clock.Time)}");
         // the text of the guid is made once for an object, not every frame
         if (selectedGuidOf != index)
         {
@@ -629,7 +630,7 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Came into sight {obj.SeenFrom.GetEntry(sighting).Value:0} yd from the player");
         var target = obj.Target.GetValueAt(time);
         if (!target.IsEmpty())
-            ImGuiEx.Text($"Target: {names.Of(target)}");
+            ImGuiEx.Text($"Target: {names.Of(target, time)}");
         if (obj.ChannelSpell.GetValueAt(time) is var channel && channel != 0)
         {
             ImGuiEx.Text($"Keeps up: {names.OfSpell(channel)} ({channel})");
@@ -664,7 +665,7 @@ public sealed class ReplayWindow
             ImGuiEx.Text($"Mount: display {mount.DisplayId}");
         var vehicle = obj.Vehicle.GetValueAt(time);
         if (!vehicle.Vehicle.IsEmpty())
-            ImGuiEx.Text($"Rides: {names.WithEntry(vehicle.Vehicle)}, seat {vehicle.Seat}");
+            ImGuiEx.Text($"Rides: {names.WithEntry(vehicle.Vehicle, time)}, seat {vehicle.Seat}");
         if (obj.VehicleId.GetValueAt(time) is var vehicleId && vehicleId != 0)
             ImGuiEx.Text($"Is a vehicle: {vehicleId}");
         DrawVehicleTree(index, time);

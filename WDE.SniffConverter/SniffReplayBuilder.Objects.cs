@@ -97,7 +97,7 @@ public partial class SniffReplayBuilder
                     AddWayOfCreated(time, obj, create.Movement->SplineData->MoveData);
 
                 if (create.Values.TryGetInt(UpdateFields.ObjectEntry, out var entry))
-                    obj.Entry = (uint)entry;
+                    AddEntry(time, basePacket.Number, create.Guid, obj, (uint)entry);
                 if (create.Guid.Type is UniversalHighGuid.Transport)
                     SetPathTime(time, obj, create.Values, create.PathTimer);
 
@@ -166,6 +166,8 @@ public partial class SniffReplayBuilder
             {
                 if (!TryGetObject(update.Guid, out var obj))
                     continue;
+                if (update.Values.TryGetInt(UpdateFields.ObjectEntry, out var entry))
+                    AddEntry(time, basePacket.Number, update.Guid, obj, (uint)entry);
                 ProcessUpdates(time, update.Guid, obj, update.Values);
                 if (update.Guid.Type is UniversalHighGuid.Transport)
                     SetPathTime(time, obj, update.Values, null);
@@ -212,6 +214,15 @@ public partial class SniffReplayBuilder
 
     // the newer clients are told how many animations there are when a unit has none: 1498 in 9.0.2, more since then
     private const int NoStateAnimation = 1300;
+
+    private static void AddEntry(long time, int packet, UniversalGuid guid, SniffObject obj, uint entry)
+    {
+        if (obj.Entry == 0)
+            obj.Entry = guid.Entry != 0 ? guid.Entry : entry;
+        var known = obj.EntryChanges.Count > 0 ? obj.EntryChanges.LastValue.Entry : obj.Entry;
+        if (entry != 0 && entry != known && IsCreature(guid.Type))
+            obj.EntryChanges.Add(time, new EntryChange(entry, packet));
+    }
 
     // what a create block says about a unit by leaving it out
     private static void ResetUnitState(long time, UniversalGuid guid, SniffObject obj, UpdateValues values)

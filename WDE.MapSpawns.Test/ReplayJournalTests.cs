@@ -38,6 +38,31 @@ public class ReplayJournalTests
     }
 
     [Test]
+    public void WhoBecomesAnotherCreatureHasItsNameFromThenOn()
+    {
+        var construct = SniffPackets.Creature(43984, 5);
+        Written.PacketUpdateObject Entry(int entry) => new()
+        {
+            Updated = { new Written.UpdateObject { Guid = construct, Values = new() { Legacy = new() { Ints = { ["OBJECT_FIELD_ENTRY"] = entry } } } } }
+        };
+        var replay = new SniffPackets()
+            .Create(0, construct, 100, 100, 10)
+            .Add(500, p => p.UpdateObject = Entry(43984)) // nothing new
+            .Add(1000, p => p.Chat = new Written.PacketChat { Sender = construct, Text = "Off" })
+            .Add(2000, p => p.UpdateObject = Entry(43996))
+            .Add(3000, p => p.Chat = new Written.PacketChat { Sender = construct, Text = "On" })
+            .Build();
+        var journal = Journal(replay);
+        var guid = replay.AllObjects.Keys.Single();
+
+        Assert.That(new long[] { 0, 1999, 2000, 9000 }.Select(time => replay.GetEntry(guid, time)), Is.EqualTo(new[] { 43984u, 43984u, 43996u, 43996u }));
+        Assert.That(Enumerable.Range(0, journal.Count).Select(journal.GetText), Is.EqualTo(new[]
+        {
+            "Creature 43984: Off", "Creature 43984 becomes Creature 43996", "Creature 43996: On"
+        }));
+    }
+
+    [Test]
     public void AnItemOfALootIsToldOnce()
     {
         var wolf = SniffPackets.Creature(299, 5);

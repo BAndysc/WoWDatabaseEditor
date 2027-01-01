@@ -221,6 +221,9 @@ public class SniffObject
     public TimedValue<float> SeenFrom { get; } = new();
     /// <summary>The entry which the object was created with (the guids of some clients don't have it), 0 = not told</summary>
     public uint Entry;
+    /// <summary>A script can turn a creature into another one: from then on it has the entry of that. Empty = it never was
+    /// another one than <see cref="Entry"/></summary>
+    public TimedValue<EntryChange> EntryChanges { get; } = new();
     /// <summary>A transport which goes along a path (a ship, a zeppelin): the server tells it at the origin of the
     /// map, where it is has to be worked out. Not a lift: that stays where it was made.</summary>
     public bool FollowsPath;

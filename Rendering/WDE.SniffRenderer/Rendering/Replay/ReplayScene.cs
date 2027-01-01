@@ -23,6 +23,8 @@ public struct ReplayObject : IComponentData
     public int Index;
     /// <summary>The recorded display id</summary>
     public int Model;
+    /// <summary>The entry when the model was loaded: it can become another creature</summary>
+    public uint Entry;
     /// <summary>The recorded flag: only what it wears and holds is drawn</summary>
     public bool HidesBody;
     /// <summary>Entity of the model, empty while it is being loaded</summary>
@@ -286,7 +288,7 @@ public sealed class ReplayScene : IDisposable
             int model = slot.Object.Model.GetValueAt(time);
             var appearance = slot.Object.Appearance.GetValueAt(time); // players and their images; a new object when the look changed
             bool hidesBody = slot.Object.HidesBody.GetValueAt(time);
-            if (slot.Entity == Entity.Empty || Get<ReplayObject>(i) is var shown && (shown.Model != model || shown.HidesBody != hidesBody) || !ReferenceEquals(slot.Appearance, appearance))
+            if (slot.Entity == Entity.Empty || Get<ReplayObject>(i) is var shown && (shown.Model != model || shown.HidesBody != hidesBody || slot.Object.EntryChanges.Count > 0 && shown.Entry != Replay.GetEntry(slot.Guid, time)) || !ReferenceEquals(slot.Appearance, appearance))
             {
                 bool wasThere = slot.Entity != Entity.Empty && Get<ReplayObject>(i) is { Shown: true, GoneSince: 0 };
                 Unload(i);
@@ -423,7 +425,7 @@ public sealed class ReplayScene : IDisposable
         string name;
         bool isGameObject = false;
         float scale = 0;
-        uint shownEntry = slot.Object.Entry != 0 ? slot.Object.Entry : slot.Guid.Entry;
+        uint shownEntry = Replay.GetEntry(slot.Guid, Clock.Time);
         switch (slot.Guid.Type)
         {
             case UniversalHighGuid.Vehicle or UniversalHighGuid.Creature or UniversalHighGuid.Pet:
@@ -472,7 +474,7 @@ public sealed class ReplayScene : IDisposable
         slot.Entity = entityManager.CreateEntity(isGameObject ? gameObjectArchetype : unitArchetype,
             shownEntry != 0 ? $"{name} ({shownEntry})" : name);
         entityManager.SetParent(slot.Entity, isGameObject ? gameObjects : slot.Guid.Type is UniversalHighGuid.Player ? players : creatures);
-        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model, HidesBody = hidesBody, Opacity = 1 };
+        Get<ReplayObject>(index) = new ReplayObject { Index = index, Model = model, Entry = shownEntry, HidesBody = hidesBody, Opacity = 1 };
         if (isGameObject)
             Get<ReplayGameObject>(index) = ReplayGameObject.Create(scale);
         else

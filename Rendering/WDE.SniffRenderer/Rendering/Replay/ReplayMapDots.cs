@@ -43,6 +43,7 @@ public sealed class ReplayMapDots : IWorldMapLayer
 
     private int describedObject = -1;
     private bool describedAsSeen;
+    private uint describedEntry;
     private string description = "";
 
     // under the mouse, -1 = nothing
@@ -148,11 +149,12 @@ public sealed class ReplayMapDots : IWorldMapLayer
 
     private string Describe(int index, bool isSeen)
     {
-        if (index == describedObject && isSeen == describedAsSeen)
-            return description;
-        (describedObject, describedAsSeen) = (index, isSeen);
         var guid = scene.GetGuid(index);
-        description = names.WithEntry(guid);
+        uint entry = scene.Replay.GetEntry(guid, scene.Clock.Time);
+        if (index == describedObject && isSeen == describedAsSeen && entry == describedEntry)
+            return description;
+        (describedObject, describedAsSeen, describedEntry) = (index, isSeen, entry);
+        description = names.WithEntry(guid, scene.Clock.Time);
         if (!isSeen && scene.GetObject(index).Exists.FirstTimestamp is { } first)
             description += $"\nFirst seen at {TimeSpan.FromMilliseconds(first):h\\:mm\\:ss}, click to go there";
         return description;

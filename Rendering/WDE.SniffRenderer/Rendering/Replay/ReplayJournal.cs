@@ -17,6 +17,8 @@ public enum JournalLineKind
     Player,
     /// <summary>A creature starts to cast</summary>
     Cast,
+    /// <summary>A creature becomes another one</summary>
+    EntryChange,
     /// <summary>A sound, a scene, an area trigger of the player</summary>
     World,
     /// <summary>A world state changes: there can be very many of them, e.g. the clock of a battle</summary>
@@ -73,6 +75,9 @@ public sealed class ReplayJournal
                     lines.Add(new JournalLine(time, message.PacketId, JournalLineKind.Speech, guid, 0, message.TextType.GetTextColor())
                         { Source = i, Voice = voices.GetValueOrDefault((guid, i)) });
             }
+            for (int i = 0; i < obj.EntryChanges.Count; ++i)
+                if (obj.EntryChanges.GetEntry(i) is var (changed, change))
+                    lines.Add(new JournalLine(changed, change.Packet, JournalLineKind.EntryChange, guid, 0, WorldColor) { Source = i });
         }
         for (int i = 0; i < replay.UnseenChats.Count; ++i)
         {
@@ -165,7 +170,7 @@ public sealed class ReplayJournal
     private string Fill(string text, UniversalGuid speaker, long time)
     {
         var player = replay.AllObjects.GetValueOrDefault(replay.PlayerGuid)?.Appearance.GetValueAt(time);
-        return ChatText.Fill(text, names.Of(speaker), names.Of(replay.PlayerGuid), player?.Sex == 1, player?.Race ?? 0, player?.Class ?? 0);
+        return ChatText.Fill(text, names.Of(speaker, time), names.Of(replay.PlayerGuid), player?.Sex == 1, player?.Race ?? 0, player?.Class ?? 0);
     }
 
     private string Describe(in JournalLine line)
@@ -178,11 +183,13 @@ public sealed class ReplayJournal
                 // the text of an emote has the name in it
                 if (line.Voice != 0)
                     text += $" [sound {names.OfSound(line.Voice)}]";
-                return message.TextType is CreatureTextType.Emote or CreatureTextType.BossEmote ? text : $"{names.WithEntry(line.Actor)}: {text}";
+                return message.TextType is CreatureTextType.Emote or CreatureTextType.BossEmote ? text : $"{names.WithEntry(line.Actor, line.Time)}: {text}";
             case JournalLineKind.Cast:
-                return $"{names.WithEntry(line.Actor)} casts {names.OfSpell(line.Spell)} ({line.Spell})";
+                return $"{names.WithEntry(line.Actor, line.Time)} casts {names.OfSpell(line.Spell)} ({line.Spell})";
+            case JournalLineKind.EntryChange:
+                return $"{names.WithEntry(line.Actor, line.Time - 1)} becomes {names.WithEntry(line.Actor, line.Time)}";
             case JournalLineKind.World or JournalLineKind.WorldState:
-                return Describe(replay.WorldEvents.GetEntry(line.Source).Value);
+                return Describe(line.Time, replay.WorldEvents.GetEntry(line.Source).Value);
             default:
                 return Describe(line.Time, replay.PlayerUpdates.GetEntry(line.Source).Value);
         }
@@ -219,23 +226,23 @@ public sealed class ReplayJournal
         PlayerUpdateKind.PlaceShown => $"Shown on the map: {update.Text}",
         PlayerUpdateKind.Teleported => string.Create(CultureInfo.InvariantCulture, $"Teleported to {update.Place.X:0.#} {update.Place.Y:0.#} {update.Place.Z:0.#}{(update.OtherMap is { } map ? $" on map {map}" : "")}"),
         PlayerUpdateKind.UseItem => $"Used item and cast spell: {names.OfSpell(update.SpellId)} ({update.SpellId})",
-        PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",
-        PlayerUpdateKind.SpellClicked => $"Clicked {names.WithEntry(update.GameObject)}{names.OutcomeOf(time, update.GameObject)}",
-        PlayerUpdateKind.GossipOpened => $"Talked to {names.WithEntry(update.GameObject)}",
-        PlayerUpdateKind.Looted => DescribeLoot(update.Loot!),
+        PlayerUpdateKind.UseGameObject => $"Used game object: {names.WithEntry(update.GameObject, time)}{names.OutcomeOf(time, update.GameObject)}",
+        PlayerUpdateKind.SpellClicked => $"Clicked {names.WithEntry(update.GameObject, time)}{names.OutcomeOf(time, update.GameObject)}",
+        PlayerUpdateKind.GossipOpened => $"Talked to {names.WithEntry(update.GameObject, time)}",
+        PlayerUpdateKind.Looted => DescribeLoot(time, update.Loot!),
         PlayerUpdateKind.QuestCredit => $"{names.OfCredit(update.QuestId, update.Credit!)} ({names.OfQuest(update.QuestId)}, {update.QuestId})",
         PlayerUpdateKind.ItemGained => $"Got {names.OfLoot(update.Gain!.Item)} ({update.Gain.Item.Item}){(update.Gain.Item.Count > 1 ? " x" + update.Gain.Item.Count : "")}",
-        PlayerUpdateKind.ExperienceGained => update.GameObject.IsEmpty() ? $"{update.Amount} experience" : $"{update.Amount} experience for {names.WithEntry(update.GameObject)}",
+        PlayerUpdateKind.ExperienceGained => update.GameObject.IsEmpty() ? $"{update.Amount} experience" : $"{update.Amount} experience for {names.WithEntry(update.GameObject, time)}",
         PlayerUpdateKind.LevelGained => $"Reached level {update.Amount}",
         PlayerUpdateKind.AreaExplored => $"Discovered {names.OfArea(update.AreaId)} ({update.AreaId})",
         PlayerUpdateKind.SpellLearned => $"Learned {names.OfSpell(update.SpellId)} ({update.SpellId})",
-        PlayerUpdateKind.TextEmote => update.GameObject.IsEmpty() ? $"Emote: {names.OfTextEmote(update.TextEmoteId)}" : $"Emote: {names.OfTextEmote(update.TextEmoteId)} at {names.WithEntry(update.GameObject)}",
+        PlayerUpdateKind.TextEmote => update.GameObject.IsEmpty() ? $"Emote: {names.OfTextEmote(update.TextEmoteId)}" : $"Emote: {names.OfTextEmote(update.TextEmoteId)} at {names.WithEntry(update.GameObject, time)}",
         _ => ""
     };
 
-    private string Describe(in SniffWorldEvent worldEvent) => worldEvent.Kind switch
+    private string Describe(long time, in SniffWorldEvent worldEvent) => worldEvent.Kind switch
     {
-        SniffWorldEventKind.Sound when !worldEvent.Source.IsEmpty() => $"Sound {names.OfSound(worldEvent.Id)} of {names.WithEntry(worldEvent.Source)}",
+        SniffWorldEventKind.Sound when !worldEvent.Source.IsEmpty() => $"Sound {names.OfSound(worldEvent.Id)} of {names.WithEntry(worldEvent.Source, time)}",
         SniffWorldEventKind.Sound => $"Sound {names.OfSound(worldEvent.Id)}",
         SniffWorldEventKind.Music => $"Music {names.OfSound(worldEvent.Id)}",
         SniffWorldEventKind.WorldState => $"World state {worldEvent.Id} = {worldEvent.Value}",
@@ -269,9 +276,9 @@ public sealed class ReplayJournal
         return text.ToString();
     }
 
-    private string DescribeLoot(SniffLoot loot)
+    private string DescribeLoot(long time, SniffLoot loot)
     {
-        var text = new StringBuilder(loot.Owner.Entry == 0 ? "Loot: " : $"Loot of {names.WithEntry(loot.Owner)}: ");
+        var text = new StringBuilder(loot.Owner.Entry == 0 ? "Loot: " : $"Loot of {names.WithEntry(loot.Owner, time)}: ");
         var isFirst = true;
         // (the same can lie there in several parts)
         foreach (var parts in loot.Items.GroupBy(item => (item.Item, item.IsCurrency)))

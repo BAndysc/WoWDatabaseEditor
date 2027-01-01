@@ -54,7 +54,6 @@ public sealed class ReplayUnitFrames
     private readonly IGameContext gameContext;
     private readonly int replayNumber;
     private readonly Dictionary<uint, bool> isShownAura = new();
-    private readonly Dictionary<UniversalGuid, string> unitNames = new();
     private readonly Dictionary<uint, string> spellNames = new();
 
     /// <summary>Off = they are not drawn</summary>
@@ -123,7 +122,7 @@ public sealed class ReplayUnitFrames
 
         var at = min + new Vector2(gap);
         draw.PushClipRect(min, max, true);
-        DrawText(draw, NameOf(scene.GetGuid(index)), at, line, isDead ? DeadColor : unit.IsInCombat.GetValueAt(time) ? FightColor : TextColor);
+        DrawText(draw, names.Of(scene.GetGuid(index), time), at, line, isDead ? DeadColor : unit.IsInCombat.GetValueAt(time) ? FightColor : TextColor);
         at.Y += line + gap / 2;
         Span<char> text = stackalloc char[48];
         if (maxHealth > 0)
@@ -189,13 +188,6 @@ public sealed class ReplayUnitFrames
                                         && (spells.GetAttributes<SpellAttr0>(aura) & (SpellAttr0.Passive | SpellAttr0.DoNotDisplaySpellBookAuraIconCombatLog)) == 0
                                         && (spells.GetAttributes<SpellAttr1>(aura) & SpellAttr1.NoAuraIcon) == 0;
         return shown;
-    }
-
-    private string NameOf(UniversalGuid guid)
-    {
-        if (!unitNames.TryGetValue(guid, out var name))
-            unitNames[guid] = name = names.Of(guid);
-        return name;
     }
 
     private string NameOfSpell(uint spell)

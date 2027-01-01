@@ -254,7 +254,7 @@ public class SniffGameModule : IGameModule
         float nearestDistance = float.MaxValue;
         foreach (var (guid, obj) in scene.Replay.AllObjects)
         {
-            if (scene.Replay.GetEntry(guid) != entry || guid.Type is UniversalHighGuid.Player || !obj.ExistsAt(time))
+            if (scene.Replay.GetEntry(guid, time) != entry || guid.Type is UniversalHighGuid.Player || !obj.ExistsAt(time))
                 continue;
             float distance = Vector3.DistanceSquared(scene.GetPlaceAt(obj, time).XYZ(), from);
             if (distance < nearestDistance && scene.IndexOf(guid) is var index and >= 0)
@@ -289,8 +289,8 @@ public class SniffGameModule : IGameModule
             result[i] = new SniffReplayNearbyObject
             {
                 Guid = guid.ToHexString(),
-                Entry = scene.Replay.GetEntry(guid),
-                Name = names.Of(guid),
+                Entry = scene.Replay.GetEntry(guid, time),
+                Name = names.Of(guid, time),
                 IsGameObject = ReplayScene.IsGameObject(guid),
                 Distance = distance,
                 Position = [place.X, place.Y, place.Z],
@@ -427,13 +427,13 @@ public class SniffGameModule : IGameModule
                 VisibilityRange = visibilityRing.Range > 0 ? visibilityRing.Range : null,
                 FarVisibilityRange = visibilityRing.FarRange > 0 ? visibilityRing.FarRange : null,
                 SelectedGuid = selected.HasValue ? selectedGuid.ToHexString() : null,
-                SelectedEntry = selected.HasValue ? scene.Replay.GetEntry(selectedGuid) : null,
-                SelectedName = selected.HasValue ? names.Of(selectedGuid) : null,
+                SelectedEntry = selected.HasValue ? scene.Replay.GetEntry(selectedGuid, clock.Time) : null,
+                SelectedName = selected.HasValue ? names.Of(selectedGuid, clock.Time) : null,
                 SelectedPosition = selected is { } at ? [at.X, at.Y, at.Z] : null,
                 SelectedHealth = selectedMaxHealth > 0 ? selectedObject!.Health.GetValueAt(clock.Time) : null,
                 SelectedMaxHealth = selectedMaxHealth > 0 ? selectedMaxHealth : null,
                 SelectedTargetGuid = selectedTarget.IsEmpty() ? null : selectedTarget.ToHexString(),
-                SelectedTargetName = selectedTarget.IsEmpty() ? null : names.Of(selectedTarget),
+                SelectedTargetName = selectedTarget.IsEmpty() ? null : names.Of(selectedTarget, clock.Time),
                 SelectedAnimation = shownSelected != null ? scene.Get<ReplayAnimation>(selection.Selected).Current.ToString() : null,
                 SelectedAnimationPlayed = shownSelected is { Model: { } shownModel }
                     ? ((WDE.MpqReader.Structures.M2AnimationType)gameContext.AnimationSystem.Resolve(shownModel, scene.Get<ReplayAnimation>(selection.Selected).Current).animId).ToString() : null,
