@@ -109,8 +109,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         scene.Notes.AddRange(SceneLoader.QuestionsOfSeveral(scene, sameEntry));
 
         var (drafts, verification) = await writer.Write(scene, repeat, trigger, severalActors);
-        await AddServerScripts(scene, trigger);
-        var ofServer = await FindServerScripts(drafts);
+        var serverScripts = new ServerScripts([scene.Sniff], database);
+        AddServerScripts(scene, trigger, serverScripts);
+        var ofServer = FindServerScripts(drafts, serverScripts);
         var existing = await knownScripts.FindExisting(scene);
         var random = scene.Steps.Where(s => s.Kind == SceneStepKind.Talk).GroupBy(s => s.Entry).Select(lines => RandomOrder.Find(scene.Sniff.Events, lines.Key) is { } order && order.IsIn(lines.Select(l => l.Text)) ? order : null)
             .FirstOrDefault(order => order != null);
@@ -260,12 +261,12 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     }
 
     /// <summary>The creatures whose draft the server would never run.</summary>
-    private async Task<List<string>> FindServerScripts(IReadOnlyList<SniffScriptDraft> drafts)
+    private List<string> FindServerScripts(IReadOnlyList<SniffScriptDraft> drafts, ServerScripts serverScripts)
     {
         var found = new List<string>();
         foreach (var draft in drafts)
-            if (CreatureOf(draft) is { } entry && await database.GetCreatureTemplate(entry) is { ScriptName: { Length: > 0 } script } creature)
-                found.Add($"{creature.Name} ({entry}, '{script}')");
+            if (CreatureOf(draft) is { } entry && serverScripts.NameOf(entry) is { } script)
+                found.Add($"{database.GetCachedCreatureTemplate(entry)?.Name} ({entry}, '{script}')");
         return found;
 
         static uint? CreatureOf(SniffScriptDraft draft) => draft.Arguments switch
@@ -277,11 +278,11 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     }
 
     /// <summary>A script of the server runs instead of the one of the database. (The creature which starts the scene gets a script, too.)</summary>
-    private async Task AddServerScripts(DraftedScene scene, SceneTrigger? trigger)
+    private static void AddServerScripts(DraftedScene scene, SceneTrigger? trigger, ServerScripts serverScripts)
     {
         IEnumerable<uint> starter = trigger is { Entry: { } entry, IsGameObject: false } ? [entry] : [];
         foreach (var creature in scene.Steps.Select(s => s.Entry).Concat(starter).Distinct())
-            if (ServerScript.NoteOf(await database.GetCreatureTemplate(creature)) is { } note)
+            if (serverScripts.NoteOf(creature) is { } note)
                 scene.Notes.Insert(0, note);
     }
 }

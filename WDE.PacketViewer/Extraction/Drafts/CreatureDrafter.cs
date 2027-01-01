@@ -194,7 +194,7 @@ public class CreatureDrafter
             return null;
         var targetNotes = await spellTargets.NotesOf(sniffs, final.AllCasts);
         List<string> castNames = [.. final.AllCasts.Select(spells.Named)];
-        var serverScript = ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !existing.IsEmpty);
+        var serverScript = new ServerScripts(sniffs, database).NoteOf(entry, !existing.IsEmpty);
         var swapped = ignoreExisting ? null
             : SwappedSpells.NoteOf([.. existing.AllCasts], [.. final.AllCasts], spells, sniffs.Select(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major)));
         var saidTwice = linesOfOthers == null ? null : LineOfOther.NoteOf(ScriptDrafts.Of(drafts).Of<SmartScriptDraft>(ScriptTools.SmartScriptUpdate).Where(d => d.EntryOrGuid == entry && d.ScriptType == SmartScriptType.Creature)

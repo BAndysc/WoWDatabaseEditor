@@ -22,13 +22,15 @@ public sealed class CreatureChecker
     private readonly IDatabaseProvider database;
     private readonly IDbcSpellService spells;
     private readonly EmoteNames emotes;
+    private readonly ServerScripts serverScripts;
     private readonly bool hasNewerClient;
     /// <summary>By the ones of the other difficulties.</summary>
     private readonly IReadOnlyDictionary<uint, uint> normalSpells;
 
     private CreatureChecker(IReadOnlyDictionary<uint, CombatRecord> fights, IReadOnlyDictionary<uint, AmbientRecord> ambient, ISniffScriptReader reader,
-        IDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IReadOnlyDictionary<uint, uint> normalSpells, ScriptsOfOthers others, bool hasNewerClient)
+        IDatabaseProvider database, IDbcSpellService spells, EmoteNames emotes, IReadOnlyDictionary<uint, uint> normalSpells, ScriptsOfOthers others, ServerScripts serverScripts, bool hasNewerClient)
     {
+        this.serverScripts = serverScripts;
         this.hasNewerClient = hasNewerClient;
         this.others = others;
         this.normalSpells = normalSpells;
@@ -54,7 +56,7 @@ public sealed class CreatureChecker
                 record.LostEffects = await EffectsOfScripts.Find(record, async spell => (await database.GetSpellScriptNames((int)spell)).Count > 0, spells);
             return new CreatureChecker(fights, ambient.ToDictionary(r => r.Entry), reader, database, spells, emotes,
                 SpellsOfDifficulties.NormalOf([.. spells.SpellDifficulties, .. await database.GetSpellDifficultiesAsync()]),
-                await ScriptsOfOthers.Load(scriptUsage, ambient, fights.Values.SelectMany(r => r.Said.Keys)),
+                await ScriptsOfOthers.Load(scriptUsage, ambient, fights.Values.SelectMany(r => r.Said.Keys)), new ServerScripts(sniffs, database),
                 sniffs.Any(s => new SniffAge(s.ClientMajorVersion, (uint)core.Current.Version.Major).IsNewer));
         }, token);
 
@@ -69,7 +71,7 @@ public sealed class CreatureChecker
         // the auras which it has always are cast when it appears
         script.Auras.UnionWith((await database.GetCreatureTemplateAddon(entry)).AuraSpells());
         // (a draft has the note already, and it is not in the database)
-        if (script.Origin != ScriptOrigin.Draft && ServerScript.NoteOf(await database.GetCreatureTemplate(entry), !script.IsEmpty) is { } note)
+        if (script.Origin != ScriptOrigin.Draft && serverScripts.NoteOf(entry, !script.IsEmpty) is { } note)
             script.Notes.Add(note);
         AddOthers(entry, script);
         if (fights.TryGetValue(entry, out var seen))

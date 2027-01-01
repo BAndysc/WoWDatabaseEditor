@@ -59,6 +59,7 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     public async Task Extract(SniffExtractionContext context, List<SniffCandidate> result, CancellationToken token)
     {
+        var serverScripts = new ServerScripts(context.Sniffs, database);
         var scenes = new List<SeenScene>();
         for (int i = 0; i < context.Sniffs.Count; ++i)
         {
@@ -99,7 +100,7 @@ public class SceneExtractor : ISniffCandidateExtractor
                     "before the first one here: probably one script plays both, so draft them together with one packet range");
             if (scene.Escort is { } escort)
                 notes.Add($"An escort: it goes {escort.Yards:0} yd in {(escort.EndMs - escort.StartMs).Seconds()}, and the scene ends with the last thing it does then");
-            var ofServer = entries.Select(e => ServerScript.NoteOf(database.GetCachedCreatureTemplate(e))).OfType<string>().ToList();
+            var ofServer = entries.Select(e => serverScripts.NoteOf(e)).OfType<string>().ToList();
             notes.InsertRange(0, ofServer);
             // (the draft of the creature has them)
             if (SceneDoubts.AreAnswers(scene, context.HitLines) || SceneDoubts.IsAnswerToDeath(scene, context.DeathAnswers))
