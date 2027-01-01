@@ -11,19 +11,19 @@ public sealed class SqlChanges
 {
     private readonly IReadOnlyList<string> notUnderstood;
 
-    public SqlChanges(IReadOnlyList<IBaseQuery> queries, IReadOnlyList<string> notUnderstood)
+    public SqlChanges(ParsedSql sql)
     {
-        Queries = queries;
-        this.notUnderstood = notUnderstood;
+        Queries = sql.Queries;
+        Filtered = sql.Filtered;
+        notUnderstood = sql.NotUnderstood;
     }
 
-    public static SqlChanges Read(IQueryEvaluator evaluator, string sql)
-    {
-        var queries = evaluator.Extract(sql, out var notUnderstood);
-        return new SqlChanges(queries, notUnderstood);
-    }
+    public static SqlChanges Read(IQueryEvaluator evaluator, string sql) => new(evaluator.Parse(sql));
 
+    /// <summary>The ones which name their rows one by one.</summary>
     public IReadOnlyList<IBaseQuery> Queries { get; }
+
+    public IReadOnlyList<FilteredStatement> Filtered { get; }
 
     private const int MaxStatementLength = 120;
 
@@ -41,15 +41,23 @@ public sealed class SqlChanges
     /// <summary>The SQL deletes the row of the database.</summary>
     /// <param name="table">of the row</param>
     /// <param name="valueOf">a column of the row (in lower case), null = not known</param>
-    public bool Deletes(string table, Func<string, long?> valueOf) => DeletesOf(table).SelectMany(q => q.Where.Conditions).Any(c => Matches(c, valueOf));
+    public bool Deletes(string table, Func<string, long?> valueOf) => DeletesOf(table).SelectMany(q => q.Where.Conditions).Any(c => Matches(c, valueOf)) ||
+        Filtered.Any(s => s.Updates == null && IsTable(s.Table, table) && s.Filter.Matches(valueOf) == true);
+
+    /// <summary>What the UPDATEs change in a row.</summary>
+    /// <param name="table">of the row</param>
+    /// <param name="valueOf">a column of the row (in lower case), null = not known</param>
+    public IEnumerable<UpdateElement> UpdatesOf(string table, Func<string, long?> valueOf) =>
+    [
+        .. Queries.OfType<UpdateQuery>().Where(q => IsTable(q, table) && q.Where.Conditions.Any(c => Matches(c, valueOf))).SelectMany(q => q.Updates),
+        .. Filtered.Where(s => IsTable(s.Table, table) && s.Filter.Matches(valueOf) == true).SelectMany(s => s.Updates ?? [])
+    ];
 
     /// <summary>The last value which an UPDATE gives to the column, null = none does.</summary>
     /// <param name="table">of the row</param>
     /// <param name="column">which is changed</param>
     /// <param name="valueOf">a column of the row (in lower case), null = not known</param>
-    public object? UpdatedValue(string table, string column, Func<string, long?> valueOf) => Queries.OfType<UpdateQuery>()
-        .Where(q => IsTable(q, table) && q.Where.Conditions.Any(c => Matches(c, valueOf)))
-        .SelectMany(q => q.Updates).LastOrDefault(u => u.ColumnName.Equals(column, StringComparison.OrdinalIgnoreCase))?.Value;
+    public object? UpdatedValue(string table, string column, Func<string, long?> valueOf) => UpdatesOf(table, valueOf).LastOrDefault(u => u.ColumnName.Equals(column, StringComparison.OrdinalIgnoreCase))?.Value;
 
     private static bool Matches(EqualityWhereCondition condition, Func<string, long?> valueOf)
     {
@@ -59,5 +67,7 @@ public sealed class SqlChanges
         return condition.Columns.Length > 0;
     }
 
-    private static bool IsTable(IBaseQuery query, string table) => query.TableName.Database == DataDatabaseType.World && query.TableName.Table.Equals(table, StringComparison.OrdinalIgnoreCase);
+    private static bool IsTable(IBaseQuery query, string table) => IsTable(query.TableName, table);
+
+    private static bool IsTable(DatabaseTable name, string table) => name.Database == DataDatabaseType.World && name.Table.Equals(table, StringComparison.OrdinalIgnoreCase);
 }

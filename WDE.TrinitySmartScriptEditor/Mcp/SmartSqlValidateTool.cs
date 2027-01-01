@@ -74,11 +74,11 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
     protected override async Task<SmartSqlValidateOutput> Execute(SmartSqlValidateInput input, CancellationToken token)
     {
         var sql = SqlChanges.Read(evaluator.Value, input.Sql);
-        var content = SmartSqlContent.Read(sql.Queries);
+        var content = SmartSqlContent.Read(sql);
         var problems = content.Problems.Select(p => Of(DiagnosticSeverity.Warning, p)).ToList();
         if (executor.Value.IsConnected)
         {
-            problems.AddRange((await SqlColumnChecks.ProblemsOf(sql.Queries, executor.Value)).Select(p => Of(DiagnosticSeverity.Critical, p)));
+            problems.AddRange((await SqlColumnChecks.ProblemsOf(sql, executor.Value)).Select(p => Of(DiagnosticSeverity.Critical, p)));
             problems.AddRange((await SpellTargetChecks.ProblemsOfTrinity(sql, executor.Value)).Select(p => Of(DiagnosticSeverity.Warning, p)));
             problems.AddRange((await SmartSqlObjectTypeChecks.ProblemsOfEntries(content.Conditions, database.Value)).Select(p => Of(DiagnosticSeverity.Error, p)));
             problems.AddRange(await ProblemsOfAccessories(content));
@@ -92,12 +92,15 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
         // (those of a wrong table are told once for all)
         var newPaths = content.Paths.GroupBy(p => p.Path).ToDictionary(g => g.Key, g => g.OrderBy(p => p.Table == PathTable ? 0 : 1).First().LastPoint);
         var scripts = new List<SmartSqlScript>();
+        int countOfScripts = 0;
         foreach (var (key, lines) in content.Scripts)
         {
             token.ThrowIfCancellationRequested();
             IReadOnlyList<ISmartScriptLine> before = database.Value.IsConnected ? await scriptDatabase.Value.GetScriptFor(0, key.EntryOrGuid, key.Type) : [];
-            IReadOnlyList<ISmartScriptLine> kept = content.Deletes(key) ? [] : before;
             var all = content.ScriptAfter(key, before);
+            if (all.Count == 0)
+                continue;
+            ++countOfScripts;
             List<SqlProblem> found =
             [
                 .. SmartSqlRowChecks.ProblemsOf(all, smartDataManager.Value).Select(p => Of(DiagnosticSeverity.Error, p)),
@@ -108,9 +111,9 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
             ];
             // (a DELETE which is not understood can be for some of the rows)
             bool isUnsure = sql.IsUnsureAbout(key.EntryOrGuid);
-            found.AddRange(SmartSqlConditionChecks.ProblemsOf(content.RowsWithConditions(key), content.DeletesConditionsOf(key) || isUnsure ? [] : await RowsWithConditions(key), before, all)
+            found.AddRange(SmartSqlConditionChecks.ProblemsOf(content.RowsWithConditions(key), isUnsure ? [] : (await RowsWithConditions(key)).Where(row => !content.DeletesConditionsOf(key, row)), before, all)
                 .Select(p => Of(DiagnosticSeverity.Warning, p)));
-            if (!isUnsure && kept.Where(k => lines.Exists(l => l.Id == k.Id)).Select(k => k.Id).ToList() is { Count: > 0 } twice)
+            if (!isUnsure && before.Where(k => lines.Exists(l => l.Id == k.Id) && !content.Deletes(k)).Select(k => k.Id).ToList() is { Count: > 0 } twice)
                 found.Add(Of(DiagnosticSeverity.Warning, $"The database has the rows {string.Join(", ", twice)} already and the SQL does not delete them: the ids collide"));
             if (SmartSqlListChecks.LostNpcFlags(key, content.Scripts) is { } lost)
                 found.Add(Of(DiagnosticSeverity.Warning, lost));
@@ -122,7 +125,7 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
 
         return new SmartSqlValidateOutput
         {
-            Checked = content.Scripts.Count,
+            Checked = countOfScripts,
             Scripts = scripts,
             Problems = problems,
             NotUnderstood = sql.NotUnderstood is { Count: > 0 } notUnderstood ? [.. notUnderstood] : null

@@ -45,8 +45,7 @@ public sealed class SmartSqlContent
     private readonly Dictionary<SmartSqlKey, List<ISmartScriptLine>> scripts = new();
     private readonly List<SmartSqlText> texts = [];
     private readonly Dictionary<(WaypointTables, uint), SmartSqlPath> paths = new();
-    private readonly HashSet<long> deletedScripts = [];
-    private readonly HashSet<long> deletedConditions = [];
+    private readonly SqlChanges sql;
     private readonly List<(SmartSqlKey Script, int Row)> conditions = [];
     private readonly List<IConditionLine> allConditions = [];
     private readonly HashSet<(string Table, long Entry)> aiNames = [];
@@ -54,6 +53,9 @@ public sealed class SmartSqlContent
     private readonly HashSet<uint> clickable = [];
     private readonly List<string> problems = [];
 
+    private SmartSqlContent(SqlChanges sql) => this.sql = sql;
+
+    /// <summary>The rows which the SQL adds to scripts. A script of which it only changes or deletes some has none.</summary>
     public IReadOnlyDictionary<SmartSqlKey, List<ISmartScriptLine>> Scripts => scripts;
     public IReadOnlyList<SmartSqlText> Texts => texts;
     public IReadOnlyCollection<SmartSqlPath> Paths => paths.Values;
@@ -64,19 +66,39 @@ public sealed class SmartSqlContent
     /// <summary>Values which can't be read.</summary>
     public IReadOnlyList<string> Problems => problems;
 
-    public bool Deletes(SmartSqlKey key) => deletedScripts.Contains(key.EntryOrGuid);
+    public bool Deletes(ISmartScriptLine line) => sql.Deletes(ScriptsTable, column => ValueOf(line, column));
+
     /// <summary>The script after the SQL: its new rows, and the ones which stay.</summary>
     /// <param name="key">of the script</param>
     /// <param name="before">its rows in the database</param>
     public List<ISmartScriptLine> ScriptAfter(SmartSqlKey key, IReadOnlyList<ISmartScriptLine> before)
     {
         List<ISmartScriptLine> added = scripts.GetValueOrDefault(key) ?? [];
-        List<ISmartScriptLine> all = [.. added, .. Deletes(key) ? [] : before.Where(k => !added.Exists(l => l.Id == k.Id))];
+        List<ISmartScriptLine> all = [.. added, .. before.Where(k => !added.Exists(l => l.Id == k.Id) && !Deletes(k))];
+        for (int i = 0; i < all.Count; ++i)
+            all[i] = Updated(all[i]);
         all.Sort((a, b) => a.Id.CompareTo(b.Id));
         return all;
     }
 
-    public bool DeletesConditionsOf(SmartSqlKey key) => deletedConditions.Contains(key.EntryOrGuid);
+    private ISmartScriptLine Updated(ISmartScriptLine line)
+    {
+        AbstractSmartScriptLine? changed = null;
+        foreach (var update in sql.UpdatesOf(ScriptsTable, column => ValueOf(line, column)))
+            Set(changed ??= new AbstractSmartScriptLine(line), update.ColumnName, update.Value);
+        return changed ?? line;
+    }
+
+    /// <param name="key">of the script</param>
+    /// <param name="row">of the script, which has the conditions</param>
+    public bool DeletesConditionsOf(SmartSqlKey key, int row) => sql.Deletes(ConditionsTable, column => column switch
+    {
+        "sourcetypeorreferenceid" => SmartConstants.ConditionSourceSmartScript,
+        "sourcegroup" => row + SmartSqlConditionChecks.GroupOffset,
+        "sourceentry" => key.EntryOrGuid,
+        "sourceid" => (int)key.Type,
+        _ => null
+    });
 
     /// <summary>Rows of the script for which the SQL adds conditions.</summary>
     /// <param name="key">of the script</param>
@@ -86,10 +108,10 @@ public sealed class SmartSqlContent
     /// <param name="entry">of the template</param>
     public bool SetsAiName(string table, uint entry) => aiNames.Contains((table, entry));
 
-    public static SmartSqlContent Read(IEnumerable<IBaseQuery> queries)
+    public static SmartSqlContent Read(SqlChanges sql)
     {
-        var content = new SmartSqlContent();
-        foreach (var query in queries)
+        var content = new SmartSqlContent(sql);
+        foreach (var query in sql.Queries)
             switch (query)
             {
                 case InsertQuery insert:
@@ -99,17 +121,42 @@ public sealed class SmartSqlContent
                     foreach (var value in NumbersOf(update.Where))
                         content.aiNames.Add((update.TableName.Table.ToLowerInvariant(), value));
                     break;
-                case DeleteQuery delete when Is(delete.TableName.Table, ScriptsTable):
-                    content.deletedScripts.UnionWith(NumbersOf(delete.Where));
+                case UpdateQuery update when Is(update.TableName.Table, ScriptsTable):
+                    content.AddTouched(update.Where);
                     break;
-                case DeleteQuery delete when Is(delete.TableName.Table, ConditionsTable):
-                    content.deletedConditions.UnionWith(NumbersOf(delete.Where));
+                case DeleteQuery delete when Is(delete.TableName.Table, ScriptsTable):
+                    content.AddTouched(delete.Where);
                     break;
             }
         foreach (var lines in content.scripts.Values)
             lines.Sort((a, b) => a.Id.CompareTo(b.Id));
         return content;
     }
+
+    private void AddTouched(WhereCondition where)
+    {
+        foreach (var condition in where.Conditions)
+        {
+            var row = new SqlRow(condition.Columns, condition.Values);
+            if (row.Number("entryorguid") is not 0 and var entry)
+                scripts.TryAdd(new SmartSqlKey((int)entry, (SmartScriptType)row.Number("source_type")), []);
+        }
+    }
+
+    private static long? ValueOf(ISmartScriptLine line, string column) => column switch
+    {
+        "entryorguid" => line.EntryOrGuid,
+        "source_type" => line.ScriptSourceType,
+        "id" => line.Id,
+        "link" => line.Link,
+        "event_type" => line.EventType,
+        "event_param1" => line.EventParam1,
+        "event_phase_mask" => line.EventPhaseMask,
+        "action_type" => line.ActionType,
+        "action_param1" => line.ActionParam1,
+        "target_type" => line.TargetType,
+        _ => null
+    };
 
     private static bool Is(string name, string other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);
 

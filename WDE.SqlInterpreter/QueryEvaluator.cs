@@ -6,6 +6,7 @@ using WDE.Common;
 using WDE.Common.Database;
 using WDE.Common.Services.QueryParser.Models;
 using WDE.Module.Attributes;
+using WDE.SqlInterpreter.Changes;
 
 namespace WDE.SqlInterpreter
 {
@@ -34,6 +35,8 @@ namespace WDE.SqlInterpreter
             notUnderstood = visitor?.NotUnderstood ?? new List<string> { query };
             return visitor?.Queries ?? new List<IBaseQuery>();
         }
+
+        public ParsedSql Parse(string query) => CreateVisitor(query)?.Result ?? new ParsedSql([], [], [query]);
 
         public IEnumerable<InsertQuery> ExtractInserts(string query)
         {

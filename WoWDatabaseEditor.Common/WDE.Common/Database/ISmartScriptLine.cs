@@ -185,6 +185,72 @@ namespace WDE.Common.Database
         public float TargetZ { get; set; }
         public float TargetO { get; set; }
         public string Comment { get; set; } = "";
+
+        public AbstractSmartScriptLine()
+        {
+        }
+
+        public AbstractSmartScriptLine(ISmartScriptLine other)
+        {
+            CreatureEntry = other.CreatureEntry;
+            EntryOrGuid = other.EntryOrGuid;
+            ScriptSourceType = other.ScriptSourceType;
+            Id = other.Id;
+            Link = other.Link;
+            LineId = other.LineId;
+            Difficulties = other.Difficulties;
+            EventType = other.EventType;
+            EventPhaseMask = other.EventPhaseMask;
+            EventChance = other.EventChance;
+            TimerId = other.TimerId;
+            EventFlags = other.EventFlags;
+            EventParam1 = other.EventParam1;
+            EventParam2 = other.EventParam2;
+            EventParam3 = other.EventParam3;
+            EventParam4 = other.EventParam4;
+            EventParam5 = other.EventParam5;
+            EventParam6 = other.EventParam6;
+            EventParam7 = other.EventParam7;
+            EventParam8 = other.EventParam8;
+            EventFloatParam1 = other.EventFloatParam1;
+            EventFloatParam2 = other.EventFloatParam2;
+            EventStringParam = other.EventStringParam;
+            TargetStringParam = other.TargetStringParam;
+            ActionStringParam = other.ActionStringParam;
+            EventCooldownMin = other.EventCooldownMin;
+            EventCooldownMax = other.EventCooldownMax;
+            ActionType = other.ActionType;
+            ActionParam1 = other.ActionParam1;
+            ActionParam2 = other.ActionParam2;
+            ActionParam3 = other.ActionParam3;
+            ActionParam4 = other.ActionParam4;
+            ActionParam5 = other.ActionParam5;
+            ActionParam6 = other.ActionParam6;
+            ActionParam7 = other.ActionParam7;
+            ActionParam8 = other.ActionParam8;
+            ActionFloatParam1 = other.ActionFloatParam1;
+            ActionFloatParam2 = other.ActionFloatParam2;
+            SourceType = other.SourceType;
+            SourceParam1 = other.SourceParam1;
+            SourceParam2 = other.SourceParam2;
+            SourceParam3 = other.SourceParam3;
+            SourceConditionId = other.SourceConditionId;
+            SourceX = other.SourceX;
+            SourceY = other.SourceY;
+            SourceZ = other.SourceZ;
+            SourceO = other.SourceO;
+            TargetType = other.TargetType;
+            TargetParam1 = other.TargetParam1;
+            TargetParam2 = other.TargetParam2;
+            TargetParam3 = other.TargetParam3;
+            TargetParam4 = other.TargetParam4;
+            TargetConditionId = other.TargetConditionId;
+            TargetX = other.TargetX;
+            TargetY = other.TargetY;
+            TargetZ = other.TargetZ;
+            TargetO = other.TargetO;
+            Comment = other.Comment;
+        }
     }
 
     public static class SmartScriptLineExtensions

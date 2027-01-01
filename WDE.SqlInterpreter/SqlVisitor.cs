@@ -6,6 +6,7 @@ using Antlr4.Runtime;
 using Antlr4.Runtime.Misc;
 using WDE.Common.Database;
 using WDE.Common.Services.QueryParser.Models;
+using WDE.SqlInterpreter.Changes;
 using WDE.SqlInterpreter.Extensions;
 
 namespace WDE.SqlInterpreter
@@ -16,6 +17,8 @@ namespace WDE.SqlInterpreter
         private readonly string? hotfixTableName;
         private readonly DataDatabaseType defaultContext;
         private Dictionary<string, object> variables = new();
+        private readonly List<FilteredStatement> filtered = [];
+        private readonly HashSet<string> textsOfFiltered = [];
 
         public SqlVisitor(string? worldTableName, string? hotfixTableName, DataDatabaseType defaultContext)
         {
@@ -41,7 +44,7 @@ namespace WDE.SqlInterpreter
             
             if (context is MySqlParser.LogicalExpressionContext logical)
             {
-                if (logical.logicalOperator().GetText() == "OR")
+                if (logical.logicalOperator().IsOr())
                 {
                     List<EqualityWhereCondition> conditions = new List<EqualityWhereCondition>();
                     foreach (var expression in logical.expression())
@@ -54,7 +57,7 @@ namespace WDE.SqlInterpreter
                     where = new WhereCondition(conditions.ToArray());
                     return true;
                 }
-                else if (logical.logicalOperator().GetText() == "AND")
+                else if (logical.logicalOperator().IsAnd())
                 {
                     // a = 1 AND b IN (2, 3) is a = 1 AND b = 2 OR a = 1 AND b = 3
                     var alternatives = new List<(List<string> columns, List<object?> values)> { (new(), new()) };
@@ -80,7 +83,7 @@ namespace WDE.SqlInterpreter
                     if (bcpc.comparisonOperator().GetText() != "=")
                         return false;
 
-                    if (!TryParseColumns(bcpc.left, out var columns) || !TryParseValues(bcpc.right, columns.Length, out var values))
+                    if (!SqlExpressions.TryParseColumns(bcpc.left, out var columns) || !TryParseValues(bcpc.right, columns.Length, out var values))
                         return false;
 
                     @where = new WhereCondition(new EqualityWhereCondition(columns, values, GetOriginalText(bcpc)));
@@ -88,7 +91,7 @@ namespace WDE.SqlInterpreter
                 } else if (pec.predicate() is MySqlParser.InPredicateContext inc)
                 {
                     // NOT IN are all the other rows
-                    if (inc.expressions() == null || inc.NOT() != null || !TryParseColumns(inc.predicate(), out var columns))
+                    if (inc.expressions() == null || inc.NOT() != null || !SqlExpressions.TryParseColumns(inc.predicate(), out var columns))
                         return false;
 
                     var subconditions = new EqualityWhereCondition[inc.expressions().expression().Length];
@@ -107,27 +110,9 @@ namespace WDE.SqlInterpreter
             return false;
         }
 
-        private static MySqlParser.ExpressionAtomContext? AtomOf(ParserRuleContext context)
-        {
-            if (context is MySqlParser.PredicateExpressionContext expression)
-                context = expression.predicate();
-            return (context as MySqlParser.ExpressionAtomPredicateContext)?.expressionAtom();
-        }
-
-        /// <summary>The parts of (a, b), null when it is something else.</summary>
-        private static MySqlParser.ExpressionContext[]? RowOf(ParserRuleContext context) => (AtomOf(context) as MySqlParser.NestedExpressionAtomContext)?.expression();
-
-        /// <summary>A column or a row of columns: false for everything which is calculated.</summary>
-        private static bool TryParseColumns(ParserRuleContext context, out string[] columns)
-        {
-            ParserRuleContext[] names = RowOf(context) is { } row ? [.. row] : [context];
-            columns = [.. names.Select(name => name.GetText().DropQuotes()!)];
-            return Array.TrueForAll(names, name => AtomOf(name) is MySqlParser.FullColumnNameExpressionAtomContext or MySqlParser.ConstantExpressionAtomContext);
-        }
-
         private bool TryParseValues(ParserRuleContext context, int count, out object?[] values)
         {
-            values = count > 1 && RowOf(context) is { } row ? [.. row.Select(e => e.GetText().ToType(variables))] : [context.GetText().ToType(variables)];
+            values = count > 1 && SqlExpressions.RowOf(context) is { } row ? [.. row.Select(e => e.GetText().ToType(variables))] : [context.GetText().ToType(variables)];
             return values.Length == count;
         }
 
@@ -165,6 +150,14 @@ namespace WDE.SqlInterpreter
             return false;
         }
         
+        private void AddFiltered(DatabaseTable table, IReadOnlyList<UpdateElement>? updates, MySqlParser.ExpressionContext? where, string sql)
+        {
+            if (new RowFilterReader(variables).Read(where) is not { } filter)
+                return;
+            filtered.Add(new FilteredStatement(table, updates, filter));
+            textsOfFiltered.Add(sql);
+        }
+
         public override bool VisitDeleteStatement(MySqlParser.DeleteStatementContext context)
         {
             if (!ReadDelete(context))
@@ -183,7 +176,10 @@ namespace WDE.SqlInterpreter
                 return false;
 
             if (!TryParseSimpleCondition(context.singleDeleteStatement().expression(), out var where))
+            {
+                AddFiltered(tableName, null, context.singleDeleteStatement().expression(), GetOriginalText(context));
                 return false;
+            }
             
             Queries.Add(new DeleteQuery(tableName, where));
             return true;
@@ -209,14 +205,17 @@ namespace WDE.SqlInterpreter
             if (context.singleUpdateStatement().updatedElement().Length == 0)
                 return false;
 
-            if (!TryParseSimpleCondition(context.singleUpdateStatement().expression(), out var where))
-                return false;
-            
             var updates = context.singleUpdateStatement().updatedElement()
                 .Select(upd => new UpdateElement(upd.fullColumnName().GetText().DropQuotes()!,
                     upd.expression().GetText().ToType(variables)))
                 .ToList();
             
+            if (!TryParseSimpleCondition(context.singleUpdateStatement().expression(), out var where))
+            {
+                AddFiltered(tableName, updates, context.singleUpdateStatement().expression(), GetOriginalText(context));
+                return false;
+            }
+
             Queries.Add(new UpdateQuery(tableName, updates, where));
             return true;
         }
@@ -272,6 +271,8 @@ namespace WDE.SqlInterpreter
         public IEnumerable<InsertQuery> Inserts => Queries.Where(q => q is InsertQuery).Cast<InsertQuery>();
         public IEnumerable<UpdateQuery> Updates => Queries.Where(q => q is UpdateQuery).Cast<UpdateQuery>();
         public IEnumerable<DeleteQuery> Deletes => Queries.Where(q => q is DeleteQuery).Cast<DeleteQuery>();
+        /// <summary>The ones with a filter are not understood for who needs the rows one by one.</summary>
+        public ParsedSql Result => new(Queries, filtered, [.. NotUnderstood.Where(sql => !textsOfFiltered.Contains(sql))]);
         public List<string> NotUnderstood { get; } = new List<string>();
         public List<IBaseQuery> Queries { get; } = new List<IBaseQuery>();
     }

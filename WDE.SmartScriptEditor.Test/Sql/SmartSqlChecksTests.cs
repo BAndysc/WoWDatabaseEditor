@@ -36,7 +36,9 @@ public class SmartSqlChecksTests
             return true;
         });
 
-    private static SmartSqlContent Read(string sql) => SmartSqlContent.Read(new BaseQueryEvaluator("world", null, DataDatabaseType.World).Extract(sql));
+    private static SqlChanges ChangesOf(string sql) => SqlChanges.Read(new BaseQueryEvaluator("world", null, DataDatabaseType.World), sql);
+
+    private static SmartSqlContent Read(string sql) => SmartSqlContent.Read(ChangesOf(sql));
 
     private List<string> OfLists(string sql)
     {
@@ -80,7 +82,7 @@ public class SmartSqlChecksTests
             ["creature"] = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase) { "guid", "id" }
         };
 
-        var problems = SqlColumnChecks.ProblemsOf([.. new BaseQueryEvaluator("world", null, DataDatabaseType.World).Extract(sql)], columns).ToList();
+        var problems = SqlColumnChecks.ProblemsOf(ChangesOf(sql), columns).ToList();
 
         Assert.That(problems, Has.Count.EqualTo(3));
         Assert.That(problems, Has.One.Contains("no table waypoint_path"));
@@ -105,7 +107,7 @@ public class SmartSqlChecksTests
         Assert.That(content.Paths, Is.EqualTo(new[] { new SmartSqlPath(WaypointTables.SmartScriptWaypoint, "waypoints", 500, 2) }));
         Assert.That(content.SetsAiName("creature_template", 51), Is.True);
         Assert.That(content.SetsAiName("creature_template", 52), Is.False);
-        Assert.That(content.Deletes(new SmartSqlKey(50, SmartScriptType.Creature)), Is.True);
+        Assert.That(content.Deletes(new AbstractSmartScriptLine { EntryOrGuid = 50, Id = 7 }), Is.True);
         Assert.That(content.Problems, Is.Empty);
     }
 
@@ -152,9 +154,29 @@ public class SmartSqlChecksTests
         var key = new SmartSqlKey(5, SmartScriptType.Creature);
         var content = Read("DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId`=22 AND `SourceEntry`=5; INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceGroup`, `SourceEntry`, `SourceId`) VALUES (22, 3, 5, 0), (13, 1, 5, 0);");
         Assert.That(content.RowsWithConditions(key), Is.EqualTo(new[] { 2 }));
-        Assert.That(content.DeletesConditionsOf(key), Is.True);
-        Assert.That(content.DeletesConditionsOf(new SmartSqlKey(6, SmartScriptType.Creature)), Is.False);
+        Assert.That(content.DeletesConditionsOf(key, 0), Is.True);
+        Assert.That(content.DeletesConditionsOf(new SmartSqlKey(6, SmartScriptType.Creature), 0), Is.False);
+        var ofRow = Read("DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId`=22 AND `SourceEntry`=5 AND `SourceGroup`=2;");
+        Assert.That((ofRow.DeletesConditionsOf(key, 1), ofRow.DeletesConditionsOf(key, 2)), Is.EqualTo((true, false)));
     }
+
+    [TestCase("DELETE FROM `smart_scripts` WHERE `entryorguid`=5 AND `source_type`=0", "")]
+    [TestCase("DELETE FROM `smart_scripts` WHERE `entryorguid`=5 AND `source_type`=0 AND `id`=1", "0:10 2:10")]
+    [TestCase("DELETE FROM `smart_scripts` WHERE `entryorguid`=5 AND `source_type`=0 AND `id`>=1", "0:10")]
+    [TestCase("DELETE FROM `smart_scripts` WHERE `entryorguid`=5 AND `source_type`=9", "0:10 1:10 2:10")]
+    [TestCase("UPDATE `smart_scripts` SET `action_type`=11 WHERE `entryorguid`=5 AND `source_type`=0 AND `id`=1", "0:10 1:11 2:10")]
+    [TestCase("UPDATE `smart_scripts` SET `action_type`=11 WHERE `entryorguid`=5 AND `id` BETWEEN 1 AND 2", "0:10 1:11 2:11")]
+    public void OnlyTheRowsOfTheStatementChange(string sql, string after)
+    {
+        ISmartScriptLine[] before = [.. Enumerable.Range(0, 3).Select(id => new AbstractSmartScriptLine { EntryOrGuid = 5, Id = id, ActionType = 10 })];
+        var script = Read(sql + ";").ScriptAfter(new SmartSqlKey(5, SmartScriptType.Creature), before);
+        Assert.That(string.Join(" ", script.Select(l => $"{l.Id}:{l.ActionType}")), Is.EqualTo(after));
+        Assert.That(before.Select(l => l.ActionType), Is.All.EqualTo(10));
+    }
+
+    [Test]
+    public void AScriptWhoseRowsAreOnlyChangedIsRead() =>
+        Assert.That(Read("UPDATE `smart_scripts` SET `link`=0 WHERE `entryorguid`=500 AND `source_type`=9 AND `id`=1;").Scripts.Keys, Is.EqualTo(new[] { new SmartSqlKey(500, SmartScriptType.TimedActionList) }));
 
     [TestCase("0,3000,6000,9000,12000,15000", true)]
     [TestCase("0,3000,6000,2000,12000,15000", false, Description = "a shorter one: they are differences")]

@@ -321,6 +321,8 @@ public class DummyQueryEvaluator : IQueryEvaluator
         notUnderstood = Array.Empty<string>();
         return Array.Empty<IBaseQuery>();
     }
+
+    public WDE.SqlInterpreter.Changes.ParsedSql Parse(string query) => new([], [], []);
 }
 
 public class DummyRemoteConnectorService : IRemoteConnectorService

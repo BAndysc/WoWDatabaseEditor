@@ -35,6 +35,18 @@ public class SharedSqlChecksTests
     [TestCase("DELETE FROM `t` WHERE `id` = 5 AND `type` = 2", false)]
     [TestCase("DELETE FROM `t` WHERE `id` = 6", false)]
     [TestCase("DELETE FROM `other` WHERE `id` = 5", false)]
+    [TestCase("DELETE FROM `t` WHERE `id` >= 5", true)]
+    [TestCase("DELETE FROM `t` WHERE `id` > 5", false)]
+    [TestCase("DELETE FROM `t` WHERE `id` <> 6", true)]
+    [TestCase("DELETE FROM `t` WHERE `id` BETWEEN 4 AND 6", true)]
+    [TestCase("DELETE FROM `t` WHERE `id` NOT BETWEEN 4 AND 6", false)]
+    [TestCase("DELETE FROM `t` WHERE `id` NOT IN (4, 6)", true)]
+    [TestCase("delete from t where id = 5 and type = 1", true)]
+    [TestCase("DELETE FROM `t` WHERE (`type` = 1 OR `type` = 2) AND NOT (`id` < 5)", true)]
+    [TestCase("SET @G = 4; DELETE FROM `t` WHERE `id` BETWEEN @G+1 AND @G+2", true)]
+    [TestCase("DELETE FROM `t` WHERE `id` > 1 AND `other` = 3", false, Description = "nobody knows the other column")]
+    [TestCase("DELETE FROM `t` WHERE `id` > 1 AND `name` = 'x'", false)]
+    [TestCase("DELETE FROM `t` WHERE `id` > `type`", false)]
     public void KnowsWhichRowsAreDeleted(string sql, bool isDeleted) =>
         Assert.That(Read(sql + ";").Deletes("t", column => column switch { "id" => 5, "type" => 1, _ => null }), Is.EqualTo(isDeleted));
 
@@ -64,6 +76,18 @@ public class SharedSqlChecksTests
         var sql = Read("DELETE FROM `conditions` WHERE `SourceTypeOrReferenceId` = 13 AND `SourceEntry` = 78348; " +
                        "INSERT INTO `conditions` (`SourceTypeOrReferenceId`, `SourceEntry`, `ConditionTypeOrReference`, `ConditionValue1`, `ConditionValue2`) VALUES (13, 78348, 31, 3, 200);");
         Assert.That(await SpellTargetChecks.ProblemsOfTrinity(sql, database), Has.Count.EqualTo(problems));
+    }
+
+    [TestCase("DELETE FROM `t` WHERE `id` >= 5", 0)]
+    [TestCase("DELETE FROM `t` WHERE `id` IN (SELECT `id` FROM `b`)", 1)]
+    [TestCase("DELETE FROM `t` WHERE `name` LIKE 'a%'", 1)]
+    [TestCase("DELETE FROM `t` WHERE `id` > `type`", 1)]
+    public void TellsWhatItDoesNotRead(string sql, int count)
+    {
+        Assert.That(Read(sql + ";").NotUnderstood, Has.Count.EqualTo(count));
+        // (sessions have to keep every statement whose rows they don't know one by one)
+        new BaseQueryEvaluator("world", null, DataDatabaseType.World).Extract(sql + ";", out var notUnderstood);
+        Assert.That(notUnderstood, Has.Count.EqualTo(1));
     }
 
     private static IDbcSpellService SpellsWith(TimeSpan duration)

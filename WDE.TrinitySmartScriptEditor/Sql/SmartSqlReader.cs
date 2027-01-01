@@ -32,15 +32,16 @@ public class SmartSqlReader(Lazy<ISmartScriptDatabaseProvider> scripts,
 
     public async Task<IReadOnlyList<SqlScript>> Read(SqlChanges sql, CancellationToken token)
     {
-        var content = SmartSqlContent.Read(sql.Queries);
+        var content = SmartSqlContent.Read(sql);
         var result = new List<SqlScript>();
         foreach (var key in content.Scripts.Keys)
         {
             token.ThrowIfCancellationRequested();
             var lines = content.ScriptAfter(key, await scripts.Value.GetScriptFor(0, key.EntryOrGuid, key.Type));
+            if (lines.Count == 0)
+                continue;
             List<IConditionLine> conditions = [.. content.Conditions.Where(c => c.SourceType == SmartConstants.ConditionSourceSmartScript && c.SourceEntry == key.EntryOrGuid && c.SourceId == (int)key.Type)];
-            if (!content.DeletesConditionsOf(key))
-                conditions.AddRange(await scripts.Value.GetConditionsForScript(0, key.EntryOrGuid, key.Type));
+            conditions.AddRange((await scripts.Value.GetConditionsForScript(0, key.EntryOrGuid, key.Type)).Where(c => !content.DeletesConditionsOf(key, (int)c.SourceGroup - SmartSqlConditionChecks.GroupOffset)));
             var script = new SmartScript(new SmartScriptSolutionItem(key.EntryOrGuid, key.Type), smartFactory.Value, smartDataManager.Value, McpEmptyMessageBoxService.Instance, editorFeatures.Value, importer.Value);
             await importer.Value.Import(script, true, lines, conditions, null);
             var arguments = new Arguments(key.EntryOrGuid, key.Type.ToString(), SmartScriptMcpModel.ToJsonModel(script, smartDataManager.Value, editorFeatures.Value));

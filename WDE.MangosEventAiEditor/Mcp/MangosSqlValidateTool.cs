@@ -54,7 +54,7 @@ public class MangosSqlValidateTool(Lazy<IQueryEvaluator> evaluator, Lazy<IMySqlE
         List<SqlProblem> problems = [];
         if (executor.Value.IsConnected)
         {
-            problems.AddRange((await SqlColumnChecks.ProblemsOf(sql.Queries, executor.Value)).Select(p => SqlProblem.Of(DiagnosticSeverity.Critical, p)));
+            problems.AddRange((await SqlColumnChecks.ProblemsOf(sql, executor.Value)).Select(p => SqlProblem.Of(DiagnosticSeverity.Critical, p)));
             problems.AddRange((await SpellTargetChecks.ProblemsOfMangos(sql, executor.Value)).Select(p => SqlProblem.Of(DiagnosticSeverity.Warning, p)));
         }
         List<SqlScript> scripts = [];
