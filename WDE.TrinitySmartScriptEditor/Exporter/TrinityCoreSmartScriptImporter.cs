@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services.MessageBox;
 using WDE.Module.Attributes;
@@ -24,14 +25,17 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
         private readonly IDatabaseProvider databaseProvider;
         private readonly IEditorFeatures editorFeatures;
         private readonly ISimpleConditionsImporter simpleConditionsImporter;
+        private readonly ICurrentCoreVersion currentCoreVersion;
 
         public TrinityCoreSmartScriptImporter(ISmartFactory smartFactory,
             ISmartDataManager smartDataManager,
             IMessageBoxService messageBoxService,
             IDatabaseProvider databaseProvider,
             IEditorFeatures editorFeatures,
-            ISimpleConditionsImporter simpleConditionsImporter)
+            ISimpleConditionsImporter simpleConditionsImporter,
+            ICurrentCoreVersion currentCoreVersion)
         {
+            this.currentCoreVersion = currentCoreVersion;
             this.smartFactory = smartFactory;
             this.smartDataManager = smartDataManager;
             this.messageBoxService = messageBoxService;
@@ -360,12 +364,11 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 if (!startPathToActionParent.TryGetValue(e.GetParameter(1).Value, out var startPathEvent))
                     continue;
 
-                // another event with the same point/path id was already merged there: this one has to stay a separate event
-                if (startPathEvent.Actions.Count == 0 ||
-                    startPathEvent.Actions[^1].Id is not (SmartConstants.ActionStartWaypointsPath or SmartConstants.ActionMovePoint))
+                if (!AfterMovementRows.CanBeMerged(startPathEvent, e))
                     continue;
 
-                if ((e.Id == SmartConstants.EventWaypointsEnded && e.GetParameter(0).Value == 0) ||
+                // (0 was written for all cores before: saved again, it is right)
+                if ((e.Id == SmartConstants.EventWaypointsEnded && (e.GetParameter(0).Value == 0 || e.GetParameter(0).Value == currentCoreVersion.Current.SmartScriptFeatures.AnyPathPoint)) ||
                     (e.Id == SmartConstants.EventMovementInform &&
                      e.GetParameter(0).Value == SmartConstants.MovementTypePointMotionType &&
                      e.GetParameter(1).Value != 0))
@@ -374,6 +377,12 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     startPathEvent.AddAction(smartFactory.ActionFactory(SmartConstants.ActionAfterMovement, null, null));
                     for (int i = 1; i < e.Actions.Count; ++i)
                         startPathEvent.AddAction(e.Actions[i]);
+                    // the next path is started there now
+                    foreach (var (movement, parent) in startPathToActionParent.ToList())
+                    {
+                        if (parent == e)
+                            startPathToActionParent[movement] = startPathEvent;
+                    }
                 }
             }
 

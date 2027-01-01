@@ -19,9 +19,9 @@ internal static class PathsInspection
 
     /// <param name="script">to check</param>
     /// <param name="database">with the paths</param>
-    /// <param name="table">where the core looks for them</param>
+    /// <param name="features">where the core looks for them, and what is any point</param>
     /// <param name="newPaths">not in the database yet: path, its last point</param>
-    public static async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IDatabaseProvider database, WaypointTables table, IReadOnlyDictionary<uint, uint>? newPaths)
+    public static async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IDatabaseProvider database, ISmartScriptFeatures features, IReadOnlyDictionary<uint, uint>? newPaths)
     {
         var problems = new List<IInspectionResult>();
         var lastPoints = new Dictionary<uint, uint?>();
@@ -32,7 +32,7 @@ internal static class PathsInspection
                 return known;
             if (newPaths != null && newPaths.TryGetValue(path, out var last))
                 return lastPoints[path] = last;
-            var points = table == WaypointTables.SmartScriptWaypoint
+            var points = features.PathTable == WaypointTables.SmartScriptWaypoint
                 ? (await database.GetSmartScriptWaypoints(path) ?? []).Select(p => p.PointId).ToList()
                 : (await database.GetWaypointData(path) ?? []).Select(p => p.PointId).ToList();
             return lastPoints[path] = points.Count > 0 ? points.Max() : null;
@@ -54,8 +54,15 @@ internal static class PathsInspection
             var (point, path) = (e.GetParameter(EventPointParameter).Value, e.GetParameter(EventPathParameter).Value);
             // without a path it is for all the paths of the script. Its timed lists can start others, which are not known here
             IReadOnlyCollection<uint> paths = path is > 0 and <= uint.MaxValue ? [(uint)path] : started;
-            if (point <= 0 || paths.Count == 0)
+            if (point < 0 || point == features.AnyPathPoint || paths.Count == 0)
                 continue;
+            // other cores have 0 for any point
+            if (point == 0)
+            {
+                if (e.Id == EventPathEnded)
+                    Add(e.VirtualLineId, $"The event waits for the point 0, which is not any point in this core (that is {features.AnyPathPoint}): a path does not end there, so it will never happen.");
+                continue;
+            }
             uint last = 0;
             foreach (var some in paths)
                 last = System.Math.Max(last, await LastPointOf(some) ?? 0);

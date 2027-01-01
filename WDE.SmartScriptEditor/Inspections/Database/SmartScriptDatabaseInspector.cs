@@ -35,5 +35,5 @@ public class SmartScriptDatabaseInspector : ISmartScriptDatabaseInspector
     }
 
     public async Task<IReadOnlyList<IInspectionResult>> Inspect(SmartScript script, IReadOnlyDictionary<uint, uint>? newPaths = null) =>
-        database.IsConnected ? [.. await PathsInspection.Inspect(script, database, currentCoreVersion.Current.SmartScriptFeatures.PathTable, newPaths), .. await quests.Inspect(script)] : [];
+        database.IsConnected ? [.. await PathsInspection.Inspect(script, database, currentCoreVersion.Current.SmartScriptFeatures, newPaths), .. await quests.Inspect(script)] : [];
 }

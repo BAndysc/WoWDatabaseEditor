@@ -103,7 +103,7 @@ public partial class SmartScriptSceneReader
                 from = places[walk.Actor] = endsOfWalks[walk.Actor] = point.Position;
                 route.Add(from);
                 walk.GoesAt = time;
-                bool IsHere(SmartEvent e) => (e.Params[0] == 0 || e.Params[0] == point.Id) && (e.Params[1] == 0 || e.Params[1] == walk.Path);
+                bool IsHere(SmartEvent e) => (e.Params[0] == library.AnyPoint || e.Params[0] == point.Id) && (e.Params[1] == 0 || e.Params[1] == walk.Path);
                 await StartOfPath(walk, reached, IsHere, time);
                 if (i == points.Count - 1)
                 {
@@ -454,8 +454,8 @@ public partial class SmartScriptSceneReader
         /// <summary>The point of the moves without a place, on most cores.</summary>
         private const int PointOfRelativeMoves = 0xFFFFFE;
 
-        private static bool IsArrival(SmartEvent e, SmartAction move) => (e.Params[0] is 0 or PointMotionType) &&
-            (e.Params[1] == 0 || e.Params[1] == move.Params[0] || move.Id != SmartActionType.MoveToPosition && e.Params[1] == PointOfRelativeMoves);
+        private bool IsArrival(SmartEvent e, SmartAction move) => (e.Params[0] is 0 or PointMotionType) &&
+            (e.Params[1] == library.AnyPoint || e.Params[1] == move.Params[0] || move.Id != SmartActionType.MoveToPosition && e.Params[1] == PointOfRelativeMoves);
 
         /// <summary>The events which the step causes: the end of a line, the summoned one appears, the spell hits, it arrives.</summary>
         private async Task StartFollowing(SmartAction action, ScriptedStep step, SmartActor self, SmartActor actor, TimeRange time, bool isOptional, int depth)

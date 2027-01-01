@@ -51,8 +51,10 @@ public interface ISmartScriptDialect
     Task<IReadOnlyList<SmartPathPoint>> MovementPathOf(IDatabaseProvider database, uint path);
     /// <summary>The same path, when a draft adds it.</summary>
     IReadOnlyList<SmartPathPoint> MovementPathOf(ScriptDrafts drafts, uint path);
-    /// <summary>New rows for the path. Its first point is 1: an event takes 0 for any point.</summary>
+    /// <summary>New rows for the path. Its first point is 1: the events of most cores take 0 for any point.</summary>
     IReadOnlyList<SniffScriptDraft> DraftPath(uint path, SceneRoute route, bool runs);
+    /// <summary>What the events of paths and movements take for any point.</summary>
+    long AnyPoint { get; }
     /// <summary>The tables of the paths have a speed.</summary>
     bool HasPathSpeeds { get; }
     /// <summary>A path can be one curve through its points, for a creature which flies.</summary>
@@ -133,6 +135,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual bool HasAnimKits => false;
 
+    public virtual long AnyPoint => 0;
     public virtual bool HasPathSpeeds => false;
     public virtual bool HasCurvedPaths => false;
     public virtual bool TellsDeathsOfSummons => true;
@@ -265,6 +268,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 [RequiresCore("TrinityMaster")]
 public class MasterSmartScriptDialect : WrathSmartScriptDialect
 {
+    public override long AnyPoint => uint.MaxValue;
     public override bool HasPathSpeeds => true;
     public override bool HasCurvedPaths => true;
     public override bool HasEventInQuestFlags => true;

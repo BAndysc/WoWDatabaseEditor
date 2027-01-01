@@ -1655,9 +1655,53 @@
         "description": "On movement {pram1value:choose(0):|of type {pram1} }inform{pram2value:choose(0):|, point {pram2}}",
         "usable_with_script_types": "Creature",
         "tags": [
-            "TrinityMaster",
             "TrinityWrath",
             "TrinityCata"
+        ]
+    },
+    {
+        "id": 34,
+        "name": "SMART_EVENT_MOVEMENTINFORM_TC_MASTER",
+        "name_readable": "On movement inform",
+        "parameters": [
+            {
+                "name": "Movement Type",
+                "type": "SwitchParameter",
+                "values": {
+                    "0": "Any",
+                    "1": "RANDOM_MOTION_TYPE",
+                    "2": "WAYPOINT_MOTION_TYPE",
+                    "3": "ANIMAL_RANDOM_MOTION_TYPE",
+                    "4": "CONFUSED_MOTION_TYPE",
+                    "5": "CHASE_MOTION_TYPE",
+                    "6": "HOME_MOTION_TYPE",
+                    "7": "FLIGHT_MOTION_TYPE",
+                    "8": "POINT_MOTION_TYPE",
+                    "9": "FLEEING_MOTION_TYPE",
+                    "10": "DISTRACT_MOTION_TYPE",
+                    "11": "ASSISTANCE_MOTION_TYPE",
+                    "12": "ASSISTANCE_DISTRACT_MOTION_TYPE",
+                    "13": "TIMED_FLEEING_MOTION_TYPE",
+                    "14": "FOLLOW_MOTION_TYPE",
+                    "15": "ROTATE_MOTION_TYPE",
+                    "16": "EFFECT_MOTION_TYPE",
+                    "17": "NULL_MOTION_TYPE"
+                }
+            },
+            {
+                "name": "Point ID",
+                "description": "0 is the point 0 here and not any point, as in the other cores",
+                "type": "SwitchParameter",
+                "defaultVal": 4294967295,
+                "values": {
+                    "4294967295": "Any point"
+                }
+            }
+        ],
+        "description": "On movement {pram1value:choose(0):|of type {pram1} }inform{pram2value:choose(4294967295):|, point {pram2value}}",
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityMaster"
         ]
     },
     {
@@ -1829,7 +1873,38 @@
             }
         ],
         "description": "On {pram1value:choose(0):any waypoint|wapoint {pram1}} of {pram2value:choose(0):any path|path {pram2}} reached",
-        "usable_with_script_types": "Creature"
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityWrath",
+            "TrinityCata",
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 40,
+        "name": "SMART_EVENT_WAYPOINT_REACHED_TC_MASTER",
+        "name_readable": "On waypoint reach",
+        "parameters": [
+            {
+                "name": "Point ID",
+                "description": "0 is the point 0 here and not any point, as in the other cores",
+                "type": "SwitchParameter",
+                "defaultVal": 4294967295,
+                "values": {
+                    "4294967295": "Any point"
+                }
+            },
+            {
+                "name": "Path",
+                "description": "Path ID, if 0, any path will trigger the event",
+                "type": "PathParameter"
+            }
+        ],
+        "description": "On {pram1value:choose(4294967295):any waypoint|waypoint {pram1value}} of {pram2value:choose(0):any path|path {pram2}} reached",
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityMaster"
+        ]
     },
     {
         "id": 41,
@@ -2122,7 +2197,38 @@
             }
         ],
         "description": "On {pram1value:choose(0):any waypoint|wapoint {pram1}} of {pram2value:choose(0):any path|path {pram2}} paused",
-        "usable_with_script_types": "Creature"
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityWrath",
+            "TrinityCata",
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 55,
+        "name": "SMART_EVENT_WAYPOINT_PAUSED_TC_MASTER",
+        "name_readable": "On waypoints pause",
+        "parameters": [
+            {
+                "name": "Point ID",
+                "description": "0 is the point 0 here and not any point, as in the other cores",
+                "type": "SwitchParameter",
+                "defaultVal": 4294967295,
+                "values": {
+                    "4294967295": "Any point"
+                }
+            },
+            {
+                "name": "Path",
+                "description": "Path ID, if 0, any path will trigger the event",
+                "type": "Parameter"
+            }
+        ],
+        "description": "On {pram1value:choose(4294967295):any waypoint|waypoint {pram1value}} of {pram2value:choose(0):any path|path {pram2}} paused",
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityMaster"
+        ]
     },
     {
         "id": 56,
@@ -2141,7 +2247,38 @@
             }
         ],
         "description": "On {pram1value:choose(0):any waypoint|waypoint {pram1}} of {pram2value:choose(0):any path|path {pram2}} resumed",
-        "usable_with_script_types": "Creature"
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityWrath",
+            "TrinityCata",
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 56,
+        "name": "SMART_EVENT_WAYPOINT_RESUMED_TC_MASTER",
+        "name_readable": "On waypoints resume",
+        "parameters": [
+            {
+                "name": "Point ID",
+                "description": "0 is the point 0 here and not any point, as in the other cores",
+                "type": "SwitchParameter",
+                "defaultVal": 4294967295,
+                "values": {
+                    "4294967295": "Any point"
+                }
+            },
+            {
+                "name": "Path",
+                "description": "Path ID, if 0, any path will trigger the event",
+                "type": "Parameter"
+            }
+        ],
+        "description": "On {pram1value:choose(4294967295):any waypoint|waypoint {pram1value}} of {pram2value:choose(0):any path|path {pram2}} resumed",
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityMaster"
+        ]
     },
     {
         "id": 57,
@@ -2160,7 +2297,38 @@
             }
         ],
         "description": "On {pram1value:choose(0):any waypoint|waypoint {pram1}} of {pram2value:choose(0):any path|path {pram2}} stopped",
-        "usable_with_script_types": "Creature"
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityWrath",
+            "TrinityCata",
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 57,
+        "name": "SMART_EVENT_WAYPOINT_STOPPED_TC_MASTER",
+        "name_readable": "On waypoints stopped",
+        "parameters": [
+            {
+                "name": "Point ID",
+                "description": "0 is the point 0 here and not any point, as in the other cores",
+                "type": "SwitchParameter",
+                "defaultVal": 4294967295,
+                "values": {
+                    "4294967295": "Any point"
+                }
+            },
+            {
+                "name": "Path",
+                "description": "Path ID, if 0, any path will trigger the event",
+                "type": "Parameter"
+            }
+        ],
+        "description": "On {pram1value:choose(4294967295):any waypoint|waypoint {pram1value}} of {pram2value:choose(0):any path|path {pram2}} stopped",
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityMaster"
+        ]
     },
     {
         "id": 58,
@@ -2179,7 +2347,38 @@
             }
         ],
         "description": "On {pram1value:choose(0):any waypoint|waypoint {pram1}} of {pram2value:choose(0):any path|path {pram2}} ended",
-        "usable_with_script_types": "Creature"
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityWrath",
+            "TrinityCata",
+            "Azeroth"
+        ]
+    },
+    {
+        "id": 58,
+        "name": "SMART_EVENT_WAYPOINT_ENDED_TC_MASTER",
+        "name_readable": "On waypoints finished",
+        "parameters": [
+            {
+                "name": "Point ID",
+                "description": "0 is the point 0 here and not any point, as in the other cores",
+                "type": "SwitchParameter",
+                "defaultVal": 4294967295,
+                "values": {
+                    "4294967295": "Any point"
+                }
+            },
+            {
+                "name": "Path",
+                "description": "Path ID, if 0, any path will trigger the event",
+                "type": "Parameter"
+            }
+        ],
+        "description": "On {pram1value:choose(4294967295):any waypoint|waypoint {pram1value}} of {pram2value:choose(0):any path|path {pram2}} ended",
+        "usable_with_script_types": "Creature",
+        "tags": [
+            "TrinityMaster"
+        ]
     },
     {
         "id": 59,

@@ -60,6 +60,7 @@ public partial class SmartScriptSceneReader
                 async list => (await EventsOf(new SmartScriptReference(list, SmartScriptType.TimedActionList))).Events))
                 .ToDictionary(e => e.Index, e => e.Reason);
 
+        public long AnyPoint => reader.dialect.AnyPoint;
         public JumpSpeed? SpeedOfJump(SmartAction jump) => reader.dialect.SpeedOfJump(jump.Params);
         public float SpeedOf(SmartAction setSpeed) => reader.dialect.SpeedOf(setSpeed.Params);
         public RelativeMove? ReadRelativeMove(SmartAction action) => reader.dialect.ReadRelativeMove(action);

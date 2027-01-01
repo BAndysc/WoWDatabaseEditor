@@ -41,6 +41,7 @@ public class LinkedRowsTests
     private TrinityCoreSmartScriptExporter exporter = null!;
     private IEditorFeatures features = null!;
     private IUnityContainer previousContainer = null!;
+    private ICurrentCoreVersion core = null!;
 
     [SetUp]
     public async Task Setup()
@@ -50,7 +51,7 @@ public class LinkedRowsTests
         DI.Container = new UnityContainer().RegisterInstance(Substitute.For<IWindowManager>());
         parameters.IsRegisteredLong(default!).ReturnsForAnyArgs(true);
         parameters.Factory(default!).ReturnsForAnyArgs(Parameter.Instance);
-        var core = Substitute.For<ICurrentCoreVersion>();
+        core = Substitute.For<ICurrentCoreVersion>();
         core.Current.Tag.Returns("TrinityMaster");
         core.Current.SmartScriptFeatures.ForceLoadTag.Returns((string?)null);
         features = new TrinityMasterEditorFeatures(core);
@@ -72,7 +73,7 @@ public class LinkedRowsTests
             Substitute.For<IQuestEntryProviderService>(), Substitute.For<IContainerProvider>(), Substitute.For<IParameterPickerService>());
         var conditions = Substitute.For<ISimpleConditionsImporter>();
         conditions.ImportConditions(default!, default(IReadOnlyList<IConditionLine>)!).ReturnsForAnyArgs(new Dictionary<long, List<SmartCondition>>());
-        importer = new TrinityCoreSmartScriptImporter(factory, data, messageBox, database, features, conditions);
+        importer = new TrinityCoreSmartScriptImporter(factory, data, messageBox, database, features, conditions, core);
         exporter = new TrinityCoreSmartScriptExporter(factory, data, core, Substitute.For<ISolutionItemNameRegistry>(),
             database, messageBox, importer, features, Substitute.For<IConditionQueryGenerator>());
     }
@@ -253,5 +254,121 @@ public class LinkedRowsTests
         Assert.That(data.GetRawData(SmartType.SmartAction, 75).Deprecated, Is.True);
         Assert.That(data.GetRawData(SmartType.SmartEvent, 12).Deprecated, Is.True);
         Assert.That(data.GetRawData(SmartType.SmartAction, 158).Deprecated, Is.False); // the id was unused for some time
+    }
+
+    private const int PathId = 10;
+
+    /// <summary>a script whose list starts a path, and another list runs at its end</summary>
+    private AbstractSmartScriptLine[] PathWithArrival(bool startsInList, uint anyPoint)
+    {
+        const int firstList = 100, secondList = 101;
+        AbstractSmartScriptLine InList(int list, int action, long param)
+        {
+            var row = Row(0, 0, SmartConstants.EventUpdateInCombat, action, param);
+            row.EntryOrGuid = list;
+            row.ScriptSourceType = (int)SmartScriptType.TimedActionList;
+            return row;
+        }
+        AbstractSmartScriptLine StartOfPath(AbstractSmartScriptLine row)
+        {
+            row.ActionParam2 = PathId;
+            return row;
+        }
+        var start = startsInList ? First(SmartConstants.ActionCallTimedActionList) : StartOfPath(First(SmartConstants.ActionStartWaypointsPath));
+        start.Link = 0;
+        if (startsInList)
+        {
+            start.ActionParam1 = firstList;
+            start.Comment = " // " + SmartConstants.CommentInlineActionList;
+        }
+        var end = Row(1, 0, SmartConstants.EventWaypointsEnded, SmartConstants.ActionCallTimedActionList, secondList);
+        end.EventParam1 = anyPoint;
+        end.EventParam2 = PathId;
+        end.Comment = " // " + SmartConstants.CommentInlineMovementActionList;
+        ISmartScriptLine[] first = [StartOfPath(InList(firstList, SmartConstants.ActionStartWaypointsPath, 0))];
+        ISmartScriptLine[] second = [InList(secondList, SmartConstants.ActionTalk, 2)];
+        database.GetScriptForAsync(default, firstList, SmartScriptType.TimedActionList).ReturnsForAnyArgs(call => call.ArgAt<int>(1) == firstList ? first : second);
+        return [start, end];
+    }
+
+    private static ISmartScriptLine EndOfPath(IEnumerable<ISmartScriptLine> rows) => rows.Single(r => r.EventType == SmartConstants.EventWaypointsEnded);
+
+    [TestCase(0u, 0u)]
+    [TestCase(uint.MaxValue, uint.MaxValue)]
+    [TestCase(0u, uint.MaxValue, Description = "written by an older version of the editor")]
+    public async Task TheEndOfAPathIsAnyPointOfTheCore(uint savedPoint, uint anyPoint)
+    {
+        core.Current.SmartScriptFeatures.AnyPathPoint.Returns(anyPoint);
+        var script = PathWithArrival(true, savedPoint);
+
+        Assert.That((await Import(script)).Events, Has.Count.EqualTo(1), "the editor shows it as one event");
+        Assert.That(EndOfPath(await RoundTrip(script)).EventParam1, Is.EqualTo(anyPoint));
+    }
+
+    [Test]
+    public async Task APathStartedOutsideOfAListKeepsTheEventAtItsEnd()
+    {
+        var script = PathWithArrival(false, 0);
+
+        Assert.That((await Import(script)).Events, Has.Count.EqualTo(2));
+        Assert.That(EndOfPath(await RoundTrip(script)).EventParam2, Is.EqualTo(PathId));
+    }
+
+    [Test]
+    public async Task TheEventAtTheEndOfAPathKeepsItsPhaseAndTheTimerOfItsList()
+    {
+        var script = PathWithArrival(true, 0);
+        script[1].EventPhaseMask = 2;
+        Assert.That(EndOfPath(await RoundTrip(script)).EventPhaseMask, Is.EqualTo(2));
+
+        script[1].EventPhaseMask = 0;
+        script[1].ActionParam2 = 2;
+        Assert.That(EndOfPath(await RoundTrip(script)).ActionParam2, Is.EqualTo(2));
+    }
+
+    private static AbstractSmartScriptLine StartOfPathInList(int list, int path)
+    {
+        var row = Row(0, 0, SmartConstants.EventUpdateInCombat, SmartConstants.ActionStartWaypointsPath, 0);
+        row.ActionParam2 = path;
+        row.EntryOrGuid = list;
+        row.ScriptSourceType = (int)SmartScriptType.TimedActionList;
+        return row;
+    }
+
+    private static AbstractSmartScriptLine ListAtEndOfPath(int id, int path, int list)
+    {
+        var row = Row(id, 0, SmartConstants.EventWaypointsEnded, SmartConstants.ActionCallTimedActionList, list);
+        row.EventParam2 = path;
+        row.Comment = " // " + SmartConstants.CommentInlineMovementActionList;
+        return row;
+    }
+
+    private void ListsStartPaths(params (int list, int path)[] lists) =>
+        database.GetScriptForAsync(default, default, default).ReturnsForAnyArgs(call =>
+            lists.Where(l => l.list == call.ArgAt<int>(1)).Select(l => (ISmartScriptLine)StartOfPathInList(l.list, l.path)).ToArray());
+
+    [Test]
+    public async Task APatrolKeepsTheEventWhichStartsItAgain()
+    {
+        ListsStartPaths((100, PathId));
+
+        var rows = await RoundTrip(ListAtEndOfPath(0, PathId, 100));
+
+        Assert.That(EndOfPath(rows).EventParam2, Is.EqualTo(PathId));
+    }
+
+    [TestCase(1, 2)]
+    [TestCase(2, 1)]
+    public async Task PathsInARowAreOneEventInAnyOrderOfTheRows(int first, int second)
+    {
+        ListsStartPaths((100, 1), (101, 2), (102, 3));
+        var start = First(SmartConstants.ActionCallTimedActionList);
+        start.Link = 0;
+        start.ActionParam1 = 100;
+        start.Comment = " // " + SmartConstants.CommentInlineActionList;
+        ISmartScriptLine[] script = [start, ListAtEndOfPath(1, first, 100 + first), ListAtEndOfPath(2, second, 100 + second)];
+
+        Assert.That((await Import(script)).Events, Has.Count.EqualTo(1));
+        Assert.That((await RoundTrip(script)).Where(r => r.EventType == SmartConstants.EventWaypointsEnded).Select(r => r.EventParam2), Is.EquivalentTo(new[] { 1, 2 }));
     }
 }

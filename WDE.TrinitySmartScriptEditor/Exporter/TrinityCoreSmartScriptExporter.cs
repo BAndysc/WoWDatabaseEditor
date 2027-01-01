@@ -281,6 +281,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                                     {
                                         var pathId = e.Actions[index - 1].GetParameter(1).Value;
                                         eventFinishedMovement = smartFactory.EventFactory(null, SmartConstants.EventWaypointsEnded);
+                                        eventFinishedMovement.GetParameter(0).Value = currentCoreVersion.Current.SmartScriptFeatures.AnyPathPoint;
                                         eventFinishedMovement.GetParameter(1).Value = pathId;
                                     }
                                     else if (previousActionType == SmartConstants.ActionMovePoint)

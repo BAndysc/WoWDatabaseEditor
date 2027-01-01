@@ -30,6 +30,7 @@ namespace WDE.Trinity
         public bool SpawnGroupTemplateHasType => false;
 
         public bool SkipsInvalidBooleans => true;
+        public long AnyPathPoint => uint.MaxValue;
         public ISet<SmartScriptType> SupportedTypes { get; } = new HashSet<SmartScriptType>
         {
             SmartScriptType.Creature,

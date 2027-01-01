@@ -134,6 +134,8 @@ namespace WDE.Common.CoreVersion
         bool SkipsInvalidBooleans => false;
         /// <summary>where the core looks for the paths which scripts start</summary>
         WaypointTables PathTable => WaypointTables.WaypointData;
+        /// <summary>what events of paths and movements take for "any point"</summary>
+        long AnyPathPoint => 0;
 
         string? ForceLoadTag => null;
         DatabaseTable TableName { get; }
