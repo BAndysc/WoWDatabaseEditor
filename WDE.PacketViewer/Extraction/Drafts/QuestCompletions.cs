@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -55,10 +56,18 @@ public static class QuestCompletions
             var at = steps.IndexOf(with);
             steps.Insert(with.Time < time ? at + 1 : at, new SceneStep { Kind = SceneStepKind.CompleteQuest, Entry = with.Entry, Actor = with.Actor, AppearedAt = with.AppearedAt,
                 Time = with.Time, Packet = e.Packet, Id = quest, TargetsPlayer = true });
-            notes.Add($"The quest {quest} is complete at {time} ms (packet {e.Packet}) without a credit: the draft does it with the script of {with.Entry}. " +
-                "The quest needs the special flag 2 (exploration or event), else it is complete as soon as it is accepted");
+            notes.Add($"The quest {quest} is complete at {time} ms (packet {e.Packet}) without a credit: the draft does it with the script of {with.Entry}");
         }
     }
+
+    /// <summary>A script can only complete a quest which waits for that.</summary>
+    /// <param name="quest">of the database</param>
+    /// <param name="isInFlags">see <see cref="ISniffScriptDraftWriter.HasEventInQuestFlags"/></param>
+    /// <returns>null = it waits</returns>
+    public static string? NoteOfFlag(IQuestTemplate quest, bool isInFlags) => !isInFlags
+        ? $"The quest {quest.Entry} needs the special flag 2 (exploration or event), else it is complete as soon as it is accepted"
+        : (quest.Flags & (QuestFlags.CompletionEvent | QuestFlags.CompletionAreaTrigger)) != 0 ? null
+        : $"The quest {quest.Entry} lacks the flag 2 (completed by an event) in quest_template.Flags: without it, it is complete as soon as it is accepted";
 
     private static bool HasOtherCause(SniffEvent complete, IReadOnlyList<SniffEvent> events)
     {

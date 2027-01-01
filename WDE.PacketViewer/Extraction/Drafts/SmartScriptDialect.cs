@@ -64,6 +64,8 @@ public interface ISmartScriptDialect
     SmartEvent PathEnded(uint path, int lastPoint);
     /// <summary>The event of the summoner has not all cores.</summary>
     bool TellsDeathsOfSummons { get; }
+    /// <summary>A quest waits for a script because of <see cref="WDE.Common.Database.QuestFlags"/> of its template. false = because of its special flags.</summary>
+    bool HasEventInQuestFlags { get; }
     /// <summary>What <see cref="SmartActionType.WaypointStart"/> says about it, null = it moves as before.</summary>
     bool? RunsOnPath(ScriptParameters action);
 }
@@ -127,6 +129,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 
     public virtual bool HasPathSpeeds => false;
     public virtual bool TellsDeathsOfSummons => true;
+    public virtual bool HasEventInQuestFlags => false;
     public virtual SmartEventType PathPointReached => SmartEventType.WaypointReached;
 
     public virtual bool ListsDifficulties => false;
@@ -252,6 +255,7 @@ public class WrathSmartScriptDialect : ISmartScriptDialect
 public class MasterSmartScriptDialect : WrathSmartScriptDialect
 {
     public override bool HasPathSpeeds => true;
+    public override bool HasEventInQuestFlags => true;
     public override bool HasAnimKits => true;
     public override PathPointColumns PointColumns => WaypointPathNodeRow.Columns;
     public override bool ListsDifficulties => true;
@@ -288,6 +292,7 @@ public class CataSmartScriptDialect : WrathSmartScriptDialect
 {
     public override bool HasPathSpeeds => true;
     public override bool TellsDeathsOfSummons => false;
+    public override bool HasEventInQuestFlags => true;
     public override bool HasAnimKits => true;
     public override IReadOnlyList<SmartAction> ChangeUnitFlags(GameDefines.UnitFlags flags, bool adds) => ChangeUnitFlagsAtOnce(flags, adds);
     public override ScriptParameters FriendlyHealth(CombatSpell spell) => [0, spell.HealthPct, FriendDistance, spell.RepeatMin, spell.RepeatMax];

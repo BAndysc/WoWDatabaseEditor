@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
@@ -34,6 +35,14 @@ public class QuestCompletionsTests
         if (index != -1)
             Assert.That((steps[index].Id, steps[index].Time, steps[index].Packet), Is.EqualTo((Quest, 60000 + after, 9)));
     }
+
+    /// <summary>The cores after WotLK look at the flags of the template and ignore the special ones.</summary>
+    [TestCase(QuestFlags.CompletionEvent, true, null)]
+    [TestCase(QuestFlags.CompletionAreaTrigger, true, null)]
+    [TestCase(QuestFlags.Sharable, true, "quest_template.Flags")]
+    [TestCase(QuestFlags.CompletionEvent, false, "special flag 2")]
+    public void TheFlagIsWhereTheCoreLooksForIt(QuestFlags flags, bool isInFlags, string? told) =>
+        Assert.That(QuestCompletions.NoteOfFlag(new AbstractQuestTemplate { Entry = Quest, Flags = flags }, isInFlags), told == null ? Is.Null : Does.Contain(told));
 
     [Test]
     public void SomethingElseCanCompleteIt([Values(SniffEventType.PlayerEnterAreatrigger, SniffEventType.Loot, SniffEventType.GameobjectState, SniffEventType.QuestKillCredit)] SniffEventType cause) =>

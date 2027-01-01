@@ -99,7 +99,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         toPacket = CutAtLooseLine(scene, toPacket);
         ShortenBarrages(scene, seen);
         var repeat = SceneStartFinder.FindRepeat(scene, trigger);
-        await AddNotesOfSteps(scene, trigger, toPacket);
+        await AddNotesOfSteps(scene, trigger, toPacket, writer.HasEventInQuestFlags);
         scene.Notes.AddRange(SceneLoader.QuestionsOfSeveral(scene, sameEntry));
 
         var (drafts, verification) = await writer.Write(scene, repeat, trigger, severalActors);
@@ -160,7 +160,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
     }
 
     /// <summary>What the reader has to know about the steps which are written.</summary>
-    private async Task AddNotesOfSteps(DraftedScene scene, SceneTrigger? trigger, int toPacket)
+    private async Task AddNotesOfSteps(DraftedScene scene, SceneTrigger? trigger, int toPacket, bool hasEventInQuestFlags)
     {
         var (steps, events, notes) = (scene.Steps, scene.Sniff.Events, scene.Notes);
         notes.AddRange(SceneNotes.OfOwnStarts(events, steps, scene.Content.Actors, trigger, scene.StartMs).Select(own => own.Describe(trigger!.Id)));
@@ -169,6 +169,9 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfSummons(steps));
         notes.AddRange(SceneDeaths.DescribeTimed(steps, events, scene.Actors, scene.StartMs));
         notes.AddRange(SceneNotes.OfRepeats(steps));
+        foreach (var quest in steps.Where(s => s.Kind == SceneStepKind.CompleteQuest).Select(s => s.Id).Distinct().ToList())
+            if (await database.GetQuestTemplate(quest) is { } template && QuestCompletions.NoteOfFlag(template, hasEventInQuestFlags) is { } flag)
+                notes.Add(flag);
         if (trigger == null && SceneRoutine.Find(steps) is { } routine)
             notes.Insert(0, routine);
         notes.AddRange(SceneNotes.OfUnknownSpells(steps, trigger, spells.Value));

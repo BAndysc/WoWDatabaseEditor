@@ -20,6 +20,8 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
     public bool TellsDeaths => writer.TellsDeaths;
     /// <summary>See <see cref="ISniffScriptDraftWriter.TellsDeathsOfSummons"/>.</summary>
     public bool TellsDeathsOfSummons => writer.TellsDeathsOfSummons;
+    /// <summary>See <see cref="ISniffScriptDraftWriter.HasEventInQuestFlags"/>.</summary>
+    public bool HasEventInQuestFlags => writer.HasEventInQuestFlags;
 
     /// <param name="scene">its notes get what the draft lacks</param>
     /// <param name="repeat">null = it is played once</param>

@@ -356,6 +356,8 @@ public interface ISniffScriptDraftWriter
 
     /// <summary>The script of a summoner hears about the death, see <see cref="SceneStep.After"/>.</summary>
     bool TellsDeathsOfSummons { get; }
+    /// <summary>A quest waits for a script because of <see cref="WDE.Common.Database.QuestFlags"/> of its template. false = because of its special flags.</summary>
+    bool HasEventInQuestFlags { get; }
 
     Task<IReadOnlyList<SniffScriptDraft>> Combat(uint entry, IReadOnlyList<CombatSpell> spells, IReadOnlyList<CombatLine> lines, List<string> notes);
 
