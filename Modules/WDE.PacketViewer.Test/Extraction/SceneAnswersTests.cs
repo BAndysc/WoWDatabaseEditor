@@ -90,6 +90,15 @@ public class SceneAnswersTests
         Assert.That(script.Single().Id, Is.EqualTo(startsOnItsOwn ? SmartEventType.JustSummoned : SmartEventType.DataSet));
     }
 
+    [Test]
+    public async Task WhomAPlayerSteersNeedsTheFlagForIt([Values] bool isControlled)
+    {
+        var step = Answers(6530);
+        step.WhileControlled = isControlled;
+        var script = (await Draft([Says(0), step])).Single(d => d.EntryOrGuid == Goal).Script.Events;
+        Assert.That(script.Select(e => e.Flags?.HasFlag(SmartEventFlags.WhileCharmed) == true), Is.All.EqualTo(isControlled));
+    }
+
     [TestCase(9500, "goal", true)]
     [TestCase(5000, "goal", false, Description = "long before")]
     [TestCase(9500, "other", false, Description = "another vehicle")]

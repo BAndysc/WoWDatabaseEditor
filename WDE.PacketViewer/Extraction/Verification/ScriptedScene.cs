@@ -83,6 +83,8 @@ public sealed record ScriptedStep
     public uint? TargetEntry { get; init; }
     /// <summary>The creature whose AI does it: it does nothing more when it is dead. null = something else does it.</summary>
     public uint? Runner { get; init; }
+    /// <summary>The server skips it while a player controls the <see cref="Runner"/>.</summary>
+    public bool StopsUnderControl { get; init; }
     /// <summary>The spell is cast on the caster, or it speaks to itself. null = the script does not tell it.</summary>
     public bool? OnSelf { get; init; }
     /// <summary>The spell is cast on the one who starts the script: a player, or a creature which is not known.</summary>

@@ -53,6 +53,7 @@ public sealed class ActorPlaces
     /// <summary>The last thing each guid did.</summary>
     private readonly Dictionary<string, long> lastSeen = new();
     private readonly List<ActorMoment> moments = new();
+    private readonly IReadOnlyDictionary<string, SniffObjectInfo> objects;
     private readonly ILookup<uint, string> guidsOf;
     private readonly long start;
 
@@ -114,6 +115,7 @@ public sealed class ActorPlaces
     public ActorPlaces(IReadOnlyList<SniffEvent> events, IReadOnlyList<string> guids, IReadOnlyDictionary<string, SniffObjectInfo> objects, long start)
     {
         this.start = start;
+        this.objects = objects;
         guidsOf = guids.Distinct().ToLookup(guid => objects[guid].Entry);
         var ways = new Dictionary<string, List<ActorWay>>();
         // a rider is where its vehicle is, its own place is the one on it. null = nobody knows on what it rides
@@ -239,6 +241,13 @@ public sealed class ActorPlaces
                 last = death - start;
         return last;
     }
+
+    /// <summary>Players control all actors of the entry in all of this time.</summary>
+    /// <param name="entry">of the actors</param>
+    /// <param name="from">in the scene</param>
+    /// <param name="until">in the scene</param>
+    public bool IsControlled(uint entry, long from, long until) => guidsOf[entry].Any()
+        && guidsOf[entry].All(guid => objects[guid].Controlled.Exists(c => c.Contains(start + from) && c.Contains(start + until)));
 
     /// <summary>The entries with only one actor, and when that one dies.</summary>
     public IEnumerable<(uint Entry, long TimeMs)> Deaths => guidsOf.Where(g => !g.Skip(1).Any() && deaths.ContainsKey(g.First())).Select(g => (g.Key, deaths[g.First()] - start));

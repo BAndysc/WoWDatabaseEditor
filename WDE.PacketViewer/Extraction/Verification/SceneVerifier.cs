@@ -194,6 +194,8 @@ public sealed partial class SceneVerifier
     {
         LostReason.None when IsDead(step, offset, out var runner) =>
             $"The script does not do it: {runner} is dead by then, and the dead run no script. Start it from the event of the death, or let another creature do it",
+        LostReason.None when step is { StopsUnderControl: true, Runner: { } steered } && places?.IsControlled(steered, step.Time.Min + offset - TimeTolerance, step.Time.Max + offset + TimeTolerance) == true =>
+            $"The script does not do it: a player controls {steered} then, and the server runs only events with the flag 'while charmed' (512)",
         LostReason.None when LeavesAt(step.Entry) is { } leaves && step.Time.Min > leaves + TimeTolerance =>
             $"The script does not do it: the summon {step.Entry} despawns {(step.Time.Min - leaves).Seconds()} before it, unless it fights",
         LostReason.SourceIsGone => "The script does not do it: its source has despawned before",

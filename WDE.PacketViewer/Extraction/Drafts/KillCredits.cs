@@ -102,7 +102,7 @@ public static class KillCredits
                     Insert(e, credit, time, hitEntry, hitGuid, steps.Find(s => s.Actor == hitGuid)?.AppearedAt);
                 continue;
             }
-            if (steps.Where(s => s.Actor != null && time - s.Time is >= -CauseAfterMs and <= CauseBeforeMs).OrderByDescending(s => s.Entry == credit)
+            if (steps.Where(s => s.Actor != null && time - s.Time is >= -CauseAfterMs and <= CauseBeforeMs).OrderBy(s => IsGone(s.Actor!, time)).ThenByDescending(s => s.Entry == credit)
                 .ThenBy(s => Math.Abs(time - s.Time)).FirstOrDefault() is not { } next)
             {
                 // (an escort: nobody does anything, but somebody has just come to the end of its way)
@@ -112,6 +112,9 @@ public static class KillCredits
                     Insert(e, credit, time, came.Entry, came.Actor!, came.AppearedAt);
                 continue;
             }
+            // (the script of a creature ends with its despawn)
+            if (IsGone(next.Actor!, time) && steps.LastOrDefault(s => s.Actor != null && !IsGone(s.Actor, time)) is { } there)
+                next = there;
             found.Add((e, new CreditGiver(next.Entry, null, true, false)));
             Insert(e, credit, Math.Abs(time - next.Time) < SceneBuilder.SameMomentMs ? next.Time : time, next.Entry, next.Actor!, next.AppearedAt);
         }
@@ -140,6 +143,8 @@ public static class KillCredits
                           ? $". Right before it the player casts {spells.Named(spell)} (packet {first.Packet} is the credit): " +
                           "rather a script answers to this spell, check it" : ""));
         }
+
+        bool IsGone(string actor, long time) => steps.Exists(s => s.Kind == SceneStepKind.Despawn && s.Actor == actor && s.Time < time - SceneBuilder.SameMomentMs);
 
         void Insert(SniffEvent e, uint credit, long time, uint entry, string actor, long? appearedAt)
         {

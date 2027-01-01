@@ -323,6 +323,8 @@ public sealed class SceneStep
     public SceneHit? Hit { get; set; }
     /// <summary>The first step of an actor which a spell summons, and which does it each time when it is summoned.</summary>
     public bool StartsWithSummon { get; set; }
+    /// <summary>A player steers the actor then: its script has to go on in spite of it.</summary>
+    public bool WhileControlled { get; set; }
     /// <summary>Of a move: straight up, or as the first one of an actor to where it looked. null = it goes somewhere else.</summary>
     public RelativeMove? Relative { get; init; }
     /// <summary>Of a move: the position is an offset from the ship, elevator or vehicle which carries it.</summary>

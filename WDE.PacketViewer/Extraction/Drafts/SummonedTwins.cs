@@ -8,7 +8,7 @@ using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
-/// <summary>Several creatures of one entry which one spell summons together and which do the same: they need one script, which starts with the summon.
+/// <summary>Several creatures of one entry which one spell, or several at the same moment, summon together and which do the same: they need one script, which starts with the summon.
 /// A signal for each of them would always reach the closest one.</summary>
 public static class SummonedTwins
 {
@@ -22,19 +22,22 @@ public static class SummonedTwins
     /// <param name="steps">of the scene, only with the one afterwards who shows the most</param>
     /// <param name="actors">the guids, the main one first: without the others afterwards</param>
     /// <param name="objects">all objects of the sniff by the guid</param>
+    /// <param name="events">of each object</param>
     /// <param name="spells">for the names</param>
     /// <returns>what the reader has to know</returns>
-    public static List<string> Remove(List<SceneStep> steps, List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, IDbcSpellService spells)
+    public static List<string> Remove(List<SceneStep> steps, List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, ILookup<string, SniffEvent> events, IDbcSpellService spells)
     {
         var notes = new List<string>();
-        foreach (var together in actors.Skip(1).Where(a => objects[a].CreatedBySpell is > 0).GroupBy(a => (objects[a].Entry, objects[a].CreatedBySpell)).Where(g => g.Count() > 1).ToList())
+        var main = actors.FirstOrDefault();
+        foreach (var together in FindGroups(actors, objects, events))
         {
+            var entry = objects[together[0]].Entry;
             var parts = together.Select(actor => steps.Where(s => s.Actor == actor).ToList()).Where(part => part.Count > 0)
                 .OrderByDescending(part => part.Sum(s => s.MovesMs)).ThenByDescending(part => part.Count).ToList();
             if (parts.Count < 2)
                 continue;
             // (the one who went the longest way can be the one who lost its way)
-            var best = parts.MaxBy(one => parts.Count(part => IsSame(one, part)))!;
+            var best = parts.Find(part => part[0].Actor == main) ?? parts.MaxBy(one => parts.Count(part => IsSame(one, part)))!;
             var strays = parts.Where(part => part != best && !IsSame(best, part)).ToList();
             if (!Amounts.IsAtLeast(parts.Count - strays.Count, parts.Count, MostOfThem))
                 continue;
@@ -44,12 +47,29 @@ public static class SummonedTwins
             actors.RemoveAll(a => a != kept && together.Contains(a));
             steps.RemoveAll(s => s.Actor is { } actor && actor != kept && together.Contains(actor));
             if (FlightOf(best) is { } flight && parts.Exists(part => FlightOf(part) is { } its && !IsOnWay(flight, ScenePosition.Of(its.Position)!.Value)))
-                notes.Add($"At the end each of the creatures {together.Key.Entry} goes somewhere else before it is gone (packet {flight.Packet}): the draft sends all of them to the place of one, let them flee or choose a random place instead");
-            notes.Add($"{parts.Count} creatures {together.Key.Entry} are summoned together by {spells.Named(together.Key.CreatedBySpell!.Value)} and do the same: the draft has one script for all of them, with the steps of {kept}" +
+                notes.Add($"At the end each of the creatures {entry} goes somewhere else before it is gone (packet {flight.Packet}): the draft sends all of them to the place of one, let them flee or choose a random place instead");
+            notes.Add($"{parts.Count} creatures {entry} are summoned together by {string.Join(", ", together.Select(a => objects[a].CreatedBySpell!.Value).Distinct().Select(spells.Named))} and do the same: the draft has one script for all of them, with the steps of {kept}" +
                       (others.Count > 0 ? $". Others cast {string.Join(", ", others.Select(spells.Named))} instead: let the script choose between them" : "") +
                       (strays.Count > 0 ? $". {strays.Count} of them did something else as well, first in packet {strays.Min(part => FirstOwn(best, part))}: that is not in the draft" : ""));
         }
         return notes;
+    }
+
+    /// <summary>Those of one spell, and those of other spells which appear at the same moment.</summary>
+    private static List<List<string>> FindGroups(List<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects, ILookup<string, SniffEvent> events)
+    {
+        var groups = new List<List<string>>();
+        foreach (var actor in actors.Where(a => objects[a].CreatedBySpell is > 0))
+            if (groups.Find(g => objects[g[0]].Entry == objects[actor].Entry && (objects[g[0]].CreatedBySpell == objects[actor].CreatedBySpell || AppearTogether(g[0], actor))) is { } known)
+                known.Add(actor);
+            else
+                groups.Add([actor]);
+        groups.RemoveAll(g => g.Count == 1);
+        return groups;
+
+        bool AppearTogether(string one, string other) => SpawnOf(one) - SpawnOf(other) is >= -SceneBuilder.SameMomentMs and <= SceneBuilder.SameMomentMs;
+
+        long? SpawnOf(string actor) => events[actor].FirstOrDefault(e => e.Type == SniffEventType.Spawn)?.TimeMs;
     }
 
     private static HashSet<uint> CastsOf(IEnumerable<SceneStep> part) => part.Where(s => s.Kind == SceneStepKind.Cast).Select(s => s.Id).ToHashSet();

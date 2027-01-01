@@ -67,6 +67,16 @@ public class KillCreditsTests
         Assert.That(notes[0], isGiver ? Does.Contain("arrives at the end of its way") : Does.Contain("find out what gives it"));
     }
 
+    /// <summary>The script of a creature ends when it despawns.</summary>
+    [TestCase(true, Crusader)]
+    [TestCase(false, Speaker)]
+    public void WhoIsGoneGivesNoCredit(bool despawns, uint giver)
+    {
+        List<SceneStep> steps = [Say(Crusader, 0), new() { Kind = despawns ? SceneStepKind.Despawn : SceneStepKind.Emote, Entry = Speaker, Actor = ActorOf(Speaker), Time = 7000 }];
+        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, [Credit(8450)], 1, 20, spells, shared, notes);
+        Assert.That(steps.Single(s => s.Kind == SceneStepKind.KillCredit).Entry, Is.EqualTo(giver));
+    }
+
     private IReadOnlySet<KillCredits.SharedKill> shared = new HashSet<KillCredits.SharedKill>();
 
     private List<SceneStep> Add(params SniffEvent[] events)

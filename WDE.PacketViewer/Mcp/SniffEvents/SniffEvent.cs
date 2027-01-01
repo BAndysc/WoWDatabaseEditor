@@ -253,6 +253,10 @@ public sealed class SniffObjectInfo
     [System.Text.Json.Serialization.JsonIgnore]
     [Newtonsoft.Json.JsonIgnore]
     public List<SniffBarSpell> BarSpells { get; } = [];
+    /// <summary>When a player steered it or had it under a charm, in the order of time.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public List<ControlledTime> Controlled { get; } = [];
     /// <summary>Of a creature, when it came into sight for the first time.</summary>
     public SniffMoveState? MoveState { get; set; }
     /// <summary>How many times it came in sight without being spawned at that moment.</summary>
@@ -274,6 +278,13 @@ public sealed class SniffObjectInfo
     public ModelSize? ModelSize { get; set; }
     /// <summary>The first look of a creature which was alive, out of combat and already there. Null = never seen so.</summary>
     public SniffCreatureState? State { get; set; }
+}
+
+/// <param name="FromMs">in the time of the sniff</param>
+/// <param name="ToMs">null = until the last packet of the creature</param>
+public readonly record struct ControlledTime(long FromMs, long? ToMs)
+{
+    public bool Contains(long timeMs) => timeMs >= FromMs && !(timeMs >= ToMs);
 }
 
 /// <summary>Where a creature stands when it does not fight.</summary>

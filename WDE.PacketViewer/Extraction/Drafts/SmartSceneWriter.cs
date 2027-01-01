@@ -84,7 +84,10 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             // the actors of one entry have one script, each has its own event
             foreach (var actor in ofEntry.GroupBy(s => s.Number).OrderBy(g => g.Key))
                 await AddActor(events, scene, texts, ofEntry.Key, actor);
-            scripts.Add(Draft(ofEntry.Key, events.Select(WithoutNeedlessList)));
+            var isControlled = ofEntry.Any(s => s.WhileControlled);
+            if (isControlled)
+                notes.Add($"A player steers {ofEntry.Key} in the scene: its events have the flag 'while charmed' ({(int)SmartEventFlags.WhileCharmed}), without it the server stops the script when the player gets on");
+            scripts.Add(Draft(ofEntry.Key, events.Select(WithoutNeedlessList).Select(e => isControlled ? e with { Flags = (e.Flags ?? SmartEventFlags.None) | SmartEventFlags.WhileCharmed } : e)));
             await inUse.AddNotes(ofEntry.Key, SmartScriptType.Creature, notes);
         }
         if (startsMain != null && !isStartedInScene && ScriptOf(trigger!, startsMain) is { } starts)

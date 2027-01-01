@@ -160,7 +160,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             .. SceneFear.RemoveMoves(steps, sniff.Events, start, spells), .. SceneFollowers.RemoveMoves(steps, sniff.Events, objects, fromPacket, toPacket, sniff.PlayerTrack), .. SceneTurns.RemoveOnTheWay(steps), .. SceneTurns.RemoveBeforeDespawn(steps),
             .. SceneDeaths.RemoveCorpses(steps, sniff.Events, start), .. SceneTeleports.RemoveOfSpells(steps, sniff.Events, start, spells)])
             notes.Add($"Left out: {left.Count} {left.What} of {left.Entry} (from packet {left.FirstPacket}), {left.Why}");
-        notes.AddRange(SummonedTwins.Remove(steps, actors, objects, spells));
+        notes.AddRange(SummonedTwins.Remove(steps, actors, objects, sniff.EventsByGuid, spells));
         SceneFights.MarkCasts(steps, sniff.Events, start, spells);
         foreach (var jump in SceneJumps.RemoveOfSpells(steps, sniff.Events, start, spells))
             notes.Add($"Left out: the jump of {jump.Entry} (packet {jump.Packet}), {spells.Named(jump.Spell)} makes it");
@@ -193,6 +193,8 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         LastWays.Mark(drafted, objects);
         SceneRespawns.Mark(drafted, sniff.Events, objects);
         SceneArrivals.Mark(drafted, sniff.Events, actors, objects);
+        foreach (var step in drafted)
+            step.WhileControlled = step.Actor is { } actor && objects.GetValueOrDefault(actor)?.Controlled.Exists(c => c.Contains(start + step.Time)) == true;
         return new SniffScene(actors, objects, drafted,
             [.. steps.Where(s => s.IsSummonerUnknown && !s.NeedsSummon), .. FindSpawns(sniff, actors, objects, steps, start, toPacket)], places, sniff.Events,
             start);

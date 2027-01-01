@@ -253,14 +253,18 @@ public sealed partial class SceneVerifier
     /// <summary>Every script turns and despawns somebody.</summary>
     private static bool IsOfEveryScript(SceneStepKind kind) => kind is SceneStepKind.Turn or SceneStepKind.Despawn;
 
-    /// <returns>where a script does it which does also something else of what the creature did, null = none</returns>
+    /// <returns>where a script does it which does also something else of what the creature did (of the scene, when it did nothing else), null = none</returns>
     private ScriptRow? DoneWithMore(SceneStep step, IReadOnlyList<ScriptedScene> scenes)
     {
+        var proofs = seen.Where(s => !IsOfEveryScript(s.Kind)).ToList();
+        if (proofs.Exists(IsOfSameActor))
+            proofs.RemoveAll(s => !IsOfSameActor(s));
         foreach (var scene in scenes)
-            if (scene.Steps.FirstOrDefault(s => IsSame(s, step)) is { } same && scene.Steps.Any(s => !IsOfEveryScript(s.Kind) &&
-                    seen.Any(other => other.Actor == step.Actor && !IsOfEveryScript(other.Kind) && other.Entry == step.Entry && (IsSame(s, other) || EndsOnWay(s, other)))))
+            if (scene.Steps.FirstOrDefault(s => IsSame(s, step)) is { } same && scene.Steps.Any(s => proofs.Exists(p => IsSame(s, p) || EndsOnWay(s, p))))
                 return same.Place;
         return null;
+
+        bool IsOfSameActor(SceneStep other) => other.Actor == step.Actor && other.Entry == step.Entry;
     }
 
     /// <summary>The script goes a way with the place where the move ends.</summary>

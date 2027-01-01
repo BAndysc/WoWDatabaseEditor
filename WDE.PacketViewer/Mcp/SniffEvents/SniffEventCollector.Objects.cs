@@ -185,6 +185,8 @@ public unsafe partial class SniffEventCollector
         }
         info.Map ??= currentMap >= 0 ? currentMap : null;
         TakeLook(in created, info);
+        if (IsCreature(created.Guid))
+            TakeController(info, created.Values.TryGetGuid(UpdateFields.UnitCharmedBy, out var controller) && controller.Type == UniversalHighGuid.Player, TimeOf(basePacket.Time.ToDateTime()));
     }
 
     private readonly List<UniversalGuid> channelTargets = [];
@@ -251,6 +253,15 @@ public unsafe partial class SniffEventCollector
     private SniffMoveState MoveStateOf(MovementUpdate* movement) =>
         new(movement->GravityDisabled, movement->Rooted && (movement->GravityDisabled || ClientMajorVersion < FirstVersionWithRootingAuras));
 
+    private static void TakeController(SniffObjectInfo info, bool byPlayer, long timeMs)
+    {
+        var isControlled = info.Controlled is [.., { ToMs: null }];
+        if (byPlayer && !isControlled)
+            info.Controlled.Add(new ControlledTime(timeMs, null));
+        else if (!byPlayer && isControlled)
+            info.Controlled[^1] = info.Controlled[^1] with { ToMs = timeMs };
+    }
+
     private void TakeLook(ref readonly CreateObject created, SniffObjectInfo info)
     {
         if (created.Values.TryGetInt(UpdateFields.UnitFaction, out var faction))
@@ -312,6 +323,8 @@ public unsafe partial class SniffEventCollector
             AddChange(basePacket, SniffEventType.FactionChanged, guid, faction, updateObjectFollower.GetInt(guid, UpdateFields.UnitFaction));
         if (IsCreature(guid))
         {
+            if (updated.Values.TryGetGuid(UpdateFields.UnitCharmedBy, out var controller))
+                TakeController(GetObject(guid, basePacket), controller.Type == UniversalHighGuid.Player, TimeOf(basePacket.Time.ToDateTime()));
             ChannelUpdated(basePacket, in updated);
             PostureUpdated(basePacket, in updated);
             EquipmentUpdated(basePacket, in updated);

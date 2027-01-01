@@ -80,6 +80,17 @@ public class SceneVerifierTests
         Assert.That(result.SaysLine, Is.False);
     }
 
+    [TestCase(true, 0, VerificationResult.Differs)]
+    [TestCase(false, 0, VerificationResult.Confirmed, Description = "it has the flag")]
+    [TestCase(true, 6000, VerificationResult.Confirmed, Description = "the player gets on later")]
+    public void AScriptStopsWhileAPlayerSteers(bool stops, int controlledFrom, VerificationResult expected)
+    {
+        Emotes(4000, Bow);
+        script.Steps.Add(Step(script, 4000, SceneStepKind.Emote) with { Ids = [Bow], Runner = Actor, StopsUnderControl = stops });
+        var places = new ActorPlaces([], ["horse"], new Dictionary<string, SniffObjectInfo> { ["horse"] = new() { Guid = "horse", Entry = Actor, Controlled = { new ControlledTime(controlledFrom, null) } } }, 0);
+        Assert.That(SceneVerifier.Verify(script, [], seen, [Actor], spells, places).Steps.Single().Result, Is.EqualTo(expected));
+    }
+
     [TestCase(new uint[0], 1)]
     [TestCase(new[] { 5u }, 0, Description = "another one is a difference of the text, not of the script")]
     [TestCase(null, 0)]

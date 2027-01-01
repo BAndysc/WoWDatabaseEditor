@@ -196,7 +196,9 @@ public enum SmartEventFlags
     /// <summary>In dungeons, one flag for each difficulty. Some cores do not use them any more.</summary>
     Difficulties = 0x1E,
     /// <summary>Only in debug builds of the server.</summary>
-    DebugOnly = 0x80
+    DebugOnly = 0x80,
+    /// <summary>Without it the server skips the event while somebody controls the creature, e.g. steers it as a vehicle.</summary>
+    WhileCharmed = 0x200
 }
 
 [Flags]

@@ -52,6 +52,35 @@ public class SmartScriptSceneReaderTests
         }));
     }
 
+    [TestCase(0, 1500, LostReason.SourceIsGone)]
+    [TestCase(0, 0, LostReason.None, Description = "the server takes it away a moment later")]
+    [TestCase(5000, 1500, LostReason.None, Description = "it despawns after a delay")]
+    public async Task NothingRunsAfterItsOwnDespawn(int delay, int wait, LostReason expected)
+    {
+        var script = new SmartScript([On(SmartEventType.AcceptedQuest, [1], Do(SmartActionType.BeginInlineActionList, 2, 0), Do(SmartActionType.Despawn, delay),
+            Do(SmartActionType.After, wait, wait), Do(SmartActionType.Emote, 5))]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Emote).Lost, Is.EqualTo(expected));
+    }
+
+    [TestCase(null, true)]
+    [TestCase(SmartEventFlags.NotRepeatable, true)]
+    [TestCase(SmartEventFlags.NotRepeatable | SmartEventFlags.WhileCharmed, false)]
+    public async Task OnlyAFlagLetsTheScriptGoOnUnderControl(SmartEventFlags? flags, bool stops)
+    {
+        var script = new SmartScript([On(SmartEventType.JustSummoned, [], Do(SmartActionType.Emote, 5)) with { Flags = flags }]);
+        var drafts = ScriptDrafts.Of([new SniffScriptDraft { Tool = ScriptTools.SmartScriptUpdate, Arguments = new SmartScriptDraft(Entry, SmartScriptType.Creature, script) }]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []));
+
+        Assert.That(scenes.Single().Steps.Single().StopsUnderControl, Is.EqualTo(stops));
+    }
+
     [TestCase(0, true)]
     [TestCase(1, false)]
     public async Task TheSecondListOfOneMomentIsRefused(int canReplace, bool isRefused)

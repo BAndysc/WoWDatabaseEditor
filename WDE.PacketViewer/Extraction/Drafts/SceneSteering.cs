@@ -50,7 +50,9 @@ public static class SceneSteering
         var rides = new List<Ride>();
         for (int i = 0; i < events.Count; ++i)
             if (events[i] is { Type: SniffEventType.VehicleEnter, ObjectType: UniversalHighGuid.Player, Target: { } vehicle } gotOn && objects.TryGetValue(vehicle, out var info) && info.Entry == entry
-                && FindRide(vehicle, gotOn.TimeMs, ScenePosition.Of(info.FirstPosition), i, events) is { } ride)
+                && FindRide(vehicle, gotOn.TimeMs, ScenePosition.Of(info.FirstPosition), i, events) is { } ride
+                // (in a seat without control the server moves it, also when the sniff lacks a part of the way)
+                && info.Controlled.Exists(c => c.FromMs <= ride.Leaves.TimeMs && !(c.ToMs <= gotOn.TimeMs)))
                 rides.Add(ride);
         return rides;
     }

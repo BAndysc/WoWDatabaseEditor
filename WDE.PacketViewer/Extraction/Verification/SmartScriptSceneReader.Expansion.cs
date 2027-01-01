@@ -50,6 +50,10 @@ public partial class SmartScriptSceneReader
         /// <summary>When the last timed list of each creature ends.</summary>
         private readonly Dictionary<SmartActor, TimeRange> busyUntil = new();
         private LostReason lost;
+        /// <summary>When the script of a creature lets it despawn itself: the rest of its lists never runs.</summary>
+        private readonly Dictionary<SmartActor, int> goneAt = new();
+        /// <summary>The event of the current step lacks the flag for it.</summary>
+        private bool stopsUnderControl;
         /// <summary>The movement type of a creature which goes to a point.</summary>
         private const int PointMotionType = 8;
 
@@ -146,9 +150,10 @@ public partial class SmartScriptSceneReader
 
         public async Task<TimeRange> Add(SmartEvent e, string script, int row, SmartActor self, TimeRange time, bool isOptional, int depth)
         {
-            var before = lost;
+            var (before, controlBefore) = (lost, stopsUnderControl);
+            stopsUnderControl = e.Flags?.HasFlag(SmartEventFlags.WhileCharmed) != true;
             time = await AddFrom(0, e.Actions ?? [], new ScriptRow(script, row), self, time, isOptional || e.Chance is < Always, depth);
-            lost = before;
+            (lost, stopsUnderControl) = (before, controlBefore);
             return time;
         }
 
@@ -405,8 +410,11 @@ public partial class SmartScriptSceneReader
             step = step with
             {
                 Place = place, Time = time, IsOptional = isOptional || step.IsOptional, IsOfAll = action.Source.IsAllCreatures(), Runner = self.Entry,
-                Lost = lost != LostReason.None ? lost : isForFighter ? LostReason.NoFighter : LostReason.None
+                StopsUnderControl = stopsUnderControl,
+                Lost = lost != LostReason.None ? lost : goneAt.TryGetValue(self, out var gone) && time.Min > gone ? LostReason.SourceIsGone : isForFighter ? LostReason.NoFighter : LostReason.None
             };
+            if (step is { Kind: SceneStepKind.Despawn, IsOptional: false } && actor == self)
+                goneAt.TryAdd(self, time.Max);
             scene.Steps.Add(step);
             if (action.Id == SmartActionType.SetNpcFlags)
                 scene.Steps.Add(step with { Kind = SceneStepKind.RemoveNpcFlags, Ids = [~(uint)action.Params[0]], IsOptional = true });
@@ -536,7 +544,13 @@ public partial class SmartScriptSceneReader
                     if (SmartScriptReader.LimitsOf(events[i]) is { } limits)
                         scene.Notes.Add($"Event {i} of {entryOrGuid} {limits}");
                     started.Add(i);
+                    // (it can be another creature of the entry than the one which is gone)
+                    var wasGone = goneAt.Remove(actor, out var gone);
                     await Add(events[i], ScriptedScene.NameOfCreature(entryOrGuid), i, actor, time, isOptional, depth + 1);
+                    if (wasGone)
+                        goneAt[actor] = gone;
+                    else
+                        goneAt.Remove(actor);
                 }
             return started;
         }
