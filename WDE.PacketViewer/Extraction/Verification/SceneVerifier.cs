@@ -18,6 +18,8 @@ public sealed partial class SceneVerifier
     internal const int TimeTolerance = 1000;
     /// <summary>Two scripts say the same line once each.</summary>
     private const int SameLineMs = 5000;
+    /// <summary>Who gets on a vehicle so much earlier or later does the same.</summary>
+    private const int SameRideMs = 15_000;
     /// <summary>A move to somewhere else is another move.</summary>
     private const float SameMoveYards = 10;
     private const float PositionTolerance = 2;

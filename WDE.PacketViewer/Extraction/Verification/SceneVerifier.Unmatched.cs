@@ -47,6 +47,10 @@ public sealed partial class SceneVerifier
             return moment.Kind != ActorMomentKind.UnclearLine ? check with { SeenAt = moment.TimeMs, Packet = moment.Packet }
                 : check with { Result = VerificationResult.CantTell, SeenAt = moment.TimeMs, Packet = moment.Packet,
                     Why = "It says something then, but in a language which the player does not understand" };
+        if (step.Kind == SceneStepKind.Cast && step.Ids.Any(spells.IsBoarding) && places?.ClosestMomentOf(step.Entry, ActorMomentKind.Ride, MiddleOf(step.Time) + offset) is { } ride &&
+            ride.TimeMs - MiddleOf(step.Time) - offset is var late && Math.Abs(late) <= SameRideMs)
+            return check with { Result = VerificationResult.Differs, SeenAt = ride.TimeMs, Packet = ride.Packet,
+                Why = $"It gets on a vehicle {Math.Abs(late).Seconds()} {(late > 0 ? "later" : "earlier")} in the sniff: its seat tells that, the cast is not in the sniff" };
         // another step took the change, which has the flag of this one, too
         if (IsOfFlags(step.Kind) && seen.FirstOrDefault(s => IsSame(step, s) && IsInTime(step, s, offset)) is { } change)
             return check with { SeenAt = change.Time, Packet = change.Packet != 0 ? change.Packet : null };

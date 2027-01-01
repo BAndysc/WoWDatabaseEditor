@@ -80,6 +80,27 @@ public class SceneVerifierTests
         Assert.That(result.SaysLine, Is.False);
     }
 
+    [TestCase(4200, VerificationResult.Confirmed)]
+    [TestCase(7300, VerificationResult.Differs, Description = "it gets on later")]
+    [TestCase(40000, VerificationResult.NotSeen, Description = "that is another ride")]
+    public void TheSeatTellsARideWhoseCastIsNotThere(int ridesAt, VerificationResult expected)
+    {
+        const uint ride = 46598;
+        spells.Exists(ride).Returns(true);
+        spells.GetSpellEffectsCount(ride).Returns(1);
+        spells.GetSpellAuraType(ride, 0).Returns(SpellAuraType.ControlVehicle);
+        Emotes(0, 1);
+        Emotes(60000, Bow);
+        ScriptEmotes(0, 1);
+        script.Steps.Add(Step(script, 4000, SceneStepKind.Cast) with { Ids = [ride] });
+        ScriptEmotes(60000, Bow);
+        var places = new ActorPlaces([new SniffEvent { Guid = "rider", TimeMs = 0, Type = SniffEventType.InRange, Position = [0, 0, 0] },
+            new SniffEvent { Guid = "rider", Target = "horse", TimeMs = ridesAt, Packet = 9, Type = SniffEventType.VehicleEnter }], ["rider"],
+            new Dictionary<string, SniffObjectInfo> { ["rider"] = new() { Guid = "rider", Entry = Actor } }, 0);
+
+        Assert.That(SceneVerifier.Verify(script, [], seen, [Actor], spells, places).Steps[1].Result, Is.EqualTo(expected));
+    }
+
     [TestCase(7000, VerificationResult.Differs, 0, Description = "3 s earlier than in the script")]
     [TestCase(4000, VerificationResult.CantTell, 1, Description = "too early to be the one of the line")]
     [TestCase(13000, VerificationResult.CantTell, 1, Description = "after the next step")]

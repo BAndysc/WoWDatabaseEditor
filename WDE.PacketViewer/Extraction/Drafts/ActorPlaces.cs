@@ -205,6 +205,16 @@ public sealed class ActorPlaces
         return null;
     }
 
+    /// <returns>the one closest to this time, null = there is none</returns>
+    public ActorMoment? ClosestMomentOf(uint entry, ActorMomentKind kind, long time)
+    {
+        ActorMoment? closest = null;
+        foreach (var moment in moments)
+            if (moment.Kind == kind && moment.Entry == entry && (closest is not { } other || Math.Abs(moment.TimeMs - time) < Math.Abs(other.TimeMs - time)))
+                closest = moment;
+        return closest;
+    }
+
     /// <returns>when it got one of the auras with its spawn, null = it did not</returns>
     public ActorMoment? SpawnAuraOf(uint entry, IReadOnlyList<uint> spells, long from, long until)
     {
