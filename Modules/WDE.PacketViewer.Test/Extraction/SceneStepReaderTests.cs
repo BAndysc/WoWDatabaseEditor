@@ -63,6 +63,57 @@ public class SceneStepReaderTests
         Assert.That(SceneStepReader.Read([applied, tick], new HashSet<string> { "a" }, objects, 100, 10000, spells, null), Has.Count.EqualTo(steps));
     }
 
+    [TestCase(SpellAuraType.ControlVehicle, new[] { SceneStepKind.RemoveNpcFlags }, 2u)]
+    [TestCase(SpellAuraType.ModCharm, new[] { SceneStepKind.RemoveNpcFlags }, 2u)]
+    [TestCase(SpellAuraType.Dummy, new[] { SceneStepKind.RemoveNpcFlags, SceneStepKind.Faction }, 0x01000002u)]
+    public void WhatTheCoreChangesWithTheMasterIsNoStep(SpellAuraType type, SceneStepKind[] kinds, uint removedFlags)
+    {
+        const uint Aura = 6;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Aura).Returns(true);
+        spells.GetSpellEffectsCount(Aura).Returns(1);
+        spells.GetSpellAuraType(Aura, 0).Returns(type);
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Entry = 7, ObjectType = UniversalHighGuid.Creature } };
+        var applied = Cast(SniffEventType.AuraApplied, 1000);
+        applied.Spell = Aura;
+        var read = SceneStepReader.Read([applied, Change(SniffEventType.NpcFlagsChanged, 1001, 0x01000002, 0), Change(SniffEventType.FactionChanged, 1002, 80, 2203)],
+            new HashSet<string> { "a" }, objects, 0, 10000, spells, null);
+        Assert.That(read.Select(s => s.Kind), Is.EqualTo(kinds));
+        Assert.That(read[0].Id, Is.EqualTo(removedFlags));
+    }
+
+    [TestCase(35u, 1, Description = "it gives up when the player gets off")]
+    [TestCase(74u, 0, Description = "its own one")]
+    public void WhoIsLeftByItsMasterGetsOnlyItsOwnFactionBack(uint becomes, int steps)
+    {
+        const uint Aura = 6;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(Aura).Returns(true);
+        spells.GetSpellEffectsCount(Aura).Returns(1);
+        spells.GetSpellAuraType(Aura, 0).Returns(SpellAuraType.ControlVehicle);
+        var info = new SniffObjectInfo { Entry = 7, ObjectType = UniversalHighGuid.Creature, Look = new SniffCreatureLook(74, 0, default, 1, 1) };
+        var removed = Cast(SniffEventType.AuraRemoved, 1000);
+        removed.Spell = Aura;
+        Assert.That(SceneStepReader.Read([removed, Change(SniffEventType.FactionChanged, 1001, 5, becomes)], new HashSet<string> { "a" },
+            new Dictionary<string, SniffObjectInfo> { ["a"] = info }, 0, 10000, spells, null), Has.Count.EqualTo(steps));
+    }
+
+    private static SniffEvent Change(SniffEventType type, int timeMs, uint before, uint after) => new()
+    {
+        Packet = timeMs, TimeMs = timeMs, Type = type, Guid = "a", Entry = 7, Id = after, OldValue = before, ObjectType = UniversalHighGuid.Creature
+    };
+
+    /// <summary>It was seen again as a friend, but that is of the scene, too.</summary>
+    [TestCase(35u, 74u, 35u)]
+    [TestCase(74u, 35u, 0u, Description = "0 = back to its own")]
+    public void AFactionIsItsOwnWhenItHadItAtFirstSight(uint becomes, uint before, uint expected)
+    {
+        var info = new SniffObjectInfo { Entry = 7, ObjectType = UniversalHighGuid.Creature, Faction = 35, Look = new SniffCreatureLook(74, 0, default, 1, 1) };
+        var step = SceneStepReader.Read([Change(SniffEventType.FactionChanged, 1000, before, becomes)], new HashSet<string> { "a" }, new Dictionary<string, SniffObjectInfo> { ["a"] = info },
+            0, 10000, Substitute.For<IDbcSpellService>(), null).Single();
+        Assert.That(step.Id, Is.EqualTo(expected));
+    }
+
     [TestCase(SpellTarget.UnitDestAreaEntry, true)]
     [TestCase(SpellTarget.UnitSrcAreaEntry, false, Description = "around the caster: it needs no target")]
     public void ASpellAtAPlaceIsForWhoIsThere(SpellTarget where, bool isOnHit)

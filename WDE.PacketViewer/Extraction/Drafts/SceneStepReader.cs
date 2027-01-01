@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Extractors;
@@ -147,6 +148,7 @@ internal sealed class SceneStepReader
         {
             case null:
             case SceneStepKind.Despawn when LeavesWithVehicle(e):
+            case SceneStepKind.Faction when ChangesHands(e):
             case SceneStepKind.Turn when !Turns(e, actor):
             case SceneStepKind.Cast when !IsOwnCast(e, actor):
                 break;
@@ -162,6 +164,19 @@ internal sealed class SceneStepReader
                 steps.Add(StepOf(e, kind, actor));
                 break;
         }
+    }
+
+    /// <summary>The core changes them when the last seat is taken, and when it is free again.</summary>
+    private const uint SeatFlags = (uint)(GameDefines.NpcFlags.SpellClick | GameDefines.NpcFlags.PlayerVehicle);
+
+    /// <summary>Somebody takes control of the creature or lets it go: it gets the faction of the master, or its own one again, and no script does that.</summary>
+    private bool ChangesHands(SniffEvent e)
+    {
+        var isOwnFaction = e.Type != SniffEventType.FactionChanged || objects.GetValueOrDefault(e.Guid!)?.Look?.Faction == e.Id;
+        for (int i = events.FirstAt(e.TimeMs - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= e.TimeMs + SceneBuilder.SameMomentMs; ++i)
+            if (events[i] is { Type: SniffEventType.AuraApplied or SniffEventType.AuraRemoved, Spell: { } aura } change && (change.Type == SniffEventType.AuraApplied || isOwnFaction) && change.Guid == e.Guid && (spells.IsBoarding(aura) || spells.IsCharm(aura)))
+                return true;
+        return false;
     }
 
     /// <summary>From the despawn of the riders to the one of the vehicle: the core removes one after the other.</summary>
@@ -249,8 +264,9 @@ internal sealed class SceneStepReader
         if (e.OldValue is not { } old)
             return;
         var (before, after) = ((uint)old, e.Id ?? 0);
-        Add(removes, before & ~after);
-        Add(adds, after & ~before);
+        var ofCore = adds == SceneStepKind.AddNpcFlags && ((before ^ after) & SeatFlags) != 0 && ChangesHands(e) ? SeatFlags : 0;
+        Add(removes, before & ~after & ~ofCore);
+        Add(adds, after & ~before & ~ofCore);
 
         void Add(SceneStepKind change, uint flags)
         {
@@ -349,8 +365,8 @@ internal sealed class SceneStepReader
         SceneStepKind.Sound => e.Sound ?? 0,
         SceneStepKind.Teleport => (uint)Math.Max(actor?.Map ?? 0, 0),
         SceneStepKind.StandState or SceneStepKind.EmoteState or SceneStepKind.AnimKit or SceneStepKind.AnimKitState => e.Id ?? 0,
-        // (0 = back to its own)
-        SceneStepKind.Faction => actor?.Faction == e.Id ? 0 : e.Id ?? 0,
+        // (0 = back to its own: the one at first sight, a later one can be of the scene)
+        SceneStepKind.Faction => actor?.Look?.Faction == e.Id ? 0 : e.Id ?? 0,
         _ => 0
     };
 
