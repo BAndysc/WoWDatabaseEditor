@@ -190,6 +190,12 @@ public static class KillCredits
 
     private static bool IsCause(SniffEvent cause, SniffEvent credit) => cause.TimeMs - credit.TimeMs is >= -CauseBeforeMs and <= CauseAfterMs;
 
+    /// <summary>A spell gives it.</summary>
+    /// <param name="credit">the event</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="spells">of the client</param>
+    public static bool IsOfSpell(SniffEvent credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells) => credit.Id is { } id && SpellOf(credit, id, events, spells) != null;
+
     /// <returns>the spell which gives the credit, null = none</returns>
     private static uint? SpellOf(SniffEvent e, uint credit, IReadOnlyList<SniffEvent> events, IDbcSpellService spells) =>
         events.FirstOrDefault(cause => cause.Type is SniffEventType.SpellCast or SniffEventType.SpellCastStart && IsCause(cause, e) && cause.Spell is { } spell && spells.GivesCredit(spell, credit))?.Spell;

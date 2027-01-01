@@ -33,6 +33,11 @@ internal abstract class BaseCreatureTemplateUpdateProvider : IUpdateQueryProvide
             update = update.Set(columns.SpeedRun, diff.SpeedRun.Value);
         if (diff.VehicleId.HasValue)
             update = update.Set(columns.Vehicle, diff.VehicleId.Value);
+        // (the same names on all cores)
+        if (diff.KillCredit1.HasValue)
+            update = update.Set("KillCredit1", diff.KillCredit1.Value);
+        if (diff.KillCredit2.HasValue)
+            update = update.Set("KillCredit2", diff.KillCredit2.Value);
         return update.Empty ? Queries.Empty(DataDatabaseType.World) : update.Update(diff.Comment);
     }
 

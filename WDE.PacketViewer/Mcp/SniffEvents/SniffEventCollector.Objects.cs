@@ -315,6 +315,8 @@ public unsafe partial class SniffEventCollector
             ChannelUpdated(basePacket, in updated);
             PostureUpdated(basePacket, in updated);
             EquipmentUpdated(basePacket, in updated);
+            if (updated.Values.TryGetInt(UpdateFields.ObjectEntry, out var entry) && entry > 0 && (updateObjectFollower.GetInt(guid, UpdateFields.ObjectEntry) ?? guid.Entry) is var oldEntry && oldEntry != entry)
+                AddChange(basePacket, SniffEventType.EntryChanged, guid, entry, oldEntry);
         }
         if (IsChanged(in updated, UpdateFields.UnitDisplayId, out var display))
             Add(basePacket, SniffEventType.DisplayChanged, guid).Id = (uint)display;

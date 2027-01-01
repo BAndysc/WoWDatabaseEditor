@@ -17,8 +17,12 @@ public struct CreatureTemplateUpdate
     public float? SpeedRun { get; init; }
     /// <summary>The seats which it has as a vehicle.</summary>
     public uint? VehicleId { get; init; }
+    /// <summary>Its death counts for quests as one of this creature, too.</summary>
+    public uint? KillCredit1 { get; init; }
+    /// <summary>As the first one</summary>
+    public uint? KillCredit2 { get; init; }
     public string? Comment { get; init; }
 
     /// <summary>It changes nothing.</summary>
-    public bool IsEmpty => this is { Faction: null, AddNpcFlags: null, AddUnitFlags: null, RemoveUnitFlags: null, SpeedWalk: null, SpeedRun: null, VehicleId: null };
+    public bool IsEmpty => this is { Faction: null, AddNpcFlags: null, AddUnitFlags: null, RemoveUnitFlags: null, SpeedWalk: null, SpeedRun: null, VehicleId: null, KillCredit1: null, KillCredit2: null };
 }

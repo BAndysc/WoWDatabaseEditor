@@ -37,6 +37,7 @@ public partial class SniffSuggestionCategory : ObservableBase
         (MissingLineExtractor.CandidateKind, "Missing lines", "document_npc_text"),
         ("questspell", "Quest spells", "document_spell_special"),
         (ItemSpellExtractor.CandidateKind, "Quest items", "document_spell_special"),
+        (KillCreditExtractor.CandidateKind, "Kills for quests", "document_quest"),
         ("gossip", "Gossip", "document_gossip"),
         ("vendor", "Vendors", "document_dollar"),
         ("loot", "Loot", "document_loot"),

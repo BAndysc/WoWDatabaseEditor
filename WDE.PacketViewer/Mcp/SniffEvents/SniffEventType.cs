@@ -94,6 +94,8 @@ public enum SniffEventType
     /// <summary>It holds something else in its hands.</summary>
     EquipmentChanged,
     DisplayChanged,
+    /// <summary>It is another creature from now on, with the name, the loot and the credits of that one. Its guid keeps the old entry.</summary>
+    EntryChanged,
     StandState,
     EmoteState
 }

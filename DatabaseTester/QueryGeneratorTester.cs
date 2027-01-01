@@ -549,6 +549,7 @@ public class QueryGeneratorTester
                 return bars.Add([new CreatureBarSpell(0xFFFFFF - 1, 0, 1), new CreatureBarSpell(0xFFFFFF - 1, bars.Slots - 1, 2)], "it's");
             };
         yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, Faction = 35, AddNpcFlags = 3, AddUnitFlags = GameDefines.UnitFlags.ImmuneToPc, RemoveUnitFlags = GameDefines.UnitFlags.ImmuneToNpc, SpeedWalk = 1.2f, SpeedRun = 1.14286f, Comment = "it's" });
+        yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, KillCredit1 = 1, KillCredit2 = 2 });
         if (vehicleRiders.Any())
             yield return () => creatureTemplates.Update(new CreatureTemplateUpdate { Entry = 0xFFFFFF - 1, VehicleId = 221 });
         foreach (var attachment in pathAttachments)
