@@ -60,4 +60,24 @@ public class TestVariablesSet
         Assert.AreEqual("entryorguid", result[0].Updates[0].ColumnName);
         Assert.AreEqual("(SELECT MAX(id) FROM creature)", ((UnknownSqlThing)result[0].Updates[0].Value!).Raw);
     }
-}
+
+        [TestCase("@GUID+3", 1003)]
+        [TestCase("@GUID - 3 + 1", 998)]
+        [TestCase("-@GUID", -1000)]
+        [TestCase("-(@GUID+3)", -1003)]
+        [TestCase("@ENTRY*100+1", 501)]
+        [TestCase("(61788*100)+1", 6178801)]
+        [TestCase("(0x20|0x40000)", 0x40020)]
+        public void Arithmetic(string expression, long value)
+        {
+            var result = evaluator.ExtractInserts($"SET @GUID = 1000, @ENTRY = 5;\nINSERT INTO `a` (`b`) VALUES ({expression});").ToList();
+            Assert.AreEqual(value, result[0].Inserts[0][0]);
+        }
+
+        [Test]
+        public void ArithmeticOfUnknown()
+        {
+            var result = evaluator.ExtractInserts("INSERT INTO `a` (`b`) VALUES (@GUID+3);").ToList();
+            Assert.IsNotInstanceOf<long>(result[0].Inserts[0][0]);
+        }
+    }
