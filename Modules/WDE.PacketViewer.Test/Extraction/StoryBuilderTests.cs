@@ -480,6 +480,23 @@ public class StoryBuilderTests
         Assert.That(chapter.Facts, Has.Some.Contains("Howl").And.None.Contains("Hold on"));
     }
 
+    /// <summary>The credit comes later, but the scene begins with the first click.</summary>
+    [Test]
+    public void AClickInTheMiddleOfTheSceneChangesNothing()
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        var first = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
+        var greeting = Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
+        var second = Add(8000, SniffEventType.PlayerSpellClick, Wagon);
+        var line = Add(9000, SniffEventType.Chat, Driver, text: "Go");
+        foreach (var click in new[] { first, second })
+            scenes[click] = new RelatedScene { FromPacket = first, ToPacket = line, Actors = [Guid(Wagon), Guid(Driver)], Packets = [first, greeting, second, line] };
+        Add(9500, SniffEventType.QuestKillCredit, quest: Quest);
+
+        var chapter = Build(Suggest("vehicle", Wagon)).Single(s => s.Kind == StoryKind.Quest).Chapters.Last();
+        Assert.That(chapter.Facts, Has.Some.Contains("Hold on"));
+    }
+
     [Test]
     public void ASceneIsOfTheLastThingBeforeItBegins()
     {

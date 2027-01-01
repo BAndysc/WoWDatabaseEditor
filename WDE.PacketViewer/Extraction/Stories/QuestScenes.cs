@@ -328,8 +328,8 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             var (from, to) = scene == null ? (trigger.TimeMs, trigger.TimeMs) : TimeOf(scene, trigger);
             result.Add(same = new QuestScene(quest, step, trigger, from, to, why) { FirstActors = [.. scene?.Actors ?? []], Ride = ride });
         }
-        // the player gave up before: that one has not all of the scene
-        else if (scene != null && !HasCredit(same.Trigger, quest) && HasCredit(trigger, quest))
+        // the player gave up before: that one has not all of the scene (a click in the middle of it changes nothing)
+        else if (scene != null && (scene.FromPacket > same.Trigger.Packet || ride != null && ride.OnPacket != same.Ride?.OnPacket) && !HasCredit(same.Trigger, quest) && HasCredit(trigger, quest))
         {
             var (from, to) = TimeOf(scene, trigger);
             result[known] = same = same with { Trigger = trigger, FromMs = from, ToMs = to, FirstActors = [.. scene.Actors], Ride = ride };
