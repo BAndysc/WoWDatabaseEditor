@@ -2,6 +2,7 @@
     {
         "id": 0,
         "name": "EVENT_T_TIMER_IN_COMBAT",
+        "help": "Starts again with each fight. Timers are only looked at every 500 ms",
         "search_tags": "timer ic",
         "parameters": [
             {
@@ -61,6 +62,7 @@
     {
         "id": 1,
         "name": "EVENT_T_TIMER_OOC",
+        "help": "Starts again with each spawn and after an evade. Timers are only looked at every 500 ms",
         "search_tags": "timer ooc",
         "parameters": [
             {
@@ -249,6 +251,7 @@
     {
         "id": 7,
         "name": "EVENT_T_EVADE",
+        "help": "It leaves the fight, before it walks home",
         "description": "On evade",
         "name_readable": "On evade"
     },
@@ -350,6 +353,7 @@
     {
         "id": 11,
         "name": "EVENT_T_SPAWNED",
+        "help": "With each spawn, also the one of a summon. Not after an evade, that is Reached home",
         "parameters": [
             {
                 "type": "SwitchParameter",
@@ -576,6 +580,7 @@
     {
         "id": 21,
         "name": "EVENT_T_REACHED_HOME",
+        "help": "It is back home after an evade. Not with a spawn",
         "description": "On home reached",
         "name_readable": "On home reach"
     },
@@ -756,6 +761,7 @@
     {
         "id": 29,
         "name": "EVENT_T_TIMER_GENERIC",
+        "help": "In and out of combat. Starts again only with a spawn, not after an evade. Timers are only looked at every 500 ms",
         "search_tags": "timer generic",
         "parameters": [
             {
