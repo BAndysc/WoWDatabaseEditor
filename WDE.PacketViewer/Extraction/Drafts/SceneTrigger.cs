@@ -150,7 +150,7 @@ public sealed record SceneTrigger
             return surrender;
         if (FindDeath(events, mainActor, start) is { } death)
             return death;
-        SceneTrigger? spawn = null, otherSpawn = null, action = null, beforeObject = null;
+        SceneTrigger? spawn = null, otherSpawn = null, action = null, beforeObject = null, talk = null;
         SniffEvent? killed = null, hit = null;
         string? usedObject = null;
         var (isOfOtherActor, isAnswered) = (false, false);
@@ -183,6 +183,8 @@ public sealed record SceneTrigger
                     && !(e.Guid != null && actors.Contains(e.Guid)))
                     continue;
                 isAnswered = false;
+                if (found.Kind is SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward or SceneTriggerKind.GossipSelect && e.Guid == mainActor)
+                    talk = found;
                 // both at once: the one which starts the scene does it every time
                 if (!(found.Kind == SceneTriggerKind.UseGameObject && action is { Kind: SceneTriggerKind.AreaTrigger } area && StartsItAgain(events, area, mainActor, start)))
                     (action, isOfOtherActor) = (found, e.Guid != null && e.Guid != mainActor && actors.Contains(e.Guid));
@@ -201,6 +203,9 @@ public sealed record SceneTrigger
         if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } used)
             // (the player used the item on somebody else once more)
             action = FindLateHit(events, used, mainActor, start) ?? (hit?.Spell == used.Id ? used with { HitsMainActor = true, TimeMs = hit.TimeMs } : used);
+        // (the player goes on with the quest while the actor still answers)
+        if (talk != null && action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } next && IsAimedAtOthers(events, next, actors))
+            action = talk;
         // (what the player used before is somewhere else, and this one is hit)
         if (spawn == null && hit != null && start - hit.TimeMs <= MaxAnswerMs && action is { HitsMainActor: false } earlier && earlier.TimeMs <= hit.TimeMs && earlier.Guid != mainActor && !isOfOtherActor
             && earlier.Kind is (SceneTriggerKind.UseItem or SceneTriggerKind.UseGameObject) && FindSpell(events, mainActor, start) is { } spell)
@@ -227,6 +232,15 @@ public sealed record SceneTrigger
             if (Of(events[i]) is { Kind: not SceneTriggerKind.Spawn } action)
                 last = action;
         return last;
+    }
+
+    /// <summary>The player uses the item on a creature which has nothing to do with the scene.</summary>
+    private static bool IsAimedAtOthers(IReadOnlyList<SniffEvent> events, SceneTrigger item, IReadOnlySet<string> actors)
+    {
+        for (int i = events.FirstAt(item.TimeMs); i < events.Count && events[i].TimeMs <= item.TimeMs + MaxAnswerMs; ++i)
+            if (events[i] is { Type: SniffEventType.SpellCast or SniffEventType.SpellCastStart, ObjectType: UniversalHighGuid.Player, Target: { } target } cast && cast.Spell == item.Id)
+                return target != cast.Guid && !actors.Contains(target);
+        return false;
     }
 
     /// <summary>The spell of the item hits the main actor only after the start: what it did before the hit, without a word, does not belong to the scene.</summary>

@@ -413,4 +413,21 @@ public class SceneTriggerTests
         SceneStep cast = new() { Kind = SceneStepKind.Cast, Entry = 47874, Id = 89976, Time = time - sceneStart, TargetsPlayer = onPlayer };
         Assert.That(trigger.IsAnsweredAtOnce([cast], sceneStart), Is.EqualTo(expected));
     }
+
+    /// <summary>The quest giver still answers when the player uses the item of the quest on somebody else.</summary>
+    [TestCase("other", SceneTriggerKind.QuestAccept)]
+    [TestCase("giver", SceneTriggerKind.UseItem)]
+    [TestCase(null, SceneTriggerKind.UseItem)]
+    public void AnItemForSomebodyElseIsNoStart(string? target, SceneTriggerKind expected)
+    {
+        const uint compound = 80413;
+        SniffEvent[] events =
+        [
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.QuestAccept, Guid = "giver", Entry = 42574, Quest = 26411 },
+            new SniffEvent { TimeMs = 2900, Type = SniffEventType.PlayerUseItem, Spell = compound },
+            new SniffEvent { TimeMs = 2900, Type = SniffEventType.SpellCastStart, ObjectType = UniversalHighGuid.Player, Guid = "player", Spell = compound, Target = target },
+            new SniffEvent { TimeMs = 4400, Type = SniffEventType.Chat, Guid = "giver", Text = "Eureka!" }
+        ];
+        Assert.That(SceneTrigger.Find(events, "giver", new HashSet<string> { "giver" }, 4400)?.Kind, Is.EqualTo(expected));
+    }
 }
