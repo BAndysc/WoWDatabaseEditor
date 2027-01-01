@@ -159,6 +159,18 @@ public class SceneFinderTests
         Assert.That(SceneFinder.Find(events, objects, 0).Single().Actors, Is.EqualTo(isActor ? ["a", guid] : new[] { "a" }));
     }
 
+    /// <summary>The gryphon says nothing, but it brings the speaker home after the last line.</summary>
+    [Test]
+    public void ItGoesOnUntilTheRideIsOver()
+    {
+        var gryphon = new UniversalGuid { Entry = 42962, Type = UniversalHighGuid.Vehicle };
+        var guid = gryphon.ToHexString();
+        List<SniffEvent> events = [Event(1, 3000, SniffEventType.Chat, "a", "You are worth too much!"), Event(2, 4000, SniffEventType.Move, guid), Event(3, 9000, SniffEventType.Chat, "a", "Interesting."),
+            Event(4, 15000, SniffEventType.MoveRandom, guid), Event(5, 20000, SniffEventType.MoveRandom, guid), Event(6, 27000, SniffEventType.Despawn, guid), Event(7, 45000, SniffEventType.Move, guid)];
+        SniffObjectInfo[] objects = [new() { Guid = "a", FirstPosition = [0, 0, 0], ObjectType = UniversalHighGuid.Creature, RidesOn = gryphon }, new() { Guid = guid, ObjectType = UniversalHighGuid.Vehicle }];
+        Assert.That(SceneFinder.Find(events, objects, 0).Single().ToPacket, Is.EqualTo(6));
+    }
+
     [TestCase(SniffEventType.CombatExit, 1500, new[] { 1, 2, 5 }, Description = "it goes on with what it said before the fight")]
     [TestCase(SniffEventType.CombatExit, 15000, new[] { 1, 2 }, Description = "too long ago")]
     [TestCase(SniffEventType.Death, 1500, new[] { 1, 2 }, Description = "the line of its death")]

@@ -694,4 +694,19 @@ public class StoryBuilderTests
         Scene(click, Add(6000, SniffEventType.Chat, Driver, text: line), Driver);
         Assert.That(Build(), Has.Count.EqualTo(stories));
     }
+
+    /// <summary>Some clients don't tell the end of a ride, but the player is back on the ship.</summary>
+    [TestCase(true, 9000)]
+    [TestCase(false, null, Description = "it can have been left long before")]
+    public void WhoIsBackOnTheShipHasLeftTheVehicle(bool losesSeat, long? end)
+    {
+        const string rider = "player";
+        const uint seat = 84362;
+        SniffEvent click = new() { Packet = 1, TimeMs = 1000, Type = SniffEventType.PlayerSpellClick };
+        SniffEvent[] events = [click, new() { Packet = 2, TimeMs = 1200, Type = SniffEventType.AuraApplied, Guid = rider, Spell = seat },
+            new() { Packet = 3, TimeMs = 1200, Type = SniffEventType.VehicleEnter, Guid = rider, ObjectType = UniversalHighGuid.Player, Target = "gryphon" },
+            new() { Packet = 4, TimeMs = 9000, Type = SniffEventType.VehicleEnter, Guid = rider, ObjectType = UniversalHighGuid.Player, Target = "ship" },
+            new() { Packet = 5, TimeMs = 9000, Type = SniffEventType.AuraRemoved, Guid = rider, Spell = losesSeat ? seat : 1 }];
+        Assert.That(PlayerRide.Of(events, click, rider)!.ToMs, Is.EqualTo(end));
+    }
 }

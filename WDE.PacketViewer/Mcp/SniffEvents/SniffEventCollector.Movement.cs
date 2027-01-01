@@ -120,6 +120,8 @@ public unsafe partial class SniffEventCollector
             var e = Add(basePacket, packet.TransportGuid.IsEmpty() ? SniffEventType.VehicleExit : SniffEventType.VehicleEnter, packet.Mover);
             e.Target = Guid(packet.TransportGuid);
             e.Id = (uint)packet.VehicleSeat;
+            if (packet.Mover.Type == UniversalHighGuid.Player)
+                vehiclesOfPlayers[packet.Mover] = e.Target;
             return base.Process(in basePacket, in packet);
         }
         if (packet.Flags.HasFlagFast(UniversalSplineFlag.Parabolic) && packet.Points.Count == 1 && (packet.PackedPoints.Count == 0 || IsMostlyInTheAir(in packet)))
@@ -155,6 +157,9 @@ public unsafe partial class SniffEventCollector
         return base.Process(in basePacket, in packet);
     }
 
+    /// <summary>Guids of the vehicles by the guid of the player who got on last.</summary>
+    private readonly Dictionary<UniversalGuid, string?> vehiclesOfPlayers = new();
+
     private const float MinRise = 2;
 
     /// <summary>It rises or lands: nobody wanders like that.</summary>
@@ -181,7 +186,7 @@ public unsafe partial class SniffEventCollector
     {
         if (!waypointProcessor.State.TryGetValue(mover, out var state))
             return;
-        bool random = randomMovementDetector.RandomMovementPacketRatio(mover) > MinRandomRatio && CanWander(state.Paths);
+        bool random = randomMovementDetector.RandomMovementPacketRatio(mover) > MinRandomRatio && CanWander(state.Paths) && !vehiclesOfPlayers.ContainsValue(Guid(mover));
         var number = basePacket.Number;
         var path = state.Paths.FirstOrDefault(p => p.FirstPacketNumber == number);
         if (path == null)
@@ -235,12 +240,14 @@ public unsafe partial class SniffEventCollector
 
     private IReadOnlyDictionary<string, SniffObjectInfo> ObjectsOfGuid => field ??= ObjectsByGuid();
 
-    /// <summary>Who goes from thing to thing, or home again without a fight, looks like one who wanders at first, but a script sends it.</summary>
+    /// <summary>Who goes from thing to thing, or home again without a fight, looks like one who wanders at first, but a script sends it. Nobody wanders with a player on its back, too.</summary>
     public void FinishMoves()
     {
         var sent = waypointProcessor.State.Where(s => WanderShape.TurnsAtPlaces(s.Value.Paths)).Select(s => Guid(s.Key)).ToHashSet();
+        // (who gets on tells it after the first way)
+        var boarded = Events.Where(e => e is { Type: SniffEventType.VehicleEnter, ObjectType: UniversalHighGuid.Player, Target: not null }).ToLookup(e => e.Target!, e => e.TimeMs);
         foreach (var move in Events)
-            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry, Guid: { } mover } && (sent.Contains(mover) || Visits.Of(entry) is { AreItsWay: true }))
+            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry, Guid: { } mover } && (boarded[mover].Any(at => Math.Abs(at - move.TimeMs) <= SceneBuilder.SameMomentMs) || sent.Contains(mover) || Visits.Of(entry) is { AreItsWay: true }))
             {
                 move.Type = SniffEventType.Move;
                 Recount(move, SniffEventType.MoveRandom);

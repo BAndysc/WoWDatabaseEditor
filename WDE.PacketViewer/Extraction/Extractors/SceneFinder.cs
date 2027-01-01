@@ -186,10 +186,15 @@ public static class SceneFinder
             for (int i = events.FirstAt(trigger.TimeMs); i < events.Count && events[i].Packet < from; ++i)
                 if (events[i] is { Guid: { } guid } e && actors.Contains(guid) && SceneBuilder.IsStep(e))
                     from = e.Packet;
+        var carriers = SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!).ToList();
+        // (it still brings them somewhere)
+        List<string> carrying = [.. carriers, .. actors.Select(a => creatures.GetValueOrDefault(a)?.RidesOn is { } on ? on.ToHexString() : null).OfType<string>().Where(actors.Contains)];
+        if (carrying.Count > 0)
+            to = Math.Max(to, EndOf(events, actors, start, end, carrying));
         return new SeenScene
         {
             Sniff = sniff, Lines = lines, FromPacket = from, ToPacket = to, StartMs = start, Trigger = trigger, Escort = escort, Listeners = listeners, Summons = [.. summons.Select(s => s.Guid!)],
-            Carriers = [.. SceneCarrier.Find(events, creatures, actors, from, to).Select(c => c.FirstMove.Guid!)]
+            Carriers = carriers
         };
     }
 
@@ -256,8 +261,13 @@ public static class SceneFinder
         return listeners;
     }
 
+    /// <param name="events">of the sniff</param>
+    /// <param name="actors">the guids</param>
+    /// <param name="start">of the scene</param>
+    /// <param name="lastLine">when it is said</param>
+    /// <param name="carriers">guids of what the actors sit on, each of its ways counts. null = nothing</param>
     /// <returns>the packet of the last new thing which the actors do after the last line, without a longer pause</returns>
-    private static int EndOf(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, long start, long lastLine)
+    private static int EndOf(IReadOnlyList<SniffEvent> events, IReadOnlySet<string> actors, long start, long lastLine, IReadOnlyCollection<string>? carriers = null)
     {
         var habits = new HashSet<ActorHabit<string>>();
         int i = events.FirstAt(start - HabitTime);
@@ -268,7 +278,11 @@ public static class SceneFinder
         var (last, packet) = (lastLine, 0);
         for (i = events.FirstAt(lastLine); i < events.Count && events[i].TimeMs <= Math.Min(last + (last == lastLine ? LastLineMs : Margin), lastLine + LongestEnding); ++i)
         {
-            if (events[i] is not { Guid: { } guid } e || !actors.Contains(guid))
+            if (events[i] is not { Guid: { } guid } e)
+                continue;
+            if (carriers?.Contains(guid) == true && e.Type is SniffEventType.Move or SniffEventType.MoveRandom or SniffEventType.Despawn)
+                (last, packet) = (e.TimeMs, e.Packet);
+            if (!actors.Contains(guid))
                 continue;
             // a fight or the next talk is something else
             if (e.Type == SniffEventType.CombatEnter || e.Type == SniffEventType.Chat && e.TimeMs > lastLine)

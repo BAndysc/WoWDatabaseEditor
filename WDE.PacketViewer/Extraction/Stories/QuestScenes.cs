@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
 using WowPacketParser.Proto;
@@ -61,10 +62,13 @@ public sealed record PlayerRide(string Vehicle, int OnPacket, long FromMs, long?
             return null;
         var (casts, credits) = (new Dictionary<uint, int>(), new Dictionary<uint, int>());
         long? end = null;
+        // (one of them holds the player on the seat)
+        var boardingAuras = AurasOfMoment(on.TimeMs, SniffEventType.AuraApplied).ToHashSet();
         for (++i; i < events.Count; ++i)
         {
             var e = events[i];
-            var isLeft = e.Guid == on.Guid && e.Type == SniffEventType.VehicleExit || e.Guid == vehicle && e.Type == SniffEventType.Despawn;
+            var isLeft = e.Guid == on.Guid && (e.Type == SniffEventType.VehicleExit || e.Type == SniffEventType.VehicleEnter && LosesSeat(e.TimeMs))
+                         || e.Guid == vehicle && e.Type == SniffEventType.Despawn;
             if (isLeft)
                 end = e.TimeMs;
             // (it is out of sight or the player sits on something else: that one was left before)
@@ -76,6 +80,12 @@ public sealed record PlayerRide(string Vehicle, int OnPacket, long FromMs, long?
                 credits[quest] = credits.GetValueOrDefault(quest) + (e.Type == SniffEventType.QuestKillCredit ? 1 : 0);
         }
         return new PlayerRide(vehicle, on.Packet, on.TimeMs, end, casts, credits);
+
+        // (back on the ship on which it was before: the end of the ride is not told)
+        bool LosesSeat(long timeMs) => AurasOfMoment(timeMs, SniffEventType.AuraRemoved).Any(boardingAuras.Contains);
+
+        IEnumerable<uint> AurasOfMoment(long timeMs, SniffEventType type) =>
+            events.Skip(events.FirstAt(timeMs - SceneBuilder.SameMomentMs)).TakeWhile(e => e.TimeMs <= timeMs + SceneBuilder.SameMomentMs).Where(e => e.Guid == on.Guid && e.Type == type).Select(e => e.Spell).OfType<uint>();
 
         bool IsBoarding(SniffEvent e) => e is { Type: SniffEventType.VehicleEnter, ObjectType: UniversalHighGuid.Player, Target: not null }
             && (player != null ? e.Guid == player : deed.Type == SniffEventType.PlayerSpellClick && e.Target == deed.Guid);
