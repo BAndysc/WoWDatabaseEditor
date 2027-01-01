@@ -102,18 +102,20 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         {
             var seenHere = area == null && !hasPath ? context.Creatures.Count(c => c.Entry == item.Entry && c.Map == item.Map && IsFirstSeenAt(c, place.Position)) : 0;
             var isHome = seenHere >= TimesToKnowHome;
+            var staysThere = area == null && !hasPath && !isHome && HomeOf(place) != null;
             // (where on its path it begins makes no difference)
             if (isHome)
                 verdict.Notes.Add($"{seenHere} times one was seen first on this very point, before it went away: it belongs there");
             else if (!hasPath)
                 verdict.AtMost(ExtractionConfidence.Medium, area is { } wandered
                     ? $"It wandered around up to {wandered.Distance:0} yd: its home is the middle of that"
+                    : staysThere ? "It came and went in the same small area for minutes: it gets the middle of that"
                     : item.First.Spawned ? "It appeared here and walked away"
                     : StoodAtFirst(item) ? "It stood here when it came into sight, and went away later: it is its home, or only a stop on its way" : "It was moving: the first seen position is not its home");
             var wave = area == null && !hasPath ? WaveAt(place) : [];
             if (wave.Count > 0)
                 verdict.HasNoHome($"{wave.Count} of them appeared on this very point (packets {wave.First(ShownItems.InNote, one => $"{one.First.FirstPacket}")}) soon after each other and went away: a wave, which a script or an event sends");
-            else if (area == null && !hasPath && !isHome && IsOnTheWay(place))
+            else if (area == null && !hasPath && !isHome && !staysThere && IsOnTheWay(place))
                 verdict.HasNoHome(new NoNewSpawn(NoSpawnReason.OnTheWay), "It went away and no path was found: where it belongs is not known, or a script moves it");
             // (who was seen going around its home does not belong to a spawn far away from there)
             if (wave.Count == 0 && nearest is { } free && (area is not { } around || free.Yards <= around.Distance + WanderDistanceOf(item.Entry, free.Guid) + BesideArea))
@@ -132,6 +134,20 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
         // (an empty place of a node is nothing special)
         else if (!isNode && pool is not { IsOfSpot: true } && attached.ObjectOf(item) == null && nearest is { } other)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn {other.Guid} of the entry, {other.Yards:0} yd away, was not seen: maybe it only has a wrong position");
+    }
+
+    /// <summary>One of an entry which wanders, but it was busy with something: where it stayed all the time. null = it is not known</summary>
+    public Vector3? HomeOf(SeenPlace place) => place.Units is [{ IsGameObject: false } unit] && IsOnTheWay(place) && MovesFor(unit) >= StayMs &&
+        context.SpawnsOf(unit).Any(s => WanderDistanceOf(unit.Entry, s.Guid) > 0) ? WanderArea.StaysAround(unit) : null;
+
+    /// <summary>Who only passes is gone by then.</summary>
+    private const long StayMs = 180000;
+
+    /// <returns>from its first move to the last one, in milliseconds</returns>
+    private long MovesFor(SniffedObject unit)
+    {
+        var moves = context.Sniffs[unit.Sightings[0].Sniff].EventsByGuid[unit.GuidString].Where(e => e.Type is SniffEventType.Move or SniffEventType.MoveRandom).Select(e => e.TimeMs).ToList();
+        return moves.Count == 0 ? 0 : moves[^1] - moves[0];
     }
 
     /// <summary>Two creatures don't wait on the same point of a way by chance.</summary>

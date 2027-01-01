@@ -42,6 +42,24 @@ public readonly record struct WanderArea(Vector3 Home, float Distance, float See
         return new WanderArea(home, Math.Min(seen, MaxDistance), seen);
     }
 
+    /// <summary>In yards.</summary>
+    private const float StayYards = 40;
+    private const int LeastTracks = 2;
+    /// <summary>In percent of its points. The others can be the way there.</summary>
+    private const int MostPoints = 80;
+
+    /// <summary>It goes to others or runs after something, so its moves are not random. But it comes and goes in the same small area.</summary>
+    /// <returns>the seen point closest to the middle. null = it only passed, or it is not known</returns>
+    public static Vector3? StaysAround(SniffedObject unit)
+    {
+        var all = Points([unit]);
+        var points = WithoutOutside(all);
+        if (unit.Tracks.Count < LeastTracks || points.Count < MinMoves || !Amounts.IsAtLeast(points.Count, all.Count, MostPoints))
+            return null;
+        var home = MiddleOf(points);
+        return points.TrueForAll(p => Vector3.Distance(p, home) <= StayYards) ? home : null;
+    }
+
     /// <summary>The seen point closest to the middle of all, null = there are none.</summary>
     public static Vector3? MiddleOf(IReadOnlyList<SniffedObject> units) => WithoutOutside(Points(units)) is { Count: > 0 } points ? MiddleOf(points) : null;
 

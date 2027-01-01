@@ -143,7 +143,7 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var (doubts, _, _, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
-        var position = area?.Home ?? place.Position;
+        var position = area?.Home ?? doubts.HomeOf(place) ?? place.Position;
         var pool = FindPool(context, item, place.Position, pools);
         // (one pool for all of them: when it is there the others join it)
         var shared = FindSpot(place, pools, knowledge);
