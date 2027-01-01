@@ -47,7 +47,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
             stages = new Lazy<Stages>(() => new Stages(
                 new SceneLoader(documentManager, index, database, spells.Value),
                 new SceneStartFinder(database, spells.Value),
-                new KnownSceneScripts(scriptUsage.FirstOrDefault(), sceneReader, creatureReader, spells.Value),
+                new KnownSceneScripts(scriptUsage.FirstOrDefault(), sceneReader, creatureReader, spells.Value, new WaitCorrector(composers.FirstOrDefault(), sceneReader, creatureReader, spells)),
                 new KnownGossipOptions(database, gossipMenus.FirstOrDefault()),
                 new SceneScriptWriter(writer, composers.FirstOrDefault(), sceneReader, creatureReader, spells.Value)));
     }

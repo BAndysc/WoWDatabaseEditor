@@ -23,12 +23,15 @@ public enum DraftChoice
     Nothing,
     /// <summary>The scripts as they are in the database, to change them by hand.</summary>
     ExistingScripts,
+    /// <summary>The same, with the waits of the sniff.</summary>
+    CorrectedScripts,
     DraftAnyway
 }
 
 /// <param name="Why">the draft must not be used as it is</param>
 /// <param name="HasScripts">there are scripts to open instead</param>
-public readonly record struct DraftObjection(string Why, bool HasScripts);
+/// <param name="Corrections">what is another wait in the script which plays the scene already, empty = nothing</param>
+public readonly record struct DraftObjection(string Why, bool HasScripts, IReadOnlyList<string> Corrections);
 
 [UniqueProvider]
 public interface IScriptDraftOpener
@@ -50,7 +53,8 @@ public class ScriptDraftOpener : IScriptDraftOpener
 
     private sealed record SceneRequest(int DocumentIndex, int FromPacket, int ToPacket, IReadOnlyList<string> Actors, bool DraftsAnyway);
     private sealed record SceneAnswer(IReadOnlyList<ToolCall> Drafts, string? DoNotApply, IReadOnlyList<string>? OpenQuestions, IReadOnlyList<string>? Notes, ExistingScript? Existing);
-    private sealed record ExistingScript(string Script, IReadOnlyList<MissingStep>? Missing);
+    private sealed record ExistingScript(string Script, IReadOnlyList<MissingStep>? Missing, CorrectedLists? CorrectedWaits);
+    private sealed record CorrectedLists(IReadOnlyList<string> Changes, IReadOnlyList<ToolCall> Drafts);
     private readonly record struct MissingStep(string What);
     private readonly record struct ToolCall(string Tool, JsonObject Arguments);
     private readonly record struct ChangeAnswer(string? Sql);
@@ -80,14 +84,20 @@ public class ScriptDraftOpener : IScriptDraftOpener
             if (answer.DoNotApply is { } why)
             {
                 var existing = await ExistingOf(drafts);
-                switch (await ask(new DraftObjection(why, existing.Count > 0)))
+                var corrected = answer.Existing?.CorrectedWaits ?? new CorrectedLists([], []);
+                var choice = await ask(new DraftObjection(why, existing.Count > 0, corrected.Changes));
+                switch (choice)
                 {
                     case DraftChoice.Nothing:
                         return null;
-                    case DraftChoice.ExistingScripts:
+                    case DraftChoice.ExistingScripts or DraftChoice.CorrectedScripts:
                         foreach (var (tool, script) in existing)
                             await OpenEditor(tool, script);
-                        return new OpenedDraft("", [.. answer.Existing is { Missing: { Count: > 0 } missing } known ? missing.Select(step => $"In the sniff, but not in {known.Script}: {step.What}") : [], .. answer.Notes ?? []]);
+                        if (choice == DraftChoice.CorrectedScripts)
+                            foreach (var (tool, list) in corrected.Drafts)
+                                await Open(tool, list, true);
+                        var told = choice == DraftChoice.CorrectedScripts ? "Corrected with the times of the sniff, not saved yet" : "Another time in the sniff";
+                        return new OpenedDraft("", [.. corrected.Changes.Select(change => $"{told}: {change}"), .. answer.Existing is { Missing: { Count: > 0 } missing } known ? missing.Select(step => $"In the sniff, but not in {known.Script}: {step.What}") : [], .. answer.Notes ?? []]);
                 }
                 notes.Add(DraftQuestion.Of(why));
             }

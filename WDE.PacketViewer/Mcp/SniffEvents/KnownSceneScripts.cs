@@ -7,7 +7,7 @@ using WDE.PacketViewer.Extraction.Verification;
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
 /// <summary>What the scripts of the database do of a scene already.</summary>
-internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, ISniffSceneReader? sceneReader, ISniffScriptReader? creatureReader, IDbcSpellService spells)
+internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, ISniffSceneReader? sceneReader, ISniffScriptReader? creatureReader, IDbcSpellService spells, WaitCorrector waits)
 {
     /// <summary>One step can be the same by chance, but no line.</summary>
     private const int MinMatched = 2;
@@ -41,7 +41,8 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
     public async Task<ExistingSceneScript?> FindExisting(DraftedScene drafted)
     {
         var scene = drafted.Content;
-        if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, new SceneScripts(null, null, ScriptDrafts.None), spells)).FirstOrDefault() is not { } best)
+        var scripts = new SceneScripts(null, null, ScriptDrafts.None);
+        if (sceneReader == null || (await scene.Compare(sceneReader, creatureReader, scripts, spells)).FirstOrDefault() is not { } best)
             return null;
         var missing = best.Missing.Where(m => m.DoneBy == null).ToList();
         var done = scene.Steps.Count - missing.Count;
@@ -63,6 +64,7 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
                 "change that script instead (sniff_verify_scene tells where it differs)");
         }
         return new ExistingSceneScript { Script = script, Steps = done, Score = best.Matched > 0 ? best.Score : null,
-            Differences = different.Count > 0 ? [.. different.Take(MaxDifferences)] : null, Missing = missing.Take(MaxMissing).ToList() };
+            Differences = different.Count > 0 ? [.. different.Take(MaxDifferences)] : null, Missing = missing.Take(MaxMissing).ToList(),
+            CorrectedWaits = best.Matched > 0 ? await waits.Correct(scene, scripts, scene.WithTrigger(best)) : null };
     }
 }

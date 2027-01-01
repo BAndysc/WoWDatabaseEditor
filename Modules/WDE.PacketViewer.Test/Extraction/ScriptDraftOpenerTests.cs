@@ -44,7 +44,7 @@ public class ScriptDraftOpenerTests
                 throw new McpToolException("No script");
             return Task.FromResult(tool switch
             {
-                ScriptTools.SniffSceneDraft => """{"notes": ["Check the start"], "openQuestions": ["what starts it?"], "doNotApply": "It is there already", "drafts": [{"tool": "table_change", "arguments": {"table": "waypoints"}}, {"tool": "smart_script_update", "arguments": {"entryOrGuid": 7, "script": {"events": [{"id": 38}]}}}]}""",
+                ScriptTools.SniffSceneDraft => """{"notes": ["Check the start"], "openQuestions": ["what starts it?"], "doNotApply": "It is there already", "existing": {"script": "Creature 7", "missing": [], "correctedWaits": {"changes": ["event 1 waits 4 s"], "drafts": [{"tool": "smart_script_update", "arguments": {"entryOrGuid": 700, "script": {"events": []}}}]}}, "drafts": [{"tool": "table_change", "arguments": {"table": "waypoints"}}, {"tool": "smart_script_update", "arguments": {"entryOrGuid": 7, "script": {"events": [{"id": 38}]}}}]}""",
                 ScriptTools.TableChange => """{"sql": " INSERT ", "executed": false}""",
                 ScriptTools.SmartScriptGet => $$$"""{"script": {"events": [{"id": {{{eventId}}}}]}}""",
                 _ => "{}"
@@ -73,9 +73,12 @@ public class ScriptDraftOpenerTests
         }));
     }
 
-    [TestCase(DraftChoice.Nothing, null)]
-    [TestCase(DraftChoice.ExistingScripts, """smart_script_open {"entryOrGuid":7}""")]
-    public async Task TheScriptWhichPlaysTheSceneIsOpenedInsteadOfTheDraft(DraftChoice choice, string? expected)
+    private const string OpensScript = """smart_script_open {"entryOrGuid":7}""";
+
+    [TestCase(DraftChoice.Nothing)]
+    [TestCase(DraftChoice.ExistingScripts, OpensScript)]
+    [TestCase(DraftChoice.CorrectedScripts, OpensScript, """smart_script_open {"entryOrGuid":700}""", """smart_script_update {"entryOrGuid":700,"script":{"events":[]}}""")]
+    public async Task TheScriptWhichPlaysTheSceneIsOpenedInsteadOfTheDraft(DraftChoice choice, params string[] expected)
     {
         var tools = new Tools(5);
         var document = Substitute.For<ISolutionItemDocument>();
@@ -91,9 +94,10 @@ public class ScriptDraftOpenerTests
             return Task.FromResult(choice);
         });
 
-        Assert.That(asked, Is.EqualTo(new[] { new DraftObjection("It is there already", true) }));
+        var question = asked.Single();
+        Assert.That((question.Why, question.HasScripts, question.Corrections.Single()), Is.EqualTo(("It is there already", true, "event 1 waits 4 s")));
         Assert.That(opened == null, Is.EqualTo(choice == DraftChoice.Nothing));
-        Assert.That(tools.Calls.Where(c => !c.StartsWith(ScriptTools.SniffSceneDraft) && !c.StartsWith(ScriptTools.SmartScriptGet)), Is.EqualTo(expected == null ? [] : new[] { expected }));
+        Assert.That(tools.Calls.Where(c => !c.StartsWith(ScriptTools.SniffSceneDraft) && !c.StartsWith(ScriptTools.SmartScriptGet)), Is.EqualTo(expected));
     }
 
     [Test]

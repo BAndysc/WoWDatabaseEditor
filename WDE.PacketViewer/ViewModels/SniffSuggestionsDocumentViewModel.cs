@@ -598,9 +598,12 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
     /// <summary>Something speaks against the draft: mostly the database plays the scene already, and with the draft it would run twice.</summary>
     private Task<DraftChoice> AskAboutDraft(DraftObjection objection)
     {
-        var box = new MessageBoxFactory<DraftChoice>().SetTitle("The draft must not be used as it is").SetMainInstruction("The draft must not be used as it is").SetContent(NoteForPeople.Of(objection.Why));
+        var box = new MessageBoxFactory<DraftChoice>().SetTitle("The draft must not be used as it is").SetMainInstruction("The draft must not be used as it is")
+            .SetContent(NoteForPeople.Of(objection.Why) + (objection.Corrections.Count > 0 ? $"\n\nIts pauses are other ones than in the sniff:\n{string.Join("\n", objection.Corrections)}" : ""));
+        if (objection.Corrections.Count > 0)
+            box = box.WithButton("Open it with the times of the sniff", DraftChoice.CorrectedScripts, isDefault: true);
         if (objection.HasScripts)
-            box = box.WithButton("Open the existing script", DraftChoice.ExistingScripts, isDefault: true);
+            box = box.WithButton("Open the existing script", DraftChoice.ExistingScripts, isDefault: objection.Corrections.Count == 0);
         return messageBoxService.ShowDialog(box.WithButton("Open the draft anyway", DraftChoice.DraftAnyway).WithButton("Cancel", DraftChoice.Nothing, isCancel: true).Build());
     }
 
