@@ -53,6 +53,8 @@ public sealed class SniffObjectDto
     public long? Faction { get; init; }
     public long? NpcFlags { get; init; }
     public long? DisplayId { get; init; }
+    [Description("What else it had when it came in sight the first time: the values of creature_template and creature_addon, and its weapons (items of creature_equip_template)")]
+    public string? Look { get; init; }
     [Description("The phase of the object (one of these): it appeared or disappeared together with the phase of the player. Omitted = nothing tells that it is phased")]
     public List<uint>? Phases { get; init; }
     public required SniffEventCounts EventCounts { get; init; }
@@ -122,9 +124,41 @@ public class SniffObjectsTool : McpTool<SniffObjectsInput, SniffObjectsOutput>
                 Faction = p.o.Faction,
                 NpcFlags = p.o.NpcFlags,
                 DisplayId = p.o.DisplayId,
+                Look = DescribeLook(p.o),
                 Phases = p.o.Phases,
                 EventCounts = p.o.EventCounts
             }).ToList()
         };
+    }
+
+    /// <returns>null = nothing special</returns>
+    private static string? DescribeLook(SniffObjectInfo o)
+    {
+        List<string> parts = [];
+        if (o.Look is { } look)
+        {
+            if (look.Equipment is var items && items != default)
+                parts.Add($"items {items.MainHand}/{items.OffHand}/{items.Ranged}");
+            if (look.UnitFlags != 0)
+                parts.Add($"unit_flags {(uint)look.UnitFlags} ({look.UnitFlags})");
+        }
+        if (o.State is { } state)
+        {
+            Add("emote", state.Emote);
+            Add("stand state", state.StandState);
+            Add("sheath", state.Sheath);
+            Add("vis flags", state.VisFlags);
+            Add("anim tier", state.AnimTier);
+            Add("mount", state.Mount);
+            if (state.Auras.Count > 0)
+                parts.Add($"auras {string.Join(' ', state.Auras.Distinct())}");
+        }
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+
+        void Add(string what, uint value)
+        {
+            if (value != 0)
+                parts.Add($"{what} {value}");
+        }
     }
 }
