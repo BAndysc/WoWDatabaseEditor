@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Processing.Processors.ActionReaction;
@@ -80,6 +81,8 @@ public sealed class StoryBuilder(IStoryDatabase database)
             foreach (var (sniff, target) in sniffs.SelectMany(s => s.Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) is > 0).Select(e => (s.Index, e))).DistinctBy(t => WantedBy(t.e)))
             {
                 var parts = Take(candidates, c => c.Entry == WantedBy(target) && !IsOfOneSpawn(c) ? "the quest wants it" : null);
+                if (target.Entry == null)
+                    parts.AddRange(TakeGivers(candidates, sniffs[sniff], [.. sniffs[sniff].Events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Quest == quest && WantedBy(e) == WantedBy(target)).Select(e => e.TimeMs)]));
                 if (parts.Count > 0)
                     chapters[quest].Add(new StoryChapter($"Objective: {database.Object(WantedBy(target)!.Value, target is { Entry: not null, IsOfCreature: false })}", [], parts) { At = new PacketOfSniff(sniff, target.Packet) });
             }
@@ -90,6 +93,18 @@ public sealed class StoryBuilder(IStoryDatabase database)
             // nothing to do and nothing to know: only somebody who gives a quest
             if (chapters[quest].Any(c => c.Parts.Count > 0))
                 stories.Add(new SniffStory(StoryKind.Quest, $"quest:{quest}", database.Quest(quest), chapters[quest]) { Quest = quest });
+    }
+
+    /// <summary>A script gives the credit: the scene of its creature begins in the same moment.</summary>
+    /// <param name="candidates">all of them</param>
+    /// <param name="sniff">with the credits</param>
+    /// <param name="credits">the times of all with the same target</param>
+    private List<StoryPart> TakeGivers(IReadOnlyList<SniffCandidate> candidates, Sniff sniff, IReadOnlyList<long> credits)
+    {
+        var scenes = Take(candidates, c => c.Scene is { } scene && scene.Sniff == sniff.Index && sniff.Events.FirstOfPacket(scene.FromPacket) is var first && first < sniff.Events.Count
+            && credits.Any(time => Math.Abs(time - sniff.Events[first].TimeMs) <= SceneBuilder.SameMomentMs) ? "it gives the credit" : null);
+        var givers = scenes.Select(s => s.Candidate.Entry).OfType<uint>().ToHashSet();
+        return [.. scenes, .. Take(candidates, c => c is { IsGameObject: false, Entry: { } entry } && givers.Contains(entry) && !IsOfOneSpawn(c) ? "it is of the creature which gives the credit" : null)];
     }
 
     /// <param name="Things">which come into sight with a step</param>

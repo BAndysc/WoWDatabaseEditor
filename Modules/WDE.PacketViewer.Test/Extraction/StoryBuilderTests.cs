@@ -209,6 +209,22 @@ public class StoryBuilderTests
         Assert.That(Describe(Build(Suggest("scene", Wolf)).Single()), Is.EqualTo($"Quest quest7: Objective: npc{Wolf} [scene {Wolf}]"));
     }
 
+    /// <summary>The credit names an invisible creature, and the one with the script does something then.</summary>
+    [TestCase(5000, true)]
+    [TestCase(9000, false, Description = "something else")]
+    public void WhoGivesTheCreditIsOfTheQuest(long begins, bool isOfQuest)
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(5000, SniffEventType.QuestKillCredit, quest: Quest);
+        events[^1].Id = Wolf;
+        var cast = Add(begins, SniffEventType.SpellCast, Driver);
+
+        var stories = Build(SceneOf(Driver, cast, cast), Suggest("coverage", Driver));
+        Assert.That(stories.Exists(s => s.Quest == Quest), Is.EqualTo(isOfQuest));
+        if (isOfQuest)
+            Assert.That(Describe(stories.Single()), Is.EqualTo($"Quest quest7: Objective: npc{Wolf} [scene {Driver}, coverage {Driver}]"));
+    }
+
     [Test]
     public void OtherSpawnsOfWhoIsWantedAreNotOfTheQuest()
     {
