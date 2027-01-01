@@ -26,4 +26,22 @@ public class SceneSpawnsTests
         Assert.That((spawns, spawns.IsOnlyOfSome), Is.EqualTo((new SceneSpawns(playing, silent), isOnlyOfSome)));
         Assert.That(SceneSpawns.Count(events, Defender, []), Is.EqualTo(default(SceneSpawns)));
     }
+
+    [TestCase(2, 0, 2, Description = "a timer brings them, and the player talked to somebody by chance")]
+    [TestCase(1, 0, 0, Description = "the other one can have another reason")]
+    [TestCase(2, 1, 0, Description = "it was the same option")]
+    public void WhoComesWithoutTheClickAsWellDoesNotNeedIt(int others, int withClick, int expected)
+    {
+        var events = new List<SniffEvent>();
+        for (int i = 0; i <= others; ++i)
+        {
+            if (i == 0 || i <= withClick)
+                events.Add(new SniffEvent { Type = SniffEventType.GossipSelect, Packet = i * 10, TimeMs = 100_000 * (i + 1) - 500, Entry = 30726, Id = 10082, Value = 5 });
+            events.Add(new SniffEvent { Type = SniffEventType.Spawn, Packet = i * 10 + 1, TimeMs = 100_000 * (i + 1), Entry = Defender, Guid = $"c{i}", Position = [5, 5, 5] });
+        }
+        var spawn = SceneTrigger.Of(events[1])! with { Before = SceneTrigger.Of(events[0]) };
+
+        Assert.That(spawn.Before, Is.Not.Null);
+        Assert.That(SceneSpawns.CountWithoutCause(events, spawn), Is.EqualTo(expected));
+    }
 }

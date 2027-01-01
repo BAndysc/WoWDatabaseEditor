@@ -66,6 +66,12 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             notes.Add($"The first {(before.Count == 1 ? "step" : $"{before.Count} steps")} of the timeline happened before {trigger.Description} (packet range from {input.FromPacket}): " +
                       (scene.Earlier is { } earlier ? $"that answers something else, {earlier.Trigger.Description}, so the draft has another event for it" : "the draft starts with the first one after it"));
         }
+        if (trigger is { Kind: SceneTriggerKind.Spawn, Before: { } chance } && !scene.Content.Objects[scene.MainActor].SummonedByPlayer && SceneSpawns.CountWithoutCause(events, trigger) is > 0 and var others)
+        {
+            notes.Add($"{chance.Description} right before the spawn, but {others} others of {trigger.Entry} appeared at the same place without that: a coincidence, the draft doesn't summon it then. Rather a timer of something invisible " +
+                      "brings them, or they are a spawn of the database with a long respawn time: compare the times of the spawns with sniff_events");
+            trigger = trigger with { Before = null, Description = trigger.Cause };
+        }
         if (trigger.Kind == SceneTriggerKind.Spawn && trigger.Entry == scene.MainEntry && SceneSpawns.Count(events, scene.MainEntry, steps) is { Silent: > 0 and var silent } spawns)
         {
             if (spawns.IsOnlyOfSome)

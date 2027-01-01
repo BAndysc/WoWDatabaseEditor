@@ -214,7 +214,7 @@ public sealed record SceneTrigger
     }
 
     /// <summary>The last thing the player did before a spawn. The scene can begin long after both.</summary>
-    private static SceneTrigger? FindBefore(IReadOnlyList<SniffEvent> events, long spawnMs)
+    internal static SceneTrigger? FindBefore(IReadOnlyList<SniffEvent> events, long spawnMs)
     {
         SceneTrigger? last = null;
         for (int i = events.FirstAt(spawnMs - MaxDelay); i < events.Count && events[i].TimeMs <= spawnMs; ++i)

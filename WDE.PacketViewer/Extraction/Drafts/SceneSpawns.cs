@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
@@ -30,5 +32,22 @@ public readonly record struct SceneSpawns(int Playing, int Silent)
                 playing.Add(e.Guid);
         spawned.ExceptWith(playing);
         return new SceneSpawns(playing.Count, spawned.Count);
+    }
+
+    /// <summary>In yards.</summary>
+    private const float SamePlace = 5;
+    /// <summary>What spawns sooner after another one belongs to it.</summary>
+    private const int OwnSpawnMs = 10000;
+
+    /// <summary>The others of the entry which appeared at the same place, when the player had done something else before each of them, or nothing: then a timer brings them, whatever the player does.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="spawn">of the scene, with what the player did before it</param>
+    /// <returns>how many, 0 = it can be the reason</returns>
+    public static int CountWithoutCause(IReadOnlyList<SniffEvent> events, SceneTrigger spawn)
+    {
+        if (spawn is not { Before: { } cause, Guid: { } guid } || events.FirstOrDefault(e => e.Type == SniffEventType.Spawn && e.Guid == guid) is not { } own || ScenePosition.Of(own.Position) is not { } place)
+            return 0;
+        var others = events.Where(e => e.Type == SniffEventType.Spawn && e.Entry == own.Entry && e.Guid != guid && Math.Abs(e.TimeMs - own.TimeMs) >= OwnSpawnMs && ScenePosition.Of(e.Position)?.DistanceTo(place) <= SamePlace).ToList();
+        return others.Count >= ManyTimes && others.TrueForAll(e => SceneTrigger.FindBefore(events, e.TimeMs)?.IsSameAs(cause) != true) ? others.Count : 0;
     }
 }
