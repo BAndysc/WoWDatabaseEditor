@@ -25,6 +25,10 @@ namespace WDE.PacketViewer.Processing.Processors
         {
             public bool JustSpawned { get; set; }
             public bool InCombat { get; set; }
+            /// <summary>Players can't attack the unit.</summary>
+            public bool IsSpared { get; set; }
+            /// <summary>In the fight players could not attack the unit any more: a script ended it, and where the unit goes now is no part of the fight, though it still has the flag.</summary>
+            public bool IsLetGo { get; set; }
             /// <summary>The unit fought since its last recorded path.</summary>
             public bool HadCombat { get; set; }
             public DateTime LastMovement { get; set; }
@@ -189,6 +193,9 @@ namespace WDE.PacketViewer.Processing.Processors
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketMonsterMove packet)
         {
             var state = Get(packet.Mover);
+            // (who faces somebody at the end goes to an enemy)
+            if (state.IsLetGo && packet.FacingCase == PacketMonsterMove.FacingOneofCase.LookTarget)
+                return true;
             if (state.InCombat)
             {
                 if (packet.Points.Count == 0 && packet.FacingCase == PacketMonsterMove.FacingOneofCase.None && IsOnWay(state, basePacket.Time.ToDateTime()))
@@ -384,10 +391,22 @@ namespace WDE.PacketViewer.Processing.Processors
         /// <summary>The client is told that a unit fights a bit after it stopped.</summary>
         private static readonly TimeSpan StopsForFight = TimeSpan.FromSeconds(1);
 
+        /// <summary>A player can't attack a unit with one of them.</summary>
+        internal const GameDefines.UnitFlags SparingFlags = GameDefines.UnitFlags.NonAttackable | GameDefines.UnitFlags.ImmuneToPc;
+
         private void SetInCombat(IWaypointProcessor.UnitMovementState state, uint unitFlags, DateTime time)
         {
             var wasInCombat = state.InCombat;
-            state.InCombat = (unitFlags & (uint)GameDefines.UnitFlags.InCombat) == (uint)GameDefines.UnitFlags.InCombat;
+            var (hasFlag, isSpared) = ((unitFlags & (uint)GameDefines.UnitFlags.InCombat) != 0, (unitFlags & (uint)SparingFlags) != 0);
+            state.IsLetGo = hasFlag && isSpared && (state.IsLetGo || wasInCombat && !state.IsSpared);
+            state.IsSpared = isSpared;
+            if (state.IsLetGo)
+            {
+                state.InCombat = false;
+                state.Interruption = null;
+                return;
+            }
+            state.InCombat = hasFlag;
             if (!state.InCombat)
             {
                 state.Interruption?.End(time);

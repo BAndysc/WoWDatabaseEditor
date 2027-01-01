@@ -4,6 +4,7 @@ using System.Linq;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.PacketViewer.Processing.Processors;
 
 namespace WDE.PacketViewer.Extraction.Drafts;
 
@@ -40,7 +41,7 @@ public static class SceneFights
     /// <param name="startMs">when the scene starts in the sniff</param>
     public static IReadOnlyList<LeftOutSteps> RemoveMoves(List<SceneStep> steps, IReadOnlyList<SniffEvent> events, long startMs)
     {
-        var fights = FightsOf(steps, kind => kind is SceneStepKind.Move or SceneStepKind.Teleport, events);
+        var fights = FightsOf(steps, kind => kind is SceneStepKind.Move or SceneStepKind.Teleport, events, endsWhenSpared: true);
         return LeftOutSteps.Remove(steps, step => step.Kind is SceneStepKind.Move or SceneStepKind.Teleport && IsInFight(step, fights, startMs), "it goes to its enemy in a fight");
     }
 
@@ -102,7 +103,11 @@ public static class SceneFights
         step.Actor is { } actor && step.Time + startMs is var at && fights.TryGetValue(actor, out var ofActor) && ofActor.Exists(f => at >= f.FromMs && at < f.ToMs);
 
     /// <summary>The fights of the actors with such steps, by the guid.</summary>
-    private static Dictionary<string, List<Fight>> FightsOf(IReadOnlyList<SceneStep> steps, Func<SceneStepKind, bool> isIt, IReadOnlyList<SniffEvent> events)
+    /// <param name="steps">of the scene</param>
+    /// <param name="isIt">the steps which count</param>
+    /// <param name="events">of the sniff</param>
+    /// <param name="endsWhenSpared">a script makes it give up, and the client hears only later that the fight is over. (A boss can cast then, too)</param>
+    private static Dictionary<string, List<Fight>> FightsOf(IReadOnlyList<SceneStep> steps, Func<SceneStepKind, bool> isIt, IReadOnlyList<SniffEvent> events, bool endsWhenSpared = false)
     {
         var fights = new Dictionary<string, List<Fight>>();
         foreach (var actor in steps.Where(s => isIt(s.Kind) && s.Actor != null).Select(s => s.Actor!).Distinct())
@@ -119,10 +124,12 @@ public static class SceneFights
                 back[e.Guid] = e;
             else if (e.InCombat == true && back.Remove(e.Guid, out var appeared))
                 since.TryAdd(e.Guid, appeared);
-            else if (e.Type is SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange && since.Remove(e.Guid, out var from))
+            else if ((e.Type is SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange || endsWhenSpared && IsSpared(e)) && since.Remove(e.Guid, out var from))
                 ofActor.Add(new Fight(from.TimeMs - OpeningMs, e.TimeMs, from.Packet));
         foreach (var (actor, from) in since)
             fights[actor].Add(new Fight(from.TimeMs - OpeningMs, long.MaxValue, from.Packet));
         return fights;
+
+        static bool IsSpared(SniffEvent e) => e is { Type: SniffEventType.UnitFlagsChanged, Id: { } flags } && (flags & (uint)WaypointsProcessor.SparingFlags) != 0 && ((uint)(e.OldValue ?? 0) & (uint)WaypointsProcessor.SparingFlags) == 0;
     }
 }

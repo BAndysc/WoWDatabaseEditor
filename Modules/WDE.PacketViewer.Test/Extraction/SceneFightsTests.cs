@@ -49,6 +49,19 @@ public class SceneFightsTests
         Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
     }
 
+    [TestCase(7000, 0u, true, Description = "it goes to its enemy")]
+    [TestCase(9000, 0u, false, Description = "players can't attack it any more: it runs away")]
+    [TestCase(9000, 2u, true, Description = "nobody could attack it before, too")]
+    public void WhoGivesUpRunsAwayBeforeTheFightIsOver(long time, uint before, bool isLeftOut)
+    {
+        const uint immune = 256;
+        List<SceneStep> steps = [Step(SceneStepKind.Move, time)];
+        var flags = Of(SniffEventType.UnitFlagsChanged, 8000);
+        (flags.Id, flags.OldValue) = (immune, before);
+        var left = SceneFights.RemoveMoves(steps, [Of(SniffEventType.CombatEnter, 5000), flags, Of(SniffEventType.CombatExit, 10000)], 0);
+        Assert.That(left, Has.Count.EqualTo(isLeftOut ? 1 : 0));
+    }
+
     [TestCase(8000, false)]
     [TestCase(8300, true)]
     public void WhatComesWithACreditIsAnAnswer(long castAt, bool isOfFight)

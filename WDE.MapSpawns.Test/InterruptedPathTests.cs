@@ -29,10 +29,12 @@ public class InterruptedPathTests
         return move;
     }
 
-    private static Written.PacketUpdateObject Fights(bool fights = true)
+    private static Written.PacketUpdateObject Fights(bool fights = true) => Flags(fights ? GameDefines.UnitFlags.InCombat : 0);
+
+    private static Written.PacketUpdateObject Flags(GameDefines.UnitFlags flags)
     {
         var values = new Written.UpdateValuesLegacy();
-        values.Ints[UpdateFields.UnitFlags] = fights ? (long)GameDefines.UnitFlags.InCombat : 0;
+        values.Ints[UpdateFields.UnitFlags] = (long)flags;
         var update = new Written.PacketUpdateObject();
         update.Updated.Add(new Written.UpdateObject { Guid = Wolf, Values = new Written.UpdateValues { Legacy = values } });
         return update;
@@ -80,6 +82,27 @@ public class InterruptedPathTests
 
         Assert.That(path.Segments.SelectMany(s => s.Waypoints).Select(p => p.X), Is.EqualTo(new float[] { 10, 20, 40 }));
         Assert.That(path.TotalMoveTime, Is.EqualTo(5000).Within(10));
+    }
+
+    /// <summary>It gives up: players can't attack it any more, and it runs away before the client hears that the fight is over.</summary>
+    [TestCase(GameDefines.UnitFlags.ImmuneToPc, false, false, 1)]
+    [TestCase(GameDefines.UnitFlags.NonAttackable, false, false, 1)]
+    [TestCase((GameDefines.UnitFlags)0, false, false, 0, Description = "it still fights")]
+    [TestCase(GameDefines.UnitFlags.ImmuneToPc, true, false, 0, Description = "it never fought with players")]
+    [TestCase(GameDefines.UnitFlags.ImmuneToPc, false, true, 0, Description = "it goes to an enemy")]
+    public void WhoGivesUpRunsAway(GameDefines.UnitFlags gets, bool hadThemBefore, bool toEnemy, int ways)
+    {
+        var sniff = new SniffPackets().Create(0, Wolf, 0, 0, 0);
+        if (hadThemBefore)
+            sniff.Add(1, p => p.UpdateObject = Flags(gets));
+        sniff.Add(StopsAt, p => p.UpdateObject = Flags(GameDefines.UnitFlags.InCombat | (hadThemBefore ? gets : 0)))
+            .Add(StopsAt + 2000, p => p.UpdateObject = Flags(GameDefines.UnitFlags.InCombat | gets))
+            .Add(StopsAt + 4000, p => p.MonsterMove = toEnemy ? GoesToEnemy(10, 40) : Move(10, 20, 40))
+            .Add(StopsAt + 6000, p => p.UpdateObject = Flags(gets));
+        var paths = new WaypointsProcessor();
+        sniff.Feed(paths);
+
+        Assert.That(paths.State.Values.Single().Paths, Has.Count.EqualTo(ways));
     }
 
     [Test]
