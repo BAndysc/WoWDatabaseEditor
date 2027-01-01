@@ -56,7 +56,7 @@ public class ScriptTimesTests
         composer.WithWaits(Arg.Any<SeenList>()).Returns(new CorrectedList("TimedActionList 700", new SniffScriptDraft { Tool = "tool", Arguments = new JsonObject() }, [new CorrectedWait(1, default, default)], []));
         var spells = Substitute.For<IDbcSpellService>();
         var reader = new Script(script, corrected);
-        return await new ScriptTimes(Substitute.For<IDatabaseProvider>(), spells, reader, null, new WaitCorrector(composer, reader, null, new Lazy<IDbcSpellService>(spells))).Find([sniff], seen);
+        return await new ScriptTimes(Substitute.For<IDatabaseProvider>(), spells, reader, null, new WaitCorrector(composer, reader, null, new Lazy<IDbcSpellService>(spells)), null).Find([sniff], seen);
     }
 
     private static readonly int[] Fast = [0, 1000, 1000, 1000], Seen = [0, 6000, 5000, 7000], Other = [0, 1000, 1000, 1100];

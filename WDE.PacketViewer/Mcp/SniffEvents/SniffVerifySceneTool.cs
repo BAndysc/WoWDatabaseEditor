@@ -86,10 +86,13 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
     private readonly ISniffScriptReader? creatureReader;
     private readonly WaitCorrector waits;
     private readonly IMcpToolCaller tools;
+    private readonly IHitScriptsProvider? hitScripts;
 
     public SniffVerifySceneTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells,
-        Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools)
+        Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffSceneReader> readers, IEnumerable<ISniffScriptReader> creatureReaders, IEnumerable<ISniffScriptComposer> composers, IMcpToolCaller tools,
+        IEnumerable<IHitScriptsProvider> hitScripts)
     {
+        this.hitScripts = hitScripts.FirstOrDefault();
         this.tools = tools;
         this.database = database;
         this.documentManager = documentManager;
@@ -116,7 +119,7 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
             throw new McpToolException("No script system for this core");
         var sniff = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
-        var scene = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, database, notes);
+        var scene = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells.Value, database, hitScripts, notes);
         if (scene.Steps.Count == 0)
             throw new McpToolException("The actors do nothing in this packet range");
         AddLinesOfOtherPlays(input, sniff, scene);

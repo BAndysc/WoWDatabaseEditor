@@ -82,11 +82,13 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
     private readonly IMcpToolCaller tools;
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly ICurrentCoreVersion core;
+    private readonly IHitScriptsProvider? hitScripts;
 
     public SniffVerifyCreatureTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index,
         Lazy<IDbcSpellService> spells, EmoteNames emotes, Lazy<SpellTargetCheck> spellTargets, IEnumerable<ISniffScriptReader> readers, IEnumerable<ISniffSceneReader> sceneReaders,
-        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools, ICurrentCoreVersion core)
+        IEnumerable<ISniffScriptUsageProvider> scriptUsage, IMcpToolCaller tools, ICurrentCoreVersion core, IEnumerable<IHitScriptsProvider> hitScripts)
     {
+        this.hitScripts = hitScripts.FirstOrDefault();
         this.core = core;
         this.tools = tools;
         this.scriptUsage = scriptUsage.FirstOrDefault();
@@ -138,7 +140,7 @@ public class SniffVerifyCreatureTool : McpTool<SniffVerifyCreatureInput, SniffVe
 
         var drafts = ScriptDraftInput.Read(input.Drafts);
         // the scripts of a spawn have no scenes of their own
-        var plays = entries != null && input.SpawnGuid == null && sceneReader != null ? new ScriptPlays(sceneReader, reader, database, spells.Value) : null;
+        var plays = entries != null && input.SpawnGuid == null && sceneReader != null ? new ScriptPlays(sceneReader, reader, database, spells.Value, hitScripts) : null;
         var creatures = new List<VerifiedCreatureDto>();
         foreach (var entry in entries ?? checker.Entries)
         {

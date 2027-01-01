@@ -41,7 +41,7 @@ public class SceneExtractor : ISniffCandidateExtractor
 
     public SceneExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ILinesOfOthersProvider> linesOfOthers,
         IEnumerable<IQuestSpellProvider> questSpells, IEnumerable<ISniffScriptReader> scripts, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptComposer> composers,
-        IParameterFactory parameters)
+        IParameterFactory parameters, IEnumerable<IHitScriptsProvider> hitScripts)
     {
         this.spells = spells;
         this.database = database;
@@ -53,7 +53,7 @@ public class SceneExtractor : ISniffCandidateExtractor
         deaths = new DeathSceneReader(database);
         routines = new RoutineReader(database, spells, new EmoteNames(parameters), scripts.FirstOrDefault());
         var (scriptReader, sceneReader) = (scripts.FirstOrDefault(), sceneReaders.FirstOrDefault());
-        times = new ScriptTimes(database, spells, sceneReader, scriptReader, new WaitCorrector(composers.FirstOrDefault(), sceneReader, scriptReader, new Lazy<IDbcSpellService>(spells)));
+        times = new ScriptTimes(database, spells, sceneReader, scriptReader, new WaitCorrector(composers.FirstOrDefault(), sceneReader, scriptReader, new Lazy<IDbcSpellService>(spells)), hitScripts.FirstOrDefault());
         scriptedLines = new ScriptedLines(database, scriptUsage.FirstOrDefault(), linesOfOthers.FirstOrDefault());
     }
 

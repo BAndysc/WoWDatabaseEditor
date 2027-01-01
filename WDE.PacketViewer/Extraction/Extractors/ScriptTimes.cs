@@ -20,7 +20,7 @@ public readonly record struct WrongTimes(string Script, int Score, int Corrected
 }
 
 /// <summary>Compares the scripts which say all lines of a scene with the times of the sniff.</summary>
-internal sealed class ScriptTimes(IDatabaseProvider database, IDbcSpellService spells, ISniffSceneReader? reader, ISniffScriptReader? creatureReader, WaitCorrector waits)
+internal sealed class ScriptTimes(IDatabaseProvider database, IDbcSpellService spells, ISniffSceneReader? reader, ISniffScriptReader? creatureReader, WaitCorrector waits, IHitScriptsProvider? hitScripts)
 {
     /// <summary>Less is hardly another play than the one of the script.</summary>
     private const int MinGain = 10;
@@ -48,7 +48,7 @@ internal sealed class ScriptTimes(IDatabaseProvider database, IDbcSpellService s
             return null;
         return new WrongTimes(best.Script, best.Score ?? 0, corrected, better.Changes);
 
-        Task<SniffScene> Load(SeenScene play) => SniffScene.Load(sniffs[play.Sniff], play.Actors, play.FromPacket, play.ToPacket, spells, database, []);
+        Task<SniffScene> Load(SeenScene play) => SniffScene.Load(sniffs[play.Sniff], play.Actors, play.FromPacket, play.ToPacket, spells, database, hitScripts, []);
 
         async Task<int> ScoreOf(SniffScene play, string script, ScriptDrafts drafts) =>
             (await play.Compare(reader, creatureReader, scripts with { Drafts = drafts }, spells)).Where(r => r.Script == script).Select(r => play.WithTrigger(r).Score).FirstOrDefault() ?? 0;

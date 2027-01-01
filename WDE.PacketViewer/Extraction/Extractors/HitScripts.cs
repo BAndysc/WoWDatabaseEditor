@@ -20,6 +20,9 @@ public interface IHitScriptsProvider
 
     /// <summary>The spell itself has a script in the database, beside the ones of <see cref="IDatabaseProvider.GetSpellScriptNames"/>, or a gameobject waits for it.</summary>
     Task<bool> HasOwnScript(uint spell);
+
+    /// <summary>The credits which scripts of the spells themselves give.</summary>
+    Task<IReadOnlyList<ScriptedSpellCredit>> CreditsOf(IReadOnlyCollection<uint> spells);
 }
 
 [AutoRegister]
@@ -38,6 +41,9 @@ internal class SmartHitScriptsProvider(IMySqlExecutor executor) : IHitScriptsPro
 
     public async Task<bool> HasOwnScript(uint spell) => (await executor.ExecuteSelectSql("SELECT 1 FROM `smart_scripts` WHERE " +
         $"`source_type` = {(int)SmartScriptType.GameObject} AND `event_type` = {(int)SmartEventType.SpellHit} AND `event_param1` = {spell} LIMIT 1")).Rows > 0;
+
+    // (the scripts of spells give them in the source of the core)
+    public Task<IReadOnlyList<ScriptedSpellCredit>> CreditsOf(IReadOnlyCollection<uint> spells) => Task.FromResult<IReadOnlyList<ScriptedSpellCredit>>([]);
 }
 
 [AutoRegister]
@@ -53,6 +59,12 @@ internal class MangosHitScriptsProvider(IMySqlExecutor executor) : IHitScriptsPr
 
     public async Task<bool> HasOwnScript(uint spell) =>
         (await executor.ExecuteSelectSql($"SELECT 1 FROM `spell_scripts` WHERE `Id` = {spell} UNION SELECT 1 FROM `{DbScriptTable.Spell.TableName()}` WHERE `id` = {spell}")).Rows > 0;
+
+    public async Task<IReadOnlyList<ScriptedSpellCredit>> CreditsOf(IReadOnlyCollection<uint> spells)
+    {
+        var rows = await executor.ExecuteSelectSql($"SELECT `id`, `datalong`, `delay` FROM `{DbScriptTable.Spell.TableName()}` WHERE `command` = {(int)DbScriptCommand.KillCredit} AND `id` IN ({string.Join(", ", spells)})");
+        return [.. rows.Select(row => new ScriptedSpellCredit(Convert.ToUInt32(rows.Value(row, 0)), Convert.ToUInt32(rows.Value(row, 1)), Convert.ToInt32(rows.Value(row, 2))))];
+    }
 }
 
 /// <summary>Tells which casts of a draft do nothing.</summary>

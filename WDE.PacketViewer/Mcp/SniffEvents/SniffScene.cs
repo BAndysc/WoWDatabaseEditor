@@ -112,8 +112,9 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
     /// <param name="spells">of the client</param>
     /// <param name="notes">what the reader of the scene has to know is added</param>
     /// <param name="database">tells which creatures are there without a script</param>
+    /// <param name="hitScripts">null = the core has none</param>
     public static async Task<SniffScene> Load(SniffEventCollector sniff, IReadOnlyList<string> actorNames, int fromPacket, int toPacket, IDbcSpellService spells,
-        IDatabaseProvider database, List<string> notes)
+        IDatabaseProvider database, IHitScriptsProvider? hitScripts, List<string> notes)
     {
         if (actorNames.Count == 0)
             throw new McpToolException("Give the guids of the actors");
@@ -162,10 +163,11 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             if (steps.RemoveAll(s => s.Kind == SceneStepKind.Cast && s.Packet == reward.Packet) > 0)
                 notes.Add($"Left out: {spells.Named(reward.Spell)} on the player (packet {reward.Packet}) comes with the reward of the quest {reward.Quest}. " +
                     "The server casts it when it is the RewardSpell of the quest, a script must not");
+        var ofSpells = await SpellScriptCredits.Load(hitScripts, sniff.Events, fromPacket, toPacket, objects);
         if (steps.Count > 0 || onlyHit != null)
         {
             KillCredits.Add(steps, start, actors, objects, sniff.Events, fromPacket, toPacket, spells,
-                await KillCredits.FindShared(sniff.Events, fromPacket, toPacket, database), notes);
+                await KillCredits.FindShared(sniff.Events, fromPacket, toPacket, database), ofSpells, notes);
             QuestCompletions.Add(steps, start, actors, sniff.Events, fromPacket, toPacket, notes);
         }
         if (steps.Count > 0)
@@ -189,7 +191,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var places = new ActorPlaces(sniff.Events, actors, objects, start)
         {
             EndMs = sniff.Events.TimeOfPacket(toPacket) - start, LeftOut = [.. seen.Except(steps)],
-            Player = sniff.PlayerTrack, Credits = KillCredits.Find(sniff.Events, start, fromPacket, toPacket, spells),
+            Player = sniff.PlayerTrack, Credits = KillCredits.Find(sniff.Events, start, fromPacket, toPacket, spells, ofSpells),
             FoughtByStrangers = sniff.PlayerGuid is { } player ? StrangerFights.Find(sniff.Events, sniff.Melee, actors, objects, Utils.GuidExtensions.ToHexString(ref player)) : new HashSet<string>()
         };
         foreach (var step in steps.Where(s => s is { TargetEntry: not null, TargetsSelf: false }))

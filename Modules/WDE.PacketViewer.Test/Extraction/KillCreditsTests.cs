@@ -23,6 +23,7 @@ public class KillCreditsTests
     public void Setup()
     {
         notes.Clear();
+        scripted = [];
         spells.Exists(CreditSpell).Returns(true);
         spells.GetSpellEffectsCount(CreditSpell).Returns(1);
         spells.GetSpellEffectType(CreditSpell, 0).Returns(SpellEffectType.KillCredit2);
@@ -62,7 +63,7 @@ public class KillCreditsTests
     {
         List<SceneStep> steps = [new() { Kind = SceneStepKind.Move, Entry = Speaker, Actor = ActorOf(Speaker), Time = 0, MovesMs = movesMs, Position = [1, 2, 3] }];
         // (more than a moment after the begin of the short one)
-        KillCredits.Add(steps, Start - (movesMs < 5000 ? 1000 : 0), [ActorOf(Speaker)], objects, [Credit(creditAt)], 1, 20, spells, shared, notes);
+        KillCredits.Add(steps, Start - (movesMs < 5000 ? 1000 : 0), [ActorOf(Speaker)], objects, [Credit(creditAt)], 1, 20, spells, shared, new SpellScriptCredits(scripted, objects), notes);
         Assert.That(steps.Exists(s => s.Kind == SceneStepKind.KillCredit && s.Entry == Speaker), Is.EqualTo(isGiver));
         Assert.That(notes[0], isGiver ? Does.Contain("arrives at the end of its way") : Does.Contain("find out what gives it"));
     }
@@ -73,16 +74,33 @@ public class KillCreditsTests
     public void WhoIsGoneGivesNoCredit(bool despawns, uint giver)
     {
         List<SceneStep> steps = [Say(Crusader, 0), new() { Kind = despawns ? SceneStepKind.Despawn : SceneStepKind.Emote, Entry = Speaker, Actor = ActorOf(Speaker), Time = 7000 }];
-        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, [Credit(8450)], 1, 20, spells, shared, notes);
+        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, [Credit(8450)], 1, 20, spells, shared, new SpellScriptCredits(scripted, objects), notes);
         Assert.That(steps.Single(s => s.Kind == SceneStepKind.KillCredit).Entry, Is.EqualTo(giver));
     }
 
     private IReadOnlySet<KillCredits.SharedKill> shared = new HashSet<KillCredits.SharedKill>();
 
+    private IReadOnlyList<ScriptedSpellCredit> scripted = [];
+
+    /// <summary>The player opens the cage, and the script of that spell waits before it gives the credit.</summary>
+    [TestCase(0u, Crusader, 4000, true)]
+    [TestCase(Crusader, Stranger, 4000, true, Description = "the script names the creature")]
+    [TestCase(0u, Speaker, 4000, false, Description = "another one is hit")]
+    [TestCase(Stranger, Crusader, 4000, false, Description = "a credit for somebody else")]
+    [TestCase(0u, Crusader, 0, false, Description = "too long after it")]
+    public void TheScriptOfASpellGivesItLater(uint creature, uint hit, int delay, bool isGiven)
+    {
+        scripted = [new ScriptedSpellCredit(OtherSpell, creature, delay)];
+        SniffEvent[] events = [SpellOfPlayer(0, hit), Credit(9000)];
+        Assert.That(Add(events).Exists(s => s.Kind == SceneStepKind.KillCredit), Is.EqualTo(!isGiven));
+        Assert.That(notes.Single().Contains("from the script of the spell"), Is.EqualTo(isGiven));
+        Assert.That(KillCredits.Find(events, Start, 1, 20, spells, new SpellScriptCredits(scripted, objects)).Single().Spell, Is.EqualTo(isGiven ? OtherSpell : (uint?)null));
+    }
+
     private List<SceneStep> Add(params SniffEvent[] events)
     {
         List<SceneStep> steps = [Say(Speaker, 0), Say(Crusader, 2000), Say(Speaker, 2500), Say(Speaker, 9000)];
-        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, events, 1, 20, spells, shared, notes);
+        KillCredits.Add(steps, Start, [ActorOf(Speaker), ActorOf(Crusader)], objects, events, 1, 20, spells, shared, new SpellScriptCredits(scripted, objects), notes);
         return steps;
     }
 
@@ -95,7 +113,7 @@ public class KillCreditsTests
         List<SceneStep> steps = [Say(Speaker, 0), Say(Speaker, 2500)];
         var thanks = new SniffEvent { Type = SniffEventType.Chat, Packet = 11, TimeMs = Start + 2600 + after, Guid = ActorOf(Crusader), Entry = Crusader, ObjectType = UniversalHighGuid.Creature,
             Text = "You have my thanks, stranger.", Target = isToPlayer ? "player" : null };
-        KillCredits.Add(steps, Start, [ActorOf(Speaker)], objects, [SpellOfPlayer(2500, Speaker), Credit(2600), thanks], 1, 20, spells, shared, notes);
+        KillCredits.Add(steps, Start, [ActorOf(Speaker)], objects, [SpellOfPlayer(2500, Speaker), Credit(2600), thanks], 1, 20, spells, shared, new SpellScriptCredits(scripted, objects), notes);
         Assert.That(steps.Count(s => s.Kind == SceneStepKind.KillCredit), Is.EqualTo(count));
         Assert.That(notes.Single().Contains("speaks to the player right after it"), Is.EqualTo(count == 0));
     }

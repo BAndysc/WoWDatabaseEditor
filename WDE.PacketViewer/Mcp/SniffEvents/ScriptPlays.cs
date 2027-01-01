@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Extraction;
 
@@ -68,7 +69,7 @@ public sealed record PlayedScripts
 }
 
 /// <summary>Finds in the sniffs every time when the scripts of a creature had to start, and compares what came then.</summary>
-public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader creatures, IDatabaseProvider database, IDbcSpellService spells)
+public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader creatures, IDatabaseProvider database, IDbcSpellService spells, IHitScriptsProvider? hitScripts)
 {
     /// <summary>More of the same tell nothing new.</summary>
     private const int MaxPlays = 5;
@@ -155,7 +156,7 @@ public sealed class ScriptPlays(ISniffSceneReader reader, ISniffScriptReader cre
                 actors.Add(actor);
         var play = new ScriptPlay { DocumentIndex = document.Document, FromPacket = events[from].Packet, ToPacket = events[to].Packet, Actors = actors };
         // the notes are about drafts
-        var seen = await SniffScene.Load(document.Sniff, actors, play.FromPacket, play.ToPacket, spells, database, []);
+        var seen = await SniffScene.Load(document.Sniff, actors, play.FromPacket, play.ToPacket, spells, database, hitScripts, []);
         if (seen.Steps.Count == 0)
             return new ComparedPlay(play, null, null);
         var triggeredAt = start.TimeMs - seen.StartMs;

@@ -75,11 +75,13 @@ public static class KillCredits
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="spells">of the client</param>
     /// <param name="shared">the credits of the creatures which die then</param>
+    /// <param name="ofSpells">which the database gives already</param>
     /// <param name="notes">each credit is explained</param>
     public static void Add(List<SceneStep> steps, long sceneStart, IReadOnlyCollection<string> actors, IReadOnlyDictionary<string, SniffObjectInfo> objects,
-        IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, IReadOnlySet<SharedKill> shared, List<string> notes)
+        IReadOnlyList<SniffEvent> events, int fromPacket, int toPacket, IDbcSpellService spells, IReadOnlySet<SharedKill> shared, SpellScriptCredits ofSpells, List<string> notes)
     {
         var found = new List<(SniffEvent Credit, CreditGiver Giver)>();
+        var given = new List<(SniffEvent Credit, SpellScriptCredits.Found By)>();
         // (a spell which hits several of them gives one credit for each)
         var rewarded = new HashSet<(int Packet, string Guid)>();
         foreach (var e in events)
@@ -88,6 +90,11 @@ public static class KillCredits
             if (e.Type != SniffEventType.QuestKillCredit || e.Packet > toPacket || e.Packet < fromPacket && sceneStart - e.TimeMs is < 0 or > CauseBeforeMs
                 || e.Id is not { } credit || !IsOfScript(e, credit, events, spells, shared))
                 continue;
+            if (ofSpells.Of(e, events) is { } by)
+            {
+                given.Add((e, by));
+                continue;
+            }
             var time = e.TimeMs - sceneStart;
             var hit = FindHitCreature(FindSpellOfPlayer(e, events), e, actors, objects, events, rewarded);
             if (hit.Entry != credit && FindThankful(e, events) is { } thankful && !actors.Contains(thankful))
@@ -122,6 +129,12 @@ public static class KillCredits
                 next = there;
             found.Add((e, new CreditGiver(next.Entry, null, true, false)));
             Insert(e, credit, Math.Abs(time - next.Time) < SceneBuilder.SameMomentMs ? next.Time : time, next.Entry, next.Actor!, next.AppearedAt);
+        }
+        foreach (var same in given.GroupBy(g => (g.By.Script, g.Credit.Id, g.Credit.Quest)))
+        {
+            var packets = same.ToList().First(MaxShownPackets, g => g.Credit.Packet.ToString());
+            notes.Add($"The player gets the credit {same.Key.Id} of the quest {same.Key.Quest} (packet {packets}) from the script of the spell {spells.Named(same.Key.Script.Spell)}, which the database has: " +
+                $"{((long)same.Key.Script.DelayMs).Seconds()} after the hit there, {same.First().By.AfterMs.Seconds()} after it in the sniff. It is not in the draft, otherwise it would come twice");
         }
         foreach (var same in found.GroupBy(f => (f.Credit.Id, f.Credit.Quest, f.Giver.Entry, f.Giver.IsActor, f.Giver.IsHit, f.Giver.IsAtEndOfWay)))
         {
@@ -268,7 +281,8 @@ public static class KillCredits
     /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
     /// <param name="spells">of the client</param>
-    public static IReadOnlyList<SeenCredit> Find(IReadOnlyList<SniffEvent> events, long sceneStart, int fromPacket, int toPacket, IDbcSpellService spells) =>
+    /// <param name="ofSpells">which the database gives already</param>
+    public static IReadOnlyList<SeenCredit> Find(IReadOnlyList<SniffEvent> events, long sceneStart, int fromPacket, int toPacket, IDbcSpellService spells, SpellScriptCredits ofSpells) =>
         [.. events.Where(e => e.Type == SniffEventType.QuestKillCredit && e.Packet >= fromPacket && e.Packet <= toPacket && e.Id != null)
-            .Select(e => new SeenCredit(e.Id!.Value, e.TimeMs - sceneStart, e.Packet, SpellOf(e, e.Id.Value, events, spells)))];
+            .Select(e => new SeenCredit(e.Id!.Value, e.TimeMs - sceneStart, e.Packet, SpellOf(e, e.Id.Value, events, spells) ?? ofSpells.Of(e, events)?.Script.Spell))];
 }

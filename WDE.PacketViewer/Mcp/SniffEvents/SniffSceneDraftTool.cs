@@ -35,7 +35,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
 
     public SniffSceneDraftTool(ICachedDatabaseProvider database, IDocumentManager documentManager, SniffEventIndexService index, Lazy<IDbcSpellService> spells, Lazy<SpellTargetCheck> spellTargets,
         IEnumerable<ISniffScriptDraftWriter> writers, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<ISniffSceneReader> sceneReaders, IEnumerable<ISniffScriptReader> creatureReaders,
-        IEnumerable<ISniffScriptComposer> composers, IEnumerable<ICreatureGossipMenusProvider> gossipMenus, IMcpToolCaller tools, ClickCheck clicks)
+        IEnumerable<ISniffScriptComposer> composers, IEnumerable<ICreatureGossipMenusProvider> gossipMenus, IMcpToolCaller tools, ClickCheck clicks, IEnumerable<IHitScriptsProvider> hitScripts)
     {
         this.tools = tools;
         this.clicks = clicks;
@@ -45,7 +45,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         var (sceneReader, creatureReader) = (sceneReaders.FirstOrDefault(), creatureReaders.FirstOrDefault());
         if (writers.FirstOrDefault() is { } writer)
             stages = new Lazy<Stages>(() => new Stages(
-                new SceneLoader(documentManager, index, database, spells.Value),
+                new SceneLoader(documentManager, index, database, spells.Value, hitScripts.FirstOrDefault()),
                 new SceneStartFinder(database, spells.Value),
                 new KnownSceneScripts(scriptUsage.FirstOrDefault(), sceneReader, creatureReader, spells.Value, new WaitCorrector(composers.FirstOrDefault(), sceneReader, creatureReader, spells)),
                 new KnownGossipOptions(database, gossipMenus.FirstOrDefault()),

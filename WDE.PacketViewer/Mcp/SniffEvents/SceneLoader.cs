@@ -8,11 +8,12 @@ using WDE.Common.Services;
 using WDE.Common.Services.Mcp;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 
 namespace WDE.PacketViewer.Mcp.SniffEvents;
 
 /// <summary>Takes a scene out of a sniff, with all what the sniffs tell about its actors.</summary>
-internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIndexService index, ICachedDatabaseProvider database, IDbcSpellService spells)
+internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIndexService index, ICachedDatabaseProvider database, IDbcSpellService spells, IHitScriptsProvider? hitScripts)
 {
     // Emotes.dbc
     private const uint EmoteTalk = 1, EmoteExclamation = 5, EmoteQuestion = 6;
@@ -22,7 +23,7 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
     {
         var sniff = await SniffQueryHelpers.Load(documentManager, index, input.DocumentIndex, token);
         var notes = new List<string>();
-        var content = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells, database, notes);
+        var content = await SniffScene.Load(sniff, input.Actors, input.FromPacket, input.ToPacket, spells, database, hitScripts, notes);
         if (input.Skip is { Count: > 0 } skip)
             content.Steps.RemoveAll(s => skip.Contains(s.Kind));
         if (content.Steps.Count == 0)
