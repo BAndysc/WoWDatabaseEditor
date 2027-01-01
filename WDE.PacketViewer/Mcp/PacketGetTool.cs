@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using WDE.Common.Managers;
@@ -13,15 +16,25 @@ public sealed class PacketGetInput
 {
     [Description("Index of the packet viewer document as returned by packet_documents")]
     public required int DocumentIndex { get; init; }
-    [Description("Packet number/id as returned by packet_list")]
-    public required int PacketId { get; init; }
-    [Description("First character of the packet text to return (0-based), for paging huge packets")]
+    [Description("Packet numbers as returned by packet_list and the sniff_* tools, all you need in one call")]
+    public required IReadOnlyList<int> PacketIds { get; init; }
+    [Description("Only the lines which match this regex (case ignored), e.g. 'spell ?id|target|position'. The first line of each packet always stays")]
+    public string? Lines { get; init; }
+    [Description("First character of the text to return (0-based), for paging one huge packet")]
     public int OffsetChars { get; init; } = 0;
-    [Description("Maximum number of characters to return (default 20000)")]
-    public int LimitChars { get; init; } = 20000;
+    [Description("Maximum number of characters to return of each packet (default: 20000 shared by all of them)")]
+    public int? LimitChars { get; init; }
 }
 
 public sealed class PacketGetOutput
+{
+    [Description("In the order of the sniff")]
+    public required IReadOnlyList<PacketGetPacket> Packets { get; init; }
+    [Description("Packets which the sniff doesn't have, omitted when none")]
+    public IReadOnlyList<int>? NotFound { get; init; }
+}
+
+public sealed class PacketGetPacket
 {
     public required int Id { get; init; }
     public required string Opcode { get; init; }
@@ -29,11 +42,9 @@ public sealed class PacketGetOutput
     public required string Time { get; init; }
     [Description("Related entry (creature/gameobject/quest...), omitted when none")]
     public uint? Entry { get; init; }
-    [Description("Total length of the full packet text in characters")]
+    [Description("Length of the packet text in characters, with 'lines' only of the lines which match")]
     public required int TotalCharacters { get; init; }
-    [Description("Offset of the first returned character")]
-    public required int Offset { get; init; }
-    [Description("The packet text (the detail view content), possibly a page of it")]
+    [Description("The packet text, possibly a page of it")]
     public required string Text { get; init; }
     [Description("True if there is more text after this page")]
     public required bool Truncated { get; init; }
@@ -41,50 +52,65 @@ public sealed class PacketGetOutput
 
 [AutoRegister]
 [SingleInstance]
-public class PacketGetTool : McpTool<PacketGetInput, PacketGetOutput>
+public class PacketGetTool(IDocumentManager documentManager) : McpTool<PacketGetInput, PacketGetOutput>
 {
-    private readonly IDocumentManager documentManager;
-
-    public PacketGetTool(IDocumentManager documentManager)
-    {
-        this.documentManager = documentManager;
-    }
+    private const int DefaultLimitChars = 20000;
+    private const int MaxPackets = 200;
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
 
     public override string Name => "packet_get";
-    public override string Description => "Returns the full parsed text of a single packet of an open packet viewer document (what the user sees in the packet detail view), paged by characters for huge packets. The packet must be in the current filtered list (see packet_list; clear or adjust the filter with packet_set_filter if it is not).";
+    public override string Description => "Returns the parsed text of packets of an open packet viewer document (what the user sees in the packet detail view), also of those which the filter hides. Ask for all you need in one call, and for the 'lines' you need: packets with many objects are huge.";
 
     protected override async Task<PacketGetOutput> Execute(PacketGetInput input, CancellationToken token)
     {
+        var wanted = input.PacketIds.ToHashSet();
+        if (wanted.Count is 0 or > MaxPackets)
+            throw new McpToolException($"Give 1 to {MaxPackets} packetIds");
+        var lines = LinesRegex(input.Lines);
         var document = PacketMcpHelpers.GetPacketDocument(documentManager, input.DocumentIndex);
         await PacketMcpHelpers.WaitUntilIdle(document, token);
 
-        PacketViewModel? packet = null;
-        foreach (var candidate in document.FilteredPackets)
+        List<PacketViewModel> found = [.. document.PacketsOf(wanted)];
+        wanted.ExceptWith(found.Select(p => p.Id));
+        var limit = Math.Max(1, input.LimitChars ?? DefaultLimitChars / Math.Max(1, found.Count));
+        var packets = new List<PacketGetPacket>(found.Count);
+        foreach (var packet in found)
         {
-            if (candidate.Id == input.PacketId)
+            token.ThrowIfCancellationRequested();
+            var text = await document.GetPacketTextAsync(packet);
+            if (lines != null)
+                text = MatchingLines(text, lines);
+            var offset = Math.Clamp(input.OffsetChars, 0, text.Length);
+            var page = text.Substring(offset, Math.Min(limit, text.Length - offset));
+            packets.Add(new PacketGetPacket
             {
-                packet = candidate;
-                break;
-            }
+                Id = packet.Id,
+                Opcode = packet.Opcode,
+                Time = packet.Time.ToString("yyyy-MM-dd HH:mm:ss.fff"),
+                Entry = packet.Entry == 0 ? null : packet.Entry,
+                TotalCharacters = text.Length,
+                Text = page,
+                Truncated = offset + page.Length < text.Length
+            });
         }
-
-        if (packet == null)
-            throw new McpToolException($"Packet {input.PacketId} is not in the current filtered packet list of '{document.Title}'; use packet_list to see available packets or packet_set_filter to change/clear the filter");
-
-        var text = await document.GetPacketTextAsync(packet);
-        int offset = Math.Clamp(input.OffsetChars, 0, text.Length);
-        int limit = Math.Max(1, input.LimitChars);
-        var page = text.Substring(offset, Math.Min(limit, text.Length - offset));
-        return new PacketGetOutput
-        {
-            Id = packet.Id,
-            Opcode = packet.Opcode,
-            Time = packet.Time.ToString("yyyy-MM-dd HH:mm:ss.fff"),
-            Entry = packet.Entry == 0 ? null : packet.Entry,
-            TotalCharacters = text.Length,
-            Offset = offset,
-            Text = page,
-            Truncated = offset + page.Length < text.Length
-        };
+        return new PacketGetOutput { Packets = packets, NotFound = wanted.Count == 0 ? null : [.. wanted.Order()] };
     }
+
+    private static Regex? LinesRegex(string? pattern)
+    {
+        if (string.IsNullOrEmpty(pattern))
+            return null;
+        try
+        {
+            return new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout);
+        }
+        catch (ArgumentException e)
+        {
+            throw new McpToolException($"'lines' is no valid regex: {e.Message}");
+        }
+    }
+
+    /// <summary>The first line tells which packet it is: it always stays.</summary>
+    internal static string MatchingLines(string text, Regex lines) =>
+        string.Join('\n', text.Split('\n').Select(l => l.TrimEnd('\r')).Where((line, index) => index == 0 || lines.IsMatch(line)));
 }

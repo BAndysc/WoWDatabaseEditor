@@ -1566,6 +1566,9 @@ namespace WDE.PacketViewer.ViewModels
 
         public int TotalPacketCount => (splitUpdate ? AllPacketsSplit : null)?.Count ?? AllPackets.Count;
         // read-only accessor for MCP tools (WDE.PacketViewer.Mcp): full parsed text of the given packet
+        /// <summary>Also those which the filter hides, in the order of the sniff.</summary>
+        public IEnumerable<PacketViewModel> PacketsOf(IReadOnlySet<int> ids) => AllPackets.Where(p => ids.Contains(p.Id));
+
         public Task<string> GetPacketTextAsync(PacketViewModel packet) => packetStore.GetTextAsync(packet);
         public ReadOnlyObservableCollection<string> MostRecentlySearched { get; }
         public ObservableCollection<ActionReasonPredictionViewModel> Predictions { get; } = new();
