@@ -17,6 +17,9 @@ public static class Amounts
     /// <returns>e.g. "once" or "3 times"</returns>
     public static string Times(this int count) => count == 1 ? "once" : $"{count} times";
 
+    /// <returns>e.g. "1 line" or "3 lines"</returns>
+    public static string Lines(this int count) => count == 1 ? "1 line" : $"{count} lines";
+
     /// <returns>e.g. "1 creature" or "3 creatures"</returns>
     public static string Creatures(this int count) => count == 1 ? "1 creature" : $"{count} creatures";
 

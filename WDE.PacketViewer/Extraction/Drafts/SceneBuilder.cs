@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
@@ -106,6 +107,9 @@ public static class SceneBuilder
         /// <summary>The actor played other gestures than in the scene, at the same moments.</summary>
         public bool HasOtherGestures { get; init; }
 
+        /// <summary>The actor gave this quest right before, null = none.</summary>
+        public uint? Quest { get; init; }
+
         /// <summary>It is the scene itself: all its lines are known.</summary>
         public bool IsScene => Anchors[0].scene == Anchors[0].play;
 
@@ -202,15 +206,51 @@ public static class SceneBuilder
             }
             if (anchors.Count < 3 || anchors.Count * 2 < scene.Count)
                 continue;
-            plays.Add(new ScenePlay(actor, all[i].Packet, all[i].TimeMs, anchors));
+            plays.Add(new ScenePlay(actor, all[i].Packet, all[i].TimeMs, anchors) { Quest = QuestBefore(events, actor, all[i]) });
             busyUntil = Math.Max(playTime, all[i].TimeMs + length) + 1;
         }
         return plays;
     }
 
+    /// <summary>An actor begins to talk so soon after it gave the quest.</summary>
+    private const int QuestStartMs = 5000;
+
+    /// <summary>Takes away the plays which begin with another quest of the actor: it only begins them in the same way.</summary>
+    /// <param name="plays">of the scene</param>
+    /// <param name="scene">what the actor does in it</param>
+    /// <param name="events">of the sniff with the scene</param>
+    /// <returns>the ones which were removed</returns>
+    public static IReadOnlyList<ScenePlay> RemoveOtherQuests(List<ScenePlay> plays, IReadOnlyList<SniffEvent> scene, IReadOnlyList<SniffEvent> events)
+    {
+        if (scene.Count == 0 || QuestBefore(events, scene[0].Guid!, scene[0]) is not { } quest)
+            return [];
+        List<ScenePlay> others = [.. plays.Where(p => p.Quest is { } its && its != quest)];
+        plays.RemoveAll(others.Contains);
+        return others;
+    }
+
+    private static uint? QuestBefore(IReadOnlyList<SniffEvent> events, string actor, SniffEvent begin)
+    {
+        uint? quest = null;
+        for (int i = events.FirstAt(begin.TimeMs - QuestStartMs); i < events.Count && events[i].Packet <= begin.Packet; ++i)
+            if (events[i].Type == SniffEventType.QuestAccept && events[i].Guid == actor)
+                quest = events[i].Quest;
+        return quest;
+    }
+
     /// <summary>Adds the lines which are only in other plays: a text is sent to near players only, emotes and moves are
-    /// seen from far away. Returns the lines which were added. The entries are the ones of the actors, the main one is the actor of the play.</summary>
-    public static List<SceneStep> AddUnheardLines(List<SceneStep> steps, long sceneStart, ScenePlay play, IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries, uint mainEntry)
+    /// seen from far away. The entries are the ones of the actors, the main one is the actor of the play.</summary>
+    /// <param name="steps">of the scene, they get the lines</param>
+    /// <param name="sceneStart">in the sniff</param>
+    /// <param name="play">another one</param>
+    /// <param name="events">of the sniff with the other play</param>
+    /// <param name="entries">of the actors</param>
+    /// <param name="mainEntry">of the actor of the play</param>
+    /// <param name="places">of the scene: a line which the player would have heard is not said in it. null = nobody knows</param>
+    /// <param name="notSaid">gets those lines, e.g. of another end of a fight</param>
+    /// <returns>the lines which were added</returns>
+    public static List<SceneStep> AddUnheardLines(List<SceneStep> steps, long sceneStart, ScenePlay play, IReadOnlyList<SniffEvent> events, IReadOnlySet<uint> entries, uint mainEntry,
+        ActorPlaces? places = null, ICollection<SniffEvent>? notSaid = null)
     {
         var added = new List<SceneStep>();
         if (steps.Count == 0 || play.IsScene)
@@ -235,6 +275,11 @@ public static class SceneBuilder
             {
                 steps[at].Others.Add(SpokenLine.Of(e));
                 added.Add(steps[at]);
+                continue;
+            }
+            if (at == -1 && places?.IsHeard(entry, time, (CreatureTextType?)e.ChatType) == true)
+            {
+                notSaid?.Add(e);
                 continue;
             }
             // the gesture is a part of the line

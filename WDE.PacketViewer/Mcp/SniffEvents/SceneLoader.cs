@@ -31,6 +31,9 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
             RemoveFightCasts(content.Steps, notes);
         var ofMainActor = SceneBuilder.SceneOf(sniff.Events, content.Actors[0], input.FromPacket, input.ToPacket);
         var plays = SceneBuilder.FindPlays(ofMainActor, sniff.Events, content.Actors[0]);
+        if (SceneBuilder.RemoveOtherQuests(plays, ofMainActor, sniff.Events) is { Count: > 0 } ofOtherQuests)
+            notes.Add($"{content.MainEntry} begins in the same way for other quests ({string.Join(", ", ofOtherQuests.GroupBy(p => p.Quest).Select(g => $"{g.Key} at packet {g.First().Packet}"))}): " +
+                      "those are scenes of their own, their lines are not of this one");
         if (plays.Count > 1 && SceneFollowers.SaysOnce(ofMainActor, sniff.Events, content.Objects[content.Actors[0]]))
         {
             notes.Add($"{content.MainEntry} is a companion of the player and says each line of the scene only once: " +
@@ -60,6 +63,7 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
         if (ofMainActor.Count == 0)
             return;
         var entries = scene.Content.Actors.Select(a => scene.Content.Objects[a].Entry).ToHashSet();
+        var told = new HashSet<string>();
         foreach (var play in scene.Plays)
             AddFrom(play, scene.Sniff, "");
         foreach (var other in scene.Input.OtherDocumentIndexes ?? [])
@@ -69,11 +73,15 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
             var otherSniff = await SniffQueryHelpers.Load(documentManager, index, other, token);
             int playsThere = 0;
             foreach (var guid in otherSniff.Objects.Values.Where(o => o.Entry == scene.MainEntry).Select(o => o.Guid).Distinct())
-                foreach (var play in SceneBuilder.FindPlays(ofMainActor, otherSniff.Events, guid))
+            {
+                var playsOfGuid = SceneBuilder.FindPlays(ofMainActor, otherSniff.Events, guid);
+                SceneBuilder.RemoveOtherQuests(playsOfGuid, ofMainActor, scene.Sniff.Events);
+                foreach (var play in playsOfGuid)
                 {
                     playsThere++;
                     AddFrom(play, otherSniff, $" of document {other}");
                 }
+            }
             scene.Notes.Add($"Document {other} has the scene {playsThere} times");
         }
         scene.Notes.AddRange(SceneRandomGestures.Merge(scene.Steps, scene.StartMs, scene.Plays, scene.Sniff.Events));
@@ -86,8 +94,12 @@ internal sealed class SceneLoader(IDocumentManager documentManager, SniffEventIn
 
         void AddFrom(SceneBuilder.ScenePlay play, SniffEventCollector sniff, string where)
         {
-            foreach (var line in SceneBuilder.AddUnheardLines(scene.Steps, scene.StartMs, play, sniff.Events, entries, scene.MainEntry))
+            var notSaid = new List<SniffEvent>();
+            foreach (var line in SceneBuilder.AddUnheardLines(scene.Steps, scene.StartMs, play, sniff.Events, entries, scene.MainEntry, scene.Content.Places, notSaid))
                 scene.Notes.Add($"'{line.Lines.Last().Text}' is from the play at packet {play.Packet}{where}");
+            foreach (var ofEntry in notSaid.Where(l => told.Add(l.Text!)).GroupBy(l => l.Entry, (entry, lines) => (Entry: entry, Lines: lines.ToList())))
+                scene.Notes.Add($"Left out: {ofEntry.Lines.Count.Lines()} of {ofEntry.Entry} which {(ofEntry.Lines.Count == 1 ? "is" : "are")} said only in the play at packet {play.Packet}{where}, here the player was near enough to hear " +
+                                $"{(ofEntry.Lines.Count == 1 ? "it" : "them")}: {ofEntry.Lines.First(ShownItems.InNote, l => $"'{l.Text}' (packet {l.Packet})", ", ")}. A scene can end in different ways, e.g. won or lost: then each end needs its own event");
         }
     }
 

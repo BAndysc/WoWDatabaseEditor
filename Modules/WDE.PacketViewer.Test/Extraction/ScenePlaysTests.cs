@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -108,6 +109,41 @@ public class ScenePlaysTests
 
         Assert.That(steps.Where(s => s.Kind == SceneStepKind.Talk).Select(s => string.Join("|", s.Texts)).Order(), Is.EquivalentTo(expected));
         Assert.That(steps.SelectMany(s => s.Lines).Single(l => l.Text == "I need more bandages.").Emote, Is.EqualTo(1));
+    }
+
+    /// <summary>In the other play the fight ended in another way.</summary>
+    [TestCase(10, false)]
+    [TestCase(60, true, Description = "the player was too far away in the scene")]
+    public void ALineWhichThePlayerWouldHaveHeardIsNotAdded(float yards, bool isAdded)
+    {
+        List<SniffEvent> events = [new() { Packet = 1, TimeMs = 0, Type = SniffEventType.InRange, Guid = "actor", Position = [0, 0, 0] },
+            .. Play(10, 1000), .. Play(20, 200000), new() { Packet = 24, TimeMs = 205000, Type = SniffEventType.Chat, Text = "You have won!", ChatType = 12, Guid = "actor" }];
+        foreach (var e in events)
+            e.Entry = 7;
+        var scene = SceneBuilder.SceneOf(events, "actor", 10, 13);
+        var steps = scene.Select(e => new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Actor = "actor", Id = (uint)e.Emote!.Value, Time = e.TimeMs - 1000 }).ToList();
+        var player = new PlayerTrack();
+        player.Add(0, new ScenePosition(yards, 0, 0));
+        var places = new ActorPlaces(events, ["actor"], new Dictionary<string, SniffObjectInfo> { ["actor"] = new() { Guid = "actor", Entry = 7 } }, 1000) { Player = player, EndMs = 20000 };
+        var notSaid = new List<SniffEvent>();
+
+        var added = SceneBuilder.FindPlays(scene, events, "actor").SelectMany(p => SceneBuilder.AddUnheardLines(steps, 1000, p, events, new HashSet<uint> { 7 }, 7, places, notSaid)).ToList();
+
+        Assert.That(added, Has.Count.EqualTo(isAdded ? 1 : 0));
+        Assert.That(notSaid, Has.Count.EqualTo(isAdded ? 0 : 1));
+    }
+
+    [Test]
+    public void EachPlayKnowsItsQuest()
+    {
+        static SniffEvent Accept(int packet, long time, uint quest) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.QuestAccept, Quest = quest, Guid = "actor" };
+        List<SniffEvent> events = [Accept(9, 0, 100), .. Play(10, 1000), Accept(19, 199000, 200), .. Play(20, 200000), .. Play(30, 400000)];
+        var scene = SceneBuilder.SceneOf(events, "actor", 10, 13);
+        var plays = SceneBuilder.FindPlays(scene, events, "actor");
+        Assert.That(plays.Select(p => p.Quest), Is.EqualTo(new uint?[] { 100, 200, null }));
+
+        Assert.That(SceneBuilder.RemoveOtherQuests(plays, scene, events).Select(p => p.Quest), Is.EqualTo(new uint?[] { 200 }));
+        Assert.That(plays, Has.Count.EqualTo(2), "nobody knows why the last one began");
     }
 
     [Test]

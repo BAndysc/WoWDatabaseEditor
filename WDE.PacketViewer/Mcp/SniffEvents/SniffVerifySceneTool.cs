@@ -166,7 +166,9 @@ public class SniffVerifySceneTool : McpTool<SniffVerifySceneInput, SniffVerifySc
         if (events.Count == 0)
             return;
         var entries = scene.Actors.Select(a => scene.Objects[a].Entry).ToHashSet();
-        foreach (var play in SceneBuilder.FindPlays(events, sniff.Events, scene.Actors[0]))
-            SceneBuilder.AddUnheardLines(scene.Steps, scene.StartMs, play, sniff.Events, entries, scene.MainEntry);
+        var plays = SceneBuilder.FindPlays(events, sniff.Events, scene.Actors[0]);
+        SceneBuilder.RemoveOtherQuests(plays, events, sniff.Events);
+        foreach (var play in plays)
+            SceneBuilder.AddUnheardLines(scene.Steps, scene.StartMs, play, sniff.Events, entries, scene.MainEntry, scene.Places);
     }
 }

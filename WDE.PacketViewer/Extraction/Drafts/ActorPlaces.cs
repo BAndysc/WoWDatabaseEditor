@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using WDE.Common.Database;
 using WDE.PacketViewer.Extraction.Verification;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WDE.PacketViewer.Utils;
@@ -69,6 +70,7 @@ public sealed class ActorPlaces
 
     /// <summary>In yards, for everything but a yell.</summary>
     private const float HeardYards = 40;
+    private const float YellYards = 100;
     /// <summary>Of the player who records the sniff, null = nobody told it.</summary>
     public PlayerTrack? Player { get; init; }
     /// <summary>The player is too far away from all of the entry to hear what they say without a yell. false = they hear it, or nobody knows.</summary>
@@ -85,6 +87,19 @@ public sealed class ActorPlaces
                 isFar = true;
             }
         return isFar;
+    }
+
+    /// <summary>What one of the entry says at that time is in the sniff.</summary>
+    /// <param name="entry">of the speaker</param>
+    /// <param name="time">in the scene</param>
+    /// <param name="type">a yell is heard by everybody who sees the speaker</param>
+    /// <returns>false = too far away, or nobody knows where they are</returns>
+    public bool IsHeard(uint entry, long time, CreatureTextType? type)
+    {
+        if (Player?.PlaceAt(start + time) is not { } ear)
+            return false;
+        var yards = type is CreatureTextType.Yell or CreatureTextType.BossEmote ? YellYards : HeardYards;
+        return IsWatchedAt(entry, time) && actors.Exists(a => a.Entry == entry && PlaceOf(a, time) is { } mouth && mouth.DistanceTo(ear) <= yards);
     }
 
     /// <param name="events">of the whole sniff</param>
