@@ -42,6 +42,8 @@ internal sealed class MangosAmbientWriter(uint entry, MangosFreeIds freeIds, Sce
                 does.Add(new EventAiAction(EventAiActionType.KillCredit, [credit, (long)EventAiTarget.Invoker]));
             if (does.Count < EventAiEvent.MaxActions && (does.Count > 0 || action.Kind == AmbientKind.End) && together.Max(a => a.DespawnsAfterMs) is { } gone)
                 does.Add(new EventAiAction(EventAiActionType.Despawn, [gone + (action is { Kind: AmbientKind.Lines, Answers: { IsAtOnce: false, After.Middle: var relayMs } } ? relayMs : 0)]));
+            if (does.Count > 0 && together.Select(a => a.Approach).FirstOrDefault(a => a != null) is { } approach)
+                notes.Add($"The draft casts {action.Spell} where the creature is: EventAI can't send it to the closest creature {approach.Entry} first. A dbscript which moves it there and then casts does it");
             if (does.Count > 0)
                 events.Add(action.Answers is { Hit: var hit }
                     ? new EventAiEvent { Id = EventAiEventType.SpellHit, Flags = EventAiEventFlags.Repeatable, Params = [hit, AnySchool, 0, 0], Actions = does }

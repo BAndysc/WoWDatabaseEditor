@@ -31,7 +31,8 @@ internal static class ArrivalDeeds
     /// <param name="Packet">which tells it</param>
     /// <param name="Creature">who did it</param>
     /// <param name="IsSoon">after its arrival, null = nobody saw it coming</param>
-    private readonly record struct Deed(StepKind Step, SniffPacket Packet, string Creature, bool? IsSoon);
+    /// <param name="IsOnAnother">a cast on somebody else</param>
+    private readonly record struct Deed(StepKind Step, SniffPacket Packet, string Creature, bool? IsSoon, bool IsOnAnother);
 
     /// <param name="creatures">of one entry</param>
     /// <returns>the packets of all that</returns>
@@ -54,12 +55,15 @@ internal static class ArrivalDeeds
     {
         var deeds = new List<Deed>();
         long soon = 0, stay = 0, walk = 0;
+        int moves = 0, randomMoves = 0;
         foreach (var (sniff, creature, events) in creatures)
         {
             // when it came, null = nobody saw it, or it still walks
             long? came = null, sets = null;
             foreach (var e in events)
             {
+                if (e.Type is SniffEventType.Move or SniffEventType.MoveRandom && e.InCombat != true)
+                    _ = e.Type == SniffEventType.Move ? ++moves : ++randomMoves;
                 if (e.Type == SniffEventType.Move)
                 {
                     Leave(e.TimeMs);
@@ -72,7 +76,7 @@ internal static class ArrivalDeeds
                     came = null;
                 }
                 else if (e.InCombat != true && StepKind.Of(e) is { Kind: not SceneStepKind.Talk } step)
-                    deeds.Add(new Deed(step, new SniffPacket(sniff, e.Packet), creature, came is { } arrival ? e.TimeMs - arrival is >= -EarlyMs and <= SoonMs : null));
+                    deeds.Add(new Deed(step, new SniffPacket(sniff, e.Packet), creature, came is { } arrival ? e.TimeMs - arrival is >= -EarlyMs and <= SoonMs : null, IsOnAnother(e)));
             }
 
             void Leave(long time)
@@ -89,12 +93,15 @@ internal static class ArrivalDeeds
         var onlyCasts = stay == 0 || Amounts.IsAtLeast(soon, stay, MostOfStay);
         if (onlyCasts && Amounts.IsAtLeast(soon, stay + walk, MostOfStay))
             return [];
-        return deeds.Where(d => !onlyCasts || d.Step.Kind == SceneStepKind.Cast).GroupBy(d => d.Step).Where(IsOfArrival);
+        return deeds.Where(d => !onlyCasts || d.Step.Kind == SceneStepKind.Cast).GroupBy(d => d.Step).Where(same => IsOfArrival(same, randomMoves >= moves));
     }
 
-    private static bool IsOfArrival(IEnumerable<Deed> same)
+    private static bool IsOnAnother(SniffEvent e) => e.Type == SniffEventType.SpellCast && (e.Target ?? e.Targets?.FirstOrDefault()) is { } target && target != e.Guid;
+
+    private static bool IsOfArrival(IEnumerable<Deed> same, bool wanders)
     {
         var all = same.Where(d => d.IsSoon != null).ToList();
-        return all.Count >= FewestTimes && Amounts.IsAtLeast(all.Count(d => d.IsSoon == true), all.Count, MostTimes) && all.Select(d => d.Creature).Distinct().Count() >= FewestCreatures;
+        // (who wanders around and goes to somebody now and then has no path: a timer sends it there)
+        return all.Count >= FewestTimes && !(wanders && Amounts.IsAtLeast(all.Count(d => d.IsOnAnother), all.Count, MostTimes)) && Amounts.IsAtLeast(all.Count(d => d.IsSoon == true), all.Count, MostTimes) && all.Select(d => d.Creature).Distinct().Count() >= FewestCreatures;
     }
 }

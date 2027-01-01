@@ -148,10 +148,12 @@ public sealed class CombatObserver
     }
 
     private const int MinBetweenFights = 3;
+    /// <summary>In percent of the casts: with fewer ones at the beginning or the end of a fight it has nothing to do with fights.</summary>
+    private const int FewestAtFights = 10;
 
     /// <summary>One which comes only at the end of fights is of something else.</summary>
     private static bool IsBetweenFights(CastMoments moments) =>
-        moments.AtEnter > 0 && moments.AtEnter + moments.AtExit + moments.InPeace is >= MinBetweenFights and var between && Amounts.IsAtLeast(between, moments.All, MostBeforeFights);
+        moments.AtEnter > 0 && Amounts.IsAtLeast(moments.AtEnter + moments.AtExit, moments.All, FewestAtFights) && moments.AtEnter + moments.AtExit + moments.InPeace is >= MinBetweenFights and var between && Amounts.IsAtLeast(between, moments.All, MostBeforeFights);
 
     /// <summary>What a spell is, only the first reason counts: the others do not see it any more.</summary>
     private static List<uint> TakeOut(HashSet<uint> cast, Func<uint, bool> isMeant)

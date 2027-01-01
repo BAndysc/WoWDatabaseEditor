@@ -155,7 +155,7 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
             ? new SmartCreatureTexts(entry, await database.GetCreatureTextsByEntryAsync(entry), (await inUse.Of(entry)).NextGroup,
                 await SceneBroadcastTexts.Find(database, actions.Select(a => a.Line).OfType<SceneStep>()), newTexts, GroupsOfCombat)
             : null;
-        var script = await new SmartAmbientWriter(entry, database, texts).Write(actions);
+        var script = await new SmartAmbientWriter(entry, database, texts, dialect).Write(actions);
         return newTexts.Count > 0 ? [await SmartCreatureTexts.Insert(database, newTexts, notes), .. script] : script;
     }
 

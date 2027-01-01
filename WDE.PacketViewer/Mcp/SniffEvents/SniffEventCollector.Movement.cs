@@ -217,18 +217,32 @@ public unsafe partial class SniffEventCollector
         move.Waits = path.Segments.Where(s => s.Wait.HasValue).Select(s => (uint)s.Wait!.Value.TotalMilliseconds).ToList() is { Count: > 0 } waits ? waits : null;
     }
 
-    /// <summary>After the last packet: who goes from thing to thing looks like one who wanders, but a script sends it.</summary>
+    /// <summary>After the last packet: what only the whole sniff tells.</summary>
+    public void Finish()
+    {
+        FinishMoves();
+        FightsWithoutEnemy.Mark(Events, Melee, guid => ObjectsOfGuid.TryGetValue(guid, out var info) && info.IsCreature, Recount);
+    }
+
+    private void Recount(SniffEvent e, SniffEventType old)
+    {
+        if (e.Guid == null || !ObjectsOfGuid.TryGetValue(e.Guid, out var info))
+            return;
+        info.EventCounts.Increase(e.Type);
+        if (--info.EventCounts[old] == 0)
+            info.EventCounts.Remove(old);
+    }
+
+    private IReadOnlyDictionary<string, SniffObjectInfo> ObjectsOfGuid => field ??= ObjectsByGuid();
+
+    /// <summary>Who goes from thing to thing looks like one who wanders, but a script sends it.</summary>
     public void FinishMoves()
     {
-        var objects = ObjectsByGuid();
         foreach (var move in Events)
-            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry, Guid: { } guid } && Visits.Of(entry) is { AreItsWay: true })
+            if (move is { Type: SniffEventType.MoveRandom, Entry: { } entry } && Visits.Of(entry) is { AreItsWay: true })
             {
                 move.Type = SniffEventType.Move;
-                var counts = objects[guid].EventCounts;
-                counts.Increase(SniffEventType.Move);
-                if (--counts[SniffEventType.MoveRandom] == 0)
-                    counts.Remove(SniffEventType.MoveRandom);
+                Recount(move, SniffEventType.MoveRandom);
             }
     }
 

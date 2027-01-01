@@ -65,8 +65,7 @@ public sealed class AmbientRecord
     /// <summary>The creatures which did it, or had the time to do it.</summary>
     public int UnitsWithTimeFor(AmbientObservation seen)
     {
-        var longest = seen.Intervals.Count == 0 ? 0 : seen.Intervals.Max();
-        return seen.Units.Count + LongestSight.Count(unit => unit.Value > longest && !seen.Units.Contains(unit.Key));
+        return seen.Units.Count + LongestSight.Count(unit => unit.Value > seen.LongestPauseInSight && !seen.Units.Contains(unit.Key));
     }
 
     public AmbientShare ShareOf(AmbientObservation seen) => UnitsWithTimeFor(seen) switch

@@ -466,12 +466,13 @@ internal sealed class AmbientPlanner
         var takesAny = key.Kind == AmbientKind.Spell && choice == null && (seen.Scattered?.IsAnyOfSeveral ?? seen.TakesAnyTarget(unit => creatures.Any(c => c.GuidString == unit && c.Moves == 0)));
         if (takesAny && seen.Scattered == null)
             plan.Notes.Add($"{namer.NameOf(key, seen)}: the same creature cast it on one {CreatureNamed(seen.MostFrequentTarget!.Value)} and then on another, though it stood: a random one of them and not the closest");
+        var approach = !takesAny && choice == null && together == null ? ApproachOf(key, seen) : null;
         var emotes = seen.EmotesOfTimer;
         if (key.Kind == AmbientKind.Emotes && seen.Emotes.Where(e => e.Value == 1 && !emotes.ContainsKey(e.Key)).Select(e => e.Key).ToList() is { Count: > 0 } strays)
             plan.Notes.Add($"{namer.NameOf(strays)}: seen only once, beside {emotes.Values.Sum()} others. Not in the draft: rather of a talk, or an answer");
         plan.Actions.Add(new AmbientAction
         {
-            Together = together, TakesAnyTarget = takesAny,
+            Together = together, TakesAnyTarget = takesAny, Approach = approach,
             Kind = key.Kind, Spell = key.Spell, Line = key.Kind == AmbientKind.Lines ? LineOf(seen) : null,
             Emotes = MostFrequent(emotes), EmoteTimes = emotes, Sound = seen.Sound,
             TargetEntry = key.Kind == AmbientKind.Spell ? AimOf(key.Spell, seen) : seen.MostFrequentTarget, TargetYards = seen.Scattered?.Yards.Max ?? seen.TargetYards,
@@ -490,6 +491,16 @@ internal sealed class AmbientPlanner
             plan.Notes.Add($"{namer.NameOf(key, seen)}: {seen.Intervals.Count(pause => pause > usual.Max)} of {seen.Intervals.Count} pauses were longer than the " +
                            $"timer, up to {seen.Intervals.Max().Seconds()}. The creature was busy then, or a condition stops it");
         TellWho(key, seen, key.Kind == AmbientKind.Spell && spells.IsAroundCaster(key.Spell));
+    }
+
+    /// <summary>Whether it goes to its target first. One with a path meets its targets there.</summary>
+    /// <returns>null = it casts where it is</returns>
+    private AmbientApproach? ApproachOf(AmbientKey key, AmbientObservation seen)
+    {
+        if (key.Kind != AmbientKind.Spell || seen is not { ApproachYards: { } yards, MostFrequentTarget: { } target } || creatures.Any(c => c.DatabaseCreature?.MovementType.HasPath() ?? false))
+            return null;
+        plan.Notes.Add($"{namer.NameOf(key, seen)}: it goes to {CreatureNamed(target)} first and casts when it is {yards:0.#} yd away ({seen.YardsAtArrival.Count} of these walks were seen)");
+        return new AmbientApproach(target, yards);
     }
 
     private float? YardsOf(uint spell) => isDrafted[AmbientKey.Of(spell)] is var seen && seen.Scattered is { } scattered ? scattered.Yards.Max : seen.TargetYards;

@@ -242,9 +242,17 @@ public sealed class AmbientObservation
         series.Add(lastSeries[unit] = []);
     }
 
-    internal void AddPause(string unit, int ms)
+    /// <summary>The longest pause in which the creature was always in sight, in milliseconds.</summary>
+    public int LongestPauseInSight { get; private set; }
+
+    /// <param name="unit">the creature</param>
+    /// <param name="ms">since the last time</param>
+    /// <param name="inSight">false = it was out of sight for a moment</param>
+    internal void AddPause(string unit, int ms, bool inSight = true)
     {
         Intervals.Add(ms);
+        if (inSight)
+            LongestPauseInSight = Math.Max(LongestPauseInSight, ms);
         if (lastSeries.TryGetValue(unit, out var last))
             last.Add(ms);
         if (!pausesOf.TryGetValue(unit, out var own))
@@ -422,6 +430,19 @@ public sealed class AmbientObservation
     private readonly Dictionary<uint, List<float>> yardsTo = [];
     /// <summary>How far away the most frequent target was, without the few farthest ones. null = not known.</summary>
     public float? TargetYards => MostFrequentTarget is { } target && yardsTo.TryGetValue(target, out var yards) ? yards.Order().ElementAt(yards.Count - 1 - yards.Count / StrayTargets) : null;
+
+    private const int EnoughApproaches = 5;
+    /// <summary>In percent of the casts right after a walk: the others were seen too late, or the creature was there already.</summary>
+    private const int MostApproaches = 60;
+    /// <summary>To both sides.</summary>
+    private const float SameApproachYards = 0.5f;
+
+    /// <summary>How far away the target was when the creature had just come there.</summary>
+    internal List<float> YardsAtArrival { get; } = [];
+
+    /// <summary>It goes always so near to its target before it casts. null = it casts where it is</summary>
+    public float? ApproachYards => YardsAtArrival.Count >= EnoughApproaches && YardsAtArrival.Order().ElementAt(YardsAtArrival.Count / 2) is var usual
+        && Amounts.IsAtLeast(YardsAtArrival.Count(yards => Math.Abs(yards - usual) <= SameApproachYards), YardsAtArrival.Count, MostApproaches) ? usual : null;
 
     /// <summary>Fewer casts, or different targets, can be one target which was gone.</summary>
     private const int EnoughTargets = 3;

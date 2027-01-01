@@ -60,6 +60,15 @@ public class SmartScriptDraftWriterTests
         Assert.That((string.Join(" ", cast["params"]!), (int)cast.SelectToken("target.id")!), Is.EqualTo((parameters, target)));
     }
 
+    [Test]
+    public async Task ItGoesToItsTargetBeforeItCasts()
+    {
+        var action = new AmbientAction { Kind = AmbientKind.Spell, Spell = 10, RepeatMin = 1000, RepeatMax = 2000, TargetEntry = 9, NeedsTarget = true, TargetYards = 12, Approach = new AmbientApproach(9, 12) };
+        var steps = Json((await Writer.Ambient(7, [action], new List<string>())).Single()).SelectToken("script.events[0].actions")!;
+        Assert.That(steps.Select(s => (int)s["id"]!), Is.EqualTo(new[] { 9997, 69, 9995, 11 }));
+        Assert.That((int)steps[1]!.SelectToken("target.params[0]")!, Is.EqualTo(9));
+    }
+
     [TestCase(4500, 32000, 2, Description = "one event would always cast both at once")]
     [TestCase(9000, 9000, 1)]
     public async Task OnlyExactTimersShareAnEvent(int min, int max, int events)

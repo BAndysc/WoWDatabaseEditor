@@ -33,6 +33,8 @@ public sealed class AmbientAction
     public int SearchDistance => SceneStep.SearchForPartner(TargetYards);
     /// <summary>A random one of the entry, and not the closest.</summary>
     public bool TakesAnyTarget { get; init; }
+    /// <summary>It goes to somebody before it casts, null = it stays where it is.</summary>
+    public AmbientApproach? Approach { get; init; }
     /// <summary>The spell does not find the target on its own.</summary>
     public bool NeedsTarget { get; init; }
     /// <summary>null = the first time comes like all others.</summary>
@@ -62,6 +64,11 @@ public sealed class AmbientAction
     /// <summary>The spell which makes it do that when it hits the creature, null = a timer does it.</summary>
     public SpellAnswer? Answers { get; init; }
 }
+
+/// <summary>The creature goes to the closest one of an entry.</summary>
+/// <param name="Entry">to whom</param>
+/// <param name="Yards">how far away it stops</param>
+public readonly record struct AmbientApproach(uint Entry, float Yards);
 
 /// <summary>When the spell hits the creature, it does something.</summary>
 /// <param name="Hit">the spell</param>

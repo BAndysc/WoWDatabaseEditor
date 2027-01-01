@@ -265,7 +265,7 @@ public class AmbientObservationTests
         // it was gone before it could do it
         record.LongestSight["f"] = 3000;
         var kicks = new AmbientObservation();
-        kicks.Intervals.Add(8000);
+        kicks.AddPause("a", 8000);
         kicks.Units.Add("a");
         Assert.That(record.UnitsWithTimeFor(kicks), Is.EqualTo(5));
         Assert.That(record.ShareOf(kicks), Is.EqualTo(AmbientShare.Few));
@@ -345,5 +345,15 @@ public class AmbientObservationTests
         for (int i = 0; i < 60; ++i)
             seen.AddEmote("a", i / inARow % 2 == 0 ? 35u : 7);
         Assert.That(seen.HasRunsOfEmotes, Is.EqualTo(isRun));
+    }
+
+    [TestCase(new[] { 12f, 12.1f, 11.9f, 12f, 4f }, 12f)]
+    [TestCase(new[] { 12f, 8f, 3f, 20f, 15f }, null)]
+    [TestCase(new[] { 12f, 12f, 12f }, null, Description = "too few")]
+    public void ItGoesToItsTargetWhenItStopsAlwaysSoFarAway(float[] yards, float? approach)
+    {
+        var seen = new AmbientObservation();
+        seen.YardsAtArrival.AddRange(yards);
+        Assert.That(seen.ApproachYards, Is.EqualTo(approach));
     }
 }

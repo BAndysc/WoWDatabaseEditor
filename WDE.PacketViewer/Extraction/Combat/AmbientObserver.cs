@@ -31,8 +31,15 @@ public sealed class AmbientObserver
     /// <summary>A script waits rarely longer than that for its next step.</summary>
     private const int MaxFollow = 10000;
 
+    /// <summary>A creature at the edge of the sight comes and goes: what it does in so short a time out of sight is hardly missed.</summary>
+    private const int ShortlyAwayMs = 10_000;
+    /// <summary>A pause is so many times longer than the time out of sight in it, or something can be missing.</summary>
+    private const int PauseToAway = 3;
+
     /// <summary>A step of a script takes always about the same time.</summary>
     private const int MaxStepSpreadMs = 1000;
+    /// <summary>So soon after a walk it casts what it went for.</summary>
+    private const int AfterArrivalMs = 2000;
     /// <summary>The client is told about a death a little later.</summary>
     private const int DeathMs = 250;
 
@@ -55,6 +62,8 @@ public sealed class AmbientObserver
         /// <summary>When it saw an enemy: what it does then is of the fight, though the client is not told yet that it fights.</summary>
         public long? ReactedAt;
         public Dictionary<AmbientKey, long> Last { get; } = new();
+        /// <summary>What it did before it was out of sight for a moment, and for how long it was since then.</summary>
+        public Dictionary<AmbientKey, (long TimeMs, long AwayMs)>? BeforeAway;
         public string? LastLine;
         /// <summary>When it cast each of the spells, until their auras end.</summary>
         public Dictionary<uint, long> CastAuras { get; } = [];
@@ -133,6 +142,8 @@ public sealed class AmbientObserver
         private readonly SpellHitObserver hits;
         private readonly ChannelledTargets targets;
         private readonly Dictionary<string, Unit> units = new();
+        /// <summary>The ones which were out of sight last, in peace.</summary>
+        private readonly Dictionary<string, Unit> away = new();
         private SniffEvent? lastDeath;
         /// <summary>The last way of each creature.</summary>
         private readonly Dictionary<string, ActorWay> ways = [];
@@ -188,6 +199,17 @@ public sealed class AmbientObserver
             return place is { } at ? from.PlaceAt(cast.TimeMs).DistanceTo(at) : null;
         }
 
+        /// <returns>null = it was away for too long</returns>
+        private static Dictionary<AmbientKey, (long, long)>? Remember(Unit before, long timeMs)
+        {
+            if (timeMs - before.LastSeen is not (<= ShortlyAwayMs and var gone))
+                return null;
+            var known = before.BeforeAway?.ToDictionary(k => k.Key, k => (k.Value.TimeMs, k.Value.AwayMs + gone)) ?? [];
+            foreach (var (what, last) in before.Last)
+                known[what] = (last, gone);
+            return known;
+        }
+
         private bool IsLeftOut(uint entry) => onlyEntry is { } only && entry != only;
 
         private AmbientRecord RecordOf(uint entry) => records.TryGetValue(entry, out var record) ? record : records[entry] = new AmbientRecord { Entry = entry };
@@ -195,7 +217,11 @@ public sealed class AmbientObserver
         private void Add(SniffEvent e, string guid, AmbientRecord record)
         {
             if (!units.TryGetValue(guid, out var unit))
+            {
                 unit = units[guid] = new Unit { Guid = guid, Record = record, SeenSince = e.TimeMs, PeaceSince = e.InCombat == true ? null : e.TimeMs };
+                if (away.Remove(guid, out var before) && e is { Type: SniffEventType.InRange, InCombat: not true })
+                    unit.BeforeAway = Remember(before, e.TimeMs);
+            }
             unit.LastSeen = e.TimeMs;
             // the answer can have more lines
             if (IsLine(e) && e.TimeMs < unit.AnswersUntil)
@@ -265,6 +291,7 @@ public sealed class AmbientObserver
                     unit.PeaceSince = null;
                     unit.CastAuras.Clear();
                     unit.Last.Clear();
+                    unit.BeforeAway = null;
                     unit.LastLine = null;
                     return true;
                 case SniffEventType.AiReaction:
@@ -291,6 +318,8 @@ public sealed class AmbientObserver
                         foreach (var (what, times) in unit.TimesSinceSpawn)
                             unit.Record.Actions[what].TimesInLife.Add(times);
                     units.Remove(unit.Guid);
+                    if (e.Type == SniffEventType.OutOfRange && unit.PeaceSince.HasValue)
+                        away[unit.Guid] = unit;
                     return true;
                 default:
                     return false;
@@ -414,7 +443,10 @@ public sealed class AmbientObserver
                 seen.OnSelf++;
             else if (entryOf.TryGetValue(target, out var targetEntry) && targetEntry != 0)
             {
-                seen.AddTarget(e.Guid!, target, targetEntry, YardsTo(target, e));
+                var yards = YardsTo(target, e);
+                seen.AddTarget(e.Guid!, target, targetEntry, yards);
+                if (yards is { } near && ways[e.Guid!] is { Places.Count: > 1 } way && e.TimeMs - way.ArrivesMs is >= -DeathMs and <= AfterArrivalMs)
+                    seen.YardsAtArrival.Add(near);
                 if (deathsOf[target].Any(death => death - e.TimeMs is >= 0 and <= DiesAfterMs))
                     seen.TargetsDied++;
             }
@@ -494,6 +526,8 @@ public sealed class AmbientObserver
         else
         {
             seen.StartSeries(e.Guid!);
+            if (unit.BeforeAway?.Remove(what, out var earlier) == true && e.TimeMs - earlier.TimeMs is var pause && pause >= earlier.AwayMs * PauseToAway)
+                seen.AddPause(e.Guid!, (int)pause, false);
             if (unit.PeaceSince is { } since)
                 seen.SilentBefore.Add((int)(e.TimeMs - since));
         }

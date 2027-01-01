@@ -39,6 +39,20 @@ public class AmbientObserverTests
         Assert.That(Observe().Actions.GetValueOrDefault(AmbientKey.Lines)?.Count ?? 0, Is.EqualTo(lines));
     }
 
+    /// <summary>At the edge of the sight a creature comes and goes.</summary>
+    [TestCase(3000, 1)]
+    [TestCase(9000, 0, Description = "too much of the pause was not seen")]
+    [TestCase(12000, 0)]
+    public void APauseCanHaveAMomentOutOfSight(int awayMs, int pauses)
+    {
+        Add(SniffEventType.InRange, 0);
+        Add(SniffEventType.SpellCast, 5000, spell: Butchering);
+        Add(SniffEventType.OutOfRange, 10_000);
+        Add(SniffEventType.InRange, 10_000 + awayMs);
+        Add(SniffEventType.SpellCast, 25_000, spell: Butchering);
+        Assert.That(Observe().Actions[AmbientKey.Of(Butchering)].Intervals, Has.Count.EqualTo(pauses));
+    }
+
     [TestCase(20000, 0)]
     [TestCase(60000, 1)]
     public void WhatComesWithTheFightIsOfTheFight(long fight, int casts)

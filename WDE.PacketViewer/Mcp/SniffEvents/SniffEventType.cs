@@ -75,6 +75,9 @@ public enum SniffEventType
     Death,
     CombatEnter,
     CombatExit,
+    /// <summary>It is flagged as in combat only because of its own spell, e.g. while it eats a corpse: there is no enemy.</summary>
+    CombatFlagOfSpell,
+    CombatFlagEnd,
     AiReaction,
     GameobjectState,
     GameobjectCustomAnim,

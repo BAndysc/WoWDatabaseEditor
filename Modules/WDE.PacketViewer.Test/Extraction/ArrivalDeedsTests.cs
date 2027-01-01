@@ -34,6 +34,23 @@ public class ArrivalDeedsTests
     public void WhatComesWithTheArrivalIsNoTimer() => Assert.That(CountOf(Worker(3), Worker(3)), Is.EqualTo(6));
 
     [Test]
+    public void WhoWandersAndGoesToSomebodyHasNoPath()
+    {
+        Assert.That(CountOf(Visitor(0), Visitor(0)), Is.EqualTo(6));
+        Assert.That(CountOf(Visitor(4), Visitor(4)), Is.Zero);
+
+        static List<SniffEvent> Visitor(int randomMoves)
+        {
+            var events = Worker(3);
+            foreach (var cast in events.Where(e => e.Type == SniffEventType.SpellCast))
+                cast.Target = "corpse";
+            for (int i = 0; i < randomMoves * 3; ++i)
+                events.Add(Of(1_000_000 + i, SniffEventType.MoveRandom));
+            return events;
+        }
+    }
+
+    [Test]
     public void ATimerMeetsFewArrivals() => Assert.That(CountOf(Worker(3, everyMs: 3700), Worker(3, everyMs: 3700)), Is.Zero);
 
     [Test]

@@ -13,12 +13,14 @@ namespace WDE.PacketViewer.Extraction.Drafts;
 /// <param name="entry">the creature</param>
 /// <param name="database">tells which timed lists are taken</param>
 /// <param name="texts">null = it says nothing</param>
-internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database, SmartCreatureTexts? texts)
+/// <param name="dialect">of the core</param>
+internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database, SmartCreatureTexts? texts, ISmartScriptDialect dialect)
 {
     /// <summary>So many lists have the action.</summary>
     private const int MaxRandomLists = 6;
     /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
     private const int ListsOfEntry = 100;
+    private const int PointOfWalk = 1;
 
     /// <summary>What a timer has in common with the ones which one event can do.</summary>
     /// <param name="First">the first time</param>
@@ -31,7 +33,7 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         {
             var repeat = new TimeRange(action.RepeatMin, action.RepeatMax);
             var isRandom = repeat.Length > 0 && !action.IsOnce;
-            return new Timer(action.First ?? repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || isRandom ? new AmbientKey(action.Kind, action.Spell) : null, action.IsAtSpawn);
+            return new Timer(action.First ?? repeat, repeat, action.Together is { } both ? both : action.Then.Count > 0 || action.Approach != null || isRandom ? new AmbientKey(action.Kind, action.Spell) : null, action.IsAtSpawn);
         }
     }
 
@@ -71,7 +73,8 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         foreach (var action in together)
         {
             var first = await ActionOf(action);
-            does.AddRange(action.Then.Count > 0 ? WithNext(first, action.Then) : [first]);
+            List<SmartAction> steps = action.Then.Count > 0 ? WithNext(first, action.Then) : [first];
+            does.AddRange(action.Approach is { } approach ? AfterWalk(approach, action.SearchDistance, steps) : steps);
             if (action.Sound is { } sound)
                 does.Add(Action(SmartActionType.Sound, null, [sound]));
         }
@@ -95,6 +98,13 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
             list.Insert(1, After(answer.After));
         return list;
     }
+
+    /// <summary>One list: it goes there, and then it does the rest.</summary>
+    private IEnumerable<SmartAction> AfterWalk(AmbientApproach approach, int searchYards, List<SmartAction> steps) =>
+    [
+        BeginList, Action(SmartActionType.MoveToPosition, Closest(approach.Entry, searchYards), [PointOfWalk, 0, 0, dialect.ContactDistance(approach.Yards)]),
+        Meta(SmartActionType.AfterMovement, default), .. steps.Where(s => s.Id != SmartActionType.BeginInlineActionList)
+    ];
 
     /// <summary>One list with the pauses between the spells.</summary>
     private static List<SmartAction> WithNext(SmartAction first, IReadOnlyList<AmbientFollower> followers)
