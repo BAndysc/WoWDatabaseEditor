@@ -65,6 +65,8 @@ internal sealed class RoutineReader(ICachedDatabaseProvider database, IDbcSpellS
             $"{routine.Plays.Count} times by {routine.Creatures} of {seen.Creatures()}: {NameOf(routine.First)}, then {string.Join(", ", routine.Steps.Select(s => $"{NameOf(s.Step)} after {s.After}{(s.IsRare(routine) ? " (not each time)" : "")}"))}",
             "One list of actions plays all of it: a timer for each of them would tear them apart"
         ];
+        if (best.More > 0)
+            notes.Add($"{(best.More == 1 ? "One more step comes" : $"{best.More} more steps come")} after them (packet {best.ToPacket} is the last one), seen fewer times: the creature was often out of sight by then");
         return new SniffCandidate
         {
             Id = $"{SceneExtractor.KindName}:{template.Entry}:routine", Kind = SceneExtractor.KindName, Entry = template.Entry,

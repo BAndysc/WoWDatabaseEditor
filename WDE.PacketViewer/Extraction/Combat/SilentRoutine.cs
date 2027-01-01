@@ -34,7 +34,13 @@ internal readonly record struct RoutineStep(StepKind Step, TimeRange After, int 
 /// <param name="FromPacket">of the first step</param>
 /// <param name="ToPacket">of the last step, or of the way on right after it</param>
 /// <param name="Steps">so many of them were seen</param>
-internal readonly record struct RoutinePlay(int Sniff, string Guid, int FromPacket, int ToPacket, int Steps);
+internal readonly record struct RoutinePlay(int Sniff, string Guid, int FromPacket, int ToPacket, int Steps)
+{
+    /// <summary>So many steps come after them, also in another play, but too few plays were seen to the end to call them steps of the routine.</summary>
+    public int More { get; init; }
+    /// <summary>So many lines were heard, the player can be too far away for them.</summary>
+    public int Lines { get; init; }
+}
 
 /// <summary>Several different things which the creatures of an entry do without a word, again and again in the same order with the same pauses, e.g. to fish and to eat the catch: one list of actions, and no timers.</summary>
 /// <param name="First">the step with which it begins</param>
@@ -66,7 +72,15 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
     /// <summary>It goes on its way so soon after the last step.</summary>
     private const int WayOnMs = 3000;
 
-    private readonly record struct Deed(StepKind Step, long TimeMs, int Packet);
+    /// <param name="Step">what it does</param>
+    /// <param name="TimeMs">in the sniff</param>
+    /// <param name="Packet">of it</param>
+    /// <param name="Emote">of it, or of its line: who is too far away for the line sees only that. 0 = none</param>
+    private readonly record struct Deed(StepKind Step, long TimeMs, int Packet, int Emote)
+    {
+        public bool IsLike(Deed other) => Step == other.Step || Emote != 0 && Emote == other.Emote;
+        public bool IsLine => Step.Kind == SceneStepKind.Talk;
+    }
 
     /// <summary>What a creature did while it was in sight, without a fight.</summary>
     /// <param name="Of">whose deeds</param>
@@ -112,7 +126,7 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
         steps.Sort((a, b) => a.After.Min.CompareTo(b.After.Min));
         if (MomentsOf(steps) < LeastSteps)
             return null;
-        var plays = starts.Select(start => PlayOf(watches[start.Watch], start, steps)).OfType<RoutinePlay>().OrderByDescending(p => p.Steps).ToList();
+        var plays = starts.Select(start => PlayOf(start, steps, starts, watches)).OfType<RoutinePlay>().OrderByDescending(p => p.Steps).ThenByDescending(p => p.More).ThenByDescending(p => p.Lines).ToList();
         return plays.Count(p => p.Steps == steps.Count) < LeastPlays ? null : new SilentRoutine(first, steps, plays, plays.DistinctBy(p => p.Guid).Count());
     }
 
@@ -149,8 +163,9 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
     }
 
     /// <returns>null = nothing of it was seen but the first step</returns>
-    private static RoutinePlay? PlayOf(Watch watch, Start start, List<RoutineStep> steps)
+    private static RoutinePlay? PlayOf(Start start, List<RoutineStep> steps, List<Start> starts, List<Watch> watches)
     {
+        var watch = watches[start.Watch];
         var first = watch.Deeds[start.Index];
         var (seen, last) = (0, first);
         foreach (var next in After(watch, start).DistinctBy(d => d.Step))
@@ -158,8 +173,18 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
                 (seen, last) = (seen + 1, next);
         if (seen == 0)
             return null;
+        var more = 0;
+        foreach (var next in After(watch, start).SkipWhile(d => d.TimeMs <= last.TimeMs).ToList())
+        {
+            if (!starts.Exists(other => other != start && HasAfter(other, next, next.TimeMs - first.TimeMs)))
+                break;
+            (more, last) = (more + 1, next);
+        }
         var wayOn = watch.Of.Events.FirstOrDefault(e => e.TimeMs > last.TimeMs && e.TimeMs - last.TimeMs <= WayOnMs && e.Type == SniffEventType.Move);
-        return new RoutinePlay(watch.Of.Sniff, watch.Of.Guid, first.Packet, wayOn?.Packet ?? last.Packet, seen);
+        return new RoutinePlay(watch.Of.Sniff, watch.Of.Guid, first.Packet, wayOn?.Packet ?? last.Packet, seen) { More = more, Lines = After(watch, start).Count(d => d.IsLine && d.Packet <= last.Packet) };
+
+        bool HasAfter(Start other, Deed deed, long delay) => After(watches[other.Watch], other).Any(d =>
+            d.IsLike(deed) && Math.Abs(d.TimeMs - watches[other.Watch].Deeds[other.Index].TimeMs - delay) <= SameDelayMs);
     }
 
     private static IEnumerable<Watch> WatchesOf(DeedsOfUnit unit)
@@ -175,7 +200,7 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
                 deeds = [];
             }
             else if (StepOf(e) is { } step)
-                deeds.Add(new Deed(step, e.TimeMs, e.Packet));
+                deeds.Add(new Deed(step, e.TimeMs, e.Packet, e.Emote ?? 0));
             last = e.TimeMs;
         }
         if (deeds.Count > 1)

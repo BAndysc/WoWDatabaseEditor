@@ -68,6 +68,31 @@ public class SilentRoutineTests
         Assert.That(Find()?.Steps.Any(s => s.Step.Id == Catch), Is.Not.True);
     }
 
+    /// <summary>Only who is close hears the line at the end, the others see its emote. Once it went out of sight before.</summary>
+    [TestCase(false, 2)]
+    [TestCase(true, 0, Description = "each time at another time")]
+    public void TheEndBelongsToItWhenItWasSeenTwice(bool isRandom, int more)
+    {
+        const int question = 6, point = 25, laugh = 11, nod = 273;
+        for (int i = 0; i < 3; ++i)
+        {
+            var start = i * 100_000;
+            Add(start, SniffEventType.Emote, emote: question);
+            Add(start + 5000, SniffEventType.Emote, emote: point);
+            Add(start + 10_000, SniffEventType.Emote, emote: laugh);
+            if (i == 1)
+            {
+                Add(start + 11_000, SniffEventType.OutOfRange);
+                continue;
+            }
+            Add(start + 15_000 + (isRandom ? i * 2000 : 0), i == 0 ? SniffEventType.Emote : SniffEventType.Chat, emote: 1);
+            Add(start + 18_000, SniffEventType.Emote, emote: nod);
+        }
+        var routine = Find()!;
+        Assert.That((routine.Steps.Count, routine.Plays[0].More), Is.EqualTo((2, more)));
+        Assert.That(routine.Plays[0].ToPacket, Is.EqualTo(more == 0 ? 3 : events.Count), "the play with the line is the best one");
+    }
+
     [Test]
     public void TwoTimesProveNothing()
     {
