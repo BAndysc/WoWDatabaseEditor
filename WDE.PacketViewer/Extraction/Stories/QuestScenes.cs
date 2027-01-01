@@ -76,7 +76,7 @@ public sealed record PlayerRide(string Vehicle, int OnPacket, long FromMs, long?
                 break;
             if (e is { Type: SniffEventType.SpellCast, Spell: { } spell } && e.Guid == vehicle)
                 casts[spell] = casts.GetValueOrDefault(spell) + 1;
-            else if (e is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
+            else if (e is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
                 credits[quest] = credits.GetValueOrDefault(quest) + (e.Type == SniffEventType.QuestKillCredit ? 1 : 0);
         }
         return new PlayerRide(vehicle, on.Packet, on.TimeMs, end, casts, credits);
@@ -128,7 +128,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             // (without an accept the player had it before the sniff began)
             else if (e.Type is SniffEventType.QuestReward or SniffEventType.QuestFailed)
                 quests[quest] = new Taken(quests.TryGetValue(quest, out var taken) ? taken.From : long.MinValue, e.TimeMs);
-            else if (e.Type is SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete)
+            else if (e.Type is SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete)
                 quests.TryAdd(quest, new Taken(long.MinValue, long.MaxValue));
         }
         return quests;
@@ -256,7 +256,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         var (_, to) = TimeOf(scene, action);
         uint? credited = null;
         for (int i = events.FirstAt(action.TimeMs); i < events.Count && events[i].TimeMs <= to + CreditAfterMs; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene) && !IsOfItemOfAnother(i, action))
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene) && !IsOfItemOfAnother(i, action))
             {
                 // two quests at once: it can be for either
                 if (credited is { } other && other != quest)
@@ -353,7 +353,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             if (events[i].Quest == quest)
                 switch (events[i].Type)
                 {
-                    case SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete:
+                    case SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete:
                         return true;
                     case SniffEventType.QuestReward or SniffEventType.QuestFailed:
                         return false;

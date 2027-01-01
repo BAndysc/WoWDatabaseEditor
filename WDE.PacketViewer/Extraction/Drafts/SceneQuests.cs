@@ -14,7 +14,7 @@ public static class SceneQuests
     {
         uint? found = null;
         for (int i = events.FirstAt(start.TimeMs); i < events.Count && events[i].Packet <= toPacket; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest })
             {
                 if (found != null && found != quest)
                     return null;

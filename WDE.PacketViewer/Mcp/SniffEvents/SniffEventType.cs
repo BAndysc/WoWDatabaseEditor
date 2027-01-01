@@ -43,6 +43,8 @@ public enum SniffEventType
     QuestReward,
     QuestFailed,
     QuestKillCredit,
+    /// <summary>The player came to the place which the quest wants (3.x: a credit without an entry).</summary>
+    QuestPlaceExplored,
     PlayerUseGameobject,
     PlayerSpellClick,
     PlayerUseItem,
@@ -114,7 +116,7 @@ public static class SniffEventTypes
     public static string ToName(this SniffEventType type) => JsonNamingPolicy.SnakeCaseLower.ConvertName(type.ToString());
 
     public static bool IsQuest(this SniffEventType type) => type is SniffEventType.QuestDetails or SniffEventType.QuestOfferReward or SniffEventType.QuestAccept or
-        SniffEventType.QuestObjectivesComplete or SniffEventType.QuestReward or SniffEventType.QuestFailed or SniffEventType.QuestKillCredit or SniffEventType.QuestMark;
+        SniffEventType.QuestObjectivesComplete or SniffEventType.QuestReward or SniffEventType.QuestFailed or SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestMark;
 
     public static bool IsGossip(this SniffEventType type) => type is SniffEventType.GossipHello or SniffEventType.GossipMenu or SniffEventType.GossipSelect;
 }

@@ -519,7 +519,10 @@ namespace WDE.PacketViewer.Processing.Processors
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
         {
-            AppendLine(basePacket, Unpack(packet.Victim), $"Added credit {GetCreditName(packet.ObjectiveType, packet.KillCredit)} for quest " + GetQuestName(packet.QuestId) + $" ({packet.Count}/{packet.RequiredCount})");
+            if (packet.IsOfPlace())
+                AppendLine(basePacket, null, "Player came to the place of quest " + GetQuestName(packet.QuestId));
+            else
+                AppendLine(basePacket, Unpack(packet.Victim), $"Added credit {GetCreditName(packet.ObjectiveType, packet.KillCredit)} for quest " + GetQuestName(packet.QuestId) + $" ({packet.Count}/{packet.RequiredCount})");
             return base.Process(in basePacket, in packet);
         }
 

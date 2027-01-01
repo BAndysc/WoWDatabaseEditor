@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using WDE.Common.Database;
 using WDE.Common.Services;
 using WDE.PacketViewer.Utils;
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
 
@@ -158,7 +159,7 @@ namespace WDE.PacketViewer.Processing.Processors.ActionReaction
                     PacketNumber = basePacket.Number,
                     MainActor = Unpack(victim),
                     AdditionalActors = playerGuidFollower.PlayerGuid.ToSingletonList(),
-                    Description = $"Add kill credit " + packet.KillCredit,
+                    Description = packet.IsOfPlace() ? "Player came to the place of the quest" : "Add kill credit " + packet.KillCredit,
                     EventLocation = unitPosition.GetPosition(packet.Victim == null || packet.Victim->Type == UniversalHighGuid.Null ? playerGuidFollower.PlayerGuid : Unpack(packet.Victim), basePacket.Time.ToDateTime()),
                     Time = basePacket.Time.ToDateTime(),
                     CustomEntry = (int?)packet.KillCredit

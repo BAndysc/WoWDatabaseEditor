@@ -284,6 +284,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             string? what = e.Type switch
             {
                 SniffEventType.QuestKillCredit when e.Quest != null => await Credit(e) + repeated.RestOf(e),
+                SniffEventType.QuestPlaceExplored => $"the player comes to the place which quest {QuestName(e.Quest)} wants",
                 SniffEventType.QuestObjectivesComplete => $"quest {QuestName(e.Quest)} complete",
                 SniffEventType.QuestReward => $"quest {QuestName(e.Quest)} rewarded",
                 SniffEventType.QuestAccept => $"quest {QuestName(e.Quest)} taken",

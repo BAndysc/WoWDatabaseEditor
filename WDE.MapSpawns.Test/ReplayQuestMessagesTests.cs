@@ -61,6 +61,14 @@ public class ReplayQuestMessagesTests
     }
 
     [Test]
+    public void ACreditWithoutAnEntryIsThePlaceOfTheQuest()
+    {
+        var replay = Sniff().Add(2000, p => p.QuestAddKillCredit = new Written.PacketQuestAddKillCredit { QuestId = Quest, KillCredit = uint.MaxValue }).Build();
+
+        Assert.That(Messages(replay).Single().Item2, Does.Contain("Wolves").And.Not.Contain($"{uint.MaxValue}").And.Not.Contain("slain"));
+    }
+
+    [Test]
     public void ItemsOfAQuestAreCountedUntilThereAreEnough()
     {
         var replay = Sniff(new Written.QueryQuestObjective { Type = 1, ObjectId = Pelt, Amount = 2, Description = "Pelt" })

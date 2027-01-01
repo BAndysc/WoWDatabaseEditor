@@ -84,6 +84,7 @@ public sealed class ReplayNames
             QuestObjectiveType.Item => OfLoot(new SniffLootItem((int)credit.ObjectId, false, 1)),
             QuestObjectiveType.Currency => OfLoot(new SniffLootItem((int)credit.ObjectId, true, 1)),
             QuestObjectiveType.LearnSpell => OfSpell(credit.ObjectId),
+            QuestObjectiveType.AreaTrigger => OfQuest(quest) + ": place found",
             _ => OfQuest(quest)
         };
         return credit.Required > 0 ? $"{text}: {credit.Count}/{credit.Required}" : text;

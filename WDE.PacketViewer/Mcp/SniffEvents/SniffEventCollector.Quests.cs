@@ -331,6 +331,11 @@ public unsafe partial class SniffEventCollector
 
     protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
     {
+        if (packet.IsOfPlace())
+        {
+            Add(basePacket, SniffEventType.QuestPlaceExplored, null).Quest = packet.QuestId;
+            return base.Process(in basePacket, in packet);
+        }
         UniversalGuid? victim = packet.Victim != null ? *packet.Victim : null;
         var e = Add(basePacket, SniffEventType.QuestKillCredit, victim);
         e.Quest = packet.QuestId;

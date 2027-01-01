@@ -1,3 +1,4 @@
+using WDE.PacketViewer.Processing.Processors.Utils;
 using WowPacketParser.Proto;
 using WowPacketParser.Proto.Processing;
 
@@ -16,7 +17,7 @@ namespace WDE.PacketViewer.Processing.Processors
             if (packet.KindCase == PacketHolder.KindOneofCase.QuestGiverRequestItems)
                 return packet.QuestGiverRequestItems.QuestGiverEntry;
             if (packet.KindCase == PacketHolder.KindOneofCase.QuestAddKillCredit)
-                return packet.QuestAddKillCredit.KillCredit;
+                return packet.QuestAddKillCredit.IsOfPlace() ? 0 : packet.QuestAddKillCredit.KillCredit;
 
             var guid = guidExtractor.Process(in packet);
             return guid?.Entry ?? 0;

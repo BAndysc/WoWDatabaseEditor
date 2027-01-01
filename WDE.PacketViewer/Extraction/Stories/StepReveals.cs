@@ -40,7 +40,7 @@ internal sealed class StepReveals
             Add(found, scene.Trigger.TimeMs, next);
         var (from, to) = scene.Ranges[0];
         for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete } credit && credit.Quest == scene.Quest)
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete } credit && credit.Quest == scene.Quest)
                 Add(found, credit.TimeMs, next);
         return found.Count <= MostEntries ? found : new Dictionary<Thing, int>();
     }

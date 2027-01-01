@@ -22,7 +22,7 @@ internal readonly record struct CreditAtStart(uint Quest, uint? Credit, int Pack
     {
         (SniffEvent Event, long Away)? closest = null;
         for (int i = events.FirstAt(startMs - SameMomentMs); i < events.Count && events[i].TimeMs <= startMs + SameMomentMs; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestObjectivesComplete, Quest: > 0 } e && Math.Abs(e.TimeMs - startMs) is var away && !(closest?.Away <= away))
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: > 0 } e && Math.Abs(e.TimeMs - startMs) is var away && !(closest?.Away <= away))
                 closest = (e, away);
         return closest is var (found, _) ? new CreditAtStart(found.Quest!.Value, found.Type == SniffEventType.QuestKillCredit ? found.Id : null, found.Packet) : null;
     }

@@ -74,8 +74,8 @@ public partial class SniffReplayBuilder
     protected override unsafe bool Process(ref readonly PacketBase basePacket, ref readonly PacketQuestAddKillCredit packet)
     {
         var time = (long)(basePacket.Time.ToDateTime() - startTime).TotalMilliseconds;
-        var credit = new SniffQuestCredit((QuestObjectiveType)packet.ObjectiveType, packet.KillCredit, packet.Count, packet.RequiredCount,
-            packet.Victim != null ? *packet.Victim : default);
+        var credit = packet.IsOfPlace() ? new SniffQuestCredit(QuestObjectiveType.AreaTrigger, 0, 0, 0, default)
+            : new SniffQuestCredit((QuestObjectiveType)packet.ObjectiveType, packet.KillCredit, packet.Count, packet.RequiredCount, packet.Victim != null ? *packet.Victim : default);
         reply.PlayerUpdates.AddEvent(time, PlayerUpdate.QuestCredit(basePacket.Number, packet.QuestId, credit));
         return base.Process(in basePacket, in packet);
     }
