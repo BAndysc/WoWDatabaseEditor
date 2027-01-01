@@ -173,13 +173,25 @@ public sealed class StoryBuilder(IStoryDatabase database)
             && events[last].TimeMs < Trigger.TimeMs - SceneBuilder.SameMomentMs;
     }
 
+    /// <summary>What hits one of the actors then.</summary>
+    private static HashSet<uint> SpellsOn(IReadOnlyList<SniffEvent> events, (int From, int To) range, IReadOnlySet<string> actors)
+    {
+        var spells = new HashSet<uint>();
+        for (int i = events.FirstOfPacket(range.From); i < events.Count && events[i].Packet <= range.To; ++i)
+            if (events[i] is { Type: SniffEventType.SpellCast, Spell: { } spell } cast && actors.Any(cast.IsOn))
+                spells.Add(spell);
+        return spells;
+    }
+
     /// <summary>The suggestions about those who take part in a scene.</summary>
     private List<StoryPart> TakeOf(IReadOnlyList<SniffCandidate> candidates, Sniff sniff, IReadOnlySet<string> actors, IReadOnlyList<(int From, int To)> ranges, StartOfChapter? start = null)
     {
         var entries = actors.Select(guid => sniff.Objects.GetValueOrDefault(guid)).OfType<SniffObjectInfo>().Select(o => (o.Entry, IsGameObject: !o.IsCreature)).ToHashSet();
+        // (the first of the times)
+        var cast = start == null ? [] : SpellsOn(sniff.Events, ranges[0], actors);
         return Take(candidates, c =>
         {
-            if (c.Scene is { StartedBySpell: { } spell } && spell == start?.Trigger.Spell && c.Entry is { } hit && entries.Contains((hit, false)))
+            if (c.Scene is { StartedBySpell: { } spell } && start != null && c.Entry is { } hit && entries.Contains((hit, false)) && (spell == start.Value.Trigger.Spell || cast.Contains(spell)))
                 return "it starts with that spell";
             // where one of them walks when nothing happens hides what matters
             if (c.Kind == RandomMovementExtractor.CandidateKind && IsOfOneSpawn(c))

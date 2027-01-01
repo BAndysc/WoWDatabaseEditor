@@ -10,7 +10,7 @@ namespace WDE.PacketViewer.Extraction.Stories;
 
 /// <summary>A suggestion to script everybody who takes part in a step of a quest at once: who walks, speaks and casts.</summary>
 /// <param name="Candidate">the suggestion</param>
-/// <param name="Replaces">the ones which are only a part of it</param>
+/// <param name="Replaces">the ones which are only a part of it. (a sure part with its own start stays: it is easier to script than all at once)</param>
 internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCandidate> Replaces)
 {
     /// <summary>More of them are a battle, which nobody writes as one scene.</summary>
@@ -96,7 +96,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         acting.IntersectWith(actors);
         lines.RemoveAll(e => !actors.Contains(e.Guid!));
         // (a play of it which was seen for longer, up to the end)
-        if (scene.Trigger.Spell is { } spell && acting.All(guid => parts.Any(p => p.Scene?.StartedBySpell == spell && p.Entry == objects[guid].Entry)))
+        if (acting.All(guid => parts.Any(p => p.Scene?.StartedBySpell is { } spell && p.Entry == objects[guid].Entry && (spell == scene.Trigger.Spell || HitsAtOnce(spell, p.Entry.Value)))))
             return null;
         var isNew = lines.Exists(e => !database.IsScripted(new LineOfCreature(e.Entry ?? 0, e.Text!)));
         // (who does nothing but fight has a script for its fights)
@@ -126,7 +126,16 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
                 .. lines.Select(e => $"{TimeSpan.FromMilliseconds(e.TimeMs - scene.Trigger.TimeMs):m\\:ss}  {database.Object(objects[e.Guid!].Entry, false)}: {e.Text}")],
             Notes = [$"What starts it: {title}", .. again == null ? Array.Empty<string>() : [$"{SceneTrigger.Of(again)!.Description} in packet {again.Packet}, and it is played once more: that has to start the same script"]]
         };
-        return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
+        return new WholeScene(candidate, parts.Where(p => scenes.Contains(p) && (isOne || p.Confidence != ExtractionConfidence.High) || p.Kind == CoverageExtractor.CoverageKind && p.Entry is { } entry && entries.Contains(entry)).ToHashSet());
+
+        // (an object which the player uses can cast it, and the next one of the entry is hit when the player does it again)
+        bool HitsAtOnce(uint spell, uint entry)
+        {
+            for (int i = events.FirstAt(scene.Trigger.TimeMs); i < events.Count && events[i].TimeMs - scene.Trigger.TimeMs <= SceneBuilder.SameMomentMs; ++i)
+                if (events[i].Type == SniffEventType.SpellCast && events[i].Spell == spell && acting.Any(guid => objects[guid].Entry == entry && events[i].IsOn(guid)))
+                    return true;
+            return false;
+        }
 
         bool IsOfFight(SniffSceneRange known) => events.TimeOfPacket(known.FromPacket) is { } start && known.Actors.Any(guid => fights.Has(guid, start));
     }

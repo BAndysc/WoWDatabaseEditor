@@ -405,17 +405,19 @@ public class StoryBuilderTests
         Assert.That(Build(Suggest("coverage", Driver)).Select(Describe), Is.EqualTo(new[] { $"Quest quest8: Accepting it from npc{Giver} [coverage {Driver}]" }));
     }
 
-    [Test]
-    public void AllWhoPlayTogetherAreOneSceneInsteadOfItsParts()
+    /// <summary>A sure part, which has a start of its own, is easier to script.</summary>
+    [TestCase(ExtractionConfidence.Medium, "scene", "vehicle")]
+    [TestCase(ExtractionConfidence.High, "scene", "scene", "vehicle")]
+    public void AllWhoPlayTogetherAreOneSceneInsteadOfItsParts(ExtractionConfidence confidence, params string[] kinds)
     {
         Add(0, SniffEventType.QuestAccept, Giver, Quest);
         var click = Add(5000, SniffEventType.PlayerSpellClick, Wagon);
         Add(6000, SniffEventType.Chat, Driver, text: "Hold on");
         Scene(click, Add(9000, SniffEventType.Chat, Wolf, text: "Grr"), Driver, Wolf, Wagon);
-        var part = new SniffCandidate { Id = "scene", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Scene = new SniffSceneRange(0, 3, 3, [Guid(Driver)]) };
+        var part = new SniffCandidate { Id = "scene", Kind = "scene", Title = "", Confidence = confidence, Scene = new SniffSceneRange(0, 3, 3, [Guid(Driver)]) };
 
         var parts = Build(part, Suggest("coverage", Driver), Suggest("vehicle", Wagon)).Single().Chapters.Single().Parts;
-        Assert.That(parts.Select(p => p.Candidate.Kind), Is.EqualTo(new[] { "scene", "vehicle" }));
+        Assert.That(parts.Select(p => p.Candidate.Kind), Is.EqualTo(kinds));
         Assert.That(parts[0].Candidate.Scene!.Actors, Is.EqualTo(new[] { Guid(Driver), Guid(Wolf) }), "who only is there has nothing to do");
         Assert.That(parts[0].Candidate.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on", $"0:04  npc{Wolf}: Grr" }));
     }
@@ -439,6 +441,26 @@ public class StoryBuilderTests
         var chapter = Build(SceneOf(Driver, later, later, spell: awaken)).Single().Chapters.Single();
         Assert.That(chapter.At!.Value.Packet, Is.EqualTo(use));
         Assert.That(chapter.Parts.Select(p => p.Candidate.Id), Is.EqualTo(new[] { $"scene:{Driver}" }), "there is no other scene of the first use");
+    }
+
+    /// <summary>The client tells the use of a ball and chain as an item first, and the object casts another spell on the slave.</summary>
+    [Test]
+    public void AnObjectWithTheSpellOfThePlayerIsUsedOnce()
+    {
+        const uint ofObject = 70354;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(0, SniffEventType.QuestAccept, Giver, OtherQuest);
+        Scene(Add(5000, SniffEventType.PlayerUseItem), 4, Driver);
+        var use = Add(5000, SniffEventType.PlayerUseGameobject, Wagon);
+        Add(5000, SniffEventType.SpellCast, Wagon);
+        (events[^1].Spell, events[^1].Targets) = (ofObject, [Guid(Driver)]);
+        Add(5000, SniffEventType.QuestKillCredit, quest: Quest);
+        Scene(use, Add(6000, SniffEventType.Chat, Driver, text: "Thank you..."), Driver);
+        var later = Add(90_000, SniffEventType.Chat, Driver, text: "Thank you...");
+
+        var chapter = Build(SceneOf(Driver, later, later, spell: ofObject)).Single(s => s.Kind == StoryKind.Quest).Chapters.Single();
+        Assert.That(chapter.At!.Value.Packet, Is.EqualTo(use));
+        Assert.That(chapter.Parts.Select(p => p.Candidate.Id), Is.EqualTo(new[] { $"scene:{Driver}" }));
     }
 
     [Test]

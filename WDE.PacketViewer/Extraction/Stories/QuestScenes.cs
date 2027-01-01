@@ -213,7 +213,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
                     steps.Add(new Step(own, known, e, findScene(e), "", known == QuestStep.Accept ? PlayerRide.Of(events, e, player) : null));
             }
             // nobody reacts to most of what the player clicks
-            else if (quests.Values.Any(q => IsOn(q, e.TimeMs)))
+            else if (!IsUseOfObject(e) && quests.Values.Any(q => IsOn(q, e.TimeMs)))
             {
                 var ride = PlayerRide.Of(events, e, player);
                 var scene = findScene(e);
@@ -224,6 +224,17 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             }
         }
         return steps;
+    }
+
+    /// <summary>An object which casts its spell with the hands of the player is told twice, first as an item: the object says more.</summary>
+    private bool IsUseOfObject(SniffEvent use)
+    {
+        if (use.Type != SniffEventType.PlayerUseItem)
+            return false;
+        for (int i = events.FirstAt(use.TimeMs); i < events.Count && events[i].TimeMs == use.TimeMs; ++i)
+            if (events[i].Type == SniffEventType.PlayerUseGameobject && events[i].Packet - use.Packet is 0 or 1)
+                return true;
+        return false;
     }
 
     private static bool IsOn(Taken quest, long time) => quest.From <= time && time <= quest.To;
