@@ -397,11 +397,27 @@ public static class SceneFinder
         return false;
     }
 
-    /// <summary>The creature says it every time right after the player took or finished its quest, or selected an option, and at no other time.</summary>
+    /// <summary>The creature says it every time right after the player took or finished its quest, selected an option, or walked into an area trigger, and at no other time.</summary>
     private static bool IsOneAnswer(List<SniffEvent> lines, IReadOnlyList<SniffEvent> events) =>
-        lines is [var line] && IsAnswer(line, events, OfQuestOrGossip) &&
-        // (words which others say as well are no answer to what the player did)
-        events.All(e => e.Type != SniffEventType.Chat || e.Text != line.Text || e.Entry == line.Entry && (e.Target != line.Target || IsAnswer(e, events, OfQuestOrGossip)));
+        lines is [var line] && (IsAnswer(line, events, OfQuestOrGossip) && IsOnly(line, events, e => IsAnswer(e, events, OfQuestOrGossip)) || IsWarning(line, events) && IsOnly(line, events, e => IsWarning(e, events)));
+
+    /// <summary>(words which others say as well are no answer to what the player did)</summary>
+    private static bool IsOnly(SniffEvent line, IReadOnlyList<SniffEvent> events, Predicate<SniffEvent> isAnswer) =>
+        events.All(e => e.Type != SniffEventType.Chat || e.Text != line.Text || e.Entry == line.Entry && (e.Target != line.Target || isAnswer(e)));
+
+    /// <summary>In milliseconds: who waits longer for an area trigger speaks by chance.</summary>
+    private const int AtOnceMs = 1000;
+
+    /// <summary>The player walked into an area trigger, and the creature speaks to somebody at once.</summary>
+    private static bool IsWarning(SniffEvent line, IReadOnlyList<SniffEvent> events)
+    {
+        if (line.Target == null || line.Target == line.Guid)
+            return false;
+        for (int i = events.FirstAt(line.TimeMs - AtOnceMs); i < events.Count && events[i].TimeMs <= line.TimeMs; ++i)
+            if (events[i].Type == SniffEventType.PlayerEnterAreatrigger)
+                return true;
+        return false;
+    }
 
     private static readonly SniffEventType[] OfQuest = [SniffEventType.QuestAccept, SniffEventType.QuestReward];
     private static readonly SniffEventType[] OfGossip = [SniffEventType.GossipSelect];

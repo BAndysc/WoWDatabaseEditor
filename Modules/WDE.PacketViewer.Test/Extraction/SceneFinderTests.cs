@@ -66,6 +66,23 @@ public class SceneFinderTests
             Assert.That(found[0].Actors, Is.EqualTo(new[] { "a", "b" }));
     }
 
+    [TestCase(1500, "player", false, 1)]
+    [TestCase(4000, "player", false, 0, Description = "much later")]
+    [TestCase(1500, null, false, 0, Description = "it speaks to nobody")]
+    [TestCase(1500, "player", true, 0, Description = "it says that at other times as well")]
+    public void WhoWarnsThePlayerAtAnAreaTriggerPlaysAScene(int spokenAt, string? to, bool saysItAgain, int scenes)
+    {
+        var line = Event(2, spokenAt, SniffEventType.Chat, "a", "What mongrels dare intrude here?");
+        line.Target = to;
+        List<SniffEvent> events = [new() { Packet = 1, TimeMs = 1000, Type = SniffEventType.PlayerEnterAreatrigger, Id = 4991 }, line];
+        if (saysItAgain)
+        {
+            events.Add(Event(3, 90_000, SniffEventType.Chat, "a", line.Text));
+            events[^1].Target = to;
+        }
+        Assert.That(SceneFinder.Find(events, [At("a", 0)], 0), Has.Count.EqualTo(scenes));
+    }
+
     [TestCase("player 1", "player 2", 0, Description = "two shopkeepers")]
     [TestCase("player 1", "player 1", 1)]
     [TestCase("b", "player 1", 1, Description = "one speaks to the other")]
