@@ -25,7 +25,8 @@ public static class SmartSqlRowChecks
                 yield return $"Row {line.Id} has no action, the core skips it. Are the values under the right columns?";
             if (line.Link > 0 && !lines.Any(l => l.Id == line.Link && l.EventType == SmartConstants.EventLink))
                 yield return $"Row {line.Id} links to the row {line.Link}, which is {(lines.Any(l => l.Id == line.Link) ? $"not of the event {SmartConstants.EventLink} (link)" : "missing")}: it is not run by the link";
-            if (line.EventType == SmartConstants.EventLink && !lines.Any(l => l.Link == line.Id))
+            // (in a list the event does not count, only its times)
+            if (line.EventType == SmartConstants.EventLink && line.ScriptSourceType != (int)SmartScriptType.TimedActionList && !lines.Any(l => l.Link == line.Id))
                 yield return $"Row {line.Id} waits for a link, but no row links to it: it never runs";
         }
     }

@@ -59,6 +59,18 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             return false;
         }
 
+        /// <summary>The cores replace the event of every row of a list, so a "link" row runs after its time like the others.</summary>
+        private SmartEvent RowOfList(ISmartScriptLine line)
+        {
+            var row = smartFactory.EventFactory(null, SmartConstants.EventUpdateInCombat);
+            row.GetParameter(0).Value = line.EventParam1;
+            row.GetParameter(1).Value = line.EventParam2;
+            row.Chance.Value = line.EventChance;
+            row.Phases.Value = line.EventPhaseMask;
+            row.Flags.Value = line.EventFlags;
+            return row;
+        }
+
         public Dictionary<long, List<SmartCondition>> ImportConditions(SmartScriptBase script, IReadOnlyList<IConditionLine> lines)
         {
             return simpleConditionsImporter.ImportConditions(script, lines);
@@ -84,7 +96,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
 
             // the cores follow a link only to a row of the "link" event, a row with any other event runs on its own
             var linkedRows = lines
-                .Where(line => line.EventType == SmartConstants.EventLink)
+                .Where(line => line.EventType == SmartConstants.EventLink && line.Id != 0) // 0 is no link
                 .Select(line => line.Id)
                 .ToHashSet();
 
@@ -130,7 +142,9 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     currentEvent = lastEvent;
                 else if (line.EventType != SmartConstants.EventLink || !linkToSmartEventParent.TryGetValue(line.Id, out currentEvent))
                 {
-                    lastEvent = currentEvent = script.SafeEventFactory(line);
+                    lastEvent = currentEvent = line.EventType == SmartConstants.EventLink && source == SmartScriptType.TimedActionList
+                        ? RowOfList(line)
+                        : script.SafeEventFactory(line);
 
                     if (currentEvent != null)
                     {

@@ -371,4 +371,21 @@ public class LinkedRowsTests
         Assert.That((await Import(script)).Events, Has.Count.EqualTo(1));
         Assert.That((await RoundTrip(script)).Where(r => r.EventType == SmartConstants.EventWaypointsEnded).Select(r => r.EventParam2), Is.EquivalentTo(new[] { 1, 2 }));
     }
+
+    [Test]
+    public async Task ALinkRowOfAListIsARowLikeTheOthers()
+    {
+        AbstractSmartScriptLine InList(int id, int time)
+        {
+            var row = Linked(id, 0, id);
+            row.ScriptSourceType = (int)SmartScriptType.TimedActionList;
+            row.EventParam1 = row.EventParam2 = time;
+            return row;
+        }
+
+        var rows = await RoundTrip(InList(0, 0), InList(1, 2500));
+
+        Assert.That(rows.Select(r => (r.EventType, r.EventParam1, r.EventParam2, r.ActionParam1)),
+            Is.EqualTo(new[] { (SmartConstants.EventUpdateInCombat, 0L, 0L, 0L), (SmartConstants.EventUpdateInCombat, 2500, 2500, 1) }));
+    }
 }
