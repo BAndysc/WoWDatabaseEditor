@@ -52,7 +52,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         var target = scene.Step == QuestStep.Action ? DeedTarget.Of(events, scene.Trigger) : null;
         if (scene.Trigger.Guid == null && target is { } answers && answers.Answers(events) && objects.GetValueOrDefault(answers.Guid) is { IsCreature: true } && !actors.Contains(answers.Guid))
             actors.Insert(0, answers.Guid);
-        var isOfOneTarget = target is { } first && RemoveOfNextTargets(events, actors, scene.Trigger, first, to);
+        var nextTarget = target is { } first ? RemoveOfNextTargets(events, actors, scene.Trigger, first, to) : null;
         if (actors.Count is 0 or > MaxActors)
             return null;
         // (who gives up in a fight does it when it is beaten: that starts a script of its own)
@@ -97,6 +97,9 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         var hasLeft = ofOthers.Count > 0 && ofOthers.Count < actors.Count;
         if (hasLeft || next != null)
             actors.RemoveAll(guid => ofOthers.Contains(guid) || !firstStep.ContainsKey(guid));
+        // (who does something only since then waits for something else)
+        if (nextTarget is { } nextUse)
+            actors.RemoveAll(guid => !acting.Contains(guid) || firstStep.GetValueOrDefault(guid, int.MaxValue) > nextUse);
         // (a click starts it for others, too: that it comes again is no sign there)
         if (!actors.Exists(playing.Contains) || scene.Step != QuestStep.Action && lines.Find(e => actors.Contains(e.Guid!)) is { } line && IsSmallTalk(events, scene.Trigger, line))
             return null;
@@ -110,7 +113,7 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         actors = [.. actors.Where(acting.Contains), .. actors.Where(guid => !acting.Contains(guid) && !fighters.Contains(guid) && guid != scene.Trigger.Guid)];
         if (actors.Count == 0)
             return null;
-        if (fighters.Count > 0 || hasLeft || isOfOneTarget)
+        if (fighters.Count > 0 || hasLeft || nextTarget != null)
             to = actors.Max(guid => lastOutsideOfFights.GetValueOrDefault(guid, from));
         var scenes = parts.Where(p => p.Scene is { } known && known.FromPacket <= to && known.ToPacket >= from && !IsOfFight(known)).ToList();
         if (scenes is [{ Scene: { } only }] && acting.IsSubsetOf(only.Actors))
@@ -157,19 +160,23 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
     /// <param name="trigger">what the player did first</param>
     /// <param name="first">to whom</param>
     /// <param name="to">the last packet of the scene</param>
-    /// <returns>false = there is no other play</returns>
-    private static bool RemoveOfNextTargets(IReadOnlyList<SniffEvent> events, List<string> actors, SniffEvent trigger, DeedTarget first, int to)
+    /// <returns>the packet in which the player goes on with the next one, null = there is no other play</returns>
+    private static int? RemoveOfNextTargets(IReadOnlyList<SniffEvent> events, List<string> actors, SniffEvent trigger, DeedTarget first, int to)
     {
         var others = new HashSet<string>();
+        int? nextUse = null;
         for (int i = events.FirstOfPacket(trigger.Packet); i < events.Count && events[i].Packet <= to; ++i)
         {
             var e = events[i];
             if (e.TimeMs > first.HitMs && QuestScenes.IsSame(e, trigger) && DeedTarget.Of(events, e) is { } next && next.Guid != first.Guid)
+            {
                 others.Add(next.Guid);
+                nextUse ??= e.Packet;
+            }
             else if (others.Count > 0 && e is { Type: SniffEventType.Spawn, Guid: { } comes } && comes != first.Guid)
                 others.Add(comes);
         }
-        return actors.RemoveAll(others.Contains) > 0;
+        return actors.RemoveAll(others.Contains) > 0 ? nextUse : null;
     }
 
     /// <summary>So soon the ones of the first time are away.</summary>

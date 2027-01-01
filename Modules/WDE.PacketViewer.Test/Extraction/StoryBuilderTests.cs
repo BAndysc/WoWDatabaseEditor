@@ -155,6 +155,21 @@ public class StoryBuilderTests
         Assert.That(whole.Notes, Has.Exactly(isAgain ? 2 : 1).Items);
     }
 
+    /// <summary>The trolls 34830 of quest 14069 stand in the area.</summary>
+    [Test]
+    public void AClickGetsTheCreditAndNotTheAreaBeforeIt()
+    {
+        var enter = Add(1000, SniffEventType.PlayerEnterAreatrigger);
+        events[^1].Id = 5839;
+        var click = Add(9000, SniffEventType.PlayerSpellClick, Wolf);
+        Add(9100, SniffEventType.QuestKillCredit, quest: Quest);
+        var line = Add(9200, SniffEventType.Chat, Wolf, text: "Ouch! Dat hurt!");
+        Scene(enter, line, Wolf);
+        Scene(click, line, Wolf);
+
+        Assert.That(Build(Suggest("combat", Wolf)).SelectMany(s => s.Chapters).Select(c => c.Title), Has.None.Contains("5839").And.Some.EqualTo($"Click on npc{Wolf}"));
+    }
+
     /// <summary>Butcherbots 39696 for the dead of quest 25111: each corpse summons its own one.</summary>
     [Test]
     public void TheNextTargetOfAnItemIsAnotherPlay()

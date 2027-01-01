@@ -268,7 +268,7 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
         var (_, to) = TimeOf(scene, action);
         uint? credited = null;
         for (int i = events.FirstAt(action.TimeMs); i < events.Count && events[i].TimeMs <= to + CreditAfterMs; ++i)
-            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene) && !IsOfItemOfAnother(i, action))
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete, Quest: { } quest } && !IsOfAnotherKill(i, scene) && !IsOfItemOfAnother(i, action) && !IsOfClickAfter(i, action))
             {
                 // two quests at once: it can be for either
                 if (credited is { } other && other != quest)
@@ -304,6 +304,19 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
                 isOfOther = true;
             }
         return isOfOther;
+    }
+
+    /// <summary>The player walks into an area, and gets the credit for what it does there.</summary>
+    /// <param name="credit">the index of its event</param>
+    /// <param name="action">of the player</param>
+    private bool IsOfClickAfter(int credit, SniffEvent action)
+    {
+        if (action.Type != SniffEventType.PlayerEnterAreatrigger)
+            return false;
+        for (int i = credit - 1; i >= 0 && events[i].Packet > action.Packet && events[credit].TimeMs - events[i].TimeMs <= CreditAtOnceMs; --i)
+            if (events[i].Type is SniffEventType.PlayerSpellClick or SniffEventType.PlayerUseGameobject or SniffEventType.PlayerUseItem or SniffEventType.GossipSelect)
+                return true;
+        return false;
     }
 
     /// <summary>The last item comes that soon after what gives it.</summary>
