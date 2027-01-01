@@ -78,6 +78,10 @@ namespace WDE.SmartScriptEditor.Inspections
             eventInspections.Add(removed);
             actionInspections.Add(removed);
             actionInspections.Add(new AttackOfTheDeadInspection());
+            actionInspections.Add(new PlaceAsSourceInspection(smartDataManager));
+            eventInspections.Add(new RiddenCreatureInspection());
+            if (!currentCoreVersion.Current.SmartScriptFeatures.AreaTriggersSearchAroundPlayer)
+                actionInspections.Add(new AreaTriggerTargetsInspection());
             eventInspections.Add(new IndentationInspection());
             eventInspections.Add(new BeginInlineActionListOnlyOnceInspection());
             eventInspections.Add(new MovementAwaitOnlyAfterMovement());

@@ -12,7 +12,15 @@
         public const int TargetPosition = 8;
         public const int TargetVictim = 2;
         public const int TargetActionInvoker = 7;
+        public const int TargetCreatureRange = 9;
+        public const int TargetCreatureDistance = 11;
+        public const int TargetGameObjectRange = 13;
+        public const int TargetGameObjectDistance = 15;
+        public const int TargetPlayerRange = 17;
+        public const int TargetPlayerDistance = 18;
         public const int TargetClosestCreature = 19;
+        public const int TargetClosestGameObject = 20;
+        public const int TargetClosestPlayer = 21;
         public const int TargetBattlePet = 70;
         public const int ActionNone = 0;
         public const int ActionTalk = 1;
@@ -32,6 +40,7 @@
         public const int ActionCallRandomTimedActionList = 87;
         public const int ActionCallRandomRangeTimedActionList = 88;
         public const int ActionComment = 9998;
+        public const int EventPassengerBoarded = 27;
         public const int EventTriggerTimed = 59;
         public const int EventMovementInform = 34;
         public const int EventAiInitialize = 37;
