@@ -69,7 +69,10 @@ internal sealed class SmartActorWriter(SmartSceneContext scene, SmartCreatureTex
     /// <summary>The players beat it in a fight: all of them get the credit.</summary>
     public bool IsBeaten { get; init; }
 
-    private SmartTarget Rewarded => IsBeaten && time <= SceneBuilder.SameMomentMs ? new(SmartTargetType.ThreatList) : player;
+    /// <summary>Something which the player drives started it: a credit for that goes to who sits in it, but nothing else does.</summary>
+    public bool IsStartedByVehicle { get; init; }
+
+    private SmartTarget Rewarded => IsBeaten && time <= SceneBuilder.SameMomentMs ? new(SmartTargetType.ThreatList) : IsStartedByVehicle && !isInParts ? new(SmartTargetType.Invoker) : player;
 
     /// <returns>the actions of the start</returns>
     public async Task<List<SmartAction>> Write(IReadOnlyList<SceneStep> allSteps)

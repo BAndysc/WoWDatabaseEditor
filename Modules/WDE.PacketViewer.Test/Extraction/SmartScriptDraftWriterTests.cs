@@ -371,6 +371,22 @@ public class SmartScriptDraftWriterTests
         Assert.That(string.Join(", ", actions), Is.EqualTo(expected));
     }
 
+    /// <summary>The script gets the balloon: the cores give its credit to the player inside, but it hears no whisper.</summary>
+    [TestCase(false, SmartTargetType.Invoker, SmartTargetType.Invoker)]
+    [TestCase(true, SmartTargetType.Invoker, SmartTargetType.ClosestPlayer)]
+    public async Task OnlyCreditsGoToTheVehicleOfThePlayer(bool isOfVehicle, SmartTargetType credited, SmartTargetType castOn)
+    {
+        SceneStep[] steps =
+        [
+            new() { Kind = SceneStepKind.KillCredit, Entry = 1, Time = 0, Id = 38576, TargetsPlayer = true },
+            new() { Kind = SceneStepKind.Cast, Entry = 1, Time = 2000, Id = 100, TargetsPlayer = true }
+        ];
+        var trigger = new SceneTrigger { Kind = SceneTriggerKind.UseItem, Id = 72337, HitsMainActor = true, IsOfVehicle = isOfVehicle, TimeMs = 0, Description = "" };
+        var actions = Json((await Writer.Scene(1, steps, null, trigger, []))[^1]).SelectToken("script.events[0].actions")!;
+        SmartTargetType Of(SmartActionType type, string whose) => (SmartTargetType)(int)actions.First(a => (SmartActionType)(int)a["id"]! == type)[whose]!["id"]!;
+        Assert.That((Of(SmartActionType.CallKilledMonster, "source"), Of(SmartActionType.Cast, "target")), Is.EqualTo((credited, castOn)));
+    }
+
     [Test]
     public async Task SummonStartsWhenItIsThere()
     {

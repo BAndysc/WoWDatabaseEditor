@@ -143,6 +143,21 @@ public class SceneTriggerTests
         Assert.That((trigger.Kind, trigger.HitsMainActor), Is.EqualTo((kind, hit == "sleeper")));
     }
 
+    /// <summary>The rocket which the player shoots from a balloon.</summary>
+    [TestCase("balloon", true)]
+    [TestCase("survivor", false, Description = "it only casts on itself")]
+    public void TheVehicleOfThePlayerHitsTheActor(string caster, bool starts)
+    {
+        List<SniffEvent> events =
+        [
+            new SniffEvent { Packet = 1, TimeMs = 1000, Type = SniffEventType.SpellCast, Guid = caster, Entry = 9, ObjectType = UniversalHighGuid.Vehicle, Spell = 72337, Targets = ["survivor"], WhileControlled = true },
+            new SniffEvent { Packet = 2, TimeMs = 1300, Type = SniffEventType.Chat, Guid = "survivor", Text = "Thanks!" }
+        ];
+        var trigger = SceneTrigger.Find(events, "survivor", new HashSet<string>(), 1300);
+        Assert.That(trigger is { HitsMainActor: true, Id: 72337 }, Is.EqualTo(starts));
+        Assert.That(trigger?.IsPlayerTheSource(38571) == true, Is.False, "the script gets the balloon");
+    }
+
     /// <summary>The client is told about the creature after its first line.</summary>
     [TestCase(250, SceneTriggerKind.Spawn)]
     [TestCase(900, SceneTriggerKind.AreaTrigger)]

@@ -170,7 +170,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             await AddWorker(events, scene, texts, [.. actor], startsAt, rest);
             return;
         }
-        var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart) { IsBeaten = isBeaten };
+        var writer = new SmartActorWriter(scene, texts, PlayerFor(isMain), startsAt, toStart) { IsBeaten = isBeaten, IsStartedByVehicle = isMain && IsStartedByTrigger && trigger is { IsOfVehicle: true } };
         // (it knows its enemies only until the fight ends)
         var actions = await writer.Write([.. actor.OrderBy(s => isBeaten && !IsCreditOfFight(s))]);
         if (isBeaten)
@@ -252,6 +252,7 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
     /// <summary>The player who started the scene, not another one who stands closer.</summary>
     private SmartTarget PlayerFor(bool isMain) => trigger switch
     {
+        { IsOfVehicle: true } => new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch]),
         { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth) } when isMain && IsStartedByTrigger => new SmartTarget(SmartTargetType.Invoker),
         { Kind: SceneTriggerKind.Spawn, SummonedByPlayer: true } when isMain => new SmartTarget(SmartTargetType.OwnerOrSummoner),
         _ => new SmartTarget(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch])

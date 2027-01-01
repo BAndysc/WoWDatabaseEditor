@@ -81,6 +81,8 @@ public sealed record SceneTrigger
     public long DelayMs { get; init; }
     /// <summary>The spell of the item was cast on the main actor.</summary>
     public bool HitsMainActor { get; init; }
+    /// <summary>Something which the player controls casts it: that is who the script gets, and not the player.</summary>
+    public bool IsOfVehicle { get; init; }
     /// <summary>In percent, the most health it has at such a start.</summary>
     public int HealthPct { get; init; }
     /// <summary>The main actor is a summon, of anybody.</summary>
@@ -97,7 +99,7 @@ public sealed record SceneTrigger
 
     /// <summary>An event of the creature starts the scene, and the player made it happen.</summary>
     public bool IsPlayerTheSource(uint mainEntry) => Kind == SceneTriggerKind.Spawn && Entry == mainEntry && SummonedByPlayer
-        || Kind == SceneTriggerKind.UseItem && HitsMainActor || Kind == SceneTriggerKind.TextEmote && Entry == mainEntry || Kind == SceneTriggerKind.LowHealth || Kind == SceneTriggerKind.Death && Entry == mainEntry;
+        || Kind == SceneTriggerKind.UseItem && HitsMainActor && !IsOfVehicle || Kind == SceneTriggerKind.TextEmote && Entry == mainEntry || Kind == SceneTriggerKind.LowHealth || Kind == SceneTriggerKind.Death && Entry == mainEntry;
 
     /// <summary>With so many other deaths one before a scene is no wonder.</summary>
     private const int ManyDeaths = 5;
@@ -372,7 +374,7 @@ public sealed record SceneTrigger
         for (int i = events.FirstAt(line - MaxDelay); i < events.Count && events[i].TimeMs <= line; ++i)
         {
             var e = events[i];
-            if (IsSpellOfPlayer(e) && e.IsOn(mainActor))
+            if ((IsSpellOfPlayer(e) || IsSpellOfVehicle(e, mainActor)) && e.IsOn(mainActor))
                 (spell, step) = (e, null);
             else if (e.Guid == mainActor && SceneBuilder.IsStep(e))
                 step ??= e;
@@ -390,7 +392,8 @@ public sealed record SceneTrigger
 
     private static SceneTrigger OfHit(SniffEvent spell) => new()
     {
-        Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, Description = $"the player casts {spell.Spell} on the main actor"
+        Kind = SceneTriggerKind.UseItem, Id = spell.Spell!.Value, TimeMs = spell.TimeMs, HitsMainActor = true, IsOfVehicle = !IsSpellOfPlayer(spell),
+        Description = $"{(IsSpellOfPlayer(spell) ? "the player" : $"{spell.Entry}, which the player controls,")} casts {spell.Spell} on the main actor"
     };
 
     /// <summary>The health is told with the next thing which the creature does.</summary>
@@ -420,6 +423,10 @@ public sealed record SceneTrigger
                 return events[i].Entry;
         return null;
     }
+
+    /// <summary>What the player drives or steers does it.</summary>
+    private static bool IsSpellOfVehicle(SniffEvent e, string mainActor) =>
+        e is { Type: SniffEventType.SpellCast, IsOfCreature: true, Spell: > 0, IsOfStranger: not true } && (e.ByPlayer == true || e.WhileControlled == true) && e.Guid != mainActor;
 
     public static bool IsSpellOfPlayer(SniffEvent e) => e is { Type: SniffEventType.SpellCast, ObjectType: UniversalHighGuid.Player, Spell: > 0 };
 
