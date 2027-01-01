@@ -69,40 +69,8 @@
         "tags": [
             "TrinityMaster",
             "TrinityWrath",
-            "TrinityCata"
-        ]
-    },
-    {
-        "id": 0,
-        "name": "SMART_EVENT_UPDATE_IC_AC",
-        "name_readable": "Every X seconds (in combat)",
-        "parameters": [
-            {
-                "name": "Initial Minimum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Initial Maximum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Repeat Minimum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Repeat Maximum",
-                "type": "MillisecondsParameter"
-            }
-        ],
-        "description": "When in combat and timer at the beginning between {pram1} and {pram2} (and later repeats every {pram3} and {pram4})",
-        "tags": [
+            "TrinityCata",
             "Azeroth"
-        ],
-        "usable_with_script_types": "Creature,TimedActionList",
-        "is_timed": true,
-        "builtin_rules": [
-            "minmax(1,2)",
-            "minmax(3,4)"
         ]
     },
     {
@@ -175,40 +143,8 @@
         "tags": [
             "TrinityMaster",
             "TrinityWrath",
-            "TrinityCata"
-        ]
-    },
-    {
-        "id": 1,
-        "name": "SMART_EVENT_UPDATE_OOC_AC",
-        "name_readable": "Every X seconds (out of combat)",
-        "parameters": [
-            {
-                "name": "Initial Minimum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Initial Maximum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Repeat Minimum",
-                "type": "MillisecondsParameter"
-            },
-            {
-                "name": "Repeat Maximum",
-                "type": "MillisecondsParameter"
-            }
-        ],
-        "description": "When out of combat and timer at the begining between {pram1} and {pram2} (and later repeats every {pram3} and {pram4})",
-        "tags": [
+            "TrinityCata",
             "Azeroth"
-        ],
-        "usable_with_script_types": "Creature,GameObject,Instance",
-        "is_timed": true,
-        "builtin_rules": [
-            "minmax(1,2)",
-            "minmax(3,4)"
         ]
     },
     {
@@ -505,7 +441,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When victim is within {pram5} - {pram6} yards (repeat every {pram3} - {pram4})",
+        "description": "When victim is within {pram5} - {pram6} yards {pram4value:choose(0):(once)|(repeat every {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -2306,40 +2242,8 @@
         "tags": [
             "TrinityMaster",
             "TrinityWrath",
-            "TrinityCata"
-        ]
-    },
-    {
-        "id": 60,
-        "name": "SMART_EVENT_UPDATE_AC",
-        "name_readable": "Every X seconds",
-        "parameters": [
-            {
-                "name": "Initial Minimum",
-                "type": "FloatParameter"
-            },
-            {
-                "name": "Initial Maximum",
-                "type": "FloatParameter"
-            },
-            {
-                "name": "Repeat Minimum",
-                "type": "FloatParameter"
-            },
-            {
-                "name": "Repeat Maximum",
-                "type": "FloatParameter"
-            }
-        ],
-        "description": "Every {pram3} and {pram4} ms (for the first time, timer between {pram1} and {pram2} ms)",
-        "tags": [
+            "TrinityCata",
             "Azeroth"
-        ],
-        "usable_with_script_types": "Creature,GameObject,AreaTriggerEntity,AreaTriggerEntityServerSide",
-        "is_timed": true,
-        "builtin_rules": [
-            "minmax(1,2)",
-            "minmax(3,4)"
         ]
     },
     {
@@ -2577,7 +2481,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When victim is behind me within {pram5} - {pram6} yards (repeat every {pram3} - {pram4})",
+        "description": "When victim is behind me within {pram5} - {pram6} yards {pram4value:choose(0):(once)|(repeat every {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -2796,7 +2700,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a friendly unit within {pram6} yd has HP below {pram5} (repeat every {pram3} - {pram4})",
+        "description": "When a friendly unit within {pram6} yd has HP below {pram5} {pram4value:choose(0):(once)|(repeat every {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -3277,7 +3181,7 @@
                 "type": "FloatParameter"
             }
         ],
-        "description": "When {pram1value:choose(0|1):any player|any player|at least {pram1} players} within {pram2} yd nearby (repeat every {pram4} - {pram5} ms)",
+        "description": "When {pram1value:choose(0|1):any player|any player|at least {pram1} players} within {pram2} yd nearby (repeat every {pram4} - {pram5} s)",
         "tags": [
             "Azeroth"
         ],
@@ -3318,7 +3222,7 @@
                 "type": "FloatParameter"
             }
         ],
-        "description": "When {pram1value:choose(0|1):no players|at most 1 player|fewer than {pram1} players} within {pram2} yd nearby (repeat every {pram4} - {pram5} ms)",
+        "description": "When {pram1value:choose(0|1):no players|at most 1 player|fewer than {pram1} players} within {pram2} yd nearby (repeat every {pram4} - {pram5} s)",
         "tags": [
             "Azeroth"
         ],
@@ -3446,7 +3350,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a threat-list player is casting within {pram5} - {pram6} yd (repeat every {pram3} - {pram4})",
+        "description": "When a threat-list player is casting within {pram5} - {pram6} yd {pram4value:choose(0):(once)|(repeat every {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -3492,7 +3396,7 @@
                 "type": "Parameter"
             }
         ],
-        "description": "When a threat-list target is within {pram5} - {pram6} yd (repeat every {pram3} - {pram4})",
+        "description": "When a threat-list target is within {pram5} - {pram6} yd {pram4value:choose(0):(once)|(repeat every {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],
@@ -3610,7 +3514,7 @@
                 "type": "BoolParameter"
             }
         ],
-        "description": "When victim is {pram6value:choose(0):within|not within} {pram5} yd melee range (repeat every {pram3} - {pram4})",
+        "description": "When victim is {pram6value:choose(0):within|not within} {pram5} yd melee range {pram4value:choose(0):(once)|(repeat every {pram3} - {pram4})}",
         "tags": [
             "Azeroth"
         ],

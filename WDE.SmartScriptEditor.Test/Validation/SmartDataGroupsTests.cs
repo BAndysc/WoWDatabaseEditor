@@ -36,6 +36,18 @@ public class SmartDataGroupsTests
         Assert.That(all.GroupBy(d => d).Where(same => same.Count() > 1).Select(same => same.Key), Is.Empty);
     }
 
+    /// <summary>A core which has its own definition of an id must not fall back to the long text, e.g. "between 0s and 0s (and later repeats every 0s and 0s)".</summary>
+    [TestCase("events")]
+    [TestCase("actions")]
+    [TestCase("targets")]
+    public void TheShortTextsAreForEachCore(string file)
+    {
+        var variants = Read(file).GroupBy(d => d.GetProperty("id").GetInt32()).Where(ofId => ofId.Any(HasRules));
+        Assert.That(variants.SelectMany(ofId => ofId).Where(d => !HasRules(d)).Select(d => d.GetProperty("name").GetString()), Is.Empty);
+
+        static bool HasRules(JsonElement definition) => definition.TryGetProperty("description_rules", out _);
+    }
+
     private static IEnumerable<string> Tags(JsonElement definition) =>
         definition.TryGetProperty("tags", out var tags) ? tags.EnumerateArray().Select(t => t.GetString()!) : [];
 

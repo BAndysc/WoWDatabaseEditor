@@ -4,10 +4,7 @@
         "group_members": [
             "SMART_EVENT_UPDATE",
             "SMART_EVENT_UPDATE_IC",
-            "SMART_EVENT_UPDATE_OOC",
-            "SMART_EVENT_UPDATE_AC",
-            "SMART_EVENT_UPDATE_IC_AC",
-            "SMART_EVENT_UPDATE_OOC_AC"
+            "SMART_EVENT_UPDATE_OOC"
         ]
     },
     {

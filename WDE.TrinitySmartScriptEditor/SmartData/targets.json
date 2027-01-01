@@ -58,6 +58,7 @@
         "id": 3,
         "name": "SMART_TARGET_HOSTILE_SECOND_AGGRO_AC",
         "name_readable": "Second highest aggro",
+        "help": "Creature with second highest aggro on the threat list",
         "parameters": [
             {
                 "name": "Max Dist",
@@ -119,6 +120,7 @@
         "id": 4,
         "name": "SMART_TARGET_HOSTILE_LAST_AGGRO_AC",
         "name_readable": "Least aggro",
+        "help": "Creature with least aggro on the threat list",
         "parameters": [
             {
                 "name": "Max Dist",
@@ -180,6 +182,7 @@
         "id": 5,
         "name": "SMART_TARGET_HOSTILE_RANDOM_AC",
         "name_readable": "Random hostile",
+        "help": "Any random target on our threat list",
         "parameters": [
             {
                 "name": "Max Dist",
@@ -241,6 +244,7 @@
         "id": 6,
         "name": "SMART_TARGET_HOSTILE_RANDOM_NOT_TOP_AC",
         "name_readable": "Random hostile but top",
+        "help": "Any random target except top threat",
         "parameters": [
             {
                 "name": "Max Dist",
@@ -695,6 +699,7 @@
         "id": 16,
         "name": "SMART_TARGET_INVOKER_PARTY_AC",
         "name_readable": "Invoker's party",
+        "help": "If in group, target will be player who created a party, if not, it will be action invoker",
         "parameters": [
             {
                 "name": "Include Pets",
@@ -705,7 +710,8 @@
         "tags": [
             "Azeroth"
         ],
-        "types": "Player"
+        "types": "Player",
+        "is_invoker": true
     },
     {
         "id": 17,
@@ -735,6 +741,7 @@
         "id": 17,
         "name": "SMART_TARGET_PLAYER_RANGE_AC",
         "name_readable": "Player in range",
+        "help": "Finds *all* players in given range",
         "parameters": [
             {
                 "name": "Min Dist",
