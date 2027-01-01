@@ -33,6 +33,8 @@ public sealed record SceneContent(uint MainEntry, IReadOnlyCollection<uint> Entr
     public PlayerEvents Events { get; init; } = PlayerEvents.None;
     /// <summary>Who summoned the main creature, null = nobody, a player, or not known.</summary>
     public uint? SummonerEntry { get; init; }
+    /// <summary>The other creatures which spells summoned in the moment in which the main one came: nothing in its script brings them, but their own events run.</summary>
+    public IReadOnlyCollection<uint> SummonedTogether { get; init; } = [];
     /// <summary>When a script starts, from the start of the scene: its steps tell it.</summary>
     public Func<ScriptedScene, long> StartOf { get; init; } = static _ => 0;
     /// <summary>The main creature was never seen in a fight.</summary>

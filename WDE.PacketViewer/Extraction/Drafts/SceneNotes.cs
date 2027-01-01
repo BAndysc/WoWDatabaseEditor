@@ -59,6 +59,9 @@ public static class SceneNotes
         // one spell can summon all of them
         foreach (var together in spawns.GroupBy(s => (events[s.Index].Packet, s.Spell)))
         {
+            // (the player does it, and no script)
+            if (together.Key.Spell is > 0 and var ofItem && SummonsByPlayer.IsByItem(ofItem, events[together.First().Index].TimeMs, events))
+                continue;
             var first = events[together.First().Index];
             var note = $"{Several(together.Select(s => events[s.Index].Entry))} spawned {(startMs - first.TimeMs).Seconds()} before the first step (packet {first.Packet}): " +
                 (together.Key.Spell is > 0 and var spell

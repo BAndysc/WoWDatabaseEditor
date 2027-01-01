@@ -215,6 +215,19 @@ public class SmartScriptSceneReaderTests
         Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Emote).Time, Is.EqualTo(new TimeRange(min, max)));
     }
 
+    [Test]
+    public async Task WhoIsSummonedTogetherWithTheMainOnePlaysItsOwnEvent()
+    {
+        const uint totem = 9;
+        var drafts = ScriptDrafts.Of([Draft(Entry, SmartScriptType.Creature, On(SmartEventType.JustSummoned, [], Do(SmartActionType.Emote, 5))),
+            Draft((int)totem, SmartScriptType.Creature, On(SmartEventType.JustSummoned, [], Do(SmartActionType.Wait, 6000), Do(SmartActionType.Despawn)))]);
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry, totem], []) { SummonedTogether = [totem] });
+
+        Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Despawn), Has.Property("Entry").EqualTo(totem).And.Property("Time").EqualTo(new TimeRange(6000, 6000)));
+    }
+
     /// <summary>It walks 25 yards, 10 s, between the two moves.</summary>
     [TestCase(8, 2, true)]
     [TestCase(0, 0, true)]

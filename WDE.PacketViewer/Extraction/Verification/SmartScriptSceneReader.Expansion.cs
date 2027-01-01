@@ -521,6 +521,15 @@ public partial class SmartScriptSceneReader
                 await Start(summoner, SmartEventType.SummonedUnitDies, e => e.Params[0] == 0 || e.Params[0] == entry, time.Later(life), isOptional, depth);
         }
 
+        /// <summary>The spell which brings the main creature brings these as well.</summary>
+        public async Task AppearTogether(IReadOnlyCollection<uint> entries)
+        {
+            foreach (var entry in entries)
+                if (scene.Summons.All(s => s.Entry != entry))
+                    foreach (var id in EventsOfSummons)
+                        await Start(new SmartActor(entry), id, _ => true, default, false, 0);
+        }
+
         /// <summary>What runs when a summon appears.</summary>
         private static readonly SmartEventType[] EventsOfSummons = [SmartEventType.AiInit, SmartEventType.Respawn, SmartEventType.JustSummoned, SmartEventType.JustCreated];
 

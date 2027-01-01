@@ -44,7 +44,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         foreach (var leader in LeadersOf(scripts))
         {
             var entry = Objects[leader].Entry;
-            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, Places = Places, Steps = Steps, SummonerEntry = Objects.SummonerOf(entry), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent,
+            var content = new SceneContent(entry, entries, texts) { Spells = spells, Hits = hits, Places = Places, Steps = Steps, SummonerEntry = Objects.SummonerOf(entry), SummonedTogether = SummonedWith(leader), NeverFights = !Events.Any(e => e.IsFightOf(entry)), Events = sent,
                 StartOf = script => SceneVerifier.StartOf(script, Steps, TriggeredAt(script, leader) - StartMs, spells) };
             foreach (var scene in await reader.Read(scripts, content))
                 if (scenes.All(s => s.Name != scene.Name) && leaders.TryAdd(scene, leader))
@@ -60,6 +60,17 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             .Where(r => r.Leader == Actors[0] || r.Matched > 0)
             // (several objects can have the same script: the right one is the one which was used)
             .OrderByDescending(r => r.SaysLine).ThenByDescending(r => r.Matched).ThenByDescending(r => r.Score).ThenByDescending(r => WithTrigger(r).Trigger is { Result: VerificationResult.Confirmed }).ToList();
+    }
+
+    private HashSet<uint> SummonedWith(string leader)
+    {
+        if (Objects[leader] is not { CreatedBySpell: > 0 } main)
+            return [];
+        var spawnMs = AppearsAt(main);
+        // (each can have its own spell, and its own packet)
+        return [.. Actors.Select(a => Objects[a]).Where(o => o.Entry != main.Entry && o.CreatedBySpell is > 0 && Math.Abs(AppearsAt(o) - spawnMs) <= SceneBuilder.SameMomentMs).Select(o => o.Entry)];
+
+        long AppearsAt(SniffObjectInfo actor) => Events.FirstOfPacket(actor.FirstPacket) is var first && first < Events.Count ? Events[first].TimeMs : long.MaxValue;
     }
 
     /// <summary>When the start of the script happened: rather as long before the scene as the script waits.</summary>

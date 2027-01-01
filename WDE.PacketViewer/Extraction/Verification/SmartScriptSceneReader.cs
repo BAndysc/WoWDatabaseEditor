@@ -94,6 +94,8 @@ public partial class SmartScriptSceneReader : ISniffSceneReader
                 var expansion = new Expansion(library, scene) { IsInPeace = content.NeverFights
                     || events[i].Id is SmartEventType.AcceptedQuest or SmartEventType.RewardQuest or SmartEventType.GossipSelect or SmartEventType.GossipHello };
                 await expansion.Add(events[i], $"{reference.ScriptType} {reference.EntryOrGuid}", i, main, default, false, 0);
+                if (scene.Trigger is { Kind: SceneTriggerKind.Spawn })
+                    await expansion.AppearTogether(content.SummonedTogether);
                 await expansion.FollowPaths();
                 if (events[i].Id != SmartEventType.Death)
                 {
