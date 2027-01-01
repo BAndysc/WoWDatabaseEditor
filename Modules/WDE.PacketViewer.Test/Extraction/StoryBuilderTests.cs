@@ -422,6 +422,24 @@ public class StoryBuilderTests
         Assert.That(parts[0].Candidate.Summary, Is.EqualTo(new[] { $"0:01  npc{Driver}: Hold on", $"0:04  npc{Wolf}: Grr" }));
     }
 
+    /// <summary>The first time failed: its actors are in the scene, too, but only go away.</summary>
+    [TestCase(0, 1)]
+    [TestCase(6000, 0, Description = "a battle")]
+    public void ActorsOfTheFirstTryAreNoneOfTheSecond(int othersActAfterMs, int scenesOfAll)
+    {
+        const int others = 25;
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        for (uint i = 0; i < others; ++i)
+            Add(1000, SniffEventType.Emote, 1000 + i);
+        var use = Add(5000, SniffEventType.PlayerUseItem);
+        Add(6000, SniffEventType.Chat, Driver, text: "He's coming.");
+        for (uint i = 0; i < others; ++i)
+            Add(6000 + othersActAfterMs, othersActAfterMs == 0 ? SniffEventType.Despawn : SniffEventType.Emote, 1000 + i);
+        Scene(use, Add(13_000, SniffEventType.Chat, Wolf, text: "Grr"), [Driver, Wolf, .. Enumerable.Range(1000, others).Select(i => (uint)i)]);
+        var parts = Build(Suggest("coverage", Driver)).Single(s => s.Kind == StoryKind.Quest).Chapters.Single().Parts;
+        Assert.That(parts.Count(p => p.Candidate.Id.StartsWith("story:")), Is.EqualTo(scenesOfAll));
+    }
+
     private static SniffCandidate SceneOf(uint entry, int from, int to, long? startedAt = null, uint? spell = null) => new()
     {
         Id = $"scene:{entry}", Kind = "scene", Title = "", Confidence = ExtractionConfidence.High, Entry = entry,

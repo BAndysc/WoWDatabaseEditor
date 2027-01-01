@@ -44,10 +44,19 @@ internal sealed record WholeScene(SniffCandidate Candidate, IReadOnlySet<SniffCa
         IReadOnlyList<SniffCandidate> parts, IStoryDatabase database)
     {
         var actors = scene.FirstActors.Where(guid => objects.GetValueOrDefault(guid) is { IsCreature: true }).ToList();
-        if (actors.Count is 0 or > MaxActors)
-            return null;
         // (what was before the player did it is no part of the answer)
         var (from, to) = (scene.Trigger.Packet, scene.Ranges[0].To);
+        // (the actors of the time before are still known when the player does the same once more)
+        if (actors.Count > MaxActors)
+        {
+            var present = new HashSet<string>();
+            for (int i = events.FirstOfPacket(from); i < events.Count && events[i].Packet <= to; ++i)
+                if (events[i].Guid is { } guid && events[i].Type is not (SniffEventType.Despawn or SniffEventType.OutOfRange))
+                    present.Add(guid);
+            actors.RemoveAll(guid => !present.Contains(guid));
+        }
+        if (actors.Count is 0 or > MaxActors)
+            return null;
         // (who gives up in a fight does it when it is beaten: that starts a script of its own)
         foreach (var part in parts)
             if (part.Scene is { } known && known.FromPacket > from && known.FromPacket <= to && IsOfFight(known))
