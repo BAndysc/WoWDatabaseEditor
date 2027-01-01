@@ -171,22 +171,23 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
     public async Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes) =>
         await new MangosAmbientWriter(entry, freeIds, await LinesOf(actions.Select(a => a.Line).OfType<SceneStep>(), MangosTemplateIds.Ambient, notes), notes).Write(actions);
 
-    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes)
+    public async Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes, IReadOnlyList<SniffScriptDraft>? before = null)
     {
-        var relay = await freeIds.FindRelay(mainEntry);
+        var ids = before == null ? freeIds : freeIds.Without(before);
+        var relay = await ids.FindRelay(mainEntry);
         // (the event gives it to everybody who fought, the relay knows only one player)
         var credit = trigger?.Kind == SceneTriggerKind.LowHealth ? steps.FirstOrDefault(s => s.Kind == SceneStepKind.KillCredit && s.Entry == mainEntry && s.Time <= SceneBuilder.SameMomentMs) : null;
         if (credit != null)
             steps = [.. steps.Where(s => s != credit)];
-        var start = trigger != null ? await new MangosSceneStart(mainEntry, trigger, relay, database, executor, freeIds, notes) { Credit = credit?.Id }.Write()
+        var start = trigger != null ? await new MangosSceneStart(mainEntry, trigger, relay, database, executor, ids, notes) { Credit = credit?.Id }.Write()
             : repeat == null ? []
             : [EventStartsRelay(mainEntry, relay, EventAiEventType.TimerOutOfCombat, EventAiEventFlags.Repeatable, [repeat.Min, repeat.Max, repeat.Min, repeat.Max])];
         if (start.Count == 0)
             notes.Add(DraftQuestion.Of($"what starts the scene? Nothing starts the relay {relay} in the draft: do it from the real trigger"));
         notes.Add($"The source of the script is {mainEntry}, relay {relay} is free now (save or open it before the next scene of the creature is drafted)" +
                   (start.Count == 0 ? "" : trigger != null ? ". The trigger starts the relay, check that it is the real one" : ". The timer of the creature starts the relay"));
-        var lines = await LinesOf(steps, MangosTemplateIds.Scenes, notes);
-        var scene = await new MangosSceneWriter(mainEntry, trigger, lines, freeIds, notes).Write(SceneActivity.Keep(steps, canSummonActive: true), relay);
+        var lines = new MangosLines(database, await SceneBroadcastTexts.Find(database, steps), ids, MangosTemplateIds.Scenes, notes);
+        var scene = await new MangosSceneWriter(mainEntry, trigger, lines, ids, notes).Write(SceneActivity.Keep(steps, canSummonActive: true), relay);
         return MangosDrafts.OneEventAiOfEach([.. lines.Templates, .. scene, .. start]);
     }
 

@@ -53,6 +53,25 @@ public class MangosScriptDraftWriterTests
         Assert.That(Events(drafts[2]), Is.EqualTo("1 1 [1000 2000 1000 2000] 53(700 0); 1 1 [1000 2000 1000 2000] 11(11 0 0); 1 1 [1000 2000 1000 2000] 53(701 0)"));
     }
 
+    [Test]
+    public async Task TheSecondPartOfASceneHasItsOwnIds()
+    {
+        static Task<IReadOnlyList<SniffScriptDraft>> Part(IReadOnlyList<SniffScriptDraft>? before) => Writer(new OpenRelays()).Scene(7, [new SceneStep
+        {
+            Kind = SceneStepKind.Move, Entry = 7, Time = 0, Position = [20, 0, 0], Route = new SceneRoute(new(0, 0, 0), [new(10, 10, 0), new(20, 0, 0)], 10, 2.5f, false)
+        }, new SceneStep { Kind = SceneStepKind.Emote, Entry = 7, Time = 90000, Id = 1 }], null, null, [], before);
+        static IEnumerable<(DbScriptTable, long)> IdsOf(IReadOnlyList<SniffScriptDraft> drafts) => ScriptDrafts.Of(drafts).Of<DbScriptDraft>("dbscript_update").Select(d => (d.Type, d.Id));
+
+        var first = await Part(null);
+        var second = await Part(first);
+
+        Assert.That(IdsOf(first), Does.Contain((DbScriptTable.Relay, 700L)));
+        Assert.That(IdsOf(second), Does.Contain((DbScriptTable.Relay, 701L)));
+        Assert.That(IdsOf(first).Intersect(IdsOf(second)), Is.Empty);
+        static IEnumerable<long> PathsOf(IReadOnlyList<SniffScriptDraft> drafts) => ScriptDrafts.Of(drafts).RowsOf<MangosWaypointRow>(MangosWaypointRow.Table).Select(r => r.PathId).Distinct();
+        Assert.That((PathsOf(first), PathsOf(second)), Is.EqualTo((new[] { 700L }, new[] { 701L })).Using<IEnumerable<long>>((a, b) => a.SequenceEqual(b)));
+    }
+
     [TestCase(42024u, "8 1 [56 -1 0 0] 33(42024 6), 41(300)")]
     [TestCase(null, "8 1 [56 -1 0 0] 41(300)")]
     public async Task AHitWhichEndsItGivesTheCredit(uint? credit, string expected)

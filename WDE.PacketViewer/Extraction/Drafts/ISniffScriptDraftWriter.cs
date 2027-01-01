@@ -407,8 +407,9 @@ public interface ISniffScriptDraftWriter
     Task<IReadOnlyList<SniffScriptDraft>> Ambient(uint entry, IReadOnlyList<AmbientAction> actions, List<string> notes);
 
     /// <summary>What the actors do, with the pauses between the steps. A scene which repeats is started by a timer, else the
-    /// trigger is the one seen in the sniff, or left to the author. What is missing in the draft is added to the notes.</summary>
-    Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes);
+    /// trigger is the one seen in the sniff, or left to the author. What is missing in the draft is added to the notes.
+    /// 'before' are the drafts of another part of the scene: their ids are in use.</summary>
+    Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes, IReadOnlyList<SniffScriptDraft>? before = null);
 
     /// <summary>What creatures of an entry do at the stops of the paths which they walk on their own.</summary>
     /// <returns>empty = they have scripts for it already</returns>

@@ -211,6 +211,6 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
 
     private static readonly SmartTarget ClosestPlayer = new(SmartTargetType.ClosestPlayer, [SceneStep.UsualSearch]);
 
-    public Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes) =>
+    public Task<IReadOnlyList<SniffScriptDraft>> Scene(uint mainEntry, IReadOnlyList<SceneStep> steps, SceneRepeat? repeat, SceneTrigger? trigger, List<string> notes, IReadOnlyList<SniffScriptDraft>? before = null) =>
         new SmartSceneWriter(mainEntry, dialect.KeepsWalkersActive ? SceneActivity.Keep(steps, canSummonActive: false) : steps, trigger, repeat, database, inUse, dialect, notes).Write();
 }
