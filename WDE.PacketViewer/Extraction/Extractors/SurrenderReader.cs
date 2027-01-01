@@ -25,9 +25,10 @@ internal sealed class SurrenderReader(ICachedDatabaseProvider database, CombatOb
     /// <summary>One time when it gave up, with all what it did then.</summary>
     /// <param name="Sniff">its index</param>
     /// <param name="Surrender">as the fights show it</param>
+    /// <param name="FromPacket">the first thing which it did in that moment, e.g. it casts the aura which lets it lie there</param>
     /// <param name="ToPacket">the last thing which it did</param>
     /// <param name="Lines">what it said</param>
-    private readonly record struct Ending(int Sniff, Surrender Surrender, int ToPacket, IReadOnlyList<string> Lines);
+    private readonly record struct Ending(int Sniff, Surrender Surrender, int FromPacket, int ToPacket, IReadOnlyList<string> Lines);
 
     public async Task<List<SniffCandidate>> Find(SniffExtractionContext context, IReadOnlyList<SeenScene> scenes, CancellationToken token)
     {
@@ -75,8 +76,30 @@ internal sealed class SurrenderReader(ICachedDatabaseProvider database, CombatOb
                 if (events[i] is { Type: SniffEventType.Chat, Text: { Length: > 0 } text })
                     lines.Add(text);
             }
-            return new Ending(sniff, surrender, to, lines);
+            return new Ending(sniff, surrender, FirstPacketOf(events, first), DespawnOf(events, first)?.Packet is { } gone ? Math.Max(to, gone) : to, lines);
         }
+        return null;
+    }
+
+    internal static int FirstPacketOf(IReadOnlyList<SniffEvent> events, int change)
+    {
+        var from = change;
+        for (int i = change - 1; i >= 0 && events[change].TimeMs - events[i].TimeMs <= SceneBuilder.SameMomentMs; --i)
+            if (events[i].Guid == events[change].Guid && (events[i].Type == SniffEventType.Chat || events[i].Type == SniffEventType.SpellCast && events[i].IsOn(events[change].Guid!)))
+                from = i;
+        return events[from].Packet;
+    }
+
+    /// <summary>It goes, unless it fights again or gets its faction back before that. The player can have been away for a while</summary>
+    internal static SniffEvent? DespawnOf(IReadOnlyList<SniffEvent> events, int change)
+    {
+        for (int i = change + 1; i < events.Count && events[i].TimeMs - events[change].TimeMs <= LongestMs; ++i)
+            if (events[i].Guid != events[change].Guid || events[i].Packet == events[change].Packet)
+                continue;
+            else if (events[i].Type == SniffEventType.Despawn)
+                return events[i];
+            else if (events[i].Type is SniffEventType.CombatEnter or SniffEventType.Death or SniffEventType.FactionChanged)
+                return null;
         return null;
     }
 
@@ -103,14 +126,14 @@ internal sealed class SurrenderReader(ICachedDatabaseProvider database, CombatOb
         var health = surrender.HealthPct is { } pct ? $" with {pct:0.#}% health" : "";
         return new SniffCandidate
         {
-            Id = $"{SceneExtractor.KindName}:{template.Entry}:surrender", Kind = SceneExtractor.KindName, Entry = template.Entry, SniffGuids = [surrender.Guid], Packets = [surrender.Packet, ending.ToPacket],
-            Scene = new SniffSceneRange(ending.Sniff, surrender.Packet, ending.ToPacket, [surrender.Guid]),
+            Id = $"{SceneExtractor.KindName}:{template.Entry}:surrender", Kind = SceneExtractor.KindName, Entry = template.Entry, SniffGuids = [surrender.Guid], Packets = [ending.FromPacket, ending.ToPacket],
+            Scene = new SniffSceneRange(ending.Sniff, ending.FromPacket, ending.ToPacket, [surrender.Guid]),
             Confidence = plays >= EnoughPlays && plays * 2 >= record.Fights.Count ? ExtractionConfidence.High : ending.Lines.Count > 0 ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
             Title = $"{template.Name} ({template.Entry}): gives up{health} instead of dying{(ending.Lines is [var line, ..] ? $", \"{SceneText.Shorten(line)}\"" : "")}",
             Notes = [.. note == null ? Array.Empty<string>() : [note], $"It gave up in {plays} of {record.Fights.Count} fights" + (surrender.Faction is { } faction ? $" and took the faction {faction}" : ", nobody could attack it any more"),
                 .. surrender.HealthPct == null ? ["How much health it had left is not in the sniff: it got all of it back in that moment. The draft waits for 1%"] : Array.Empty<string>()],
             Summary = [.. ending.Lines],
-            Details = new { sniff = ending.Sniff, fromPacket = surrender.Packet, toPacket = ending.ToPacket, actors = new[] { surrender.Guid }, faction = surrender.Faction, healthPct = surrender.HealthPct, lines = ending.Lines }
+            Details = new { sniff = ending.Sniff, fromPacket = ending.FromPacket, toPacket = ending.ToPacket, actors = new[] { surrender.Guid }, faction = surrender.Faction, healthPct = surrender.HealthPct, lines = ending.Lines }
         };
     }
 }

@@ -4,6 +4,7 @@ using NSubstitute;
 using NUnit.Framework;
 using WDE.Common.Services;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.PacketViewer.Extraction.Extractors;
 using WDE.PacketViewer.Mcp.SniffEvents;
 using WowPacketParser.Proto;
 
@@ -60,6 +61,35 @@ public class SceneFightsTests
         List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Actor, Actor = Guid, Time = healsAt, Packet = (int)healsAt, Id = heal }, Step(SceneStepKind.Faction, 8000)];
         SceneFights.MarkCasts(steps, [Of(SniffEventType.CombatEnter, 5000), Of(SniffEventType.CombatExit, 10000)], 0, spells);
         Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
+    }
+
+    [TestCase(8000, false)]
+    [TestCase(6000, true)]
+    public void WhoGivesUpCastsTheAuraOfItsPose(long castsAt, bool isOfFight)
+    {
+        const uint feignDeath = 29266;
+        var spells = Substitute.For<IDbcSpellService>();
+        spells.Exists(feignDeath).Returns(true);
+        spells.GetSpellEffectsCount(feignDeath).Returns(1);
+        spells.GetSpellEffectType(feignDeath, 0).Returns(SpellEffectType.ApplyAura);
+        spells.GetSpellEffectTargetType(feignDeath, 0).Returns((SpellTarget.UnitCaster, SpellTarget.NoTarget));
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Cast, Entry = Actor, Actor = Guid, Time = castsAt, Packet = (int)castsAt, Id = feignDeath }, Step(SceneStepKind.Faction, 8000)];
+        SceneFights.MarkCasts(steps, [Of(SniffEventType.CombatEnter, 5000), Of(SniffEventType.CombatExit, 10000)], 0, spells);
+        Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
+    }
+
+    [TestCase(null, true)]
+    [TestCase(SniffEventType.OutOfRange, true, Description = "the player went away and came back")]
+    [TestCase(SniffEventType.CombatEnter, false, Description = "it fights again")]
+    [TestCase(SniffEventType.FactionChanged, false, Description = "it is an enemy again")]
+    public void TheEndOfWhoGaveUpBelongsToIt(SniffEventType? between, bool isSeen)
+    {
+        SniffEvent Happens(SniffEventType type, int packet, string? target = null) => new() { Type = type, Packet = packet, TimeMs = packet, Entry = Actor, Guid = Guid, Target = target };
+        List<SniffEvent> events = [Happens(SniffEventType.SpellCast, 7000, Guid), Happens(SniffEventType.SpellCast, 7980, Guid), Happens(SniffEventType.SpellCast, 7985, "enemy"), Happens(SniffEventType.FactionChanged, 8000), Happens(SniffEventType.Despawn, 50000)];
+        if (between is { } type)
+            events.Insert(4, Happens(type, 20000));
+        Assert.That(SurrenderReader.FirstPacketOf(events, 3), Is.EqualTo(7980));
+        Assert.That(SurrenderReader.DespawnOf(events, 3)?.Packet, Is.EqualTo(isSeen ? 50000 : null));
     }
 
     [TestCase(null, 1)]

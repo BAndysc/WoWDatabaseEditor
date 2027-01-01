@@ -86,7 +86,7 @@ public static class SceneFights
 
         bool LeadsToFight(SceneStep cast) => fights[cast.Actor!].Exists(f => cast.Time + startMs >= f.FromMs && cast.Packet < f.Packet) &&
             (spells.SummonedBy(cast.Id).Any() || spells.Exists(cast.Id) && !spells.IsOnCaster(cast.Id) && !spells.NeedsEnemy(cast.Id) && !spells.Damages(cast.Id));
-        bool IsOfSurrender(SceneStep cast) => spells.IsHeal(cast.Id) && steps.Any(s => s.Kind == SceneStepKind.Faction && s.Actor == cast.Actor && Math.Abs(s.Time - cast.Time) <= SceneBuilder.SameMomentMs);
+        bool IsOfSurrender(SceneStep cast) => (spells.IsHeal(cast.Id) || spells.IsOnCaster(cast.Id)) && steps.Any(s => s.Kind == SceneStepKind.Faction && s.Actor == cast.Actor && Math.Abs(s.Time - cast.Time) <= SceneBuilder.SameMomentMs);
     }
 
     /// <summary>A cast so soon after a line belongs to it.</summary>
