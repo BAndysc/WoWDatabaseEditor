@@ -16,6 +16,15 @@ internal static class StoryFacts
 
     public static bool IsLongMove(SniffEvent e) => e is { Type: SniffEventType.Move, DurationMs: >= LongMoveMs };
 
+    private static List<uint> CreditsOf(IReadOnlyList<SniffEvent> events, QuestScene scene)
+    {
+        var credits = new List<uint>();
+        for (int i = events.FirstOfPacket(scene.Trigger.Packet); i < events.Count && events[i].Packet <= scene.Ranges[0].To; ++i)
+            if (events[i] is { Type: SniffEventType.QuestKillCredit } credit && credit.Quest == scene.Quest && (credit.Entry ?? credit.Id) is { } wanted && !credits.Contains(wanted))
+                credits.Add(wanted);
+        return credits;
+    }
+
     /// <summary>Of the first time when the player did it.</summary>
     /// <param name="events">of the sniff</param>
     /// <param name="objects">of the sniff</param>
@@ -56,6 +65,8 @@ internal static class StoryFacts
         facts.AddRange(boards.Distinct().Select(name => $"The player gets on {name}"));
         if (scene.Step == QuestStep.Action && ItemsOf(events, scene.Trigger) is { Count: > 0 } items)
             facts.Add($"It gives the player {Join(items.Select(database.Item))}");
+        if (scene is { Trigger.Type: SniffEventType.PlayerEnterAreatrigger, FirstActors.Count: 0 } && CreditsOf(events, scene) is { Count: > 0 } credits)
+            facts.Add($"Nobody is needed for it, a script of the area trigger gives the credit at once: {Join(credits.Select(credit => database.Object(credit, false)))}");
         facts.AddRange(moves.GroupBy(m => m.Key.Entry, m => m.Value).OrderByDescending(ways => ways.Max()).Take(MaxNames).Select(ways => DescribeWays(database.Object(ways.Key, false), [.. ways])));
         // (the end of a fight, or a talk of others: it only happened to be then)
         if (scene.Step == QuestStep.Action)

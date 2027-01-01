@@ -497,6 +497,18 @@ public class StoryBuilderTests
         Assert.That(chapter.Facts, Has.Some.Contains("Hold on"));
     }
 
+    [TestCase(400, true)]
+    [TestCase(5000, false)]
+    public void AnAreaTriggerWhichGivesTheCreditIsAStep(long creditAfter, bool isStep)
+    {
+        Add(0, SniffEventType.QuestAccept, Giver, Quest);
+        Add(5000, SniffEventType.PlayerEnterAreatrigger);
+        events[^1].Id = 5174;
+        Add(5000 + creditAfter, SniffEventType.QuestKillCredit, Wolf, Quest);
+
+        Assert.That(Build(Suggest("vehicle", Wolf)).SelectMany(s => s.Chapters).Any(c => c.Title.Contains("5174") && c.Facts[0].Contains($"npc{Wolf}")), Is.EqualTo(isStep));
+    }
+
     [Test]
     public void ASceneIsOfTheLastThingBeforeItBegins()
     {

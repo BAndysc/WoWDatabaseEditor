@@ -228,12 +228,24 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
                 var ride = PlayerRide.Of(events, e, player);
                 var scene = findScene(e);
                 if (scene is not { Actors.Count: > 0 })
-                    scene = ride == null ? null : new RelatedScene { FromPacket = e.Packet, ToPacket = ride.OnPacket, TriggerPacket = e.Packet, Actors = [ride.Vehicle], Packets = [e.Packet, ride.OnPacket] };
+                    scene = ride == null ? CreditOf(e) : new RelatedScene { FromPacket = e.Packet, ToPacket = ride.OnPacket, TriggerPacket = e.Packet, Actors = [ride.Vehicle], Packets = [e.Packet, ride.OnPacket] };
                 if (scene != null && FindQuest(e, scene, ride) is var (quest, why))
                     steps.Add(new Step(quest, known, e, scene, why, ride));
             }
         }
         return steps;
+    }
+
+    /// <summary>Nobody has to react to an area trigger: a script gives the credit at once.</summary>
+    /// <returns>null = it gives none</returns>
+    private RelatedScene? CreditOf(SniffEvent areaTrigger)
+    {
+        if (areaTrigger.Type != SniffEventType.PlayerEnterAreatrigger)
+            return null;
+        for (int i = events.FirstAt(areaTrigger.TimeMs); i < events.Count && events[i].TimeMs <= areaTrigger.TimeMs + CreditAtOnceMs; ++i)
+            if (events[i] is { Type: SniffEventType.QuestKillCredit or SniffEventType.QuestPlaceExplored or SniffEventType.QuestObjectivesComplete } credit && credit.Packet > areaTrigger.Packet)
+                return new RelatedScene { FromPacket = areaTrigger.Packet, ToPacket = credit.Packet, TriggerPacket = areaTrigger.Packet, Actors = [], Packets = [areaTrigger.Packet, credit.Packet] };
+        return null;
     }
 
     /// <summary>An object which casts its spell with the hands of the player is told twice, first as an item: the object says more.</summary>
@@ -271,6 +283,9 @@ public sealed class QuestScenes(IReadOnlyList<SniffEvent> events, Func<SniffEven
             return (only, "the only quest which the player had then");
         return null;
     }
+
+    /// <summary>The credit for an area trigger comes that soon.</summary>
+    private const int CreditAtOnceMs = 700;
 
     /// <summary>The credit of a kill comes that soon.</summary>
     private const int AfterDeathMs = 100;
