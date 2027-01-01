@@ -203,8 +203,9 @@ public class CreatureDrafter
         // (what other scripts cast already has to be decided, the rest is only good to know)
         var beside = ignoreExisting || others.Text is not { } text ? null : others.Scripts is { Casts.Count: > 0 } or { Spawns.Count: > 0, RunsBoth: false } ? DraftQuestion.Of(text) : text;
         string?[] first = [ofLines, beside, saidTwice, swapped, serverScript];
-        List<string> notes = [.. first.OfType<string>(), .. planNotes, .. native.Notes, .. targetNotes,
-            .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses && !SpellTargetCheck.IsAnswered(n, targetNotes, castNames)).Distinct()];
+        string[] all = [.. first.OfType<string>(), .. planNotes, .. native.Notes, .. targetNotes,
+            .. candidates.SelectMany(c => c.Notes).Where(n => !n.EndsWith(SniffCandidate.MergeHint) && n != CombatExtractor.MomentsAreGuesses && !SpellTargetCheck.IsAnswered(n, targetNotes, castNames))];
+        List<string> notes = [.. all.Distinct()];
         var verification = checker.Verify(entry, final);
         IReadOnlyList<string> questions = [.. DraftQuestion.In(notes), .. verification.Contradictions(draftedPlaces)];
         return new CreatureDraft
@@ -279,8 +280,9 @@ public class CreatureDrafter
                 .Concat(lines.Select(l => l.When is { } when ? $"a line {CombatLine.NameOf(when)}" : l.RepeatInFights is { } repeat ? $"every {repeat} in fights a line" : l.Hit is { } hit ? $"a line when {spells.Named(hit)} hits it" : "a line").Distinct());
         if (script.Started.TryGetValue(place, out var started) && started.Casts.Count > 0)
             does = does.Append($"{(started.AfterSpawn is { } after ? $"once {after} after its spawn casts" : "starts scripts which cast")} {spells.Named(started.Casts)}");
-        var texts = lines.SelectMany(l => l.Texts).Distinct().Select(t => $"'{t}'").ToList();
-        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(" or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) && !modes.HasFlag(DungeonModesExtensions.Everywhere) ? $" (only in {modes.Describe()})" : "");
+        // each action says one of its texts, and all actions say something
+        var texts = lines.Select(l => string.Join(" or ", l.Texts.Distinct().Select(t => $"'{t}'"))).Distinct().ToList();
+        return string.Join(", ", does) + (texts.Count > 0 ? $": {string.Join(lines.TrueForAll(l => l.Chance == CombatSpell.Always) ? " and " : " or ", texts)}" : "") + (script.EventModes.TryGetValue(index, out var modes) && !modes.HasFlag(DungeonModesExtensions.Everywhere) ? $" (only in {modes.Describe()})" : "");
     }
 
     private static bool IsAmbient(ScriptSubjectKind kind) => kind is ScriptSubjectKind.AmbientSpell or ScriptSubjectKind.AmbientEmotes or ScriptSubjectKind.AmbientLines;
