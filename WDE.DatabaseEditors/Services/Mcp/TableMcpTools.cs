@@ -751,7 +751,7 @@ public class TableChangeTool : McpTool<TableChangeInput, TableChangeOutput>
             throw new McpToolException("This table's document is open in the editor and shows the row - nothing was changed. Call again with execute=false to edit the open document, then save it with document_save.");
 
         // one undo step for the whole change (it was one step per field: an undo reverted only the last column)
-        using (vm.BulkEdit("Change from an assistant (MCP)"))
+        using (vm.BulkEdit("Change rows"))
         {
             foreach (var entity in matched)
                 ApplyFields(definition, entity, input.Fields!);

@@ -152,7 +152,7 @@ namespace WDE.MangosEventAiEditor.Mcp
         /// </summary>
         internal static void ReplaceScriptEvents(EventAiScript target, List<EventAiEvent> newEvents)
         {
-            using (target.BulkEdit("Replace EventAI script (MCP)"))
+            using (target.BulkEdit("Replace the whole script"))
             {
                 while (target.Events.Count > 0)
                     target.Events.RemoveAt(target.Events.Count - 1);

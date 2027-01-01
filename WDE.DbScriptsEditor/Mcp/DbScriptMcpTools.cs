@@ -820,7 +820,7 @@ public class DbScriptUpdateTool : DbScriptModelToolBase<DbScriptUpdateInput, DbS
 
             // a mistake must not leave the document empty
             BuildRows(new EditableDbScript(input.Type, input.Id, DataManager.Value, ParameterFactory.Value), input.Rows);
-            using (open.script.BulkEdit("MCP edit"))
+            using (open.script.BulkEdit("Replace the whole script"))
             {
                 while (open.script.Rows.Count > 0)
                     open.script.Rows.RemoveAt(open.script.Rows.Count - 1);

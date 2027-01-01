@@ -507,7 +507,7 @@ public class SmartScriptUpdateTool : McpTool<SmartScriptUpdateInput, SmartScript
         // build (and validate) all new events first, then swap the content atomically as one undo step
         var newEvents = SmartScriptMcpModel.BuildEvents(openScript, input.Script, smartFactory.Value, smartDataManager.Value);
 
-        using (openScript.BulkEdit("MCP smart_script_update"))
+        using (openScript.BulkEdit("Replace the whole script"))
         {
             // no Events.Clear(): the history handler only understands per-item Add/Remove, not Reset
             for (int i = openScript.Events.Count - 1; i >= 0; --i)
