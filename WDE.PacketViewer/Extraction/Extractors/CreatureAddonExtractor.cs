@@ -201,6 +201,18 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         return began == 0 ? null : $"{began.Creatures()} of the entry got the pose only while in sight: rather a script switches it, and then a fixed row is not enough. See what comes before it with sniff_events";
     }
 
+    /// <summary>Fewer can be a part of a talk.</summary>
+    private const int LeastPlayedEmotes = 4;
+
+    /// <summary>The emote state of the database can stand for the emotes which the creature plays one by one: without it and without a script it would stand still.</summary>
+    /// <returns>null = they play none</returns>
+    internal static string? NoteOfPlayedEmotes(IReadOnlyList<SniffedObject> units)
+    {
+        var times = units.Sum(u => u.Sightings.Sum(s => s.Info.EventCounts.GetValueOrDefault(SniffEventType.Emote)));
+        return times < LeastPlayedEmotes ? null
+            : $"It has no emote state, but it plays single emotes ({times.Times()}): without a script which plays them it only stands there afterwards. Apply it together with that script (kind '{AmbientExtractor.KindName}')";
+    }
+
     /// <summary>So many spawns with the same change are one suggestion.</summary>
     private const int ManySpawns = 3;
 
@@ -249,6 +261,8 @@ public class CreatureAddonExtractor : ISniffCandidateExtractor
         if (difference.Auras.Length > 0)
             notes.Add("Check that the auras are not given by a script, a spell of the creature or a quest: " + string.Join(", ",
                 difference.Auras.Split(' ').Select(a => spells.Named(uint.Parse(a)))));
+        if (difference.Emote == 0 && NoteOfPlayedEmotes(units) is { } played)
+            notes.Add(played);
         var update = lookReader.UpdateOf(row, state, difference, $"{unit.Name} ({unit.Entry})");
         return new SniffCandidate
         {
