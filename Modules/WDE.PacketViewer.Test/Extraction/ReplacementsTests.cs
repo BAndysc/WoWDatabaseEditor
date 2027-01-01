@@ -37,6 +37,16 @@ public class ReplacementsTests
         Assert.That(new AttachedCreatures([(Numbered(UniversalHighGuid.GameObject, 7), rune)]).ObjectOf(bunny) == rune, Is.EqualTo(isAttached));
     }
 
+    [TestCase(7u, 71422u, true)]
+    [TestCase(8u, 71422u, false, Description = "another number")]
+    [TestCase(7u, null, false, Description = "both are spawns")]
+    public void AnObjectComesWithTheSummonOfItsNumber(uint number, uint? spell, bool isSummoned)
+    {
+        var bunny = new SniffObjectInfo { Entry = 38227, ObjectType = UniversalHighGuid.Creature, FirstPosition = [0, 0, 0], CreatedBySpell = spell };
+        var egg = new SniffedObject { Guid = Numbered(UniversalHighGuid.GameObject, number), GuidString = "", Map = 0, Sightings = { new Sighting(0, new SniffObjectInfo { FirstPosition = [0, 0, 1] }) } };
+        Assert.That(new AttachedCreatures([(Numbered(UniversalHighGuid.Creature, 7), bunny)]).SummonWith(egg) == bunny, Is.EqualTo(isSummoned));
+    }
+
     private static UniversalGuid Numbered(UniversalHighGuid type, ulong low)
     {
         var guid = new UniversalGuid { Type = type, KindCase = UniversalGuid.KindOneofCase.Guid128 };

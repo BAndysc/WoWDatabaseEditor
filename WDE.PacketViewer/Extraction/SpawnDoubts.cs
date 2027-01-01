@@ -52,6 +52,12 @@ internal sealed class SpawnDoubts(SniffExtractionContext context, ICachedDatabas
     {
         var verdict = new SuggestionVerdict();
         var hasPool = pool != null;
+        if (attached.SummonWith(place.Units[0]) is { CreatedBySpell: { } maker } summoned)
+        {
+            verdict.IsKnown($"It comes with the creature {summoned.Entry}, which {context.Spells.Named(maker)} summons there (packet {summoned.FirstPacket}): nothing is written, a spawn would be there without that" +
+                            (context.SpawnsOf(place.Units[0]).Any() ? ". The database has permanent spawns of the entry: check if they should be there at all" : ""));
+            return verdict;
+        }
         JudgePlace(place, area, pool, path != null, verdict);
         if (attached.ObjectOf(place.Units[0]) is { } carrier)
         {
