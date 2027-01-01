@@ -173,13 +173,13 @@ public class SmartScriptDraftWriter : ISniffScriptDraftWriter
         var events = new List<SmartEvent>();
         foreach (var path in paths)
             foreach (var stop in path.Stops)
-                foreach (var point in stop.Stop.Steps.Count > 0 ? stop.Points : [])
-                    if (known.Where(e => e.IsAt(point, path.Path.Id)).ToList() is { Count: > 0 } there)
+                foreach (var visit in stop.Stop.Steps.Count > 0 ? stop.Visits : [])
+                    if (visit.Points.Where(p => known.Exists(e => e.IsAt(p, path.Path.Id))).ToList() is [var point, ..] && known.Where(e => visit.Points.Any(p => e.IsAt(p, path.Path.Id))).ToList() is var there)
                         notes.Add(NoteOfKnown(point, path.Path.Id, stop.Stop, there));
                     else
                         events.Add(new SmartEvent
                         {
-                            Id = dialect.PathPointReached, Params = [point, path.Path.Id],
+                            Id = dialect.PathPointReached, Params = [visit.First, path.Path.Id],
                             Actions = await new SmartActorWriter(scene, texts, ClosestPlayer, 0, []).Write(stop.Stop.Steps)
                         });
         return events.Count == 0 ? [] : newTexts.Count > 0 ? [await SmartCreatureTexts.Insert(database, newTexts, notes), Draft(entry, events)] : [Draft(entry, events)];

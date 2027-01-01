@@ -81,7 +81,7 @@ internal sealed class SceneScriptWriter(ISniffScriptDraftWriter writer, ISniffSc
         {
             scene.Kept[ScriptedScene.NameOfCreature(entry)] = count;
             if (count > 0)
-                notes.Add($"The draft of {entry} begins with the {count} events which it has already: an update replaces the whole script");
+                notes.Add($"The draft of {entry} begins with the {(count == 1 ? "event" : $"{count} events")} which it has already: an update replaces the whole script");
             if (replaced > 0)
                 notes.Add($"The draft of {entry} lacks {replaced} of the events which it has now: they only do what the scene does as well, when the same happens");
         }

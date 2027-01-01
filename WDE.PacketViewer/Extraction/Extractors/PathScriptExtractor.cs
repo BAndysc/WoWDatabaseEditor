@@ -12,6 +12,7 @@ using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Drafts.Models;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
+using WDE.PacketViewer.Extraction.Verification;
 using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Extraction.Extractors;
@@ -30,10 +31,12 @@ public class PathScriptExtractor : ISniffCandidateExtractor
     private readonly SpawnPaths paths;
     private readonly ISniffScriptDraftWriter? writer;
     private readonly SpawnFormationsLoader formations;
+    private readonly ISniffScriptComposer? composer;
 
     public PathScriptExtractor(ICachedDatabaseProvider database, IDbcSpellService spells, IEnumerable<ICreaturePathAttachmentProvider> attachments,
-        IEnumerable<ISniffScriptDraftWriter> writers, SpawnFormationsLoader formations)
+        IEnumerable<ISniffScriptDraftWriter> writers, SpawnFormationsLoader formations, IEnumerable<ISniffScriptComposer> composers)
     {
+        composer = composers.FirstOrDefault();
         this.formations = formations;
         this.database = database;
         this.spells = spells;
@@ -83,8 +86,8 @@ public class PathScriptExtractor : ISniffCandidateExtractor
                 .. waits.Select(w => writer.ChangePoint(w.Path, w.Seen.Point, new PathPointChange(null, w.Seen.SniffMs)))];
             if (drafts.Count == 0 && !notes.Exists(DraftQuestion.Is))
                 continue;
-            if (database.GetCachedCreatureTemplate(ofEntry.Key) is { } template && drafts.Any(d => d.Tool == ScriptTools.SmartScriptUpdate) && context.ScriptsOf(template) is { } existing)
-                notes.Add($"The creature acts by a script already ({existing}): {SniffCandidate.MergeHint}");
+            if (composer != null)
+                drafts = await KeepExisting(composer, drafts, notes);
             notes.AddRange(TooShortStays(walked));
             var notWalking = ofEntry.Select(c => c.DatabaseCreature!).DistinctBy(s => s.Guid).Where(s => !s.MovementType.HasPath() && !walkTogether.IsFollower(s.Guid)
                 && (walked.Exists(w => w.Spawn == s.Guid) || waits.Exists(w => w.Seen.Spawn == s.Guid))).Select(s => s.Guid).ToList();
@@ -94,7 +97,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
             var all = walked.SelectMany(w => w.Stops).ToList();
             result.Add(new SniffCandidate
             {
-                Id = $"{KindName}:{ofEntry.Key}", Kind = Kind, Entry = ofEntry.Key, Notes = notes, Drafts = drafts,
+                Id = $"{KindName}:{ofEntry.Key}", Kind = Kind, Entry = ofEntry.Key, Notes = notes, Drafts = drafts, HasWholeScripts = composer != null,
                 SniffGuids = [.. ofEntry.Select(c => c.GuidString).Take(SniffCandidate.MaxGuids)],
                 Packets = [.. all.SelectMany(s => s.Stop.Packets).Select(p => p.Packet.Number).Order().Take(SniffCandidate.MaxPackets)],
                 Confidence = all.All(s => s.Stop.Visits >= ManyVisits) && waits.All(w => w.Seen.Visits >= ManyVisits) ? ExtractionConfidence.High : ExtractionConfidence.Medium,
@@ -103,6 +106,20 @@ public class PathScriptExtractor : ISniffCandidateExtractor
                     [.. s.Stop.Steps.Select(step => new SeenStep(step.Time, step.Kind, step.Id, [.. step.Texts]))], s.Stop.Facing)))], [.. waits.Select(w => w.Seen)])
             });
         }
+    }
+
+    /// <summary>With the events of the scripts which are there: the update tools replace whole scripts.</summary>
+    internal static async Task<List<SniffScriptDraft>> KeepExisting(ISniffScriptComposer composer, IReadOnlyList<SniffScriptDraft> drafts, List<string> notes)
+    {
+        var extended = await composer.KeepExisting(drafts);
+        foreach (var (entry, count, replaced) in extended.Kept)
+        {
+            if (count > 0)
+                notes.Add($"The draft of {entry} begins with the {(count == 1 ? "event" : $"{count} events")} which it has already: an update replaces the whole script");
+            if (replaced > 0)
+                notes.Add($"The draft of {entry} lacks {replaced} of the events which it has now: they only do what the draft does as well, when the same happens");
+        }
+        return [.. extended.Drafts];
     }
 
     private static IEnumerable<string> WhatItDoes(IReadOnlyCollection<StopOnPath> stops, int waits)
@@ -132,7 +149,8 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         from stop in path.Stops
         from point in path.Path.Points
         where stop.Points.Contains(point.Id)
-        let change = new PathPointChange(point.LacksFacing && !IsTurnedByAnother(path, stop) ? stop.Stop.Facing : null, IsTooShort(point, stop.Stop) ? (uint)NeededStay(stop.Stop) : null)
+        let missing = MissingStay(path.Path, stop, point)
+        let change = new PathPointChange(point.LacksFacing && !IsTurnedByAnother(path, stop) ? stop.Stop.Facing : null, missing > 0 ? point.WaitMs + missing : null)
         where change != default
         select writer.ChangePoint(path.Path, point.Id, change);
 
@@ -142,15 +160,25 @@ public class PathScriptExtractor : ISniffCandidateExtractor
     /// <summary>The creature would walk on before it did everything.</summary>
     private static bool IsTooShort(SpawnPathPoint point, PathStop stop) => stop.LastStepMs > point.WaitMs;
 
+    /// <summary>What the point has to wait longer, so that the creature can do everything in its visit. All points of a visit wait one after another.</summary>
+    private static uint MissingStay(SpawnPath path, StopOnPath stop, SpawnPathPoint point)
+    {
+        if (stop.Visits.Where(v => v.First == point.Id).ToList() is not [var visit])
+            return 0;
+        var waits = path.Points.Where(p => visit.Points.Contains(p.Id)).Sum(p => p.WaitMs);
+        return stop.Stop.LastStepMs > waits ? (uint)(NeededStay(stop.Stop) - waits) : 0;
+    }
+
     private static long NeededStay(PathStop stop) => Math.Max(TimeRounding.Nearest(stop.StayMs), stop.LastStepMs);
 
     private static IEnumerable<string> TooShortStays(IEnumerable<PathWithStops> walked) =>
         from path in walked
         from stop in path.Stops
         from point in path.Path.Points
-        where stop.Points.Contains(point.Id) && IsTooShort(point, stop.Stop)
+        let missing = MissingStay(path.Path, stop, point)
+        where missing > 0
         select $"Point {point.Id} of the path {path.Path.Id}: it waits {((long)point.WaitMs).Seconds()} there in the database, but what it does takes {stop.Stop.LastStepMs.Seconds()}. " +
-               $"The draft gives the point {NeededStay(stop.Stop).Seconds()} like in the sniff";
+               $"The draft gives the point {((long)(point.WaitMs + missing)).Seconds()} like in the sniff";
 
     /// <returns>only the stops at points without a script, where the path lacks something</returns>
     internal static List<StopOnPath> OnPath(SpawnPath path, IReadOnlyList<PathStop> stops, IReadOnlyList<PathStay> stays)
@@ -159,7 +187,7 @@ public class PathScriptExtractor : ISniffCandidateExtractor
         foreach (var stop in stops)
             if (path.PointsAt(stop.Position) is { Count: > 0 } points && points.All(p => !p.HasScript)
                 && (stop.Steps.Count > 0 || points.Any(p => p.LacksFacing) && !points.Any(p => p.HasFacing)) && !result.Exists(other => other.Points.Contains(points[0].Id)))
-                result.Add(new StopOnPath([.. points.Select(p => p.Id)], stop.ForScript(WaitAt(points))));
+                result.Add(StopOnPath.Of(path, points, stop.ForScript(WaitAt(points))));
         return result;
 
         // (what it does until it goes on needs the stay which the point will have)

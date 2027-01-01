@@ -91,6 +91,20 @@ public class SmartScriptComposerTests
         Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
     }
 
+    [TestCase(3, 1)]
+    [TestCase(4, 2, Description = "the same at another point of the path")]
+    public async Task AnEventOfAPointIsOnlyReplacedByOneOfThatPoint(int point, int events)
+    {
+        tools.Call(default!, default!).ReturnsForAnyArgs($$"""{"events": [{"id": {{(int)SmartEventType.WaypointReached}}, "params": [3, 100], "actions": [{"id": 1, "params": [1]}]}]}""");
+        var draft = new SniffScriptDraft
+        {
+            Tool = ScriptTools.SmartScriptUpdate,
+            Arguments = new SmartScriptDraft(1, SmartScriptType.Creature, new SmartScript([new SmartEvent { Id = SmartEventType.WaypointReached, Params = [point, 100], Actions = [new SmartAction(SmartActionType.Talk, [1])] }]))
+        };
+
+        Assert.That(EventsOf((await composer.KeepExisting([draft])).Drafts.Single()).Count, Is.EqualTo(events));
+    }
+
     [TestCase(27384, 1, "", 1, Description = "the list only does what the draft does")]
     [TestCase(27385, 1, "", 2, Description = "another quest")]
     [TestCase(27384, 2, "", 2, Description = "another line")]

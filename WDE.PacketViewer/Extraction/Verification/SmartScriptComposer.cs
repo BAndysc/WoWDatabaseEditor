@@ -45,12 +45,15 @@ public class SmartScriptComposer(IMcpToolCaller tools, ISmartScriptDialect diale
     private static IReadOnlyList<SmartAction> ActionsOf(JsonNode e) => DraftJson.Read<SmartEvent>(e.ToJsonString()).Actions ?? [];
 
     /// <summary>The menu and its option.</summary>
-    private const int ParametersOfGossip = 2;
+    private const int ParametersOfGossip = 2, ParametersOfPoint = 2, ParametersOfData = 2;
 
     protected override int ParametersOfMoment(int eventType) => (SmartEventType)eventType switch
     {
         SmartEventType.AcceptedQuest or SmartEventType.RewardQuest => 1,
         SmartEventType.GossipSelect => ParametersOfGossip,
+        SmartEventType.WaypointReached or SmartEventType.WaypointEnded or SmartEventType.MovementPathReached or SmartEventType.MovementPathEnded => ParametersOfPoint,
+        SmartEventType.DataSet => ParametersOfData,
+        SmartEventType.ReceiveEmote or SmartEventType.AreaTrigger or SmartEventType.TimedEventTriggered => 1,
         _ => base.ParametersOfMoment(eventType)
     };
 

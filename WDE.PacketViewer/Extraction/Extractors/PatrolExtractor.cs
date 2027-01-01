@@ -34,11 +34,13 @@ public class PatrolExtractor : ISniffCandidateExtractor
     private readonly ISniffScriptUsageProvider? scriptUsage;
     private readonly IScriptedSummonsProvider? summons;
     private readonly ISniffScriptDraftWriter? scriptWriter;
+    private readonly ISniffScriptComposer? composer;
 
     public PatrolExtractor(ICachedDatabaseProvider database, IEnumerable<ICreaturePathAttachmentProvider> attachments, PatrolPathWriter writer,
         IDbcSpellService spells, SpawnFormationsLoader formations, IEnumerable<ISniffScriptUsageProvider> scriptUsage, IEnumerable<IScriptedSummonsProvider> summons, IParameterFactory parameters,
-        IEnumerable<ISniffScriptDraftWriter> scriptWriters)
+        IEnumerable<ISniffScriptDraftWriter> scriptWriters, IEnumerable<ISniffScriptComposer> composers)
     {
+        composer = composers.FirstOrDefault();
         scriptWriter = scriptWriters.FirstOrDefault();
         this.writer = writer;
         this.parameters = parameters;
@@ -184,7 +186,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
         return new SniffCandidate
         {
             Id = $"patrol:{spawn.Guid}", Kind = Kind, Entry = unit.Entry, DatabaseGuid = spawn.Guid, SniffGuids = walker.Guids, Packets = walker.Packets,
-            Notes = notes, Confidence = verdict.Confidence, Details = Details(path, points), Drafts = drafts,
+            Notes = notes, Confidence = verdict.Confidence, Details = Details(path, points), Drafts = drafts, HasWholeScripts = composer != null && drafts.Count > 0, NeedsQueryFirst = drafts.Count > 0,
             Title = $"{walker.Name}: {(path.CircleRadius() is { } radius ? $"a circle of {radius:0} yd" : $"{ShapeName(path.Shape)} path")}, {points.Count} points, {path.Length:0} yd",
             CreateQuery = verdict.IsOnlyTold ? null : _ => writer.Write(spawn, path, unit.Name, ofEntry, runsByScript: runsByScript),
             Preview = new SniffPreview.Path(spawn.Map, spawn.Entry, spawn.Guid, ofEntry, PatrolPathWriter.CommentOf(unit.Name, spawn, ofEntry), PatrolPathWriter.Preview(path, spawn),
@@ -353,7 +355,7 @@ public class PatrolExtractor : ISniffCandidateExtractor
             if (drafts.Count > 0)
             {
                 notes.Add($"{told}: the drafts are the scripts of its points. Add the path first, they need its id {path.Id}");
-                return drafts;
+                return composer == null ? drafts : await PathScriptExtractor.KeepExisting(composer, drafts, notes);
             }
         }
         notes.Add(isOnlyTold ? $"{told}, compare them with its script: {busy.First(ShownItems.InNote, s => $"at {s.Position.X:0.#} {s.Position.Y:0.#} {s.Position.Z:0.#} {s.DescribeSteps()}, it stays {s.StayMs.Seconds()}", "; ")}"

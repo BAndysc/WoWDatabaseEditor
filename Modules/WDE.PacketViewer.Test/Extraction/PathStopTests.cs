@@ -243,9 +243,21 @@ public class PathStopTests
         new(default, 2, [.. emotes.Select(e => new SceneStep { Kind = SceneStepKind.Emote, Entry = Entry, Time = e.After, Id = e.Emote, TargetsSelf = true })], []);
 
     private static PathWithStops Path(WaypointTables table, uint id, params (uint Point, PathStop Stop)[] stops) =>
-        new(new SpawnPath(table, id, []), [.. stops.Select(s => new StopOnPath([s.Point], s.Stop))], 100);
+        new(new SpawnPath(table, id, []), [.. stops.Select(s => new StopOnPath([new PointsOfVisit([s.Point])], s.Stop))], 100);
 
     private static string Json(IReadOnlyList<SniffScriptDraft> drafts) => string.Join("\n", drafts.Select(d => System.Text.Json.JsonSerializer.Serialize(d.Arguments)));
+
+    /// <summary>One visit has one script, also when the path has several points there.</summary>
+    [TestCase("1 2 3 5 6 9", "5/6 9/1/2/3", Description = "from the last point it goes on with the first one")]
+    [TestCase("2 3 5", "2/3 5")]
+    [TestCase("1 2 3 4 5 6 7 8 9", "1/2/3/4/5/6/7/8/9")]
+    public void PointsAtTheSamePlaceAreOneVisit(string there, string visits)
+    {
+        var path = new SpawnPath(WaypointTables.WaypointData, 1000, [.. Enumerable.Range(1, 9).Select(i => new SpawnPathPoint((uint)i, default, false))]);
+        var ids = there.Split(' ').Select(uint.Parse).ToList();
+        var stop = StopOnPath.Of(path, [.. path.Points.Where(p => ids.Contains(p.Id))], Stop((0, Talk)));
+        Assert.That(string.Join(" ", stop.Visits.Select(v => string.Join("/", v.Points))), Is.EqualTo(visits));
+    }
 
     [Test]
     public async Task ThePointsStartDbScripts()

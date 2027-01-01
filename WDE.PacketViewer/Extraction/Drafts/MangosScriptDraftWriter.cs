@@ -201,7 +201,7 @@ public class MangosScriptDraftWriter : ISniffScriptDraftWriter
                     written.Add((stop.Stop, script));
                     drafts.AddRange(await new MangosSceneWriter(entry, null, texts, freeIds, notes) { Table = DbScriptTable.CreatureMovement }.Write(stop.Stop.Steps, script));
                 }
-                drafts.AddRange(stop.Points.Select(point => StartAt(path.Path, point, script)));
+                drafts.AddRange(stop.Visits.Select(visit => StartAt(path.Path, visit.First, script)));
             }
         return drafts;
     }

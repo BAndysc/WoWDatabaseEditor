@@ -53,7 +53,7 @@ internal sealed class SniffSuggestionTexts(ScriptSuggestions scripts)
         if (candidate.CreateQuery is { } create)
         {
             var query = (await create(false))?.QueryString.Trim() ?? "-- not supported on this core";
-            return candidate.Drafts.Count == 0 || candidate.HasWholeScripts ? query : $"{query}\n\n-- not applied with it: scripts which need the rows above. Compare the sniff again after you applied them\n\n{TextOf(candidate.Drafts)}";
+            return !candidate.NeedsQueryFirst ? query : $"{query}\n\n-- not applied with it: scripts which need the rows above. Compare the sniff again after you applied them\n\n{TextOf(candidate.Drafts)}";
         }
         if (await scripts.SqlOfDrafts(candidate) is { } sql)
             return $"-- a draft: the script editor adds it to the script which is there\n{sql}";

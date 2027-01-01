@@ -47,6 +47,8 @@ public sealed class SniffCandidate
     public IReadOnlyList<SniffScriptDraft> Drafts { get; set; } = Array.Empty<SniffScriptDraft>();
     /// <summary>The drafts have the events of the scripts which are there: they replace them.</summary>
     public bool HasWholeScripts { get; init; }
+    /// <summary>The query doesn't write the drafts: they need the rows which it adds.</summary>
+    public bool NeedsQueryFirst { get; init; }
     /// <summary>The spells of the drafts which hit creatures: what chooses only players would never cast them.</summary>
     public IReadOnlySet<uint> SpellsOnCreatures { get; init; } = ImmutableHashSet<uint>.Empty;
     /// <summary>For a creature without a script: one script which is suggested does all of it.</summary>
