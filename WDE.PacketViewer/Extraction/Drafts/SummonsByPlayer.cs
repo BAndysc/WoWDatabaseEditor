@@ -11,6 +11,8 @@ public static class SummonsByPlayer
 {
     /// <summary>An actor casts a spell on the player, and its script on the server makes the player cast the other one: that long before it.</summary>
     private const int OrderMs = 3000;
+    /// <summary>The player used an item for it at most so long before: the scene can begin while the player still casts.</summary>
+    private const int LongestCastMs = 10_000;
 
     /// <param name="steps">of the scene in their order, get the casts</param>
     /// <param name="sceneStart">the time of the first step in the sniff</param>
@@ -62,10 +64,10 @@ public static class SummonsByPlayer
     private static SniffEvent? FindCast(uint spell, long from, long until, IReadOnlyList<SniffEvent> events)
     {
         SniffEvent? cast = null;
-        for (int i = events.FirstAt(from); i < events.Count && events[i].TimeMs <= until; ++i)
+        for (int i = events.FirstAt(from - LongestCastMs); i < events.Count && events[i].TimeMs <= until; ++i)
             if (events[i].Spell == spell && events[i].Type == SniffEventType.PlayerUseItem)
                 return null;
-            else if (events[i].Spell == spell && SceneTrigger.IsSpellOfPlayer(events[i]))
+            else if (events[i].TimeMs >= from && events[i].Spell == spell && SceneTrigger.IsSpellOfPlayer(events[i]))
                 cast = events[i];
         return cast;
     }

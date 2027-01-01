@@ -34,9 +34,14 @@ public class SummonsByPlayerTests
         ];
         var ordered = new SniffEvent { Type = SniffEventType.SpellCast, Packet = OrderPacket, TimeMs = Start + 44_000, Spell = order, ObjectType = UniversalHighGuid.Creature, Guid = ActorOf(Jokkum), Entry = Jokkum, Targets = ["player"] };
         var notes = new List<string>();
-        SummonsByPlayer.Add(steps, Start, [ActorOf(Jokkum), ActorOf(Veranus)], objects, [ordered, .. events], spells, notes);
+        SummonsByPlayer.Add(steps, Start, [ActorOf(Jokkum), ActorOf(Veranus)], objects, [.. events.Append(ordered).OrderBy(e => e.TimeMs)], spells, notes);
         return (steps, notes);
     }
+
+    [TestCase(-1200, 3, Description = "the scene begins while the player still casts")]
+    [TestCase(-60_000, 4, Description = "that was another time")]
+    public void AnItemUsedRightBeforeTheSceneIsNoScript(long usedAt, int steps) =>
+        Assert.That(Add(Order, OfPlayer(SniffEventType.PlayerUseItem, usedAt, Summons), OfPlayer(SniffEventType.SpellCast, 600, Summons)).Steps, Has.Count.EqualTo(steps));
 
     [Test]
     public void TheScriptMakesThePlayerCastWhatSummonsAnActor()
