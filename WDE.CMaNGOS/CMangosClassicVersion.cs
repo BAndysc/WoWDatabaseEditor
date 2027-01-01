@@ -40,6 +40,7 @@ public class CMangosClassicVersion : ICoreVersion, IDatabaseFeatures, ISmartScri
     };
 
     public bool AlternativeTrinityDatabase => true;
+    public QuestEventFlags QuestEventFlags => new("quest_template", "SpecialFlags", 0x2);
     public bool SupportsTransactions => false; // cmangos mixes InnoDB and MyISAM tables
     public WaypointTables SupportedWaypoints => WaypointTables.MangosWaypointPath | WaypointTables.MangosCreatureMovement | WaypointTables.MangosCreatureMovementTemplate;
     public bool SpawnGroupTemplateHasType => true;

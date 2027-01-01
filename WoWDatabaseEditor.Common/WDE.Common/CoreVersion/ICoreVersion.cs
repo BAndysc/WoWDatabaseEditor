@@ -100,8 +100,14 @@ namespace WDE.Common.CoreVersion
         MangosCreatureMovementTemplate = 32 // creature_movement_template (keyed by entry + pathId)
     }
     
+    /// <param name="Table">which has the flags of quests</param>
+    /// <param name="Column">of the flags</param>
+    /// <param name="Mask">any of them: the quest is only complete when something tells so, e.g. a script or an area trigger</param>
+    public readonly record struct QuestEventFlags(string Table, string Column, uint Mask);
+
     public interface IDatabaseFeatures
     {
+        QuestEventFlags QuestEventFlags { get; }
         ISet<Type> UnsupportedTables { get; }
         bool AlternativeTrinityDatabase { get; }
         // false when the database mixes InnoDB and MyISAM tables (cmangos), so a single

@@ -24,6 +24,7 @@ namespace WoWDatabaseEditorCore.CoreVersion
         public bool SpawnGroupTemplateHasType => false;
         public ISet<SmartScriptType> SupportedTypes => new HashSet<SmartScriptType>();
         public bool AlternativeTrinityDatabase => false;
+        public QuestEventFlags QuestEventFlags => new("quest_template_addon", "SpecialFlags", 0x2);
         public bool SupportsTransactions => true;
         public WaypointTables SupportedWaypoints => 0;
         public PhasingType PhasingType => PhasingType.PhaseIds;

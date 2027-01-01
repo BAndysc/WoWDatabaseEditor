@@ -26,6 +26,7 @@ namespace WDE.Trinity
 
         public ISet<Type> UnsupportedTables { get; } = new HashSet<Type>{typeof(IAreaTriggerTemplate), typeof(IConversationTemplate), typeof(ICreatureClassLevelStat), typeof(ISceneTemplate), typeof(IAreaTriggerCreateProperties)};
         public bool AlternativeTrinityDatabase => false;
+        public QuestEventFlags QuestEventFlags => new("quest_template", "Flags", 0x2 | 0x4);
         public bool SupportsTransactions => true;
         public WaypointTables SupportedWaypoints => WaypointTables.WaypointData | WaypointTables.SmartScriptWaypoint | WaypointTables.ScriptWaypoint;
         public bool SpawnGroupTemplateHasType => false;

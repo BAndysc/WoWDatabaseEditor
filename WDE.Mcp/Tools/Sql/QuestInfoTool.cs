@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.Services.Mcp;
 using WDE.Module.Attributes;
@@ -46,6 +47,8 @@ public sealed class QuestInfoOutput
     public List<string>? SmartScripts { get; init; }
     [Description("Conditions on the quest (rewarded / taken / complete / none / state...)")]
     public List<string>? Conditions { get; init; }
+    [Description("The quest is only complete when something tells so (an event, an area trigger), and no script or area trigger of the database does that")]
+    public string? NothingCompletesIt { get; init; }
     public string? Hint { get; init; }
 }
 
@@ -56,15 +59,17 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
 {
     private readonly IMySqlExecutor executor;
     private readonly ICachedDatabaseProvider databaseProvider;
+    private readonly ICurrentCoreVersion currentCoreVersion;
 
-    public QuestInfoTool(IMySqlExecutor executor, ICachedDatabaseProvider databaseProvider)
+    public QuestInfoTool(IMySqlExecutor executor, ICachedDatabaseProvider databaseProvider, ICurrentCoreVersion currentCoreVersion)
     {
+        this.currentCoreVersion = currentCoreVersion;
         this.executor = executor;
         this.databaseProvider = databaseProvider;
     }
 
     public override string Name => "quest_info";
-    public override string Description => "Everything about a quest in one call: quest_template (non-default columns), objectives, which creatures/gameobjects start and end it, its details/request/offer texts, and the SmartScripts and conditions that reference it. For all other references (EventAI, dbscripts, spawns...) use find_anywhere.";
+    public override string Description => "Everything about a quest in one call: quest_template (non-default columns), objectives, which creatures/gameobjects start and end it, whether nothing completes it, its details/request/offer texts, and the SmartScripts and conditions that reference it. For all other references (EventAI, dbscripts, spawns...) use find_anywhere.";
 
     /// <summary>The names of the columns in the different cores, without the number.</summary>
     private static readonly string[] RequiredCreatures = ["RequiredNpcOrGo", "ReqCreatureOrGOId"];
@@ -83,6 +88,35 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
             return false;
         }
     }
+
+    private async Task<bool> WaitsForEvent(uint quest, string templateKey, IReadOnlySet<string> tables)
+    {
+        var flags = currentCoreVersion.Current.DatabaseFeatures.QuestEventFlags;
+        return tables.Contains(flags.Table) && await Any($"`{flags.Table}` WHERE `{templateKey}` = {quest} AND (`{flags.Column}` & {flags.Mask}) <> 0");
+    }
+
+    /// <summary>The actions have the same numbers in smart scripts and EventAI: the event for one player, for its group.</summary>
+    private async Task<bool> IsCompletedBySomething(uint quest, IReadOnlySet<string> tables)
+    {
+        const string eventHappens = "15, 26";
+        const int completeQuest = 152;
+        const int questExplored = 7;
+        const int eventAiActions = 3;
+        if (tables.Contains("areatrigger_involvedrelation") && await Any($"`areatrigger_involvedrelation` WHERE `quest` = {quest}"))
+            return true;
+        if (tables.Contains("smart_scripts") && await Any($"`smart_scripts` WHERE `action_type` IN ({eventHappens}, {completeQuest}) AND `action_param1` = {quest}"))
+            return true;
+        if (tables.Contains("creature_ai_scripts") &&
+            await Any($"`creature_ai_scripts` WHERE {string.Join(" OR ", Enumerable.Range(1, eventAiActions).Select(i => $"(`action{i}_type` IN ({eventHappens}) AND `action{i}_param1` = {quest})"))}"))
+            return true;
+        foreach (var table in tables.Where(t => t.StartsWith("dbscripts_on_", StringComparison.OrdinalIgnoreCase) || t.ToLowerInvariant() is "event_scripts" or "spell_scripts" or "waypoint_scripts"))
+            if ((await executor.GetTableColumns(table)).Any(c => c.ColumnName.Equals("datalong", StringComparison.OrdinalIgnoreCase)) &&
+                await Any($"`{table}` WHERE `command` = {questExplored} AND `datalong` = {quest}"))
+                return true;
+        return false;
+    }
+
+    private async Task<bool> Any(string fromWhere) => (await executor.ExecuteSelectSql($"SELECT 1 FROM {fromWhere} LIMIT 1")).Any();
 
     protected override async Task<QuestInfoOutput> Execute(QuestInfoInput input, CancellationToken token)
     {
@@ -225,6 +259,10 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
             Texts = texts.Count > 0 ? texts : null,
             SmartScripts = smart is { Count: > 0 } ? smart : null,
             Conditions = conditions is { Count: > 0 } ? conditions : null,
+            NothingCompletesIt = await WaitsForEvent(q, templateKey, tables) && !await IsCompletedBySomething(q, tables)
+                ? "The quest waits for an event, and no script or area trigger of the database completes it: players can't finish it, unless a spell (effect 16) or a script in the source of the core does it. " +
+                  "A script of this quest has to complete it at the end of its scene"
+                : null,
             Hint = startedBy.Count == 0 ? "Nobody starts this quest in the database (a quest started by an item, a script or another quest's RewardNextQuest?)" : null
         };
     }
