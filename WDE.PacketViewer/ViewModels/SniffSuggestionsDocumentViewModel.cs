@@ -400,6 +400,8 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
 
     private void UpdateStatus()
     {
+        if (!isCompared)
+            return; // the status tells what goes on
         var count = CheckedCount;
         var hidden = count - visible.Count(a => a.IsChecked == true);
         Status = count == 0 ? $"{visible.Count} of {all.Count} suggestions shown" : $"{count} checked{(hidden > 0 ? $", {hidden} of them hidden by the filters" : "")}";

@@ -48,7 +48,7 @@ namespace WDE.PacketViewer.PacketParserIntegration
                 progress.Report(-1);
                 var parsedPath = Path.ChangeExtension(path, null) + "_parsed.dat";
                 var parsedTextPath = Path.ChangeExtension(path, null) + "_parsed.txt";
-                if (IsFileInUse(parsedTextPath) || IsFileInUse(parsedPath))
+                if (IsBeingWritten(parsedTextPath) || IsBeingWritten(parsedPath))
                     throw new ParserException("Sniff output file already in use, probably in the middle of parsing, thus can't parse sniff. Are you parsing it in another window already?");    
 
                 var runParser = !File.Exists(parsedPath) || (withText && !File.Exists(parsedTextPath));
@@ -144,14 +144,15 @@ namespace WDE.PacketViewer.PacketParserIntegration
                    version <= StructureVersion.MaxProtobufStructureVersion;
         }
 
-        private bool IsFileInUse(string path)
+        /// <summary>Somebody writes it. Who only reads it, e.g. the same sniff which is opened twice at once, does no harm.</summary>
+        internal static bool IsBeingWritten(string path)
         {
             if (!File.Exists(path))
                 return false;
             
             try
             {
-                File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None).Dispose();
+                File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read).Dispose();
             }
             catch (Exception)
             {
