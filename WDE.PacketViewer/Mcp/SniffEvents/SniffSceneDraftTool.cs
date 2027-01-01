@@ -190,7 +190,7 @@ public class SniffSceneDraftTool : McpTool<SniffSceneDraftInput, SniffSceneDraft
         notes.AddRange(SceneNotes.OfLooks(events, actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(new SceneObjects(events, scene.Content.Objects, spells.Value, database).NotesOf(scene.Steps, scene.Content.Actors, input.FromPacket, input.ToPacket, scene.StartMs));
         notes.AddRange(SceneNotes.OfCastsBefore(events, actors, input.FromPacket, input.ToPacket, spells.Value));
-        notes.AddRange(SceneNotes.OfLaterDespawns(events, scene.Steps, actors, input.ToPacket));
+        notes.AddRange(SceneNotes.OfLaterDespawns(events, scene.Steps, actors, input.FromPacket, input.ToPacket));
     }
 
     /// <summary>What the reader has to know about the steps which are written.</summary>

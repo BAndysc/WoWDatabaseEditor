@@ -394,16 +394,27 @@ public static class SceneNotes
     /// <param name="events">of the sniff</param>
     /// <param name="steps">of the scene</param>
     /// <param name="actors">the guids</param>
+    /// <param name="fromPacket">the first packet of the scene</param>
     /// <param name="toPacket">the last packet of the scene</param>
-    public static IEnumerable<string> OfLaterDespawns(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int toPacket)
+    public static IEnumerable<string> OfLaterDespawns(IReadOnlyList<SniffEvent> events, IReadOnlyList<SceneStep> steps, IReadOnlySet<string> actors, int fromPacket, int toPacket)
     {
         long? end = null;
         var used = FindUsedUp(steps);
+        // (who is summoned by the scene goes with its summon)
+        var came = new HashSet<string>();
+        var summoned = steps.Where(s => s.Kind == SceneStepKind.Summon).Select(s => s.Id).ToHashSet();
         foreach (var e in events)
             if (e.Packet <= toPacket)
+            {
                 end = e.TimeMs;
-            else if (e.TimeMs - end > (used.Count > 0 ? UsedUpMs : SoonAfterMs))
+                if (e is { Type: SniffEventType.Spawn, Guid: { } comes, Entry: { } entry } && e.Packet >= fromPacket && actors.Contains(comes) && !summoned.Contains(entry))
+                    came.Add(comes);
+            }
+            else if (e.TimeMs - end > (used.Count > 0 ? UsedUpMs : came.Count > 0 ? CameForSceneMs : SoonAfterMs))
                 yield break;
+            // (its corpse goes)
+            else if (e is { Type: SniffEventType.Death, Guid: { } dead })
+                came.Remove(dead);
             else if (e is not { Type: SniffEventType.Despawn, Guid: { } guid } || !actors.Contains(guid) || steps.Any(s => s.Kind == SceneStepKind.Despawn && s.Actor == guid))
                 continue;
             else if (used.Contains(guid))
@@ -412,9 +423,14 @@ public static class SceneNotes
             else if (e.TimeMs - end <= SoonAfterMs)
                 yield return $"{e.Entry} despawns {e.TimeMs - end} ms after the last packet of the scene (packet {e.Packet}): it is not in the draft. " +
                     $"Take packets up to {e.Packet} when it belongs to the scene";
+            else if (came.Contains(guid))
+                yield return $"{e.Entry} spawned for the scene and despawns {(e.TimeMs - end)!.Value.Seconds()} after it (packet {e.Packet}), which is not in the draft. When nothing summons it for a fixed time, it needs a despawn at the end, or it stands there " +
+                    $"until somebody kills it, and the scene never comes again. Take packets up to {e.Packet}, or end the script with a despawn: its respawn time repeats the scene then";
     }
 
     private const int SoonAfterMs = 10000;
+    /// <summary>Who came for the scene can do other things before it goes.</summary>
+    private const int CameForSceneMs = 300_000;
     /// <summary>What was used waits for some time until it goes.</summary>
     private const int UsedUpMs = 120_000;
 

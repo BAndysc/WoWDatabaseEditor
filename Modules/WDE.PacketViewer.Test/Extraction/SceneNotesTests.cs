@@ -112,7 +112,18 @@ public class SceneNotesTests
     [TestCase(9000, 1)]
     [TestCase(60000, 0, Description = "it has nothing to do with the scene")]
     public void ADespawnRightAfterTheSceneIsTold(long time, int notes) =>
-        Assert.That(SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, time, SniffEventType.Despawn)], [], new HashSet<string> { "a" }, 10).Count(), Is.EqualTo(notes));
+        Assert.That(SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, time, SniffEventType.Despawn)], [], new HashSet<string> { "a" }, 1, 10).Count(), Is.EqualTo(notes));
+
+    [TestCase(false, false, 1)]
+    [TestCase(true, false, 0, Description = "its corpse goes")]
+    [TestCase(false, true, 0, Description = "the script summons it for some time")]
+    public void WhoCameForTheSceneHasToGo(bool dies, bool isSummoned, int notes)
+    {
+        List<SceneStep> steps = isSummoned ? [new() { Kind = SceneStepKind.Summon, Entry = 9, Id = 1, Time = 0 }] : [];
+        var (comes, middle) = (Of(2, 0, SniffEventType.Spawn), Of(11, 90_000, dies ? SniffEventType.Death : SniffEventType.Emote));
+        comes.Entry = 1;
+        Assert.That(SceneNotes.OfLaterDespawns([comes, Of(9, 20_000, SniffEventType.Chat), middle, Of(12, 120_000, SniffEventType.Despawn)], steps, new HashSet<string> { "a" }, 1, 10).Count(), Is.EqualTo(notes));
+    }
 
     [TestCase(false, 1)]
     [TestCase(true, 0, Description = "it can be clicked again")]
@@ -121,7 +132,7 @@ public class SceneNotesTests
         List<SceneStep> steps = [new() { Kind = SceneStepKind.RemoveNpcFlags, Entry = 1, Actor = "a", Time = 0 }];
         if (isGivenBack)
             steps.Add(new() { Kind = SceneStepKind.AddNpcFlags, Entry = 1, Actor = "a", Time = 1000 });
-        var told = SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, 50_000, SniffEventType.Despawn)], steps, new HashSet<string> { "a" }, 10).ToList();
+        var told = SceneNotes.OfLaterDespawns([Of(1, 0, SniffEventType.Chat), Of(12, 50_000, SniffEventType.Despawn)], steps, new HashSet<string> { "a" }, 1, 10).ToList();
         Assert.That(told.Count(DraftQuestion.Is), Is.EqualTo(notes));
     }
 
