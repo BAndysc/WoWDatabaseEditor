@@ -46,7 +46,9 @@ public sealed class SmartSqlScript
 
 public sealed class SmartSqlValidateOutput
 {
-    [Description("Scripts which the SQL adds, those without problems too")]
+    [Description("How many scripts the SQL adds, all of them were checked")]
+    public required int Checked { get; init; }
+    [Description("Only those with problems")]
     public required List<SmartSqlScript> Scripts { get; init; }
     [Description("Of the other tables and the SQL as a whole")]
     public required List<SmartSqlProblem> Problems { get; init; }
@@ -73,7 +75,7 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
     public override bool IsAvailable => currentCoreVersion.Current.SmartScriptFeatures.SupportedTypes.Count > 0;
 
     public override string Name => "smart_sql_validate";
-    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
+    public override string Description => "Checks SQL with smart scripts before it is run; nothing is changed. It reads all scripts of the SQL together with their texts and paths and tells rows which the core skips (unknown or removed events and actions, yes/no parameters with other values), links to nowhere, timed lists whose delays look like times from the start, action invokers which are another creature and not the player, targets which are nobody, npc flags which never come back, texts and paths which are missing or in a table the core doesn't read, conditions which belong to another row now, AIName which is not set, and everything smart_script_validate finds. Run it on your finished SQL.";
 
     protected override async Task<SmartSqlValidateOutput> Execute(SmartSqlValidateInput input, CancellationToken token)
     {
@@ -111,11 +113,13 @@ public class SmartSqlValidateTool(Lazy<IQueryEvaluator> evaluator,
                 found.Add(Of(DiagnosticSeverity.Warning, lost));
             if (key.Type == SmartScriptType.TimedActionList)
                 found.AddRange(checks.ProblemsOf(lines, calls.Where(c => c.List == key.EntryOrGuid).ToList()).Select(p => Of(DiagnosticSeverity.Warning, p)));
-            scripts.Add(new SmartSqlScript { EntryOrGuid = key.EntryOrGuid, ScriptType = key.Type.ToString(), Rows = lines.Count, Problems = found });
+            if (found.Count > 0)
+                scripts.Add(new SmartSqlScript { EntryOrGuid = key.EntryOrGuid, ScriptType = key.Type.ToString(), Rows = lines.Count, Problems = found });
         }
 
         return new SmartSqlValidateOutput
         {
+            Checked = content.Scripts.Count,
             Scripts = scripts,
             Problems = problems,
             NotUnderstood = notUnderstood.Count == 0 ? null : [.. notUnderstood.Select(s => s.Length > MaxStatementLength ? s[..MaxStatementLength] + "..." : s)]
