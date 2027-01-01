@@ -39,7 +39,7 @@ internal sealed class SharedRoutes(IEnumerable<IReadOnlyList<SniffedObject>> wal
         {
             together.AddRange(tracks);
             ++count;
-            if (PatrolPathFinder.Find(together) is { Shape: not PatrolShape.Partial, HasUnseenEnd: false, Confidence: > ExtractionConfidence.Low } whole && whole.Length > path.Length && IsOn(whole, own) && IsOn(whole, together))
+            if (PatrolPathFinder.Find(together, onlyWhole: true) is { Shape: not PatrolShape.Partial, HasUnseenEnd: false, Confidence: > ExtractionConfidence.Low } whole && whole.Length > path.Length && IsOn(whole, own) && IsOn(whole, together))
                 return new SharedRoute(whole, count);
         }
         return null;

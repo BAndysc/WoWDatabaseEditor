@@ -136,7 +136,8 @@ public static partial class PatrolPathFinder
     /// sniffs, or of several lives of one spawn, can be given together.</summary>
     /// <param name="observations">of the unit</param>
     /// <param name="randomRatio">1 = it moves randomly for sure, 0 = it does not</param>
-    public static PatrolPath? Find(IReadOnlyList<MovementTrack> observations, float randomRatio = 0)
+    /// <param name="onlyWhole">parts of a path are of no use: much faster when there are many</param>
+    public static PatrolPath? Find(IReadOnlyList<MovementTrack> observations, float randomRatio = 0, bool onlyWhole = false)
     {
         var tracks = observations.Where(t => t.Points.Count >= 2 && t.Length >= MinTrackYards).ToList();
         if (tracks.Count == 0)
@@ -178,7 +179,7 @@ public static partial class PatrolPathFinder
             var walk = Walk.Create(points, Math.Max(1, length / MaxSamples));
             if (Extent(walk.Samples) < MinExtent)
                 continue;
-            if (FindLap(walk) is not { } found)
+            if (FindLap(walk) is not { } found || onlyWhole && found.Shape == PatrolShape.Partial)
                 continue;
             if (found.Half is { } half)
                 halves.Add(half);
