@@ -54,6 +54,8 @@ namespace WDE.PacketViewer.Processing.Processors
             public (PacketBase packet, PacketChat chat)? LastChat;
             public (PacketBase packet, int emote)? LastEmote;
             public (PacketBase packet, uint sound)? LastSound;
+            /// <summary>The packet of the sound which the last chat got though it was sent well before it.</summary>
+            public int? EarlyVoice;
         }
         
         private readonly Dictionary<UniversalGuid, State> perGuidState = new();
@@ -84,21 +86,24 @@ namespace WDE.PacketViewer.Processing.Processors
 
         // the server sends them one after another, but not always in the same update of the world
         private const int SameMomentMs = 250;
+        // some scripts play the voice a moment before the line
+        private const int EarlyVoiceMs = 1100;
 
-        private static bool HasJustHappened(PacketBase? a, PacketBase? b)
+        private static bool HasJustHappened(PacketBase? a, PacketBase? b, int withinMs = SameMomentMs)
         {
             if (a == null || b == null)
                 return false;
             
             var timeA = a.Value.Time.ToDateTime();
             var timeB = b.Value.Time.ToDateTime();
-            return Math.Abs((timeB - timeA).TotalMilliseconds) < SameMomentMs;
+            return Math.Abs((timeB - timeA).TotalMilliseconds) < withinMs;
         }
         
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketChat packet)
         {
             var state = Get(packet.Sender);
             state.LastChat = (basePacket, packet);
+            state.EarlyVoice = null;
 
             if (HasJustHappened(state.LastEmote?.packet, basePacket))
             {
@@ -107,10 +112,11 @@ namespace WDE.PacketViewer.Processing.Processors
                 state.LastEmote = null; // of one line, not also of the next one at the same time
             }
             
-            if (HasJustHappened(state.LastSound?.packet, basePacket))
+            if (HasJustHappened(state.LastSound?.packet, basePacket, EarlyVoiceMs))
             {
                 chatPacketIdToSound[basePacket.Number] = state.LastSound!.Value.sound;
                 soundPacketIdToChatPacketId[state.LastSound!.Value.packet.Number] = basePacket.Number;
+                state.EarlyVoice = HasJustHappened(state.LastSound?.packet, basePacket) ? null : state.LastSound!.Value.packet.Number;
                 state.LastSound = null;
             }
 
@@ -118,35 +124,32 @@ namespace WDE.PacketViewer.Processing.Processors
             return true;
         }
 
-        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayObjectSound packet)
+        private void AddSound(PacketBase basePacket, UniversalGuid source, uint sound)
         {
-            var state = Get(packet.Source);
-            if (state.LastChat.HasValue &&
-                !chatPacketIdToSound.ContainsKey(state.LastChat.Value.packet.Number) &&
-                HasJustHappened(state.LastChat?.packet, basePacket))
+            var state = Get(source);
+            if (state.LastChat is { } line && HasJustHappened(line.packet, basePacket) &&
+                (!chatPacketIdToSound.ContainsKey(line.packet.Number) || state.EarlyVoice != null))
             {
-                var chatId = state.LastChat!.Value.packet.Number;
-                chatPacketIdToSound[chatId] = packet.Sound;
-                soundPacketIdToChatPacketId[basePacket.Number] = chatId;
+                // (the earlier one was something else)
+                if (state.EarlyVoice is { } early)
+                    soundPacketIdToChatPacketId.Remove(early);
+                state.EarlyVoice = null;
+                chatPacketIdToSound[line.packet.Number] = sound;
+                soundPacketIdToChatPacketId[basePacket.Number] = line.packet.Number;
             }
             else
-                Get(packet.Source).LastSound = (basePacket, packet.Sound);
+                state.LastSound = (basePacket, sound);
+        }
+
+        protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlayObjectSound packet)
+        {
+            AddSound(basePacket, packet.Source, packet.Sound);
             return true;
         }
 
         protected override bool Process(ref readonly PacketBase basePacket, ref readonly PacketPlaySound packet)
         {
-            var state = Get(packet.Source);
-            if (state.LastChat.HasValue &&
-                !chatPacketIdToSound.ContainsKey(state.LastChat.Value.packet.Number) &&
-                HasJustHappened(state.LastChat?.packet, basePacket))
-            {
-                var chatId = state.LastChat!.Value.packet.Number;
-                chatPacketIdToSound[chatId] = packet.Sound;
-                soundPacketIdToChatPacketId[basePacket.Number] = chatId;
-            }
-            else
-                Get(packet.Source).LastSound = (basePacket, packet.Sound);
+            AddSound(basePacket, packet.Source, packet.Sound);
             return true;
         }
 
