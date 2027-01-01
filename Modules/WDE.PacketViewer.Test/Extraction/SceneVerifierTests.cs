@@ -825,6 +825,22 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps[1].Result, Is.EqualTo(expected));
     }
 
+    /// <summary>Two creatures have each other's lines.</summary>
+    [Test]
+    public void ALineOfTheWrongCreatureIsTold([Values] bool isOptional)
+    {
+        const uint other = Actor + 1;
+        script.Steps.Add(Step(script, 1000, SceneStepKind.Talk) with { Texts = ["First I speak."], IsOptional = isOptional });
+        script.Steps.Add(Step(script, 6000, SceneStepKind.Talk) with { Texts = ["Then it is my turn."], Entry = other, IsOptional = isOptional });
+        Says(1000, "Then it is my turn.");
+        seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = other, Time = 6000, Text = "First I speak." });
+        var result = Verify();
+        Assert.That(result.Steps.Select(s => (s.Result, s.Why)), Is.EqualTo(new[]
+        {
+            (VerificationResult.Differs, $"In the sniff {other} says it, not {Actor}"), (VerificationResult.Differs, $"In the sniff {Actor} says it, not {other}")
+        }));
+    }
+
     /// <summary>What comes after the range is not compared, also when it is done only sometimes.</summary>
     [TestCase(3000, "only sometimes")]
     [TestCase(90000, "wider range")]

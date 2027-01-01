@@ -75,6 +75,8 @@ public sealed partial class SceneVerifier
             return check with { Result = VerificationResult.CantTell, Why = $"The sniff doesn't show how the object {step.Ids[0]} appears: it can have been there already, or too far away" };
         if (!actors.Contains(step.Entry))
             return check with { Result = VerificationResult.CantTell, Why = $"{step.Entry} is not one of the actors: add it to compare what it does" };
+        if (step.Kind == SceneStepKind.Talk && SaidInstead(step, offset) is { } said)
+            return check with { Result = VerificationResult.Differs, Why = $"In the sniff {said.Entry} says it, not {step.Entry}", SeenAt = said.Time, Packet = said.Packet != 0 ? said.Packet : null };
         if (step.Kind == SceneStepKind.KillCredit && CreditInstead(step, offset) is { } credit)
             return check with { SeenAt = credit.TimeMs, Packet = credit.Packet, Result = VerificationResult.Differs, Why = WhyLater(step, credit, offset) };
         if (step.Time.Max + offset < -SceneBuilder.SameMomentMs || seen.Count == 0 ||
@@ -170,6 +172,17 @@ public sealed partial class SceneVerifier
                 && IsInTime(summon, appears, offset) && DistanceOf(summon, appears) <= SameMoveYards)
                 return appears;
         return null;
+    }
+
+    /// <returns>the line of another actor, which nothing in the script lets it say. Two actors can have each other's lines. null = nobody says it</returns>
+    private SceneStep? SaidInstead(ScriptedStep line, long offset)
+    {
+        SceneStep? closest = null;
+        for (int i = 0; i < seen.Count; ++i)
+            if (!isTaken[i] && seen[i].Kind == SceneStepKind.Talk && seen[i].Entry != line.Entry && line.Texts.Any(text => SceneText.IsSameLine(text, seen[i].Text))
+                && (closest == null || Math.Abs(seen[i].Time - offset - MiddleOf(line.Time)) < Math.Abs(closest.Time - offset - MiddleOf(line.Time))))
+                closest = seen[i];
+        return closest;
     }
 
     /// <returns>the line in the sniff which has the emote, when the script says it together with the emote</returns>
