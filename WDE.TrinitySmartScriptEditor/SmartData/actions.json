@@ -2858,48 +2858,9 @@
         "tags": [
             "TrinityMaster",
             "TrinityWrath",
-            "TrinityCata"
-        ]
-    },
-    {
-        "id": 86,
-        "name": "SMART_ACTION_CROSS_CAST_AC",
-        "name_readable": "Cross cast",
-        "parameters": [
-            {
-                "name": "Spell",
-                "type": "SpellParameter"
-            },
-            {
-                "name": "Cast Flags",
-                "type": "SmartCastFlagsParameter"
-            },
-            {
-                "name": "Caster Target Type",
-                "description": "SMART_TARGET type used to select the casters",
-                "type": "Parameter"
-            },
-            {
-                "name": "Caster Target Param1",
-                "description": "Caster target param 1 (depends on caster target type)",
-                "type": "Parameter"
-            },
-            {
-                "name": "Caster Target Param2",
-                "description": "Caster target param 2 (depends on caster target type)",
-                "type": "Parameter"
-            },
-            {
-                "name": "Caster Target Param3",
-                "description": "Caster target param 3 (depends on caster target type)",
-                "type": "Parameter"
-            }
-        ],
-        "description": "{source}: Cast spell [spell={pram1value}] {pram1}{pram2value:choose(0):| with flags {pram2}} at {target}",
-        "tags": [
+            "TrinityCata",
             "Azeroth"
-        ],
-        "target_types": "Unit"
+        ]
     },
     {
         "id": 87,
