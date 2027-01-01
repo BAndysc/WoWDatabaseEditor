@@ -12,6 +12,8 @@ public readonly record struct LineMoment(int? AfterMs, float? HealthPct)
     public bool IsUnhurt { get; init; }
     /// <summary>The entry of the creature to which it is said, 0 = a player, or nobody.</summary>
     public uint Listener { get; init; }
+    /// <summary>Who comes into the world right after it, null = nobody.</summary>
+    public CalledCreatures? Called { get; init; }
 
     public override string ToString() => (AfterMs, HealthPct) switch
     {
@@ -35,7 +37,18 @@ public sealed record UnexplainedLine(string Text, IReadOnlyList<LineMoment> Mome
 
     public override string ToString() => $"'{Text}' ({string.Join(", ", Moments.Take(ShownMoments))}{(Moments.Count > ShownMoments ? ", ..." : "")}{Guess()})";
 
-    private string Guess()
+    private string Guess() => WhoComes() + Cause();
+
+    /// <summary>Who comes each time after the line.</summary>
+    private string WhoComes()
+    {
+        if (Moments[0].Called is not { } first || !Moments.All(m => m.Called?.Entry == first.Entry))
+            return "";
+        var (least, most) = (Moments.Min(m => m.Called!.Value.Count), Moments.Max(m => m.Called!.Value.Count));
+        return $": {(least == most ? $"{most}" : $"{least} - {most}")}x creature {first.Entry} appears right after it, so the same event summons them";
+    }
+
+    private string Cause()
     {
         if (Moments.All(m => m.Listener != 0))
             return $": said to creature {string.Join(", ", Moments.Select(m => m.Listener).Distinct())}, rather an answer to what that one does";

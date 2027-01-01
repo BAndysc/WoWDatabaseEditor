@@ -94,9 +94,13 @@ internal sealed partial class FightRecorder(SniffEventCollector sniff, uint? onl
         foreach (var unit in units.Values)
             if (unit.Surrender is { } gaveUp)
                 RecordOf(unit.Entry).Surrenders.Add(gaveUp);
+        var objects = fights.Exists(f => f.Lines.Count > 0) ? sniff.ObjectsByGuid() : null;
         foreach (var fight in fights)
         {
             AddAims(fight);
+            foreach (var line in fight.Lines)
+                if (CalledCreatures.After(line, sniff.Events, objects!) is { } called)
+                    fight.Called[line.Packet] = called;
             KeepRealBreaks(fight);
             // (whom it attacks in the fight, too, is an enemy)
             foreach (var cast in fight.OnBystanders)

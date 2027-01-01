@@ -79,6 +79,8 @@ public sealed class Fight
     public List<SniffEvent> Lines { get; } = new();
     /// <summary>The entries of the creatures to which it said some of them, by the packet of the line.</summary>
     internal Dictionary<int, uint> Listeners { get; } = new();
+    /// <summary>Who comes into the world right after some of them, by the packet of the line.</summary>
+    internal Dictionary<int, CalledCreatures> Called { get; } = new();
     public List<FightEmote> Emotes { get; } = new();
     /// <summary>Every time the player saw that it has less health than before.</summary>
     public List<FightHealth> Health { get; } = new();

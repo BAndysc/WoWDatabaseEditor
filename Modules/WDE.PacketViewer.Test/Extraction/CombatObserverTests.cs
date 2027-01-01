@@ -1055,6 +1055,27 @@ public class CombatObserverTests
         sniff.Events[^1].Text = text;
     }
 
+    [TestCase(4, 300, 10, true)]
+    [TestCase(1, 300, 10, false, Description = "it can respawn there")]
+    [TestCase(4, 5000, 10, false, Description = "much later")]
+    [TestCase(4, 300, 200, false, Description = "far away")]
+    public void WhoComesRightAfterALineIsCalledByIt(int count, int afterMs, float yards, bool isCalled)
+    {
+        const uint skeleton = 23970;
+        Add(SniffEventType.CombatEnter, 0);
+        sniff.Objects[new UniversalGuid { Entry = Entry }] = new SniffObjectInfo { Guid = "a", Entry = Entry, ObjectType = UniversalHighGuid.Creature, FirstPosition = [0, 0, 0] };
+        Say("Their fate shall be yours!", 5000);
+        for (int i = 0; i < count; ++i)
+        {
+            sniff.Objects[new UniversalGuid { Entry = skeleton, KindCase = UniversalGuid.KindOneofCase.Guid64, Guid64 = new UniversalGuid64 { Low = (ulong)i + 1 } }] = new SniffObjectInfo { Guid = "s" + i, Entry = skeleton, ObjectType = UniversalHighGuid.Creature, FirstPosition = [yards, i, 0] };
+            Add(SniffEventType.Spawn, 5000 + afterMs, guid: "s" + i);
+            sniff.Events[^1].Entry = skeleton;
+        }
+        Add(SniffEventType.CombatExit, 60000);
+
+        Assert.That(Observe().SpellLines.Others.Single().ToString().Contains($"{count}x creature {skeleton} appears right after it"), Is.EqualTo(isCalled));
+    }
+
     [Test]
     public void ALineAtTheSameHealthIsNoTimer()
     {

@@ -79,7 +79,8 @@ public sealed record SpellLines(ILookup<uint, SceneStep> OfSpells, IReadOnlyList
                 if (explained.Contains(text))
                     continue;
                 times.Add(line);
-                moments.Add((text, new LineMoment(fight.StartMs is { } start ? (int)(line.TimeMs - start) : null, line.HealthPct) { IsUnhurt = !fight.Health.Exists(h => h.TimeMs <= line.TimeMs), Listener = fight.Listeners.GetValueOrDefault(line.Packet) }));
+                moments.Add((text, new LineMoment(fight.StartMs is { } start ? (int)(line.TimeMs - start) : null, line.HealthPct) { IsUnhurt = !fight.Health.Exists(h => h.TimeMs <= line.TimeMs), Listener = fight.Listeners.GetValueOrDefault(line.Packet),
+                    Called = fight.Called.TryGetValue(line.Packet, out var called) ? called : null }));
                 foreach (var spell in fight.Casts.Where(c => Math.Abs(c.TimeMs - line.TimeMs) <= TogetherMs && spells.Contains(c.Spell)).Select(c => c.Spell).Distinct())
                     together[(text, spell)] = together.GetValueOrDefault((text, spell)) + 1;
             }
