@@ -68,14 +68,34 @@ internal sealed class ScriptedPaths(IDatabaseProvider database, ISmartScriptDial
         }
     }
 
-    private async Task<bool> StartsPath(ICreature spawn)
+    /// <summary>A list of a shorter time is over before anybody sees that the creature walks on.</summary>
+    private const long LeastTalkMs = 3000;
+
+    /// <summary>The creature stands when its lists speak: on a path it would walk on.</summary>
+    /// <returns>what the lists need, null = none of them speaks, or they stop the creature already</returns>
+    public async Task<string?> WhatNeedsPause(ICreature spawn)
     {
-        // a script of the spawn replaces the one of the entry
-        var lines = await LinesOf(spawn.Entry, -(int)spawn.Guid);
-        if (lines.Count == 0)
-            lines = await LinesOf(spawn.Entry, (int)spawn.Entry);
-        return lines.Any(l => (SmartActionType)l.ActionType is SmartActionType.WaypointStart or SmartActionType.MovementPathStart);
+        if (spawn.MovementType.HasPath())
+            return null;
+        var talks = (await LinesOf(spawn)).Where(l => (SmartScriptType)l.ScriptSourceType == SmartScriptType.TimedActionList).GroupBy(l => l.EntryOrGuid)
+            .Where(list => list.Any(IsTalkOfItself) && !list.Any(StopsOrMoves))
+            .Select(list => (List: list.Key, Ms: list.Sum(l => l.EventParam1))).Where(list => list.Ms >= LeastTalkMs).ToList();
+        return talks.Count == 0 ? null
+            : $"Its script speaks while it stands ({talks.First(ShownItems.InNote, t => $"timed action list {t.List} takes {t.Ms.Seconds()}", ", ")}), and nothing there stops it: " +
+              "on the path it would walk away in the middle. Begin the list with the action which pauses the movement for that time, and let it turn to whom it speaks";
     }
+
+    private static bool IsTalkOfItself(ISmartScriptLine line) => (SmartActionType)line.ActionType is SmartActionType.Talk or SmartActionType.Emote or SmartActionType.RandomEmote && (SmartTargetType)line.TargetType is
+        SmartTargetType.None or SmartTargetType.Self or SmartTargetType.Invoker;
+
+    private static bool StopsOrMoves(ISmartScriptLine line) => (SmartActionType)line.ActionType is SmartActionType.WaypointPause or SmartActionType.PauseMovement or SmartActionType.PauseOfPath
+        or SmartActionType.SetRoot or SmartActionType.Jump or SmartActionType.MoveToPosition or SmartActionType.WaypointStart or SmartActionType.MovementPathStart;
+
+    private async Task<bool> StartsPath(ICreature spawn) => (await LinesOf(spawn)).Any(l => (SmartActionType)l.ActionType is SmartActionType.WaypointStart or SmartActionType.MovementPathStart);
+
+    /// <summary>A script of the spawn replaces the one of the entry.</summary>
+    private async Task<List<ISmartScriptLine>> LinesOf(ICreature spawn) =>
+        await LinesOf(spawn.Entry, -(int)spawn.Guid) is { Count: > 0 } own ? own : await LinesOf(spawn.Entry, (int)spawn.Entry);
 
     /// <summary>The script of a creature, with the timed lists which it starts.</summary>
     private async Task<List<ISmartScriptLine>> LinesOf(uint entry, int script)

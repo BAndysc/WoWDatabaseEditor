@@ -40,4 +40,30 @@ public class ScriptedPathsTests
         spawn.MovementType.Returns(MovementType.Waypoint);
         Assert.That(await new ScriptedPaths(database).WhyWithout(spawn) != null, Is.EqualTo(isTold));
     }
+
+    [TestCase(MovementType.Idle, SmartActionType.Emote, 10_000, true)]
+    [TestCase(MovementType.Waypoint, SmartActionType.Emote, 10_000, false, Description = "it has a path already")]
+    [TestCase(MovementType.Idle, SmartActionType.PauseMovement, 10_000, false, Description = "the list stops it")]
+    [TestCase(MovementType.Idle, SmartActionType.SetRoot, 10_000, false, Description = "it can't walk")]
+    [TestCase(MovementType.Idle, SmartActionType.Emote, 1000, false, Description = "over at once")]
+    public async Task ATalkOfWhoStandsNeedsAPauseOnAPath(MovementType movement, SmartActionType first, int waitMs, bool isTold)
+    {
+        var database = Substitute.For<IDatabaseProvider>();
+        ISmartScriptLine[] list = [Line(first), Line(SmartActionType.Talk)];
+        foreach (var line in list)
+        {
+            line.EntryOrGuid.Returns(List);
+            line.ScriptSourceType.Returns((int)SmartScriptType.TimedActionList);
+        }
+        list[1].EventParam1.Returns(waitMs);
+        var starts = Line(SmartActionType.CallTimedActionList, List);
+        database.GetScriptForAsync(Entry, -(int)Guid, SmartScriptType.Creature).Returns([]);
+        database.GetScriptForAsync(Entry, (int)Entry, SmartScriptType.Creature).Returns([starts]);
+        database.GetScriptForAsync(Entry, List, SmartScriptType.TimedActionList).Returns(list);
+        var spawn = Substitute.For<ICreature>();
+        spawn.Entry.Returns(Entry);
+        spawn.Guid.Returns(Guid);
+        spawn.MovementType.Returns(movement);
+        Assert.That(await new ScriptedPaths(database).WhatNeedsPause(spawn) != null, Is.EqualTo(isTold));
+    }
 }

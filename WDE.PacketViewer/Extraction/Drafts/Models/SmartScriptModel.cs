@@ -133,6 +133,10 @@ public enum SmartActionType
     SetUnitBytes1 = 90,
     RemoveUnitBytes1 = 91,
     Jump = 97,
+    /// <summary>It can't walk until the same action sets it free.</summary>
+    SetRoot = 103,
+    /// <summary>Not on AzerothCore.</summary>
+    PauseMovement = 127,
     /// <summary>Only from Cataclysm on.</summary>
     PlayAnimKit = 128,
     TriggerRandomTimedEvent = 125,
@@ -142,6 +146,8 @@ public enum SmartActionType
     SetUninteractible = 146,
     /// <summary>Only AzerothCore: the path is one which creatures walk without a script, too.</summary>
     MovementPathStart = 232,
+    /// <summary>Only AzerothCore.</summary>
+    PauseOfPath = 235,
     /// <summary>Only in the editor: the actions after it come when the path or the move before it is over.</summary>
     AfterMovement = 9995,
     /// <summary>Only in the editor: a pause in an inline list.</summary>

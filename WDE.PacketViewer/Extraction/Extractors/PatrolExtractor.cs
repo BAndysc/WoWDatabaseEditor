@@ -211,6 +211,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn is {yards:0} yd beside the path: it is the closest one, but it can be another creature. If it is this one, move the spawn to the path");
         if (await scripts.WhyWithout(spawn) is { } whyWithout)
             verdict.OnlyTell(whyWithout);
+        else if (await scripts.WhatNeedsPause(spawn) is { } needsPause)
+            verdict.AtMost(ExtractionConfidence.Medium, needsPause);
         if (path.WasWalkedOnce && !hasPath && stops.BusyStopsOfScene(walker.Units) is { } busy)
             verdict.AtMost(ExtractionConfidence.Low, $"It went this way only once, and did something at {busy} of its stops: rather a scene than a path which it walks again and again, see the kind '{SceneExtractor.KindName}'");
         if (RunsAfterSpawn.Are(walker.Units, path, context.Creatures.Where(c => c.Entry == spawn.Entry)))
