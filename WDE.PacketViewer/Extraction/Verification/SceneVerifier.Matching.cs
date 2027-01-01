@@ -117,8 +117,8 @@ public sealed partial class SceneVerifier
     /// <summary>The script has two creatures of one entry, and gives the step to the wrong one of them.</summary>
     private string? WhyOtherActor(ScriptedStep step, SceneStep match, long offset)
     {
-        // (the sniff does not always tell who summons)
-        if (owner == null || step.IsOfAll || match.IsSummonerUnknown || match.Actor is not { } actor || step.IsByAnother is not { } isByAnother || isByAnother != (actor == owner))
+        // (the sniff does not always tell who summons, and never who gives a credit)
+        if (owner == null || match.Kind == SceneStepKind.KillCredit || step.IsOfAll || match.IsSummonerUnknown || match.Actor is not { } actor || step.IsByAnother is not { } isByAnother || isByAnother != (actor == owner))
             return null;
         // the right one can do the same, then only the pair is wrong
         for (int i = 0; i < seen.Count; ++i)

@@ -11,7 +11,7 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
 {
     /// <summary>One step can be the same by chance, but no line.</summary>
     private const int MinMatched = 2;
-    private const int MaxMissing = 20;
+    private const int MaxMissing = 20, MaxDifferences = 20;
 
     /// <summary>Tells which scripts have the actors or say the lines already.</summary>
     public async Task AddNotes(DraftedScene scene)
@@ -54,13 +54,15 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
         // (it does nothing of the scene itself: the lines are the ones of other scripts)
         var script = best.Matched > 0 ? best.Script
             : string.Join(", ", best.Missing.Select(m => m.DoneBy?.Script).OfType<string>().Distinct().Order());
+        var different = best.Matched > 0 ? best.Steps.Where(s => s is { Result: VerificationResult.Differs, SeenAt: not null }).Select(s => $"{s.What}: {s.Why}").ToList() : [];
         // (what the draft replaces does not run twice)
         if (!drafted.Replaced.Contains(script) && (done * 2 >= scene.Steps.Count || saidLines >= MinMatched && saidLines * 2 > lines))
         {
             drafted.AlreadyPlayedBy = script;
-            drafted.Notes.Insert(0, $"{script} does {done} of the {scene.Steps.Count} steps already. With the draft the scene would run twice: " +
+            drafted.Notes.Insert(0, $"{script} does {done} of the {scene.Steps.Count} steps already{(different.Count > 0 ? $", {different.Count} of them at another time or in another way" : "")}. With the draft the scene would run twice: " +
                 "change that script instead (sniff_verify_scene tells where it differs)");
         }
-        return new ExistingSceneScript { Script = script, Steps = done, Score = best.Matched > 0 ? best.Score : null, Missing = missing.Take(MaxMissing).ToList() };
+        return new ExistingSceneScript { Script = script, Steps = done, Score = best.Matched > 0 ? best.Score : null,
+            Differences = different.Count > 0 ? [.. different.Take(MaxDifferences)] : null, Missing = missing.Take(MaxMissing).ToList() };
     }
 }

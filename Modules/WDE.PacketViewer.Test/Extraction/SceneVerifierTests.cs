@@ -303,6 +303,19 @@ public class SceneVerifierTests
         Assert.That(Verify().Steps[2].Result, Is.EqualTo(expected));
     }
 
+    [Test]
+    public void NoSniffTellsWhoGivesTheCredit()
+    {
+        foreach (var (time, text) in new[] { (0, "a"), (4000, "b") })
+        {
+            script.Steps.Add(Step(script, time, SceneStepKind.Talk) with { Texts = [text], IsByAnother = false });
+            seen.Add(new SceneStep { Kind = SceneStepKind.Talk, Entry = Actor, Actor = "first", Time = time, Text = text });
+        }
+        script.Steps.Add(Step(script, 8000, SceneStepKind.KillCredit) with { Ids = [5], IsByAnother = false });
+        seen.Add(new SceneStep { Kind = SceneStepKind.KillCredit, Entry = Actor, Actor = "second", Time = 8000, Id = 5, TargetsPlayer = true });
+        Assert.That(Verify().Steps[2].Result, Is.EqualTo(VerificationResult.Confirmed));
+    }
+
     [TestCase(true, true, VerificationResult.Confirmed)]
     [TestCase(false, true, VerificationResult.Differs, Description = "the script has the place of one play")]
     [TestCase(true, false, VerificationResult.Differs)]

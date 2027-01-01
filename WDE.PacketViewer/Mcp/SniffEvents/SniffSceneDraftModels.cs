@@ -40,8 +40,10 @@ public sealed class ExistingSceneScript
     public required string Script { get; init; }
     [Description("How many of the steps of the timeline it does")]
     public required int Steps { get; init; }
-    [Description("Like in sniff_verify_scene, in percent")]
+    [Description("Like in sniff_verify_scene, in percent: a step at another time counts as wrong")]
     public required int? Score { get; init; }
+    [Description("What the script does at another time or in another way than in the sniff, in ms from the start of the scene. Omitted = nothing")]
+    public IReadOnlyList<string>? Differences { get; init; }
     [Description("What happened in the sniff and the script does not do, in ms from the start of the scene")]
     public required IReadOnlyList<MissingSceneStep> Missing { get; init; }
 }
