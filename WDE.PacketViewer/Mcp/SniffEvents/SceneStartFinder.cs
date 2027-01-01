@@ -30,6 +30,10 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
         var waitedFor = firstLine?.Guid == scene.MainActor ? new DeathAnswerFinder([scene.Sniff]).DeathBefore(scene.MainEntry, 0, firstLine.Packet) : null;
         if ((waitedFor != null ? SceneTrigger.OfDeath(waitedFor) : SceneTrigger.Closer(FindBefore(firstLine?.TimeMs ?? scene.StartMs), FindBefore(scene.StartMs), scene.MainEntry)) is not { } trigger)
             return null;
+        // (the others already act while the player casts what summons the main actor: its script begins when it is there)
+        if (trigger.Kind == SceneTriggerKind.UseItem && scene.Content.Objects[scene.MainActor].CreatedBySpell == trigger.Id && scene.Content.Places.SpawnOf(scene.MainEntry) is { } appears
+            && scene.StartMs + appears > trigger.TimeMs && FindBefore(scene.StartMs + appears) is { Kind: SceneTriggerKind.Spawn } summoned && summoned.Entry == scene.MainEntry)
+            trigger = summoned;
         // the player does something all the time: what starts a scene is there in most of the plays
         if (waitedFor == null && scene.Plays.Count > 1 && !scene.NeedsPlayer &&
             scene.Plays.Count(p => FindBefore(p.TimeMs)?.IsSameAs(trigger) == true) * 2 <= scene.Plays.Count)

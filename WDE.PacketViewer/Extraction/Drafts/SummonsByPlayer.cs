@@ -60,15 +60,22 @@ public static class SummonsByPlayer
         return order;
     }
 
+    /// <summary>The player used an item with the spell, and the cast ended until then.</summary>
+    public static bool IsByItem(uint spell, long until, IReadOnlyList<SniffEvent> events)
+    {
+        for (int i = events.FirstAt(until - LongestCastMs); i < events.Count && events[i].TimeMs <= until; ++i)
+            if (events[i].Spell == spell && events[i].Type == SniffEventType.PlayerUseItem)
+                return true;
+        return false;
+    }
+
     /// <returns>null = nobody cast it in the scene, or the player used an item for it</returns>
     private static SniffEvent? FindCast(uint spell, long from, long until, IReadOnlyList<SniffEvent> events)
     {
         SniffEvent? cast = null;
-        for (int i = events.FirstAt(from - LongestCastMs); i < events.Count && events[i].TimeMs <= until; ++i)
-            if (events[i].Spell == spell && events[i].Type == SniffEventType.PlayerUseItem)
-                return null;
-            else if (events[i].TimeMs >= from && events[i].Spell == spell && SceneTrigger.IsSpellOfPlayer(events[i]))
+        for (int i = events.FirstAt(from); i < events.Count && events[i].TimeMs <= until; ++i)
+            if (events[i].Spell == spell && SceneTrigger.IsSpellOfPlayer(events[i]))
                 cast = events[i];
-        return cast;
+        return cast != null && IsByItem(spell, cast.TimeMs, events) ? null : cast;
     }
 }

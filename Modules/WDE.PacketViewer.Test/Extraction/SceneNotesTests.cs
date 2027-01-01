@@ -46,6 +46,16 @@ public class SceneNotesTests
         Assert.That(SceneNotes.OfLateActors(events, steps, objects, Substitute.For<IDbcSpellService>()).Single(), Does.Contain($"cast by the object {egg} (packet 3)"));
     }
 
+    [Test]
+    public void NoStepSummonsWhatTheItemOfThePlayerSummons()
+    {
+        SniffEvent[] events = [new() { Packet = 1, TimeMs = 100, Type = SniffEventType.PlayerUseItem, Spell = Spell }, Cast(3, 1900, "a"), Of(4, 2000, SniffEventType.Spawn)];
+        var objects = new Dictionary<string, SniffObjectInfo> { ["a"] = new() { Guid = "a", Entry = 7, FirstPacket = 4, CreatedBySpell = Spell } };
+        List<SceneStep> steps = [new() { Kind = SceneStepKind.Talk, Entry = 7, Actor = "a", Time = 1600, AppearedAt = 1500 }];
+        Assert.That(SceneNotes.OfLateActors(events, steps, objects, Substitute.For<IDbcSpellService>()), Is.Empty);
+        Assert.That(SceneNotes.OfLateActors(events[1..], steps, objects, Substitute.For<IDbcSpellService>()), Has.Count.EqualTo(1), "a script made the player cast it");
+    }
+
     [TestCase(10f, 0, true)]
     [TestCase(10f, 5, false, Description = "it jumps all the time")]
     [TestCase(90f, 0, false, Description = "far away")]
