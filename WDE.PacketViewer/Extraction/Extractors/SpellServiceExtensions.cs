@@ -122,6 +122,9 @@ internal static class SpellServiceExtensions
     public static bool IsPartOf(this IDbcSpellService spells, uint spell, uint first) => spells.TriggeredSpells(first).Contains(spell) ||
         spells.SpellCount > 0 && (!spells.Exists(spell) || spells.GetName(first) is { Length: > 0 } name && spells.GetName(spell)?.StartsWith(name, StringComparison.Ordinal) == true);
 
+    /// <summary>At least one of its effects is on the caster.</summary>
+    public static bool HasCasterAsTarget(this IDbcSpellService spells, uint spell) => spells.HasTarget(spell, t => t == SpellTarget.UnitCaster);
+
     private static bool HasTarget(this IDbcSpellService spells, uint spell, Func<SpellTarget, bool> isIt)
     {
         for (int i = 0, count = spells.GetSpellEffectsCount(spell); i < count; ++i)

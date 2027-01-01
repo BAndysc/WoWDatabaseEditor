@@ -31,7 +31,7 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
     }
 
     public string Kind => CandidateKind;
-    public string Description => "Spells which a quest giver casts on the player in the moment in which the quest is accepted (a field of the quest, no script)";
+    public string Description => "Spells which a quest giver casts on the player in the moment in which the quest is accepted or which the player casts then (a field of the quest, no script)";
 
     /// <summary>For the reader of the suggestion.</summary>
     public readonly record struct SeenSpell(uint Quest, uint Spell, uint Database, int Times);
@@ -57,17 +57,23 @@ public class QuestSpellExtractor : ISniffCandidateExtractor
             var name = spells.Named(first.Spell);
             var (exists, times) = (spells.SpellCount == 0 || spells.Exists(first.Spell), ofQuest.Count());
             var notes = new List<string>();
+            var onCaster = spells.SpellCount == 0 || spells.HasCasterAsTarget(first.Spell);
+            if (first.IsByPlayer && exists && !onCaster)
+                notes.Add("The player casts it, but the spell doesn't have the caster as a target: some cores let the quest giver cast such ones. It can also come from a script, or by chance");
             if (known != 0 && known != first.Spell)
                 notes.Add($"In the database the quest casts {spells.Named(known)}");
             if (!exists)
                 notes.Add("The client data has no such spell: it can be of a newer client");
             if (isScripted)
                 notes.Add("A script casts it when the quest is accepted. The field of the quest does the same without a script: use only one of them");
+            var isEmpty = first.IsByPlayer && exists && spells.DoesNothingAlone(first.Spell) && !spells.HasAura(first.Spell, a => a != SpellAuraType.None);
+            if (isEmpty)
+                notes.Add("The spell does nothing on its own: maybe the server only updates something with it");
             result.Add(new SniffCandidate
             {
                 Id = $"{CandidateKind}:{first.Quest}", Kind = Kind, Quest = first.Quest, Notes = notes, Entry = first.Accept.IsOfCreature ? first.Accept.Entry : null,
                 Packets = ofQuest.Select(f => f.Cast.Packet).Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = !exists ? ExtractionConfidence.Low : known != 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
+                Confidence = !exists || isEmpty || first.IsByPlayer && !onCaster && times == 1 ? ExtractionConfidence.Low : known != 0 ? ExtractionConfidence.Medium : ExtractionConfidence.High,
                 Title = $"\"{quest.Name}\" ({first.Quest}): {name} is cast on the player when it is accepted",
                 Details = new SeenSpell(first.Quest, first.Spell, known, times),
                 CreateQuery = !exists || isScripted || known == first.Spell ? null : _ => Task.FromResult<IQuery?>(questSpells.SetAcceptSpell(first.Quest, first.Spell, quest.Name))

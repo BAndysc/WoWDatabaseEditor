@@ -5,13 +5,18 @@ using WDE.PacketViewer.Utils;
 
 namespace WDE.PacketViewer.Extraction;
 
-/// <summary>What the giver of a quest cast on the player when the quest was accepted.</summary>
+/// <summary>What the giver of a quest cast on the player when the quest was accepted, or the player on themselves: the server does that with spells which only have the caster as the target.</summary>
 /// <param name="Accept">of the quest</param>
-/// <param name="Cast">of the giver</param>
+/// <param name="Cast">of the giver, or of the player</param>
 internal readonly record struct AcceptSpell(SniffEvent Accept, SniffEvent Cast)
 {
+    /// <summary>The player casts it, not the giver.</summary>
+    public bool IsByPlayer => Cast.Guid != Accept.Guid;
+
     /// <summary>From the accept to the cast: the core casts it in the same moment, only the packets can wait.</summary>
     private const int AtOnceMs = 1000;
+    /// <summary>The player casts more than a creature does.</summary>
+    private const int OfPlayerMs = 500;
 
     public uint Quest => Accept.Quest!.Value;
     public uint Spell => Cast.Spell!.Value;
@@ -38,17 +43,28 @@ internal readonly record struct AcceptSpell(SniffEvent Accept, SniffEvent Cast)
         {
             if (events[i] is not { Type: SniffEventType.QuestAccept, Quest: not null, Guid: { } giver } accept || giver == player)
                 continue;
-            for (var j = i + 1; j < events.Count && events[j].TimeMs - accept.TimeMs <= AtOnceMs; ++j)
-                if (events[j] is { Type: SniffEventType.SpellCast, Spell: { } spell } cast && cast.Guid == giver && cast.IsOn(player))
+            SniffEvent? ofGiver = null, ofPlayer = null;
+            for (var j = i + 1; j < events.Count && ofGiver == null && events[j].TimeMs - accept.TimeMs <= AtOnceMs; ++j)
+                if (events[j] is { Type: SniffEventType.SpellCast, Spell: not null } cast && cast.IsOn(player))
                 {
-                    if (!CastsAnyway(giver, spell))
-                        yield return new AcceptSpell(accept, cast);
-                    break;
+                    if (cast.Guid == giver)
+                        ofGiver = cast;
+                    else if (cast.Guid == player && cast.TimeMs - accept.TimeMs <= OfPlayerMs)
+                        ofPlayer ??= cast;
                 }
+                else if (events[j].Type is SniffEventType.QuestAccept or SniffEventType.QuestReward or SniffEventType.PlayerUseItem)
+                    break;
+            if (ofGiver != null)
+            {
+                if (!CastsAnyway(giver, giver, ofGiver.Spell!.Value))
+                    yield return new AcceptSpell(accept, ofGiver);
+            }
+            else if (ofPlayer != null && !CastsAnyway(player, giver, ofPlayer.Spell!.Value))
+                yield return new AcceptSpell(accept, ofPlayer);
         }
 
         // (a buff of somebody who casts it on everybody)
-        bool CastsAnyway(string giver, uint spell) => events.Any(e => e.Type == SniffEventType.SpellCast && e.Guid == giver && e.Spell == spell && e.IsOn(player)
+        bool CastsAnyway(string caster, string giver, uint spell) => events.Any(e => e.Type == SniffEventType.SpellCast && e.Guid == caster && e.Spell == spell && e.IsOn(player)
             && !events.Skip(events.FirstAt(e.TimeMs - AtOnceMs)).TakeWhile(a => a.TimeMs <= e.TimeMs).Any(a => a.Type == SniffEventType.QuestAccept && a.Guid == giver));
     }
 }

@@ -88,7 +88,7 @@ internal sealed class SilentAnswerReader(ICachedDatabaseProvider database, IDbcS
         var left = answer.Spells.Where(s => (spells.SpellCount == 0 || spells.Exists(s)) && !spells.SetsHome(s)).ToList();
         if (questSpells == null || left.Count == 0)
             return left;
-        if (deed.Kind == SceneTriggerKind.QuestAccept && AcceptSpell.Find(sniff).Any(a => a.Quest == deed.Id && a.Accept.Guid == answer.Guid))
+        if (deed.Kind == SceneTriggerKind.QuestAccept && AcceptSpell.Find(sniff).Any(a => !a.IsByPlayer && a.Quest == deed.Id && a.Accept.Guid == answer.Guid))
             return [];
         if (deed.Kind == SceneTriggerKind.QuestReward)
         {

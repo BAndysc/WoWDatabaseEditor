@@ -103,7 +103,7 @@ public class PhaseExtractor : ISniffCandidateExtractor
         if (caster != null)
             notes.Add($"It was cast by {caster}: a script or a quest spell gives it, spell_area is only needed to give it back after a relog");
         if (givenBy is { } atAccept)
-            notes.Add($"It comes from {spells.Named(atAccept.Spell)}, which the quest giver casts when the quest is accepted (packet {atAccept.Cast.Packet}): the spell of the quest gives it (kind '{QuestSpellExtractor.CandidateKind}'), " +
+            notes.Add($"It comes from {spells.Named(atAccept.Spell)}, which {(atAccept.IsByPlayer ? "the player" : "the quest giver")} casts when the quest is accepted (packet {atAccept.Cast.Packet}): the spell of the quest gives it (kind '{QuestSpellExtractor.CandidateKind}'), " +
                 "and what ends it takes it away. A row of spell_area would give it back all the time");
         var companions = spells.BringsCompanion(aura.Spell) ? spells.SummonedBy(aura.Spell).Distinct().ToList() : [];
         foreach (var companion in companions)

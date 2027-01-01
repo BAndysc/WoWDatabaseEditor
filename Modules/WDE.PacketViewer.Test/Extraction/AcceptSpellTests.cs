@@ -27,6 +27,18 @@ public class AcceptSpellTests
         Assert.That(AcceptSpell.Find(events, Player).Select(s => (s.Quest, s.Spell)), Is.EqualTo(isFound ? new[] { (Quest, AtAccept) } : []));
     }
 
+    /// <summary>The first one casts all others.</summary>
+    [TestCase(1140, true)]
+    [TestCase(1800, false, Description = "too late: the player casts all the time")]
+    public void ThePlayerCastsOneOnTheCaster(long time, bool isFound)
+    {
+        var second = Cast(time, Player, Player);
+        second.Spell = AtAccept + 1;
+        var found = AcceptSpell.Find([Accept(1000), Cast(time, Player, Player), second], Player).ToList();
+        Assert.That(found.Select(s => (s.Spell, s.IsByPlayer)), Is.EqualTo(isFound ? new[] { (AtAccept, true) } : []));
+        Assert.That(AcceptSpell.Find([Accept(1000), Cast(time, Player, Player), Cast(60000, Player, Player)], Player), Is.Empty, "the player casts it at other times, too");
+    }
+
     [Test]
     public void ABuffWhichItCastsAnywayIsNotOfTheQuest() =>
         Assert.That(AcceptSpell.Find([Accept(1000), Cast(1100, Giver, Player), Cast(60000, Giver, Player)], Player), Is.Empty);
