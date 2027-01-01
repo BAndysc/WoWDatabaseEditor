@@ -44,8 +44,8 @@ public static class SummonsByPlayer
                 Time = at == -1 ? time : Math.Min(time, steps[at].Time)
             });
             notes.Add($"The player casts {spells.Named(spell)} at {time} ms (packet {cast.Packet}), which summons {string.Join(", ", together.Select(a => objects[a].Entry).Distinct())}: " +
-                (order != null ? $"on the original server {spells.Named(order.Id)} of {order.Entry} makes the player do it, which needs a script of that spell (spell_script_names). " +
-                    "When yours has none, the draft does it on its own; when it has one, take the cast of the player out of the draft"
+                (order != null ? $"on the original server {spells.Named(order.Id)} of {order.Entry} makes the player do it, which needs a script of that spell. " +
+                    "When your core has none, the draft does it on its own; when it has one, take the cast of the player out of the draft"
                     : "no item was used, so a script makes the player do it, and the draft does it with the one of " + caster.Entry));
         }
     }

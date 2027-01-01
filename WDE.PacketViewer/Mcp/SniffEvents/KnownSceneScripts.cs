@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using WDE.Common.Services;
@@ -25,15 +26,28 @@ internal sealed class KnownSceneScripts(ISniffScriptUsageProvider? scriptUsage, 
                 scene.Notes.Add($"{entry} acts in {string.Join(", ", scripts)}: check that the scene is not there already (dbscript_get)");
         var texts = scene.Steps.Where(s => !string.IsNullOrEmpty(s.Text)).Select(s => s.Text!).Distinct().ToList();
         var usages = await scriptUsage.FindTexts(texts);
-        var common = texts.Count > 0 && usages.Count == texts.Count ? usages.Select(u => u.Scripts).Aggregate((a, b) => a.Intersect(b).ToList()) : [];
-        if (common.Count > 0)
+        var ofActors = acting.SelectMany(otherScripts.Of).Concat(acting.Select(entry => new SniffScriptUse(null, entry))).ToHashSet();
+        if (usages.Count == texts.Count && ScriptsOfAllLines([.. usages.Select(u => u.Scripts)], ofActors) is { Count: > 0 } players)
         {
-            scene.AlreadyPlayedBy = string.Join(", ", common);
-            scene.Notes.Add($"All lines are said by {scene.AlreadyPlayedBy} already: compare it with this draft");
+            scene.AlreadyPlayedBy = string.Join(", ", players);
+            scene.Notes.Add($"All lines are said by {scene.AlreadyPlayedBy} already{(players.Count > 1 ? ", together or each on its own" : "")}");
         }
         else
             foreach (var script in usages.SelectMany(u => u.Scripts.Select(s => (Script: s, u.Text))).GroupBy(u => u.Script, u => u.Text))
                 scene.Notes.Add($"{script.Key} says {(script.Count() == 1 ? $"'{script.First()}'" : $"{script.Count()} of the {texts.Count} lines")} already");
+    }
+
+    /// <param name="ofLines">the scripts which say each of the lines</param>
+    /// <param name="ofActors">the scripts in which the actors do something: others can have the same text for somebody else</param>
+    /// <returns>the scripts which say all the lines, each of them, or those of the actors together. Empty = there are none</returns>
+    internal static IReadOnlyList<SniffScriptUse> ScriptsOfAllLines(IReadOnlyList<IReadOnlyList<SniffScriptUse>> ofLines, IReadOnlySet<SniffScriptUse> ofActors)
+    {
+        if (ofLines.Count == 0 || ofLines.Any(scripts => scripts.Count == 0))
+            return [];
+        IReadOnlyList<IReadOnlyList<SniffScriptUse>> own = [.. ofLines.Select(scripts => scripts.Where(ofActors.Contains).ToList())];
+        var isSaidByOwn = own.All(scripts => scripts.Count > 0);
+        var common = (isSaidByOwn ? own : ofLines).Aggregate((a, b) => [.. a.Intersect(b)]);
+        return common.Count > 0 || !isSaidByOwn ? common : [.. own.SelectMany(scripts => scripts).Distinct()];
     }
 
     /// <summary>The script which is the most like the scene.</summary>

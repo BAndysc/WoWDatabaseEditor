@@ -29,7 +29,7 @@ public class DummyOrdersTests
 
     [Test]
     public void WhatThePlayerCastsAfterADummyIsTold() =>
-        Assert.That(Notes(SpellEffectType.Dummy, Cast(600, Answer)).Single(), Does.Contain($"{Answer}").And.Contain("spell_script_names"));
+        Assert.That(Notes(SpellEffectType.Dummy, Cast(600, Answer)).Single(), Does.Contain($"{Answer}").And.Contain("has none"));
 
     [Test]
     public void ASpellWhichDoesSomethingNeedsNoAnswer() => Assert.That(Notes(SpellEffectType.SchoolDamage, Cast(600, Answer)), Is.Empty);

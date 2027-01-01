@@ -55,7 +55,7 @@ public static class GossipCasts
         }));
         // (the last one before those which do something)
         var idle = casts.Skip(1).Zip(casts, (next, cast) => spells.IsOnlyForScripts(cast.Spell!.Value) && !spells.IsOnlyForScripts(next.Spell!.Value)).ToList().IndexOf(true);
-        var orders = idle != -1 ? $". {spells.Named(casts[idle].Spell!.Value)} does nothing on its own: when the database has a script for it (spell_script_names) which casts the ones after it, take these out of the draft" : "";
+        var orders = idle != -1 ? $". {spells.Named(casts[idle].Spell!.Value)} does nothing on its own: when your core has a script of that spell which casts the ones after it, take these out of the draft" : "";
         notes.Add($"The player casts {spells.Named(casts.Select(c => c.Spell!.Value).ToList())} right after {(isClick ? "the click" : "the option is selected")} (packets {casts[0].Packet} - {casts[^1].Packet}): the draft makes the player do it{orders}");
     }
 }

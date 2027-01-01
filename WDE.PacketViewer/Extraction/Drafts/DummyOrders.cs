@@ -42,7 +42,7 @@ public static class DummyOrders
                     Kind = SceneStepKind.PlayerCast, Entry = cast.Entry, Number = cast.Number, Actor = cast.Actor, AppearedAt = cast.AppearedAt, Id = spell, TargetsPlayer = true, Packet = cast.Packet, Time = cast.Time
                 }));
             notes.Add($"The player casts {spells.Named(answers)} in the moment in which {order.Entry} casts {spells.Named(order.Id)}, and never without it: that spell does nothing on its own, on the original server its script " +
-                "(spell_script_names) makes the player do it. When yours has none, the draft does it; when it has one, take the cast of the player out of the draft");
+                "makes the player do it. When your core has none for it, the draft does it; when it has one, take the cast of the player out of the draft");
         }
     }
 
@@ -57,7 +57,7 @@ public static class DummyOrders
         foreach (var order in steps.Where(s => s is { Kind: SceneStepKind.Cast, TargetsPlayer: true }).DistinctBy(s => s.Id))
             if (spells.DoesNothingAlone(order.Id) && FindAnswers(order, sceneStart + order.Time, events, AnswerMs) is { Count: > 0 } answers && !answers.Exists(drafted.Contains))
                 yield return DraftQuestion.Of($"{spells.Named(order.Id)} of {order.Entry} does nothing on its own. The player casts {spells.Named(answers)} right after it: on the original server a script of that spell " +
-                    "(spell_script_names) makes the player do it. When yours has none, let the script make the player cast them instead, unless another event does it already");
+                    "makes the player do it. When your core has none for it, let the script make the player cast them instead, unless another event does it already");
     }
 
     /// <summary>The spell of the player hits a creature which does nothing: its script only makes the player cast others, or gives a credit.</summary>

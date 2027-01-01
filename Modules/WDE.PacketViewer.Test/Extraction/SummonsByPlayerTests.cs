@@ -66,7 +66,7 @@ public class SummonsByPlayerTests
     {
         var (steps, notes) = Add(Order, OfPlayer(SniffEventType.SpellCast, 44_003, Summons));
         Assert.That(steps.Select(s => (s.Kind, s.Entry, s.Id, s.Time)).ElementAt(2), Is.EqualTo((SceneStepKind.PlayerCast, Jokkum, Summons, 44_000L)), "before the summoned one acts");
-        Assert.That(notes.Single(), Does.Contain($"{Order}").And.Contain("spell_script_names"));
+        Assert.That(notes.Single(), Does.Contain($"{Order}").And.Contain("has none"));
         Assert.That(SceneNotes.OfLateActors([], steps, new Dictionary<string, SniffObjectInfo> { [ActorOf(Veranus)] = new() { Guid = ActorOf(Veranus), Entry = Veranus, CreatedBySpell = Summons } },
             Substitute.For<IDbcSpellService>()), Is.Empty);
     }
