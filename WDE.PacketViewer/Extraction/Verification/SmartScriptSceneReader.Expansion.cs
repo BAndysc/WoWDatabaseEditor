@@ -436,7 +436,7 @@ public partial class SmartScriptSceneReader
         {
             var start = places.TryGetValue(actor, out var place) ? place : await library.StartOf(actor.Entry, goal);
             if (start is not { } from)
-                return time;
+                return ways.ArrivalAt(actor.Entry, goal, time, scene);
             return await ArrivalAfter(actor, from.DistanceTo(goal), time);
         }
 

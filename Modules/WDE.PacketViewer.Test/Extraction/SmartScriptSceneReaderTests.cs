@@ -201,6 +201,20 @@ public class SmartScriptSceneReaderTests
         Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Emote).Time, Is.EqualTo(new TimeRange(18000, 24000)));
     }
 
+    [TestCase(1f, 3256, 3256)]
+    [TestCase(30f, 0, 10_000, Description = "nobody saw that way: it takes some time")]
+    public async Task TheSniffTellsHowLongAWayTakesWhenItsStartIsNotKnown(float seenAt, int min, int max)
+    {
+        var drafts = ScriptDrafts.Of([Draft(Entry, SmartScriptType.Creature, On(SmartEventType.AcceptedQuest, [1],
+            Do(SmartActionType.MoveToPosition, 1) with { Target = SmartTarget.At(0, 0, 0, 0) }, Do(SmartActionType.AfterMovement), Do(SmartActionType.Emote, 5)))]);
+        var seen = new SceneStep { Kind = SceneStepKind.Move, Entry = Entry, Time = 0, Position = [seenAt, 0, 0], MovesMs = 3256 };
+
+        var scenes = await new SmartScriptSceneReader(Substitute.For<IDatabaseProvider>(), new NoScripts(), Substitute.For<ISmartScriptDialect>())
+            .Read(new SceneScripts(null, null, drafts), new SceneContent(Entry, [Entry], []) { Steps = [seen] });
+
+        Assert.That(scenes.Single().Steps.Single(s => s.Kind == SceneStepKind.Emote).Time, Is.EqualTo(new TimeRange(min, max)));
+    }
+
     /// <summary>It walks 25 yards, 10 s, between the two moves.</summary>
     [TestCase(8, 2, true)]
     [TestCase(0, 0, true)]

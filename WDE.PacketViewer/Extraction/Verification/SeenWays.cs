@@ -11,6 +11,8 @@ internal sealed class SeenWays(IReadOnlyList<SceneStep> steps)
 {
     /// <summary>For a way which nobody saw.</summary>
     private const int LongestMs = 10000;
+    /// <summary>In yards.</summary>
+    private const float SamePlace = 2;
 
     private readonly Dictionary<(uint Entry, SpellTargetEntry? Goal), int> asked = new();
 
@@ -33,6 +35,28 @@ internal sealed class SeenWays(IReadOnlyList<SceneStep> steps)
             if (++seen == number)
                 break;
         }
+        return ArrivalOf(way, leaves, scene);
+    }
+
+    /// <summary>To a place, from one which is not known: the entry has several spawns.</summary>
+    /// <param name="entry">who goes</param>
+    /// <param name="goal">the place</param>
+    /// <param name="leaves">when</param>
+    /// <param name="scene">is told when the time is only estimated</param>
+    public TimeRange ArrivalAt(uint entry, ScenePosition goal, TimeRange leaves, ScriptedScene scene)
+    {
+        SceneStep? way = null;
+        foreach (var step in steps)
+            if (step.Kind == SceneStepKind.Move && step.Entry == entry && ScenePosition.Of(step.Position) is { } place && place.DistanceTo(goal) <= SamePlace)
+            {
+                way = step;
+                break;
+            }
+        return ArrivalOf(way, leaves, scene);
+    }
+
+    private static TimeRange ArrivalOf(SceneStep? way, TimeRange leaves, ScriptedScene scene)
+    {
         if (way != null)
             return leaves.Later(way.MovesMs);
         var arrival = leaves.Later(new TimeRange(0, LongestMs));
