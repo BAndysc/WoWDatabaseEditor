@@ -7,21 +7,27 @@ using static WDE.Common.Database.GameDefines;
 
 namespace WDE.PacketViewer.Extraction;
 
+/// <param name="Quest">which the player needs</param>
+/// <param name="States">of it</param>
+public readonly record struct NeededQuest(uint Quest, QuestStates States);
+
 /// <summary>Finds the quest without which nobody can click a creature: the server gives the flag to each player on his own.</summary>
 public static class ClickQuest
 {
     /// <summary>The next update of the creature comes that soon.</summary>
-    private const int SoonMs = 1500;
+    private const int SoonMs = 2000;
 
     /// <param name="sniffs">the events of each, in the order of time</param>
     /// <param name="entry">of the creature</param>
     /// <returns>null = none, or it is not sure</returns>
-    public static uint? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry)
+    public static NeededQuest? Find(IEnumerable<IReadOnlyList<SniffEvent>> sniffs, uint entry)
     {
         uint? found = null;
+        var alsoWhenComplete = false;
         foreach (var events in sniffs)
         {
             SniffEvent? accepted = null;
+            long? completedAt = null;
             HashSet<uint> taken = [];
             foreach (var e in events)
             {
@@ -30,12 +36,21 @@ public static class ClickQuest
                     accepted = e;
                     taken.Add(quest);
                 }
+                else if (found != null && e.Quest == found && e.Type is SniffEventType.QuestObjectivesComplete)
+                    completedAt = e.TimeMs;
+                else if (e is { Type: SniffEventType.QuestReward or SniffEventType.QuestFailed, Quest: { } over })
+                    taken.Remove(over);
                 else if (e.Entry != entry)
                     continue;
                 else if (e.Type == SniffEventType.PlayerSpellClick && found is { } needed && !taken.Contains(needed))
                     return null;
+                else if (e.Type == SniffEventType.PlayerSpellClick || e.Type == SniffEventType.NpcFlagsChanged && IsLocked(e))
+                    alsoWhenComplete |= e.TimeMs - completedAt > SoonMs;
                 else if (e.Type == SniffEventType.NpcFlagsChanged && IsUnlocked(e))
                 {
+                    // (after a ride or a script it can be clicked again)
+                    if (found is { } still && taken.Contains(still))
+                        continue;
                     // something else unlocks it, too: a script, or its spawn
                     if (accepted == null || e.TimeMs - accepted.TimeMs > SoonMs || found is { } other && other != accepted.Quest)
                         return null;
@@ -43,7 +58,7 @@ public static class ClickQuest
                 }
             }
         }
-        return found;
+        return found is { } quests ? new NeededQuest(quests, alsoWhenComplete ? QuestStates.Taken : QuestStates.Incomplete) : null;
     }
 
     /// <summary>The same creature can be clicked on several quests, with another spell on each.</summary>
@@ -79,6 +94,8 @@ public static class ClickQuest
         // one of them can be the spell of something else
         return quests.Values.SelectMany(q => q).GroupBy(q => q).Any(q => q.Count() > 1) ? [] : [.. quests.Select(q => new ClickedSpell(q.Key.Spell, q.Key.Flags, q.Value))];
     }
+
+    private static bool IsLocked(SniffEvent change) => ((NpcFlags)(change.OldValue ?? 0) & ~(NpcFlags)(change.Id ?? 0) & NpcFlags.SpellClick) != 0;
 
     private static bool IsUnlocked(SniffEvent change) => ((NpcFlags)(change.Id ?? 0) & ~(NpcFlags)(change.OldValue ?? 0) & NpcFlags.SpellClick) != 0;
 }

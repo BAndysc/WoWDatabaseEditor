@@ -59,7 +59,9 @@ public class SpellClickExtractor : ISniffCandidateExtractor
             // the database knows better which spell it is: any of the found ones is right
             var agrees = known.Any(k => clicks.Any(c => c.Spell == k.Spell));
             var letClick = known.Count > 0 && ClickCheck.LacksFlag(template) ? spellClicks.LetClick(entry, template.Name) : null;
-            if ((known.Count > 0 && letClick == null || known.Count == 0 && best == null) && !context.IncludeExisting)
+            var quest = ClickQuest.Find(context.Sniffs.Select(s => s.Events), entry);
+            var limit = known.Count > 0 && quest is { } limits ? await spellClicks.Limit(entry, limits.Quest, limits.States, template.Name) : null;
+            if ((known.Count > 0 && letClick == null && limit == null || known.Count == 0 && best == null) && !context.IncludeExisting)
                 continue;
 
             var name = best == null ? null : NameOf(spells, best.Key.Spell);
@@ -83,9 +85,9 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 notes.Add("Not cast between the player and the creature: it was the first spell of the one after the click, it can be of something else");
             if (best != null && !exists)
                 notes.Add("The editor does not have the spell");
-            var quest = ClickQuest.Find(context.Sniffs.Select(s => s.Events), entry);
             if (quest is { } needed)
-                notes.Add($"Nobody can click it before the quest {parameters.Named("QuestParameter", needed)} is taken: it gets its npc flag right then, so only who is on the quest may click it");
+                notes.Add($"Nobody can click it before the quest {parameters.Named("QuestParameter", needed.Quest)} is taken: it gets its npc flag right then, so only who is on the quest may click it" +
+                    (needed.States == QuestStates.Taken ? ", also when the objectives are done" : "") + (limit != null ? ". The database lets everybody do it" : ""));
             if (ClickAftermath.Find(LastClicks(context, entry)) is { } aftermath)
                 notes.Add(aftermath.Describe());
             result.Add(new SniffCandidate
@@ -93,17 +95,27 @@ public class SpellClickExtractor : ISniffCandidateExtractor
                 Id = IdOf(entry), Kind = Kind, Entry = entry, Notes = notes,
                 SniffGuids = clicks.Select(c => c.Guid).Distinct().Take(SniffCandidate.MaxGuids).ToList(),
                 Packets = clicks.Select(c => c.Packet).Take(SniffCandidate.MaxPackets).ToList(),
-                Confidence = letClick != null ? ExtractionConfidence.High : between ? times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium
+                Confidence = letClick != null || limit != null ? ExtractionConfidence.High : between ? times >= 2 && times * 2 >= total ? ExtractionConfidence.High : ExtractionConfidence.Medium
                     : times > 0 && best!.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) && times * 2 >= total ? ExtractionConfidence.Medium : ExtractionConfidence.Low,
-                Title = letClick != null ? $"{template.Name} ({entry}) can't be clicked: its template lacks the npc flag" : $"{template.Name} ({entry}): a click " + (best == null ? "cast nothing that was seen"
+                Title = letClick != null ? $"{template.Name} ({entry}) can't be clicked: its template lacks the npc flag" : limit != null ? $"{template.Name} ({entry}): only players on the quest {parameters.Named("QuestParameter", quest!.Value.Quest)} can click it" : $"{template.Name} ({entry}): a click " + (best == null ? "cast nothing that was seen"
                     : $"casts {(spellsOfQuests.Count > 0 ? string.Join(" or ", spellsOfQuests.Select(s => NameOf(spells, s.Spell))) : name)}{(best.Key.Flags.HasFlag(NpcSpellClickFlags.CasterClicker) ? " by the player" : " by the creature")}" +
                       (!between ? "" : best.Key.Flags.HasFlag(NpcSpellClickFlags.TargetClicker) ? " on the player" : " on the creature")),
                 Details = new { clicks = total, spell = best?.Key.Spell, castFlags = (int?)best?.Key.Flags, betweenBoth = between, agrees,
                     database = known.Select(k => new { spell = k.Spell, castFlags = (int)k.Flags }).ToList() },
-                CreateQuery = letClick != null ? _ => Task.FromResult<IQuery?>(letClick) : best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry,
-                    spellsOfQuests.Count > 0 ? spellsOfQuests : [new ClickedSpell(best.Key.Spell, best.Key.Flags, quest is { } onlyOn ? [onlyOn] : [])], template.Name))
+                CreateQuery = letClick != null || limit != null ? _ => Task.FromResult<IQuery?>(Together(letClick, limit)) : best == null || !exists || known.Count > 0 ? null : _ => Task.FromResult<IQuery?>(spellClicks.Add(entry,
+                    spellsOfQuests.Count > 0 ? spellsOfQuests : [new ClickedSpell(best.Key.Spell, best.Key.Flags, quest is { } onlyOn ? [onlyOn.Quest] : [], quest?.States ?? QuestStates.Incomplete)], template.Name))
             });
         }
+    }
+
+    private static IQuery? Together(IQuery? first, IQuery? second)
+    {
+        if (first == null || second == null)
+            return first ?? second;
+        var transaction = Queries.BeginTransaction(DataDatabaseType.World);
+        transaction.Add(first);
+        transaction.Add(second);
+        return transaction.Close();
     }
 
     /// <summary>With the number: some spells have an empty name.</summary>

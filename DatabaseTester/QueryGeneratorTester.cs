@@ -487,6 +487,12 @@ public class QueryGeneratorTester
         foreach (var spellClick in spellClicks)
             if (spellClick.LetClick(0xFFFFFF - 1, "it's") is { } letClick)
                 yield return () => letClick;
+        // (vehicles which everybody can click. null = not in this database)
+        foreach (var spellClick in spellClicks)
+            foreach (var vehicle in new uint[] { 28605, 29929, 30066, 33778 })
+                foreach (var states in new[] { QuestStates.Taken, QuestStates.Incomplete })
+                    if (spellClick.Limit(vehicle, 1, states, "it's").GetAwaiter().GetResult() is { } limit)
+                        yield return () => limit;
         const uint unusedMenu = ushort.MaxValue - 1;
         foreach (var gossipCondition in gossipConditions)
             foreach (var states in new[] { QuestStates.Taken, QuestStates.Rewarded, QuestStates.NotTaken })

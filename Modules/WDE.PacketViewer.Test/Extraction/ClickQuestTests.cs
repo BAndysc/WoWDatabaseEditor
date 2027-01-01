@@ -3,6 +3,7 @@ using NUnit.Framework;
 using WDE.Common.Database;
 using WDE.PacketViewer.Extraction;
 using WDE.PacketViewer.Mcp.SniffEvents;
+using WDE.QueryGenerators.Base;
 using static WDE.Common.Database.GameDefines;
 
 namespace WDE.PacketViewer.Test.Extraction;
@@ -16,7 +17,21 @@ public class ClickQuestTests
     public void ItCanBeClickedOnlyOnTheQuest(int afterMs, uint? quest)
     {
         SniffEvent[] events = [new() { TimeMs = 1000, Type = SniffEventType.QuestAccept, Quest = Quest }, Unlocked(1000 + afterMs)];
-        Assert.That(ClickQuest.Find([events], Prideling), Is.EqualTo(quest));
+        Assert.That(ClickQuest.Find([events], Prideling)?.Quest, Is.EqualTo(quest));
+    }
+
+    /// <summary>The flag goes with the click and comes again after the ride. At the end it goes when the objectives are done, or only with the reward.</summary>
+    [TestCase(20_100, QuestStates.Incomplete)]
+    [TestCase(30_200, QuestStates.Taken)]
+    public void TheFlagTellsHowLongItCanBeClicked(int lockedAt, QuestStates states)
+    {
+        SniffEvent[] events =
+        [
+            new() { TimeMs = 1000, Type = SniffEventType.QuestAccept, Quest = Quest }, Unlocked(2600), new() { TimeMs = 5000, Type = SniffEventType.PlayerSpellClick, Entry = Prideling }, Locked(5000), Unlocked(9000),
+            new() { TimeMs = 20_000, Type = SniffEventType.QuestObjectivesComplete, Quest = Quest }, .. lockedAt < 30_000 ? [Locked(lockedAt)] : new SniffEvent[0],
+            new() { TimeMs = 30_000, Type = SniffEventType.QuestReward, Quest = Quest }, .. lockedAt > 30_000 ? [Locked(lockedAt)] : new SniffEvent[0]
+        ];
+        Assert.That(ClickQuest.Find([events], Prideling), Is.EqualTo(new NeededQuest(Quest, states)));
     }
 
     [Test]
@@ -44,5 +59,6 @@ public class ClickQuestTests
         static SpellClicks.Click Click(int packet, uint spell) => new(packet, Prideling, "vehicle", spell, NpcSpellClickFlags.CasterClicker, false);
     }
 
+    private static SniffEvent Locked(long time) => new() { TimeMs = time, Type = SniffEventType.NpcFlagsChanged, Entry = Prideling, Id = 0, OldValue = (uint)NpcFlags.SpellClick };
     private static SniffEvent Unlocked(long time) => new() { TimeMs = time, Type = SniffEventType.NpcFlagsChanged, Entry = Prideling, Id = (uint)NpcFlags.SpellClick, OldValue = 0 };
 }
