@@ -18,7 +18,7 @@ public readonly record struct UnitFrameClick(int Unit, uint Spell)
     public static readonly UnitFrameClick None = new(-1, 0);
 }
 
-/// <summary>The player and its target at the corner of the view, as the game shows them: health, power, what they cast
+/// <summary>The player, its target and the unit which the user selected at the corner of the view, as the game shows them: health, power, what they cast
 /// and their auras. What is shown comes from the time of the replay alone.</summary>
 public sealed class ReplayUnitFrames
 {
@@ -35,12 +35,15 @@ public sealed class ReplayUnitFrames
     private const float NextReplay = 9;
     private const float SmallText = 0.85f;
     private const int MaxAuraRows = 2;
+    private const float OutlineWidth = 0.12f;
 
     private static readonly Vector4 Background = new(0.04f, 0.04f, 0.05f, 0.72f);
     private static readonly Vector4 Empty = new(0, 0, 0, 0.6f);
     private static readonly Vector4 HealthColor = new(0.2f, 0.62f, 0.2f, 1);
     private static readonly Vector4 LowHealthColor = new(0.75f, 0.2f, 0.15f, 1);
     private static readonly Vector4 CastColor = new(0.8f, 0.58f, 0.12f, 1);
+    /// <summary>Like the outline of the selected unit in the world.</summary>
+    private static readonly Vector4 SelectedColor = new(0, 1, 1, 0.9f);
     private static readonly Vector4 TextColor = new(1, 1, 1, 1);
     private static readonly Vector4 FightColor = new(1, 0.5f, 0.4f, 1);
     private static readonly Vector4 DeadColor = new(0.65f, 0.65f, 0.68f, 1);
@@ -72,20 +75,35 @@ public sealed class ReplayUnitFrames
 
     /// <summary>Has to be called in the GUI of the frame.</summary>
     /// <param name="isAlone">no other replay shows frames now</param>
-    public UnitFrameClick Draw(bool isAlone)
+    /// <param name="selected">the object which the user selected, -1 = none</param>
+    public UnitFrameClick Draw(bool isAlone, int selected)
     {
         var time = scene.Clock.Time;
         var clicked = UnitFrameClick.None;
-        if (!Enabled || !scene.IsOnMap || FindShown(scene.Replay.PlayerGuid, time) is not (>= 0 and var player))
+        if (!Enabled || !scene.IsOnMap)
+            return clicked;
+        var player = FindShown(scene.Replay.PlayerGuid, time);
+        var target = player >= 0 ? FindShown(scene.GetObject(player).Target.GetValueAt(time), time) : -1;
+        if (selected >= 0)
+            selected = FindShown(scene.GetGuid(selected), time);
+        if (player < 0 && selected < 0)
             return clicked;
         if (ImGui.Begin("3D"u8))
         {
             var view = gameContext.Engine.GameView.ViewRect;
             var line = ImGui.GetFontSize();
             var at = new Vector2(view.X + line * FromEdge, view.Y + line * (BelowToolbar + (isAlone ? 0 : replayNumber * NextReplay)));
-            DrawFrame(player, time, at, line, ref clicked);
-            if (scene.GetObject(player).Target.GetValueAt(time) is var target && target != scene.Replay.PlayerGuid && FindShown(target, time) is >= 0 and var other)
-                DrawFrame(other, time, at + new Vector2(line * (Width + Gap * 2), 0), line, ref clicked);
+            float step = line * (Width + Gap * 2), height = 0;
+            if (player >= 0)
+                height = DrawFrame(player, time, at, line, player == selected, ref clicked);
+            if (target >= 0 && target != player)
+                height = Math.Max(height, DrawFrame(target, time, at + new Vector2(step, 0), line, target == selected, ref clicked));
+            // always at the same place, also when the player has no target: it would jump with each change of that one
+            if (selected >= 0 && selected != player && selected != target)
+            {
+                var own = player < 0 ? at : at.X + step * 3 <= view.X + view.Width ? at + new Vector2(step * 2, 0) : at + new Vector2(0, height + line * Gap * 2);
+                DrawFrame(selected, time, own, line, true, ref clicked);
+            }
         }
         ImGui.End();
         return clicked;
@@ -94,7 +112,8 @@ public sealed class ReplayUnitFrames
     private int FindShown(UniversalGuid guid, long time) =>
         !guid.IsEmpty() && !ReplayScene.IsGameObject(guid) && scene.IndexOf(guid) is >= 0 and var index && scene.GetObject(index).ExistsAt(time) ? index : -1;
 
-    private void DrawFrame(int index, long time, Vector2 min, float line, ref UnitFrameClick clicked)
+    /// <returns>its height</returns>
+    private float DrawFrame(int index, long time, Vector2 min, float line, bool isSelected, ref UnitFrameClick clicked)
     {
         var unit = scene.GetObject(index);
         float gap = line * Gap, width = line * Width, inner = width - gap * 2;
@@ -116,6 +135,8 @@ public sealed class ReplayUnitFrames
         var max = min + new Vector2(width, height);
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(min, max, Pack(Background), gap);
+        if (isSelected)
+            draw.AddRect(min, max, Pack(SelectedColor), gap, line * OutlineWidth);
         bool onView = ImGui.IsWindowHovered();
         if (onView && ImGui.IsMouseHoveringRect(min, max, false) && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
             clicked = new UnitFrameClick(index, 0);
@@ -150,6 +171,7 @@ public sealed class ReplayUnitFrames
         draw.PopClipRect();
         // the clicks are for the frame, not for what is behind it
         gameContext.Engine.GameView.BlockClicksOver(new RectangleF(min.X, min.Y, width, height));
+        return height;
     }
 
     private unsafe void DrawAuras(ImDrawListPtr draw, in SmallList<uint> auras, Vector2 at, int perRow, float line, bool onView, ref UnitFrameClick clicked)

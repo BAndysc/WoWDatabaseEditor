@@ -264,7 +264,7 @@ public sealed class ReplayWindow
                     Pointers.SpellTargets = (SpellTargetsShown)shownTargets;
             }
             if (UnitFrames != null)
-                ImGui.Checkbox("The player and its target at the corner"u8, ref UnitFrames.Enabled);
+                ImGui.Checkbox("The player, its target and the selected unit at the corner"u8, ref UnitFrames.Enabled);
             if (ActionBar != null)
                 ImGui.Checkbox("Action bar of what the player steers"u8, ref ActionBar.Enabled);
             ImGui.Checkbox("Names of those who can't be seen"u8, ref status.ShowNamesOfUnseen);
