@@ -98,7 +98,7 @@ internal sealed record SilentRoutine(StepKind First, IReadOnlyList<RoutineStep> 
 
     /// <param name="units">the creatures of an entry</param>
     /// <returns>null = they do nothing like that</returns>
-    public static SilentRoutine? Find(IReadOnlyList<DeedsOfUnit> units) => FindSame(units) ?? FindErrand([.. units.Where(u => u.Trips != null)]);
+    public static SilentRoutine? Find(IReadOnlyList<DeedsOfUnit> units) => FindSame(units) ?? FindErrand([.. units.Where(u => u.Trips is { HasTimer: true })]);
 
     /// <summary>It leaves its home, does something somewhere else, and comes back.</summary>
     private static SilentRoutine? FindErrand(IReadOnlyList<DeedsOfUnit> units)

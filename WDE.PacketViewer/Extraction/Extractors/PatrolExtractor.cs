@@ -6,6 +6,7 @@ using WDE.Common.Database;
 using WDE.Common.Parameters;
 using WDE.Common.Services;
 using WDE.Module.Attributes;
+using WDE.PacketViewer.Extraction.Combat;
 using WDE.PacketViewer.Extraction.Drafts;
 using WDE.PacketViewer.Extraction.Formations;
 using WDE.PacketViewer.Extraction.Movement;
@@ -215,6 +216,8 @@ public class PatrolExtractor : ISniffCandidateExtractor
             verdict.OnlyTell($"No path is written: another one of the entry ({standing.GuidString}) stands at the spawn and doesn't walk. The one with the path is no known spawn, or a script or an event brings it");
         else if (path.Shape != PatrolShape.Partial && PathOwner.YardsBeside(path, new Vector3(spawn.X, spawn.Y, spawn.Z)) is { } yards)
             verdict.AtMost(ExtractionConfidence.Medium, $"The spawn is {yards:0} yd beside the path: it is the closest one, but it can be another creature. If it is this one, move the spawn to the path");
+        if (walker.Units.SelectMany(u => u.Sightings).Select(s => HomeTrips.Of([.. context.Sniffs[s.Sniff].EventsByGuid[s.Info.Guid]])?.DescribeErrands()).FirstOrDefault(d => d != null) is { } errands)
+            verdict.OnlyTell(errands);
         if (await scripts.WhyWithout(spawn) is { } whyWithout)
             verdict.OnlyTell(whyWithout);
         else if (await scripts.WhatNeedsPause(spawn) is { } needsPause)

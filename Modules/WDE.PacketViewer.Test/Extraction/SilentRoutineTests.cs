@@ -77,6 +77,35 @@ public class SilentRoutineTests
         Assert.That((routine.Plays.Count, routine.Plays[0].FromPacket, routine.Plays[0].ToPacket), Is.EqualTo((4, 1, 4)), "with the turn at home");
     }
 
+    /// <param name="ways">the x of the places, 0 = home</param>
+    /// <param name="isErrand">no path does that</param>
+    [TestCase("5 0 10 0 15 0 5 0", true)]
+    [TestCase("5 0 10 0 5 0", false, Description = "a path between two ends")]
+    [TestCase("5 10 0 15 0 5 0", false, Description = "it goes on without coming home")]
+    public void SeveralPlacesWithTheHomeInBetweenAreErrands(string ways, bool isErrand)
+    {
+        var (time, from) = (0, 0f);
+        foreach (var x in ways.Split(' ').Select(float.Parse))
+        {
+            events.Add(new SniffEvent { Packet = events.Count + 1, TimeMs = time, Type = SniffEventType.Move, Guid = Bear, From = [from, 0, 0], Position = [x, 0, 0], DurationMs = 1000 });
+            from = x;
+            time += x == 0 ? 50_000 + time / 2 : 8000;
+        }
+        Add(time, SniffEventType.Turn);
+        Assert.That(HomeTrips.Of(events)!.DescribeErrands(), isErrand ? Does.Contain("3 places") : Is.Null);
+    }
+
+    [Test]
+    public void AWayWhichEndsOutOfSightLeadsNowhere()
+    {
+        SniffEvent Way(long time, float x) => new() { Packet = events.Count + 1, TimeMs = time, Type = SniffEventType.Move, Guid = Bear, Position = [x, 0, 0], DurationMs = 5000 };
+        events.Add(Way(0, 5));
+        events.Add(Way(10_000, 0));
+        events.Add(Way(50_000, 10));
+        Add(52_000, SniffEventType.OutOfRange);
+        Assert.That(HomeTrips.Of(events)!.Places.Keys, Is.EqualTo(new[] { 1, 2 }));
+    }
+
     [Test]
     public void ACatchDoesNotComeEachTime()
     {
