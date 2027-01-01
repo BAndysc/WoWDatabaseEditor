@@ -25,7 +25,7 @@ public static class SceneTimes
         {
             if (time - first >= TimeRounding.TogetherMs)
                 (first, last) = (time, startMs + TimeRounding.Nearest(time - startMs));
-            if (ways.TryGetValue(time, out var way) && Of(way.Time) + way.MovesMs > last)
+            if (ways.TryGetValue(time, out var way) && (WaitsItself(way) ? Of(way.Time) >= last : Of(way.Time) + way.MovesMs > last))
                 last = startMs + TimeRounding.Up((int)(Of(way.Time) + way.MovesMs - startMs));
             rounded[time] = last;
         }
@@ -34,6 +34,9 @@ public static class SceneTimes
         // (what was before the start is only in an order)
         long Of(long time) => rounded.GetValueOrDefault(time, time);
     }
+
+    /// <summary>After a way to a thing the script waits for the arrival: only what comes then must not have the time of its start.</summary>
+    private static bool WaitsItself(SceneStep way) => way.Goal != null || way.WaitsForArrival;
 
     /// <summary>Who still walks doesn't turn, and casts nothing which takes time: the ways which are over when it does that.</summary>
     /// <returns>by the time of what comes after the way</returns>
@@ -47,11 +50,17 @@ public static class SceneTimes
                 continue;
             if (step.Kind is SceneStepKind.Move or SceneStepKind.Jump)
                 ways.Remove(actor);
-            // (after a long way and one to a thing the script waits for the arrival itself)
-            if (step is { Kind: SceneStepKind.Move, Goal: null, WaitsForArrival: false } && !SceneWay.IsLong(steps, i, out _))
+            // (after a long way the script waits for the arrival itself)
+            if (step.Kind == SceneStepKind.Move && !SceneWay.IsLong(steps, i, out _))
                 ways[actor] = step;
-            else if (step.Kind is SceneStepKind.Turn or SceneStepKind.Cast && ways.Remove(actor, out var way) && step.Time >= way.Time + way.MovesMs - LagMs)
-                found.TryAdd(step.Time, way);
+            else if (ways.TryGetValue(actor, out var way) && (WaitsItself(way) || step.Kind is SceneStepKind.Turn or SceneStepKind.Cast))
+            {
+                var isThere = step.Time >= way.Time + way.MovesMs - LagMs && (step.Time > way.Time || !WaitsItself(way));
+                if (isThere)
+                    found.TryAdd(step.Time, way);
+                if (isThere || !WaitsItself(way))
+                    ways.Remove(actor);
+            }
         }
         return found;
     }

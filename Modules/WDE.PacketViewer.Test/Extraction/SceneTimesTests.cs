@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using WDE.PacketViewer.Extraction.Drafts;
+using WDE.QueryGenerators.Base;
 
 namespace WDE.PacketViewer.Test.Extraction;
 
@@ -23,6 +24,20 @@ public class SceneTimesTests
     {
         List<SceneStep> steps = [new() { Kind = SceneStepKind.Move, Entry = 1, Actor = "a", Time = 0, MovesMs = movesMs }, new() { Kind = SceneStepKind.Turn, Entry = 1, Actor = "a", Time = turns }];
         Assert.That(SceneTimes.Round(steps, 0)[1].Time, Is.EqualTo(written));
+    }
+
+    /// <summary>The script waits for the arrival, but only for what comes after the move.</summary>
+    [TestCase(300, 700, 1000)]
+    [TestCase(3000, 3400, 3500, Description = "it has another time anyway")]
+    [TestCase(3000, 350, 500, Description = "in the moment in which it leaves")]
+    public void WhatItDoesAtAThingComesAfterTheWayToIt(int movesMs, long acts, long written)
+    {
+        List<SceneStep> steps =
+        [
+            At(0), new() { Kind = SceneStepKind.Move, Entry = 1, Actor = "a", Time = 330, MovesMs = movesMs, Goal = new SceneGoal(new SpellTargetEntry(SpellTargetKind.GameObject, 5), 1, false) },
+            new() { Kind = SceneStepKind.Emote, Entry = 1, Actor = "a", Time = acts }
+        ];
+        Assert.That(SceneTimes.Round(steps, 0).Select(s => s.Time), Is.EqualTo(new[] { 0, 500, written }));
     }
 
     [Test]
