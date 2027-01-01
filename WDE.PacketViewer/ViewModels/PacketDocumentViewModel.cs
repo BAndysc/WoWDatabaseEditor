@@ -1209,6 +1209,7 @@ namespace WDE.PacketViewer.ViewModels
         private async Task LoadSniff()
         {
             using var _ = memoryAllocator.Increment();
+            using var fullSpeed = FullSpeed.Begin("Loading a sniff");
 
             LoadingInProgress = true;
             FilteringInProgress = true;

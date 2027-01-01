@@ -59,6 +59,7 @@ namespace WoWDatabaseEditorCore.Tasks
             {
                 Task.Run(() =>
                     {
+                        using var fullSpeed = FullSpeed.Begin(task.Name);
                         progress.Report(0, 1, null);
                         syncTask.Run(progress);
                     })
@@ -98,6 +99,7 @@ namespace WoWDatabaseEditorCore.Tasks
             {
                 Func<Task> execute = async () =>
                 {
+                    using var fullSpeed = FullSpeed.Begin(task.Name);
                     try
                     {
                         progress.Report(0, 1, null);

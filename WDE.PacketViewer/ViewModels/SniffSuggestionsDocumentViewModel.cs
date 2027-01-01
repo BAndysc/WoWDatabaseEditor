@@ -193,6 +193,7 @@ public partial class SniffSuggestionsDocumentViewModel : ObservableBase, ISoluti
         }
         IsLoading = true;
         UpdateEmptyText();
+        using var fullSpeed = FullSpeed.Begin("Comparing a sniff with the database");
         try
         {
             var documents = AllSniffs ? documentManager.OpenedDocuments.OfType<PacketDocumentViewModel>().Prepend(document).Distinct().ToList() : new List<PacketDocumentViewModel> { document };

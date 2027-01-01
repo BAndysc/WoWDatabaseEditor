@@ -10,6 +10,7 @@ using ModelContextProtocol.Protocol;
 using WDE.Common.Services.Mcp;
 using WDE.Common.Services.MessageBox;
 using WDE.Common.Tasks;
+using WDE.Common.Utils;
 using WDE.Module.Attributes;
 
 namespace WDE.Mcp.Services;
@@ -106,8 +107,8 @@ public class McpToolRegistry : IMcpToolRegistry
         try
         {
             var execution = entry.tool.ThreadMode == McpToolThreadMode.Background
-                ? entry.tool.Execute(input, token)
-                : mainThread.Schedule(() => entry.tool.Execute(input, token));
+                ? Execute(entry.tool, input, token)
+                : mainThread.Schedule(() => Execute(entry.tool, input, token));
             var waits = await WaitForTheTool(execution, token);
             if (waits != ToolWait.Done)
                 return Error((waits == ToolWait.ForTheUser
@@ -144,6 +145,13 @@ public class McpToolRegistry : IMcpToolRegistry
                 return Error(toolException);
             return Error($"Tool failed: {inner.Message}");
         }
+    }
+
+    /// <summary>Who calls it works in another window, so the one of the editor is often hidden.</summary>
+    private static async Task<object?> Execute(IMcpTool tool, object input, CancellationToken token)
+    {
+        using var fullSpeed = FullSpeed.Begin(tool.Name);
+        return await tool.Execute(input, token);
     }
 
     private enum ToolWait
