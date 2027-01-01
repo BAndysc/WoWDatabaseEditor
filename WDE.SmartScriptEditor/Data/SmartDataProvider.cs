@@ -92,6 +92,10 @@ namespace WDE.SmartScriptEditor.Data
                     })
                 .ToList();
 
+            MarkDeprecated(actions);
+            MarkDeprecated(events);
+            MarkDeprecated(targets);
+
             if (token.IsCancellationRequested)
                 return;
 
@@ -103,6 +107,15 @@ namespace WDE.SmartScriptEditor.Data
             this.targetsGroups = targetsGroups;
             if (invokeEvent)
                 DefinitionsChanged?.Invoke();
+        }
+
+        private void MarkDeprecated(List<SmartGenericJsonData> data)
+        {
+            foreach (var element in data)
+            {
+                if (element.DeprecatedIn != null && element.DeprecatedIn.Contains(coreVersion.Current.Tag))
+                    element.Deprecated = true;
+            }
         }
 
         private bool IsSmartValidForCore(SmartGenericJsonData data)

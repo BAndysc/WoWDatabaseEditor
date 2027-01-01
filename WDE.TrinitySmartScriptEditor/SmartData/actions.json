@@ -544,6 +544,7 @@
         "id": 15,
         "name": "SMART_ACTION_CALL_AREAEXPLOREDOREVENTHAPPENS",
         "name_readable": "Call area explored or event happens",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Quest ID",
@@ -624,6 +625,7 @@
         "id": 18,
         "name": "SMART_ACTION_SET_UNIT_FLAG_HIDDEN",
         "name_readable": "Set unit flag",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -676,6 +678,7 @@
         "id": 19,
         "name": "SMART_ACTION_REMOVE_UNIT_FLAG_HIDDEN",
         "name_readable": "Remove unit flag",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -814,6 +817,7 @@
         "id": 26,
         "name": "SMART_ACTION_CALL_GROUPEVENTHAPPENS",
         "name_readable": "Call group event happens",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Quest",
@@ -1838,6 +1842,7 @@
         "id": 58,
         "name": "SMART_ACTION_INSTALL_AI_TEMPLATE",
         "name_readable": "Install AI template",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "AITemplateID",
@@ -1964,6 +1969,7 @@
         "id": 61,
         "name": "SMART_ACTION_SET_SWIM",
         "name_readable": "Set swim",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Enable",
@@ -2613,6 +2619,7 @@
         "id": 75,
         "name": "SMART_ACTION_ADD_AURA",
         "name_readable": "Add aura",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Spell",
@@ -2651,6 +2658,7 @@
         "id": 76,
         "name": "SMART_ACTION_OVERRIDE_SCRIPT_BASE_OBJECT",
         "name_readable": "Override script base object",
+        "deprecated_in": ["TrinityMaster"],
         "description": "SMART_ACTION_OVERRIDE_SCRIPT_BASE_OBJECT (WARNING: CAN CRASH CORE)",
         "tags": [
             "Azeroth",
@@ -2663,6 +2671,7 @@
         "id": 77,
         "name": "SMART_ACTION_RESET_SCRIPT_BASE_OBJECT",
         "name_readable": "Reset script base object",
+        "deprecated_in": ["TrinityMaster"],
         "description": "SMART_ACTION_RESET_SCRIPT_BASE_OBJECT",
         "tags": [
             "Azeroth",
@@ -3068,6 +3077,7 @@
         "id": 93,
         "name": "SMART_ACTION_SEND_GO_CUSTOM_ANIM",
         "name_readable": "Send gameobject custom animation",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Animation id",
@@ -3082,6 +3092,7 @@
         "id": 94,
         "name": "SMART_ACTION_SET_DYNAMIC_FLAG",
         "name_readable": "Set dynamic flag",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -3101,6 +3112,7 @@
         "id": 95,
         "name": "SMART_ACTION_ADD_DYNAMIC_FLAG",
         "name_readable": "Add dynamic flag",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -3137,6 +3149,7 @@
         "id": 96,
         "name": "SMART_ACTION_REMOVE_DYNAMIC_FLAG",
         "name_readable": "Remove dynamic flag",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -3376,6 +3389,7 @@
         "id": 104,
         "name": "SMART_ACTION_SET_GO_FLAG",
         "name_readable": "Set gameobject flags",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -3390,6 +3404,7 @@
         "id": 105,
         "name": "SMART_ACTION_ADD_GO_FLAG",
         "name_readable": "Add gameobject flags",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -3404,6 +3419,7 @@
         "id": 106,
         "name": "SMART_ACTION_REMOVE_GO_FLAG",
         "name_readable": "Remove gameobject flags",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Flags",
@@ -3959,6 +3975,7 @@
         "id": 126,
         "name": "SMART_ACTION_REMOVE_ALL_GAMEOBJECTS",
         "name_readable": "Remove all gameobjects",
+        "deprecated_in": ["TrinityMaster"],
         "description": "{source}: Remove all gameobjects",
         "tags": [
             "Azeroth",

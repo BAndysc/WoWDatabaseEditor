@@ -639,6 +639,7 @@
         "id": 12,
         "name": "SMART_EVENT_TARGET_HEALTH_PCT",
         "name_readable": "When victim's health between",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "HP Minimum",
@@ -751,6 +752,7 @@
         "id": 14,
         "name": "SMART_EVENT_FRIENDLY_HEALTH",
         "name_readable": "When nerby unit health between",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "HP Deficit",
@@ -942,6 +944,7 @@
         "id": 18,
         "name": "SMART_EVENT_TARGET_MANA_PCT",
         "name_readable": "When victim mana between",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Minimum mana",
@@ -1395,6 +1398,7 @@
         "id": 30,
         "name": "SMART_EVENT_CHARMED_TARGET",
         "name_readable": "On charmed target [DEPRECATED]",
+        "deprecated_in": ["TrinityMaster"],
         "description": "On creature charmed another unit",
         "tags": [
             "Azeroth",
@@ -1770,6 +1774,7 @@
         "id": 39,
         "name": "SMART_EVENT_WAYPOINT_START",
         "name_readable": "On waypoints start",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Point Id (Unused)",
@@ -2389,6 +2394,7 @@
         "id": 66,
         "name": "SMART_EVENT_DUMMY_EFFECT",
         "name_readable": "On dummy effect",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Spell",
@@ -2427,6 +2433,7 @@
         "id": 67,
         "name": "SMART_EVENT_IS_BEHIND_TARGET",
         "name_readable": "When is behind victim",
+        "deprecated_in": ["TrinityMaster"],
         "parameters": [
             {
                 "name": "Cooldown Minimum",

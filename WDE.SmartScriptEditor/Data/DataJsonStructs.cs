@@ -269,6 +269,11 @@ namespace WDE.SmartScriptEditor.Data
         [JsonProperty(PropertyName = "deprecated")]
         public bool Deprecated { get; set; }
 
+        /// <summary>tags of the cores which don't accept it anymore: it still loads there, but can't be picked</summary>
+        [OrderedEquality]
+        [JsonProperty(PropertyName = "deprecated_in")]
+        public IList<string>? DeprecatedIn { get; set; }
+
         [OrderedEquality]
         [JsonProperty(PropertyName = "parameters")]
         public IList<SmartParameterJsonData>? Parameters { get; set; }
