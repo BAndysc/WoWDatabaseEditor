@@ -16,12 +16,14 @@ public class SceneAurasTests
 
     private static readonly EndedAura[] TheAura = [new(EndPacket, Actor, Spell)];
 
-    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false, bool isHitForScripts = false)
+    private static HashSet<EndedAura> EndedByScript(SniffEvent? atTheEnd, bool isChannel = false, bool isCast = true, uint? durationMs = null, bool isThereAtFirst = false, bool isHitForScripts = false, SpellEffectType effectOfHit = SpellEffectType.None)
     {
         var spells = Substitute.For<IDbcSpellService>();
         spells.Exists(Spell).Returns(true);
         spells.GetAttributes<SpellAttr1>(Spell).Returns(isChannel ? SpellAttr1.IsChannelled : default);
-        spells.Exists(OtherSpell).Returns(isHitForScripts);
+        spells.Exists(OtherSpell).Returns(isHitForScripts || effectOfHit != SpellEffectType.None);
+        spells.GetSpellEffectsCount(OtherSpell).Returns(effectOfHit != SpellEffectType.None ? 1 : 0);
+        spells.GetSpellEffectType(OtherSpell, 0).Returns(effectOfHit);
         List<SniffEvent> events = [];
         if (isThereAtFirst)
             events.Add(Event(1, 999, SniffEventType.InRange, Actor));
@@ -72,6 +74,16 @@ public class SceneAurasTests
         var hit = Event(9, 8990, SniffEventType.SpellCast, Player, OtherSpell);
         hit.Targets = [target];
         Assert.That(EndedByScript(hit), Has.Count.EqualTo(ended));
+    }
+
+    /// <summary>A bandage wakes who only seems to be dead: the heal itself takes no aura away.</summary>
+    [TestCase(SpellEffectType.Heal, 1)]
+    [TestCase(SpellEffectType.Dispel, 0)]
+    public void AHealEndsNoAura(SpellEffectType effect, int ended)
+    {
+        var hit = Event(9, 8990, SniffEventType.SpellCast, Player, OtherSpell);
+        hit.Targets = [Actor];
+        Assert.That(EndedByScript(hit, effectOfHit: effect), Has.Count.EqualTo(ended));
     }
 
     [TestCase(120000u, true, 1, Description = "it was asleep, and the player woke it")]

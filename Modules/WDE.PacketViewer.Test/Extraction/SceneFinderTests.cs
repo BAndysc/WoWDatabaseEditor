@@ -421,6 +421,18 @@ public class SceneFinderTests
         Assert.That(StartLines.Find(events, "p1", 5)?.Lines.Count, Is.EqualTo(others));
     }
 
+    /// <summary>The player heals one wounded after another, and each says something else.</summary>
+    [TestCase(80987u, false, 1)]
+    [TestCase(5u, false, null, Description = "another spell")]
+    [TestCase(80987u, true, null, Description = "it speaks in its fight")]
+    public void LinesAfterAHitAreRandomOnes(uint secondSpell, bool fights, int? others)
+    {
+        SniffEvent Hit(int packet, long time, string guid, uint spell) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = spell, Targets = [guid] };
+        SniffEvent Says(int packet, long time, string guid, string text) => new() { Packet = packet, TimeMs = time, Type = SniffEventType.Chat, Guid = guid, Entry = 5, Text = text, InCombat = fights };
+        var events = new List<SniffEvent> { Hit(1, 0, "p1", 80987), Says(2, 2700, "p1", "What happened?"), Hit(3, 9000, "p2", secondSpell), Says(4, 12200, "p2", "Thank you!") };
+        Assert.That(StartLines.Find(events, "p1", 5)?.Lines.Count, Is.EqualTo(others));
+    }
+
     [TestCase(SniffEventType.GossipSelect, SniffEventType.Death, 1, Description = "the option kills it")]
     [TestCase(SniffEventType.GossipSelect, SniffEventType.CombatEnter, 1, Description = "the option makes it angry")]
     [TestCase(SniffEventType.GossipHello, SniffEventType.Death, 0)]

@@ -72,7 +72,7 @@ internal static class SceneAuras
             if (e.Guid == end.Guid
                     ? e.Type is SniffEventType.Death or SniffEventType.CombatEnter or SniffEventType.CombatExit or SniffEventType.Despawn or SniffEventType.OutOfRange
                       || isChannel && e.Type is SniffEventType.Move or SniffEventType.Jump or SniffEventType.SpellCast or SniffEventType.SpellCastStart
-                    : e.Type == SniffEventType.SpellCast && e.IsOn(end.Guid!) && !spells.DoesNothingAlone(e.Spell ?? 0))
+                    : e.Type == SniffEventType.SpellCast && e.IsOn(end.Guid!) && !spells.DoesNothingAlone(e.Spell ?? 0) && !spells.OnlyHeals(e.Spell ?? 0))
                 return true;
         }
         return false;

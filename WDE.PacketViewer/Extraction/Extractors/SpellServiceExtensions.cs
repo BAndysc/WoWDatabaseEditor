@@ -142,6 +142,10 @@ internal static class SpellServiceExtensions
         spells.HasEffect(spell, e => e is SpellEffectType.Heal or SpellEffectType.HealMaxHealth or SpellEffectType.HealPct or SpellEffectType.HealMechanical) &&
         !spells.HasTarget(spell, IsOneEnemy);
 
+    /// <summary>It does nothing else than that, so it takes no aura away.</summary>
+    public static bool OnlyHeals(this IDbcSpellService spells, uint spell) => spells.IsHeal(spell) && !spells.TriggeredSpells(spell).Any() &&
+        !spells.HasEffect(spell, e => e is not (SpellEffectType.None or SpellEffectType.Heal or SpellEffectType.HealMaxHealth or SpellEffectType.HealPct or SpellEffectType.HealMechanical or SpellEffectType.Dummy));
+
     /// <summary>The target flies away.</summary>
     public static bool ThrowsTarget(this IDbcSpellService spells, uint spell) => spells.Exists(spell) && spells.HasEffect(spell, e => e is SpellEffectType.KnockBack or SpellEffectType.KnockBackDest);
 
