@@ -33,6 +33,16 @@ public class SceneGesturesTests
         Assert.That(steps, Has.Count.EqualTo(left));
     }
 
+    [TestCase(5, 2, Description = "other plays of the scene")]
+    [TestCase(12, 1, Description = "it shakes its fist all day")]
+    public void OneGestureAllTheTimeIsNoStep(int times, int left)
+    {
+        List<SniffEvent> events = [.. Enumerable.Range(0, times).Select(i => Event(To + 1 + i * 2, SniffEventType.Emote, emote: 45))];
+        var steps = Emotes();
+        SceneGestures.Remove(steps, events, From, To);
+        Assert.That(steps, Has.Count.EqualTo(left));
+    }
+
     [TestCase(0, 0, Description = "it always turns and scolds then")]
     [TestCase(1500, 1, Description = "each time after another pause")]
     public void AGestureAfterAnotherDeedIsAStepOfARoutine(int later, int leftOut)

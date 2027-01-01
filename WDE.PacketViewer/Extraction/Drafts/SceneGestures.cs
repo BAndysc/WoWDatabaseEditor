@@ -13,6 +13,8 @@ public static class SceneGestures
     private const int HabitMs = 120_000;
     /// <summary>So many emotes in that time, and so many different ones.</summary>
     private const int ManyGestures = 4, FewestDifferent = 2;
+    /// <summary>One and the same so often is a habit as well.</summary>
+    private const int ManyOfOne = 10;
     /// <summary>An emote so close to a line belongs to a talk, maybe to another play of the scene.</summary>
     private const int WithLineMs = 5000;
 
@@ -51,11 +53,14 @@ public static class SceneGestures
                 gestures.Add(e);
         }
         gestures.RemoveAll(e => lines.Exists(line => Math.Abs(line - e.TimeMs) <= WithLineMs));
-        var habitual = gestures.GroupBy(e => e.Guid!).Where(g => g.Count() >= ManyGestures && g.Select(e => e.Emote).Distinct().Count() >= FewestDifferent).Select(g => g.Key).ToHashSet();
+        var habitual = gestures.GroupBy(e => e.Guid!).Where(g => IsHabit([.. g])).Select(g => g.Key).ToHashSet();
         habitual.RemoveWhere(guid => IsRound(events, guid, fromPacket, toPacket) || AreSteps(events, guid));
         return LeftOutSteps.Remove(steps, s => s.Kind == SceneStepKind.Emote && s.Actor is { } actor && habitual.Contains(actor),
             "it plays such ones all the time, also before and after the scene: sniff_creature_draft drafts the timer", "emotes");
     }
+
+    private static bool IsHabit(List<SniffEvent> gestures) => gestures.Count >= ManyGestures &&
+        (gestures.DistinctBy(e => e.Emote).Count() >= FewestDifferent || gestures.DistinctBy(e => e.TimeMs).Count() >= ManyOfOne);
 
     /// <summary>Each gesture comes always as long after something else which the creature does, e.g. it turns to somebody and scolds him: a routine, which the scene is a play of, and no timer.</summary>
     /// <param name="events">of the sniff</param>
