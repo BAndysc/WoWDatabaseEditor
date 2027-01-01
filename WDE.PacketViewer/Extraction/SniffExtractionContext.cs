@@ -429,12 +429,15 @@ public sealed class SniffExtractionContext
     {
         var pairs = new List<(float distance, SniffedObject item, T spawn)>();
         var occupied = new OccupiedSpots(objects, item => spawnsOf(item.Entry).Where(spawn => map(spawn) == item.Map).Select(position));
+        var steady = new SteadySpots(objects);
         foreach (var item in objects)
         {
             if (item.IsSummon || item.IsPassenger)
                 continue;
             var canBeAway = MatchDistance + away(item);
             var isHomeKnown = item.Sightings.Exists(s => s.Info.Spawned);
+            // (the way of one which walks away can lead past the spawns of others)
+            var beginsAtHome = isHomeKnown || steady.IsHomeOf(item);
             var bounds = item.Tracks.ConvertAll(t => TrackBounds.Of(t.Points));
             foreach (var spawn in spawnsOf(item.Entry))
             {
@@ -449,7 +452,7 @@ public sealed class SniffExtractionContext
                 var near = MatchDistance + wander(spawn);
                 var limit = Math.Max(near, canBeAway);
                 // (where it appeared is its home: a spawn far from there is another one, even beside the way)
-                var isOnWay = !isHomeKnown || distance <= FarFromHome;
+                var isOnWay = !beginsAtHome || distance <= FarFromHome;
                 for (int i = 0; i < bounds.Count && isOnWay; ++i)
                     if (bounds[i].CanBeWithin(limit, at))
                         distance = Math.Min(distance, PatrolPathFinder.DistanceTo(item.Tracks[i].Points, at));
