@@ -12,6 +12,7 @@
         public const int TargetPosition = 8;
         public const int TargetVictim = 2;
         public const int TargetActionInvoker = 7;
+        public const int TargetClosestCreature = 19;
         public const int TargetBattlePet = 70;
         public const int ActionNone = 0;
         public const int ActionTalk = 1;
@@ -22,6 +23,7 @@
         public const int ActionRandomPhaseRange = 31;
         public const int ActionDie = 37;
         public const int ActionDespawn = 41;
+        public const int ActionAttackStart = 49;
         public const int ActionKillUnit = 51;
         public const int ActionCallTimedActionList = 80;
         public const int ActionSetNpcFlag = 81;

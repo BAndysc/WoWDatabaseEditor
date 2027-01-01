@@ -77,6 +77,7 @@ namespace WDE.SmartScriptEditor.Inspections
             var removed = new RemovedFromCoreInspection(smartDataManager);
             eventInspections.Add(removed);
             actionInspections.Add(removed);
+            actionInspections.Add(new AttackOfTheDeadInspection());
             eventInspections.Add(new IndentationInspection());
             eventInspections.Add(new BeginInlineActionListOnlyOnceInspection());
             eventInspections.Add(new MovementAwaitOnlyAfterMovement());
