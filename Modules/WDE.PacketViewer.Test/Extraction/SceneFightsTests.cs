@@ -49,6 +49,17 @@ public class SceneFightsTests
         Assert.That(steps[0].IsOfFight, Is.EqualTo(isOfFight));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void WhoComesIntoSightCanFightAlready(bool inCombat)
+    {
+        List<SceneStep> steps = [Step(SceneStepKind.Cast, 8000)];
+        var cast = Of(SniffEventType.SpellCast, 8000);
+        cast.InCombat = inCombat;
+        SceneFights.MarkCasts(steps, [Of(SniffEventType.CombatEnter, 1000), Of(SniffEventType.OutOfRange, 2000), Of(SniffEventType.InRange, 7000), cast], 0, Substitute.For<IDbcSpellService>());
+        Assert.That(steps[0].IsOfFight, Is.EqualTo(inCombat));
+    }
+
     [TestCase(8000, false)]
     [TestCase(6000, true)]
     public void WhoGivesUpHealsItself(long healsAt, bool isOfFight)

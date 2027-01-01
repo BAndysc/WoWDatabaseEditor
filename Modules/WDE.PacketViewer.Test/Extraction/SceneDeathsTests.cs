@@ -105,6 +105,21 @@ public class SceneDeathsTests
         Assert.That(steps.Select(s => s.Told), Is.EqualTo(fights ? new ToldDeath?[] { null, null, new(death, true, null), new(death, false, 70) } : new ToldDeath?[4]));
     }
 
+    /// <summary>The one whose death the quest wants is no actor, but the others wait for its death.</summary>
+    [TestCase(1, true)]
+    [TestCase(10, false, Description = "one of many")]
+    public async Task WhomTheQuestWantsDeadNeedsNoSteps(int required, bool isAwaited)
+    {
+        var steps = FightWithBoss();
+        steps.RemoveAll(s => s.Actor == BossActor);
+        SceneDeaths.MarkTold(steps, [.. EventsOfBoss(true), new() { Type = SniffEventType.QuestKillCredit, Guid = BossActor, Entry = Boss, Id = Boss, TimeMs = Dies, Required = (uint)required }], 0);
+        Assert.That(steps[^1].Told != null, Is.EqualTo(isAwaited));
+        var database = DispatchProxy.Create<IDatabaseProvider, SmartScriptDraftWriterTests.EmptyDatabase>();
+        var drafts = await new SmartScriptDraftWriter(database, new NoMcpToolCaller(), new WrathSmartScriptDialect()).Scene(Girl, steps, null, QuestIsAccepted, []);
+        var ofBoss = drafts.Select(d => d.Arguments).OfType<SmartScriptDraft>().Where(d => d.EntryOrGuid == Boss).SelectMany(d => d.Script.Events).Select(e => e.Id);
+        Assert.That(ofBoss, Is.EqualTo(isAwaited ? new[] { SmartEventType.Death } : []));
+    }
+
     /// <summary>Not every core has an event for the summoner.</summary>
     [TestCase(true)]
     [TestCase(false)]

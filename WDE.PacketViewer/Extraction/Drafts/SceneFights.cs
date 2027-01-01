@@ -102,11 +102,17 @@ public static class SceneFights
         foreach (var actor in steps.Where(s => isIt(s.Kind) && s.Actor != null).Select(s => s.Actor!).Distinct())
             fights[actor] = [];
         var since = new Dictionary<string, SniffEvent>();
+        // (who comes into sight in the middle of a fight doesn't begin one)
+        var back = new Dictionary<string, SniffEvent>();
         foreach (var e in events)
             if (e.Guid == null || !fights.TryGetValue(e.Guid, out var ofActor))
                 continue;
             else if (e.Type == SniffEventType.CombatEnter)
                 since.TryAdd(e.Guid, e);
+            else if (e.Type == SniffEventType.InRange)
+                back[e.Guid] = e;
+            else if (e.InCombat == true && back.Remove(e.Guid, out var appeared))
+                since.TryAdd(e.Guid, appeared);
             else if (e.Type is SniffEventType.CombatExit or SniffEventType.Death or SniffEventType.Despawn or SniffEventType.OutOfRange && since.Remove(e.Guid, out var from))
                 ofActor.Add(new Fight(from.TimeMs - OpeningMs, e.TimeMs, from.Packet));
         foreach (var (actor, from) in since)

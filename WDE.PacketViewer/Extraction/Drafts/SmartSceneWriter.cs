@@ -90,6 +90,14 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             scripts.Add(Draft(ofEntry.Key, events.Select(WithoutNeedlessList).Select(e => isControlled ? e with { Flags = (e.Flags ?? SmartEventFlags.None) | SmartEventFlags.WhileCharmed } : e)));
             await inUse.AddNotes(ofEntry.Key, SmartScriptType.Creature, notes);
         }
+        // (who only dies has no steps)
+        foreach (var dead in scene.ToldDeaths.Select(d => d.Entry).Distinct().Where(dead => steps.All(s => s.Entry != dead)))
+        {
+            var events = new List<SmartEvent>();
+            TellDeath(events, scene, dead);
+            foreach (var tells in events)
+                await AddScript(new OwnedEvent(SmartScriptType.Creature, dead, tells));
+        }
         if (startsMain != null && !isStartedInScene && ScriptOf(trigger!, startsMain) is { } starts)
             await AddScript(starts);
         if (summonsMain is { } ofCause)

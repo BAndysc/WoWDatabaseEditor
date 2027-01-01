@@ -69,12 +69,13 @@ public static class SceneDeaths
         var ofActors = steps.Where(s => s.Actor != null).GroupBy(s => s.Entry).Where(g => g.All(s => s.Actor == g.First().Actor)).ToDictionary(g => g.First().Actor!, g => g.ToList());
         var deaths = new List<SceneDeath>();
         for (int i = events.FirstAt(sceneStart + SceneBuilder.SameMomentMs + 1); i < events.Count && events[i].TimeMs <= sceneStart + steps[^1].Time; ++i)
-            if (events[i] is { Type: SniffEventType.Death, Guid: { } dead, Entry: { } entry, TimeMs: var time } && ofActors.TryGetValue(dead, out var own) && own[0].Time < events[i].TimeMs - sceneStart
+            if (events[i] is { Type: SniffEventType.Death, Guid: { } dead, Entry: { } entry, TimeMs: var time }
+                && (ofActors.TryGetValue(dead, out var own) ? own[0].Time < events[i].TimeMs - sceneStart : IsGoalOfQuest(events, i) && steps.All(s => s.Entry != entry))
                 && fights.Of(dead).Any(f => f.IsDeath && f.EndMs == time && f.StartMs < time) && deaths.TrueForAll(d => d.Actor != dead))
                 deaths.Add(new SceneDeath(entry, dead, events[i].TimeMs - sceneStart));
         foreach (var death in deaths)
         {
-            foreach (var step in ofActors[death.Actor].Where(s => s.Hit == null && s.Time >= death.Time && s.Time <= death.Time + SceneBuilder.SameMomentMs))
+            foreach (var step in (ofActors.GetValueOrDefault(death.Actor) ?? []).Where(s => s.Hit == null && s.Time >= death.Time && s.Time <= death.Time + SceneBuilder.SameMomentMs))
                 step.Told = new ToldDeath(death, true, null);
             foreach (var (actor, own) in ofActors)
                 if (actor != death.Actor && !deaths.Exists(d => d.Actor == actor && d.Time <= death.Time) && own.Find(s => s.Time >= death.Time) is { Hit: null, Told: null } next
@@ -85,6 +86,17 @@ public static class SceneDeaths
                     next.After = null;
                 }
         }
+    }
+
+    /// <summary>The quest wants the death of this one creature: when it is no actor, those of the scene wait for it all the same.</summary>
+    /// <param name="events">of the sniff</param>
+    /// <param name="death">its index</param>
+    private static bool IsGoalOfQuest(IReadOnlyList<SniffEvent> events, int death)
+    {
+        for (int i = death + 1; i < events.Count && events[i].TimeMs <= events[death].TimeMs + SceneBuilder.SameMomentMs; ++i)
+            if (events[i] is { Type: SniffEventType.QuestKillCredit, Required: 1 } credit && credit.Guid == events[death].Guid)
+                return true;
+        return false;
     }
 
     /// <param name="told">the death</param>
@@ -106,7 +118,7 @@ public static class SceneDeaths
             yield break;
         for (int i = events.FirstAt(sceneStart); i < events.Count && events[i].TimeMs <= sceneStart + steps[^1].Time; ++i)
         {
-            if (events[i] is not { Type: SniffEventType.Death, Guid: { } dead, Entry: { } entry } || !actors.Contains(dead))
+            if (events[i] is not { Type: SniffEventType.Death, Guid: { } dead, Entry: { } entry } || !actors.Contains(dead) && !IsGoalOfQuest(events, i))
                 continue;
             var time = events[i].TimeMs - sceneStart;
             // (who comes only after the death is told by the one who brings it)
