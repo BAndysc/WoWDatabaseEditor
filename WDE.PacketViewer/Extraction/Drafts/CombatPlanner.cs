@@ -88,6 +88,11 @@ public static class CombatPlanner
                 (seen.OnSelf > seen.OnOthers ? " (e.g. its aura has all its stacks: see spell_info)" : "")));
         if (cast == CombatCast.Range && seen.First.Count > 0 && seen.First.Min() > ReachesEnemyMs)
             notes.Add(DraftQuestion.Of($"{name}: the first one came {TimeRange.Of(seen.First)} after the start of the fight, the draft casts it as soon as the enemy is in range: rather a timer, or a later phase of the fight"));
+        if (cast == CombatCast.Timed && HealthSteps.IsPossible(seen))
+            notes.Add(seen.Repeat.Count == 0
+                ? $"{name}: cast once, at {seen.Health[0]:0}% health. The draft has a timer, but the health can start it as well"
+                : DraftQuestion.Of($"{name}: a timer, or its health? In the only fight it was cast at {string.Join(", ", seen.Health.Select(pct => $"{pct:0}%"))} health, with pauses of {string.Join(", ", seen.Repeat.Select(r => r.Seconds()))}. " +
+                                   "The draft has a timer: take events of the health when the pauses mean nothing"));
         if (seen.IsTwice)
             notes.Add($"{name}: cast twice in the same moment, {seen.Twice} of {seen.OnSelf + seen.OnOthers} times. The draft does it once: add the same event again if that is meant");
         if (target == CombatTarget.Victim && seen is { OnVictim: 0, OnOtherEnemy: > 0 })

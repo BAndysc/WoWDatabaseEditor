@@ -15,6 +15,18 @@ public class HealthStepsTests
     [TestCase(new[] { 54.5f, 9.2f, 58.7f, 0.4f }, 2, new[] { 60, 10 }, Description = "the last hit was a big one")]
     public void TheHealthStartsWhatComesAtTheSameStepsInEveryFight(float[] health, int fights, int[]? steps) => Assert.That(HealthSteps.Find(health, fights), Is.EqualTo(steps));
 
+    [TestCase(new[] { 77.8f, 55.6f, 12.3f, 12.3f }, new[] { 21900, 41200, 9700 }, 1, true)]
+    [TestCase(new[] { 17.3f }, new int[0], 1, true)]
+    [TestCase(new[] { 80f }, new int[0], 1, false, Description = "hardly hurt")]
+    [TestCase(new[] { 77.8f, 55.6f, 30f }, new[] { 10000, 11000 }, 1, false, Description = "a regular timer")]
+    [TestCase(new[] { 77.8f, 75f, 30f }, new[] { 10000, 41000 }, 1, false, Description = "twice at the same health")]
+    [TestCase(new[] { 17.3f }, new int[0], 2, false, Description = "several fights tell")]
+    public void OneFightCanNotTellATimerFromTheHealth(float[] health, int[] pauses, int fights, bool isPossible)
+    {
+        var seen = new CombatObservation { Spell = 1, Health = [.. health], HealthOfFirst = [.. Enumerable.Repeat(health[0], fights)], Repeat = [.. pauses] };
+        Assert.That(HealthSteps.IsPossible(seen), Is.EqualTo(isPossible));
+    }
+
     [Test]
     public void EachStepHasItsOwnWords()
     {
