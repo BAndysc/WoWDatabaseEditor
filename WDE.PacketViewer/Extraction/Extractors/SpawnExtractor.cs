@@ -80,7 +80,8 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var spots = await SharedSpots.Find(context, database, places);
         var known = new KnownElsewhere(context.Creatures, context.CreatureSpawns, spots, paths, await context.FormationsOf(formations), scripts);
         var misplaced = new MisplacedSpawns(context.Creatures, context.CreatureSpawns, places);
-        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new WrongPhases(context.SpawnsOf), new SpawnPhases(context, phaseStore), await context.SpawnEventsOf(database),
+        var events = await context.SpawnEventsOf(database);
+        var knowledge = new Knowledge(new SpawnDoubts(context, database, known, invisibility, summons == null ? ScriptedSummons.None : await summons.Load()), new WrongPhases(context.SpawnsOf), new SpawnPhases(context, phaseStore), events, await EventCompany.Find(context, database, places, events, token),
             new NewSpawnLooks(lookReader, database, context), new UsualRespawns(database), misplaced, new NewSpawnPaths(context, pathWriter), spots);
         await itemNames.LoadItemsOf(database);
         var linkedTraps = new LinkedTraps(database.GetCachedGameObjectTemplates() ?? []);
@@ -131,16 +132,17 @@ public class SpawnExtractor : ISniffCandidateExtractor
     /// <param name="WrongPhases">spawns which only have a wrong phase</param>
     /// <param name="Phases">in which phases it can be</param>
     /// <param name="Events">which of the spawns in the database are only there in an event</param>
+    /// <param name="Company">what stands among the things of an event</param>
     /// <param name="Looks">for the addon rows</param>
     /// <param name="Respawns">the usual times</param>
     /// <param name="Misplaced">spawns which only have a wrong position</param>
     /// <param name="Paths">the paths which are added with the spawns</param>
     /// <param name="Spots">where the database has another creature</param>
-    private sealed record Knowledge(SpawnDoubts Doubts, WrongPhases WrongPhases, SpawnPhases Phases, SpawnEvents Events, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
+    private sealed record Knowledge(SpawnDoubts Doubts, WrongPhases WrongPhases, SpawnPhases Phases, SpawnEvents Events, EventCompany Company, NewSpawnLooks Looks, UsualRespawns Respawns, MisplacedSpawns Misplaced, NewSpawnPaths Paths, SharedSpots Spots);
 
     private async Task<(SniffCandidate Suggestion, NoNewSpawn? Why)> Suggest(SniffExtractionContext context, SeenPlace place, Knowledge knowledge, SpawnPools pools, uint previewIndex)
     {
-        var (doubts, _, _, events, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
+        var (doubts, _, _, events, company, looks, usualRespawns, misplaced, newPaths, spots) = knowledge;
         var item = place.Units[0];
         var area = item.IsGameObject ? null : WanderArea.Of(place.Units);
         var position = area?.Home ?? doubts.HomeOf(place) ?? place.Position;
@@ -197,6 +199,12 @@ public class SpawnExtractor : ISniffCandidateExtractor
         var ofEvents = events.UsualOf(item.IsGameObject, context.SpawnsOf(item).Select(s => s.Guid));
         if (ofEvents.Count > 0)
             notes.Add(events.Describe(ofEvents));
+        else if (company.Of(item.IsGameObject, item.Entry, context.SpawnsOf(item).Count()) is { } holiday)
+        {
+            ofEvents = [holiday];
+            verdict.AtMost(ExtractionConfidence.Medium);
+            notesOfRow.Add($"It stands among things which are only there during {events.Name(holiday)}, like most of its entry: it gets the event as well, check it");
+        }
         var look = item.IsGameObject ? null : await looks.Of(place.Units, path != null);
         if (look != null && !verdict.IsOnlyTold)
             notes.Add(looks.NoteOf(look));
