@@ -111,6 +111,21 @@ public class ActorPlacesTests
         Assert.That(result.Steps.Single().Result, Is.EqualTo(expected));
     }
 
+    /// <summary>The jump is no step of the scene, because a spell makes it. A script which jumps, too, is told so and not that nothing happened.</summary>
+    [TestCase(4000, VerificationResult.CantTell)]
+    [TestCase(8000, VerificationResult.NotSeen, Description = "another jump")]
+    public void WhatTheSceneLeavesOutDidHappen(int jumpMs, VerificationResult expected)
+    {
+        var objects = new Dictionary<string, SniffObjectInfo> { ["main"] = new() { Guid = "main", Entry = Main } };
+        var places = new ActorPlaces([At("main", 0, SniffEventType.InRange, 0)], ["main"], objects, SceneStart) { LeftOut = [new SceneStep { Kind = SceneStepKind.Jump, Entry = Main, Time = jumpMs, Position = [5, 5, 5] }] };
+        var script = new ScriptedScene { Name = "script", Origin = ScriptOrigin.Draft };
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 0), Kind = SceneStepKind.Talk, Entry = Main, Time = default, Texts = ["x"] });
+        script.Steps.Add(new ScriptedStep { Place = new ScriptRow("script", 1), Kind = SceneStepKind.Jump, Entry = Main, Time = new TimeRange(4000, 4000), Position = new ScenePosition(5, 5, 5) });
+        SceneStep Say(long time) => new() { Kind = SceneStepKind.Talk, Entry = Main, Time = time, Text = "x" };
+
+        Assert.That(SceneVerifier.Verify(script, [], [Say(0), Say(9000)], [Main], Substitute.For<IDbcSpellService>(), places).Steps[1].Result, Is.EqualTo(expected));
+    }
+
     /// <summary>It looked there already, so the turn is no step of the scene.</summary>
     [TestCase(5000, VerificationResult.Confirmed)]
     [TestCase(null, VerificationResult.NotSeen)]

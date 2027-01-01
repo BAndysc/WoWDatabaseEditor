@@ -98,6 +98,9 @@ public sealed partial class SceneVerifier
                     ? "The sniff does not show that a script ends the aura: it can have been gone already" : "The sniff shows only changes: it can have been so already" };
         if (step is { Kind: SceneStepKind.Move, Position: { } goal } && places?.IsAt(step.Entry, goal, MiddleOf(step.Time) + offset, PositionTolerance) == true)
             return check with { Result = VerificationResult.CantTell, Why = "It stands there already in the sniff, so there is nothing to see" };
+        if (places?.LeftOut.FirstOrDefault(s => IsSame(step, s) && IsInTime(step, s, offset)) is { } known)
+            return check with { Result = VerificationResult.CantTell, SeenAt = known.Time, Packet = known.Packet != 0 ? known.Packet : null,
+                Why = "It happens in the sniff, but rather something else does it there than a script (see the notes of the scene)" };
         if (TwinOf(step, offset) is var (twin, once))
             return check with { Result = VerificationResult.Differs, Repeats = new RepeatedStep(twin.Place, step.Kind, once.Packet),
                 Why = $"{twin.Place.Script}, row {twin.Place.Row} does the same at this time: it would happen twice, in the sniff it happened once" };

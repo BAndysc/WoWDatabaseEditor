@@ -66,6 +66,9 @@ public sealed class ActorPlaces
     /// <summary>The guids of the actors which only other players fight, see <see cref="StrangerFights"/>.</summary>
     public IReadOnlySet<string> FoughtByStrangers { get; init; } = new HashSet<string>();
 
+    /// <summary>What the actors do in the sniff, but rather by something else than a script: e.g. a spell lets them jump.</summary>
+    public IReadOnlyList<SceneStep> LeftOut { get; init; } = [];
+
     /// <summary>All credits in the range of the scene, also the ones which no script gives.</summary>
     public IReadOnlyList<SeenCredit> Credits { get; init; } = [];
 

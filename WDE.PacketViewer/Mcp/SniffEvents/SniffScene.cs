@@ -148,6 +148,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
         var onlyHit = steps.Count == 0 ? DummyOrders.OfHit(actors[0], objects[actors[0]].Entry, sniff.Events, fromPacket, toPacket, spells, notes) : null;
         if (onlyHit is { } ofHit)
             (steps, start) = ofHit;
+        List<SceneStep> seen = [.. steps];
         if (startLines is { Lines.Count: > 0 } && steps.Find(s => s.Kind == SceneStepKind.Talk && s.Actor == actors[0]) is { } line)
         {
             line.AddOthers(startLines.Lines.Select(SpokenLine.Of));
@@ -187,7 +188,7 @@ public sealed record SniffScene(List<string> Actors, IReadOnlyDictionary<string,
             await new SceneObjects(sniff.Events, objects, spells, database).Add(steps, actors, start, toPacket);
         var places = new ActorPlaces(sniff.Events, actors, objects, start)
         {
-            EndMs = sniff.Events.TimeOfPacket(toPacket) - start,
+            EndMs = sniff.Events.TimeOfPacket(toPacket) - start, LeftOut = [.. seen.Except(steps)],
             Player = sniff.PlayerTrack, Credits = KillCredits.Find(sniff.Events, start, fromPacket, toPacket, spells),
             FoughtByStrangers = sniff.PlayerGuid is { } player ? StrangerFights.Find(sniff.Events, sniff.Melee, actors, objects, Utils.GuidExtensions.ToHexString(ref player)) : new HashSet<string>()
         };
