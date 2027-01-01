@@ -104,12 +104,40 @@ internal sealed class SmartSceneWriter(uint mainEntry, IReadOnlyList<SceneStep> 
             await AddScript(ofCause);
         if (newTexts.Count > 0)
             scripts.Insert(0, await SmartCreatureTexts.Insert(database, newTexts, notes));
+        await AddQuestCopies(scripts);
         return [.. scene.Paths.Drafts, .. scripts];
 
         async Task AddScript(OwnedEvent owned)
         {
             scripts.Add(Draft(owned.Entry, [WithoutNeedlessList(owned.Event)], owned.Type));
             await inUse.AddNotes(owned.Entry, owned.Type, notes);
+        }
+    }
+
+    /// <summary>The same scene for the players of other classes and races: their quest has another number.</summary>
+    private async Task AddQuestCopies(List<SniffScriptDraft> scripts)
+    {
+        if ((trigger?.Summon?.Cause ?? trigger) is not { Kind: SceneTriggerKind.QuestAccept or SceneTriggerKind.QuestReward, Id: var quest } cause)
+            return;
+        var copies = await database.CopiesOf(quest, cause.Kind == SceneTriggerKind.QuestReward, cause.Entry);
+        if (copies.Count == 0)
+            return;
+        var type = EventOf(cause)!.Id;
+        for (int i = 0; i < scripts.Count; ++i)
+        {
+            if (scripts[i].Arguments is not SmartScriptDraft { ScriptType: SmartScriptType.Creature, EntryOrGuid: var entry, Script.Events: var events } ||
+                events.FirstOrDefault(e => e.Id == type && e.Params[0] == quest) is not { } first)
+                continue;
+            var own = first;
+            if (SmartTimedList.From(own.Actions ?? []) is { } list)
+            {
+                var id = await database.FindFreeList((uint)entry, 0);
+                scripts.Insert(i, Draft(id, list, SmartScriptType.TimedActionList));
+                ++i;
+                own = own with { Actions = [Action(SmartActionType.CallTimedActionList, null, [id, (long)SmartActionListTimer.Always])] };
+            }
+            scripts[i] = Draft((uint)entry, events.SelectMany(e => e == first ? [own, .. copies.Select(copy => own with { Params = [copy] })] : new[] { e }));
+            notes.Add($"The quest {quest} exists for other classes or races, too ({string.Join(", ", copies)}): the scene starts with each of them, though the sniff only has {quest}");
         }
     }
 

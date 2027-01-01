@@ -83,6 +83,8 @@ public sealed class SniffQuestSummaryOutput
     public required int ToPacket { get; init; }
     public long DurationMs { get; init; }
     public string? AcceptedFrom { get; init; }
+    [Description("The same quest for other classes or races, from the same giver: a script for this one has to work with all of them")]
+    public IReadOnlyList<uint>? CopiesForOthers { get; init; }
     [Description("Who takes the quest back by the word of the server, also when the player didn't hand it in")]
     public List<string>? TakenBackBy { get; init; }
     public int? CompletedPacket { get; init; }
@@ -158,6 +160,7 @@ public class SniffQuestSummaryTool : McpTool<SniffQuestSummaryInput, SniffQuestS
             ToPacket = range.To,
             DurationMs = window.Count > 0 ? window[^1].TimeMs - window[0].TimeMs : 0,
             AcceptedFrom = range.Accept is { Entry: { } giver } accept ? $"{accept.ObjectType} {giver} {NameOf(collector, accept.ObjectType, giver)}".Trim() : null,
+            CopiesForOthers = input.Quest is { } copied && await databaseProvider.CopiesOf(copied) is { Count: > 0 } copies ? copies : null,
             TakenBackBy = TakenBackBy(collector, input.Quest),
             CompletedPacket = range.Completed,
             RewardedPacket = range.Rewarded,

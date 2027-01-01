@@ -76,10 +76,10 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
         {
             case SceneTriggerKind.QuestAccept:
                 await NoteExisting(DbScriptTable.QuestStart, cause.Id);
-                return [DbScript(DbScriptTable.QuestStart, cause.Id, rows), SniffScriptDraft.Update(Quests, [cause.Id], "StartScript", cause.Id)];
+                return [DbScript(DbScriptTable.QuestStart, cause.Id, rows), .. await OfQuest(cause, "StartScript")];
             case SceneTriggerKind.QuestReward:
                 await NoteExisting(DbScriptTable.QuestEnd, cause.Id);
-                return [DbScript(DbScriptTable.QuestEnd, cause.Id, rows), SniffScriptDraft.Update(Quests, [cause.Id], "CompleteScript", cause.Id)];
+                return [DbScript(DbScriptTable.QuestEnd, cause.Id, rows), .. await OfQuest(cause, "CompleteScript")];
             case SceneTriggerKind.UseGameObject when cause.Entry is { } used:
                 await NoteExisting(DbScriptTable.GoTemplateUse, used);
                 return [DbScript(DbScriptTable.GoTemplateUse, used, rows)];
@@ -91,6 +91,17 @@ internal sealed class MangosSceneStart(uint mainEntry, SceneTrigger trigger, lon
             default:
                 return [];
         }
+    }
+
+    /// <summary>The quest starts the script, and so do its copies for other classes and races.</summary>
+    /// <param name="cause">the quest is the id of the script</param>
+    /// <param name="column">which starts it</param>
+    private async Task<IEnumerable<SniffScriptDraft>> OfQuest(SceneTrigger cause, string column)
+    {
+        var copies = await database.CopiesOf(cause.Id, cause.Kind == SceneTriggerKind.QuestReward, cause.Entry);
+        if (copies.Count > 0)
+            notes.Add($"The quest {cause.Id} exists for other classes or races, too ({string.Join(", ", copies)}): they get the same script, though the sniff only has {cause.Id}");
+        return copies.Prepend(cause.Id).Select(quest => SniffScriptDraft.Update(Quests, [quest], column, cause.Id));
     }
 
     private async Task<IReadOnlyList<SniffScriptDraft>> OfGossipOption(SceneTrigger option, IReadOnlyList<DbScriptRow> rows)

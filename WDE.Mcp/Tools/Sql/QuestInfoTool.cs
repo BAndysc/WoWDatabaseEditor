@@ -31,6 +31,8 @@ public sealed class QuestInfoOutput
     public List<Dictionary<string, object?>>? Objectives { get; init; }
     public required List<QuestNpcDto> StartedBy { get; init; }
     public required List<QuestNpcDto> EndedBy { get; init; }
+    [Description("The same quest for other classes or races, from the same giver: a script for this one has to work with all of them")]
+    public IReadOnlyList<uint>? CopiesForOthers { get; init; }
     [Description("quest_details / quest_request_items / quest_offer_reward rows (non-default columns)")]
     public Dictionary<string, Dictionary<string, object?>>? Texts { get; init; }
     [Description("SmartScripts referencing the quest (events on accept/reward, quest actions)")]
@@ -182,6 +184,7 @@ public class QuestInfoTool : McpTool<QuestInfoInput, QuestInfoOutput>
             Objectives = objectives is { Count: > 0 } ? objectives : null,
             StartedBy = startedBy,
             EndedBy = endedBy,
+            CopiesForOthers = await databaseProvider.CopiesOf(q) is { Count: > 0 } copies ? copies : null,
             Texts = texts.Count > 0 ? texts : null,
             SmartScripts = smart is { Count: > 0 } ? smart : null,
             Conditions = conditions is { Count: > 0 } ? conditions : null,

@@ -18,8 +18,6 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
 {
     /// <summary>So many lists have the action.</summary>
     private const int MaxRandomLists = 6;
-    /// <summary>The numbers of the timed lists of a creature begin with its entry.</summary>
-    private const int ListsOfEntry = 100;
     private const int PointOfWalk = 1;
 
     /// <summary>What a timer has in common with the ones which one event can do.</summary>
@@ -161,8 +159,8 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
 
     private async Task<long> AddList(SmartAction action)
     {
-        var id = await FindFreeList(lists.Count);
-        lists.Add(Draft((uint)id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [action] }], SmartScriptType.TimedActionList));
+        var id = await database.FindFreeList(entry, lists.Count);
+        lists.Add(Draft(id, [new SmartEvent { Id = SmartEventType.UpdateInCombat, Params = [0, 0, 0, 0], Actions = [action] }], SmartScriptType.TimedActionList));
         return id;
     }
 
@@ -173,14 +171,5 @@ internal sealed class SmartAmbientWriter(uint entry, IDatabaseProvider database,
         foreach (var one in choice.Take(MaxRandomLists))
             ids.Add(await AddList(CastOn(one.Spell, one.TargetEntry, one.SearchDistance)));
         return Action(SmartActionType.CallRandomTimedActionList, null, [.. ids]);
-    }
-
-    /// <param name="skip">so many free ones are taken by the lists of this draft</param>
-    private async Task<long> FindFreeList(int skip)
-    {
-        var id = (long)entry * ListsOfEntry;
-        while ((await database.GetScriptForAsync(0, (int)id, SmartScriptType.TimedActionList)).Count > 0 || skip-- > 0)
-            id++;
-        return id;
     }
 }
