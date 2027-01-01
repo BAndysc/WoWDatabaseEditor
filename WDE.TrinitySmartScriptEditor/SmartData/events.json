@@ -1182,6 +1182,10 @@
         ],
         "description": "When victim has at least {pram2} stacks of aura {pram1} {pram4value:choose(0):(once)|(cooldown {pram3} - {pram4})}",
         "is_timed": true,
+        "invoker": {
+            "name": "Victim",
+            "types": "Unit"
+        },
         "usable_with_script_types": "Creature",
         "builtin_rules": [
             "minmax(3,4)",
@@ -1774,6 +1778,10 @@
             }
         ],
         "description": "On {pram1} set to {pram2}{pram3value:choose(0):| (wait {pram3} - {pram4} before next event trigger)}",
+        "invoker": {
+            "name": "Sender",
+            "types": "Creature"
+        },
         "usable_with_script_types": "Creature,GameObject",
         "builtin_rules": [
             "minmax(3,4)"
@@ -2399,6 +2407,10 @@
         "name": "SMART_EVENT_FOLLOW_COMPLETED",
         "name_readable": "On follow complete",
         "description": "On follow completed",
+        "invoker": {
+            "name": "Player",
+            "types": "Player"
+        },
         "usable_with_script_types": "Creature"
     },
     {
@@ -2463,6 +2475,10 @@
             "TrinityCata"
         ],
         "is_timed": true,
+        "invoker": {
+            "name": "Victim",
+            "types": "Unit"
+        },
         "usable_with_script_types": "Creature",
         "builtin_rules": [
             "minmax(1,2)",
@@ -2503,6 +2519,10 @@
         "tags": [
             "Azeroth"
         ],
+        "invoker": {
+            "name": "Victim",
+            "types": "Unit"
+        },
         "usable_with_script_types": "Creature",
         "is_timed": true,
         "builtin_rules": [
@@ -2841,10 +2861,6 @@
         ],
         "description": "When gameobject {pram1value:choose(0):{pram2}| with guid {pram1}} in range {pram3} {pram4value:choose(0):(once)|(cooldown {pram4} ms)}",
         "is_timed": true,
-        "invoker": {
-            "name": "Found gameobject",
-            "types": "Creature"
-        },
         "usable_with_script_types": "Creature",
         "builtin_rules": [
             "is_repeat(4)"
@@ -2888,6 +2904,10 @@
         "tags": [
             "TrinityMaster"
         ],
+        "invoker": {
+            "name": "Player",
+            "types": "Player"
+        },
         "usable_with_script_types": "Scene"
     },
     {
@@ -2918,6 +2938,10 @@
         "tags": [
             "TrinityMaster"
         ],
+        "invoker": {
+            "name": "Player",
+            "types": "Player"
+        },
         "usable_with_script_types": "Scene"
     },
     {
@@ -2928,6 +2952,10 @@
         "tags": [
             "TrinityMaster"
         ],
+        "invoker": {
+            "name": "Player",
+            "types": "Player"
+        },
         "usable_with_script_types": "Scene"
     },
     {
@@ -2992,10 +3020,6 @@
             "TrinityWrath",
             "TrinityMaster"
         ],
-        "invoker": {
-            "name": "Caster",
-            "types": "Unit"
-        },
         "usable_with_script_types": "Creature,GameObject",
         "builtin_rules": [
             "minmax(2,3)"
@@ -3027,10 +3051,6 @@
             "TrinityWrath",
             "TrinityMaster"
         ],
-        "invoker": {
-            "name": "Caster",
-            "types": "Unit"
-        },
         "usable_with_script_types": "Creature,GameObject",
         "builtin_rules": [
             "minmax(2,3)"
@@ -3062,10 +3082,6 @@
             "TrinityWrath",
             "TrinityMaster"
         ],
-        "invoker": {
-            "name": "Caster",
-            "types": "Unit"
-        },
         "usable_with_script_types": "Creature,GameObject",
         "builtin_rules": [
             "minmax(2,3)"
@@ -3537,6 +3553,10 @@
             "Azeroth"
         ],
         "is_timed": true,
+        "invoker": {
+            "name": "Victim",
+            "types": "Unit"
+        },
         "usable_with_script_types": "Creature",
         "builtin_rules": [
             "minmax(1,2)",
