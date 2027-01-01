@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -70,6 +71,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
             SmartScriptType? source = null;
             bool? shouldMergeUserLastAnswer = doNotTouchIfPossible ? false : null;
 
+            lines = LinkedRowRules.LinkedAfterParents(lines);
             var conds = ImportConditions(script, conditions);
             SortedDictionary<long, SmartEvent> startPathToActionParent = new();
             SortedDictionary<long, SmartEvent> triggerIdToActionParent = new();
@@ -84,14 +86,13 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 .Select(pair => pair.Key)
                 .ToHashSet();
 
+            int nextFreeTriggerTimedEvent = FirstFreeTimedEvent(lines);
+            var linkedRowRules = new LinkedRowRules();
+            bool splitLinkedRows = false;
+
             Dictionary<int, int>? linkToTriggerTimedEventId = null;
             if (doubleLinks.Count > 0)
             {
-                int nextFreeTriggerTimedEvent = lines.Where(e => e.Id == SmartConstants.EventTriggerTimed)
-                    .Select(e => (int)e.EventParam1)
-                    .DefaultIfEmpty(0)
-                    .Max() + 1;
-
                 linkToTriggerTimedEventId = doubleLinks.Select(linkId => (linkId, nextFreeTriggerTimedEvent++))
                     .ToDictionary(pair => pair.linkId, pair => pair.Item2);
             }
@@ -127,10 +128,7 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                         if (currentEvent.Id == SmartConstants.EventTriggerTimed)
                             triggerIdToEvent[currentEvent.GetParameter(0).Value] = currentEvent;
                         else if (currentEvent.Id == SmartConstants.EventLink && doubleLinks.Contains(line.Id))
-                        {
-                            smartFactory.UpdateEvent(currentEvent, SmartConstants.EventTriggerTimed);
-                            currentEvent.GetParameter(0).Value = linkToTriggerTimedEventId![line.Id];
-                        }
+                            MakeTimedEvent(currentEvent, linkToTriggerTimedEventId![line.Id]);
 
                         if (conds.TryGetValue(line.Id, out var conditionList))
                         {
@@ -144,6 +142,25 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     else
                         continue;
                 }
+                else if (linkedRowRules.NeedsOwnEvent(line, currentEvent) &&
+                         script.SafeEventFactory(line) is { } ownEvent)
+                {
+                    // an event of the editor has one set of flags and phases for all its actions
+                    int timedEventId = nextFreeTriggerTimedEvent++;
+                    var trigger = smartFactory.ActionFactory(SmartConstants.ActionTriggerTimed,
+                        smartFactory.SourceFactory(SmartConstants.SourceNone),
+                        smartFactory.TargetFactory(SmartConstants.TargetNone));
+                    trigger.GetParameter(0).Value = timedEventId;
+                    currentEvent.AddAction(trigger);
+
+                    MakeTimedEvent(ownEvent, timedEventId);
+                    ownEvent.Parent = script;
+                    script.Events.Add(ownEvent);
+                    lastEvent = currentEvent = ownEvent;
+                    splitLinkedRows = true;
+                }
+
+                linkedRowRules.Ran(line, currentEvent);
 
                 string comment = line.Comment.Contains(" // ")
                     ? line.Comment.Substring(line.Comment.IndexOf(" // ") + 4).Trim()
@@ -372,6 +389,18 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                 }
             }
 
+            if (splitLinkedRows)
+            {
+                await script.MessageBoxService.ShowDialog(new MessageBoxFactory<bool>().SetTitle("Script modified")
+                    .SetMainInstruction("Script with linked rows that have their own flags or phases")
+                    .SetContent(
+                        "This script contains linked rows which run only once or only in some phases, unlike the event they are linked to. In this editor all actions of an event share its flags and phases, therefore those rows have been moved to separate events, started with trigger_timed_event. The effect of the script should be the same")
+                    .SetFooter("Nothing has been saved yet. This is just a note about the loaded script.")
+                    .WithOkButton(false)
+                    .SetIcon(MessageBoxIcon.Warning)
+                    .Build());
+            }
+
             if (doubleLinks.Count > 0)
             {
                 await script.MessageBoxService.ShowDialog(new MessageBoxFactory<bool>().SetTitle("Script modified")
@@ -383,6 +412,30 @@ namespace WDE.TrinitySmartScriptEditor.Exporter
                     .SetIcon(MessageBoxIcon.Warning)
                     .Build());
             }
+        }
+
+        /// <summary>turns an event made of a linked row into a timed event, which other events can start</summary>
+        private void MakeTimedEvent(SmartEvent linked, int timedEventId)
+        {
+            smartFactory.UpdateEvent(linked, SmartConstants.EventTriggerTimed);
+            linked.GetParameter(0).Value = timedEventId;
+            linked.Chance.Value = 100; // the cores don't roll the chance of a linked row
+        }
+
+        private static int FirstFreeTimedEvent(IReadOnlyList<ISmartScriptLine> lines)
+        {
+            long last = 0;
+            foreach (var line in lines)
+            {
+                if (line.EventType == SmartConstants.EventTriggerTimed)
+                    last = Math.Max(last, line.EventParam1);
+
+                if (line.ActionType is SmartConstants.ActionCreateTimed or SmartConstants.ActionTriggerTimed or SmartConstants.ActionRemoveTimed)
+                    last = Math.Max(last, line.ActionParam1);
+                else if (line.ActionType == SmartConstants.ActionTriggerRandomTimed)
+                    last = Math.Max(last, line.ActionParam2);
+            }
+            return (int)last + 1;
         }
 
         private async Task<(bool usedMultiple, bool? userAnswer)> TryMergeTimedActionList(long timedActionList, bool? mergeIfPossible)

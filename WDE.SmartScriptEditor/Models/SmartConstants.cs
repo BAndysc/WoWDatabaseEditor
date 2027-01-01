@@ -16,6 +16,10 @@
         public const int ActionNone = 0;
         public const int ActionTalk = 1;
         public const int ActionCast = 11;
+        public const int ActionSetEventPhase = 22;
+        public const int ActionIncEventPhase = 23;
+        public const int ActionRandomPhase = 30;
+        public const int ActionRandomPhaseRange = 31;
         public const int ActionCallTimedActionList = 80;
         public const int ActionCallRandomTimedActionList = 87;
         public const int ActionCallRandomRangeTimedActionList = 88;
