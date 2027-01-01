@@ -28,7 +28,8 @@ internal sealed class HitSceneReader(ICachedDatabaseProvider database, IDbcSpell
         {
             token.ThrowIfCancellationRequested();
             if (context.OnlyEntry is { } only && only != entry || database.GetCachedCreatureTemplate(entry) is not { } template || context.ScriptsOf(template) != null && !context.IncludeExisting
-                || context.HasNothingToScript(entry) || context.HitScenes.Of(entry) is not { } scene)
+                || context.HasNothingToScript(entry) || context.HitScenes.Of(entry) is not { } scene
+                || context.DeathAnswers.Of(entry) != null) // (the dead one can cast the spell: the scene of the death has all of it)
                 continue;
             result.Add(await Suggest(template, scene, context.ScriptsOf(template)));
         }

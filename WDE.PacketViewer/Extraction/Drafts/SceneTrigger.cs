@@ -278,6 +278,10 @@ public sealed record SceneTrigger
         || atFirstStep is { Kind: SceneTriggerKind.Death } death && death.Entry != mainEntry && later.TimeMs < death.TimeMs && later is { Kind: not (SceneTriggerKind.Spawn or SceneTriggerKind.LowHealth), HitsMainActor: false }
             && (later.IsGameObject || later.Entry != mainEntry) ? atFirstStep : later;
 
+    /// <summary>The creature is there again.</summary>
+    /// <param name="entry">of a creature with spawns in the database</param>
+    internal static SceneTrigger OfDatabaseSpawn(uint entry) => new() { Kind = SceneTriggerKind.Spawn, Id = 0, Entry = entry, TimeMs = 0, IsOfDatabaseSpawn = true, Description = $"{entry} spawns" };
+
     /// <summary>Somebody dies, and that starts it.</summary>
     /// <param name="death">the event</param>
     internal static SceneTrigger OfDeath(SniffEvent death) =>

@@ -23,6 +23,8 @@ internal sealed record DraftedScene(SniffSceneDraftInput Input, SniffEventCollec
 
     /// <summary>It gets an event of its own. null = there is none</summary>
     public EarlierAnswer? Earlier { get; set; }
+    /// <summary>The main actor brings the one whose death starts the scene, null = it is there without that.</summary>
+    public SpawnSummon? Summons { get; set; }
     /// <summary>How many events of the database are before the new ones in the drafts. By the names of their scripts</summary>
     public Dictionary<string, int> Kept { get; } = [];
     /// <summary>The draft has the event, and the creature does not have it yet.</summary>

@@ -85,6 +85,13 @@ internal sealed class SceneStartFinder(IDatabaseProvider database, IDbcSpellServ
             ? await SummonFinder.Find(scene, trigger, (await WithGiver(cause, scene.MainEntry)) with { Quest = quest }, database, spells) : null;
         if (trigger is { Kind: SceneTriggerKind.Spawn, Before: null } && trigger.Entry == scene.MainEntry && summon == null && DeathWith(trigger.TimeMs) is { } enemy)
             notes.Add($"In the moment in which {scene.MainEntry} appears {enemy.Entry} dies (packet {enemy.Packet}): its death can be what summons it, when all of its group are dead. Nothing in the draft does that");
+        if (trigger is { Kind: SceneTriggerKind.Death, Entry: { } waited } && waited != scene.MainEntry && SpawnSummon.Find(scene.Content.Objects.Values.ToList(), scene.MainEntry, waited) is { } brought
+            && !(await database.GetSpawnsOfCreatureAsync(waited)).Any())
+        {
+            scene.Summons = brought;
+            notes.Add($"The database has no spawn of {waited}: {spells.Named(brought.Spell)} makes it, and {brought.Together} of {brought.All} stood next to a {scene.MainEntry}. Nobody was seen casting it, " +
+                      $"so rather {scene.MainEntry} does it when it spawns, before a player comes: the draft has an event for that. Check who really casts it");
+        }
         return trigger with
         {
             Quest = quest, Summon = summon, DelayMs = Math.Abs(delay) < SceneBuilder.SameMomentMs ? 0 : delay,
