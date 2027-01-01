@@ -78,6 +78,17 @@ public class StoryBuilderTests
     }
 
     [Test]
+    public void HowSomebodyLooksFromAfarIsNotOfTheQuest()
+    {
+        Scene(Add(1000, SniffEventType.QuestAccept, Giver, Quest), 1, Giver);
+        SniffCandidate Of(string kind, bool looks) => new() { Id = kind, Kind = kind, Title = kind, Confidence = ExtractionConfidence.High, Entry = Giver, IsOnlyOfLooks = looks };
+        Assert.That(Build(Of("visibility", true), Of("template", false)).Select(Describe), Is.EqualTo(new[]
+        {
+            $"Quest quest7: Accepting it from npc{Giver} [template {Giver}]", $"Creature npc{Giver}: npc{Giver} [visibility {Giver}]"
+        }));
+    }
+
+    [Test]
     public void TheOtherMissingSpawnsOfAnActorAreCounted()
     {
         Scene(Add(5000, SniffEventType.QuestAccept, Giver, Quest), Add(6000, SniffEventType.Chat, Driver, text: "Hold on"), Giver, Driver);

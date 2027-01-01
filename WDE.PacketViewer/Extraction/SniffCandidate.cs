@@ -53,6 +53,8 @@ public sealed class SniffCandidate
     public IReadOnlySet<uint> SpellsOnCreatures { get; init; } = ImmutableHashSet<uint>.Empty;
     /// <summary>For a creature without a script: one script which is suggested does all of it.</summary>
     public bool IsSingleDeed { get; init; }
+    /// <summary>Only how it looks from afar or stands there: no quest needs it, so it is listed with the creature and not in the stories of quests.</summary>
+    public bool IsOnlyOfLooks { get; init; }
     /// <summary>A scene: its drafts (a script per actor) are made when they are asked for.</summary>
     public SniffSceneRange? Scene { get; init; }
     /// <summary>What the 3D view can show and edit before it is saved.</summary>

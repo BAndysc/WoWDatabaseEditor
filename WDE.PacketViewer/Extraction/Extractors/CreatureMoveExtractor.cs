@@ -62,7 +62,7 @@ public class CreatureMoveExtractor(ICachedDatabaseProvider database, IEnumerable
             notes.Add("The sniff is of a newer client: later the creature can have got another way to move");
         return new SniffCandidate
         {
-            Id = $"{Kind}:{missing.Entry}", Kind = Kind, Entry = missing.Entry, Notes = notes,
+            Id = $"{Kind}:{missing.Entry}", Kind = Kind, Entry = missing.Entry, Notes = notes, IsOnlyOfLooks = units.TrueForAll(u => u.Moves == 0),
             SniffGuids = [.. units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids)],
             Packets = [.. units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets)],
             Confidence = units.Count >= Many ? ExtractionConfidence.High : ExtractionConfidence.Medium,

@@ -265,7 +265,7 @@ public sealed class StoryBuilder(IStoryDatabase database)
     {
         var parts = new List<StoryPart>();
         foreach (var candidate in candidates)
-            if (left.Contains(candidate) && findReason(candidate) is { } why)
+            if (!candidate.IsOnlyOfLooks && left.Contains(candidate) && findReason(candidate) is { } why)
             {
                 left.Remove(candidate);
                 parts.Add(new StoryPart(candidate, why));

@@ -144,7 +144,7 @@ public class VisibilityExtractor : ISniffCandidateExtractor
         };
         return new SniffCandidate
         {
-            Id = $"visibility:entry:{unit.Entry}", Kind = Kind, Entry = unit.Entry,
+            Id = $"visibility:entry:{unit.Entry}", Kind = Kind, Entry = unit.Entry, IsOnlyOfLooks = true,
             SniffGuids = units.Select(u => u.GuidString).Take(SniffCandidate.MaxGuids).ToList(),
             Packets = units.Select(u => u.First.FirstPacket).Order().Take(SniffCandidate.MaxPackets).ToList(), Notes = notes,
             Confidence = isTold ? ExtractionConfidence.High : sniffed == VisibilityDistance.Infinite ? ExtractionConfidence.Low : seen?.Far >= SightingsToBeSure ? ExtractionConfidence.High : ExtractionConfidence.Medium,
