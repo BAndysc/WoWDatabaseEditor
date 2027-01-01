@@ -265,7 +265,10 @@
             },
             {
                 "type": "SpellSchoolMaskParameter",
-                "name": "School mask"
+                "name": "School mask",
+                "description": "The spell has to be of one of these schools, -1 for every spell. With 0 the event never happens",
+                "required": true,
+                "defaultVal": -1
             },
             {
                 "type": "FloatParameter",
@@ -276,7 +279,7 @@
                 "name": "Cooldown max"
             }
         ],
-        "description": "On {pram1value:choose(0):{pram2value:choose(0|-1):any spell|any spell|spell school {pram2}}|{pram2value:choose(0|-1):{pram1} spell|{pram1} spell|{pram1} spell (school {pram2})}} hit{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
+        "description": "On {pram1value:choose(0):{pram2value:choose(0|-1):any spell of no school (never)|any spell|spell school {pram2}}|{pram2value:choose(0|-1):{pram1} spell of no school (never)|{pram1} spell|{pram1} spell (school {pram2})}} hit{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
         "name_readable": "On spell hit",
         "builtin_rules": [
             "minmax(3, 4)"
@@ -950,7 +953,10 @@
             },
             {
                 "type": "SpellSchoolMaskParameter",
-                "name": "School mask"
+                "name": "School mask",
+                "description": "The spell has to be of one of these schools, -1 for every spell. With 0 the event never happens",
+                "required": true,
+                "defaultVal": -1
             },
             {
                 "type": "FloatParameter",
@@ -961,7 +967,7 @@
                 "name": "Cooldown max"
             }
         ],
-        "description": "On {pram1value:choose(0):{pram2value:choose(0|-1):any spell|any spell|spell school {pram2}}|{pram2value:choose(0|-1):{pram1} spell|{pram1} spell|{pram1} spell (school {pram2})}} hit target{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
+        "description": "On {pram1value:choose(0):{pram2value:choose(0|-1):any spell of no school (never)|any spell|spell school {pram2}}|{pram2value:choose(0|-1):{pram1} spell of no school (never)|{pram1} spell|{pram1} spell (school {pram2})}} hit target{pram4value:choose(0):| (cooldown {pram3}-{pram4} seconds)}",
         "name_readable": "On spell hit target",
         "builtin_rules": [
             "minmax(3, 4)"
