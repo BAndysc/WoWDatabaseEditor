@@ -203,6 +203,8 @@ public sealed record SceneTrigger
         if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } used)
             // (the player used the item on somebody else once more)
             action = FindLateHit(events, used, mainActor, start) ?? (hit?.Spell == used.Id ? used with { HitsMainActor = true, TimeMs = hit.TimeMs } : used);
+        if (action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: true } channel && hit != null && hit.Spell != channel.Id && start - hit.TimeMs <= MaxAnswerMs && EndsWith(events, channel.Id, mainActor, hit))
+            action = OfHit(hit) with { Description = $"{channel.Description}, and in the end the player casts {hit.Spell} on the main actor" };
         // (the player goes on with the quest while the actor still answers)
         if (talk != null && action is { Kind: SceneTriggerKind.UseItem, HitsMainActor: false } next && IsAimedAtOthers(events, next, actors))
             action = talk;
@@ -222,6 +224,15 @@ public sealed record SceneTrigger
         if (spawn != null && action != null)
             return spawn with { Description = $"{spawn.Description} ({action.Description})" };
         return spawn ?? action ?? otherSpawn ?? FindSpell(events, mainActor, start) ?? FindDeathOfSomebody(events, mainActor, start) ?? FindEarlySpawn(events, mainActor, start);
+    }
+
+    /// <summary>The player channels the spell of an item, and only when it was not broken off another one comes at its end. (e.g. 52389 of quest 12686)</summary>
+    private static bool EndsWith(IReadOnlyList<SniffEvent> events, uint channel, string mainActor, SniffEvent hit)
+    {
+        for (int i = events.FirstAt(hit.TimeMs - SceneBuilder.SameMomentMs); i < events.Count && events[i].TimeMs <= hit.TimeMs + SceneBuilder.SameMomentMs; ++i)
+            if (events[i] is { Type: SniffEventType.AuraRemoved } end && end.Spell == channel && end.Guid == mainActor)
+                return true;
+        return false;
     }
 
     /// <summary>The last thing the player did before a spawn. The scene can begin long after both.</summary>

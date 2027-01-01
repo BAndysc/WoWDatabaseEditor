@@ -359,6 +359,23 @@ public class SceneTriggerTests
         Assert.That((trigger.Kind, trigger.HitsMainActor, trigger.TimeMs), Is.EqualTo((SceneTriggerKind.UseItem, true, 1000)));
     }
 
+    /// <summary>When the channel is broken off, nothing comes.</summary>
+    [TestCase(4000, 52390u)]
+    [TestCase(3000, 52389u, Description = "the other spell has nothing to do with the channel")]
+    public void TheEndOfTheChannelStartsIt(long channelEnds, uint starts)
+    {
+        const uint channel = 52389, charm = 52390;
+        List<SniffEvent> events =
+        [
+            new SniffEvent { TimeMs = 900, Type = SniffEventType.PlayerUseItem, Spell = channel },
+            new SniffEvent { TimeMs = 1000, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = channel, Targets = ["servant"] },
+            new SniffEvent { TimeMs = channelEnds, Type = SniffEventType.AuraRemoved, Guid = "servant", Spell = channel },
+            new SniffEvent { TimeMs = 4000, Type = SniffEventType.SpellCast, Guid = "player", ObjectType = UniversalHighGuid.Player, Spell = charm, Targets = ["servant"] }
+        ];
+        var trigger = SceneTrigger.Find(events, "servant", new HashSet<string> { "servant" }, 4080)!;
+        Assert.That((trigger.Kind, trigger.HitsMainActor, trigger.Id), Is.EqualTo((SceneTriggerKind.UseItem, true, starts)));
+    }
+
     /// <summary>It stands there for a while before it says anything.</summary>
     [TestCase(1000, true)]
     [TestCase(7000, false, Description = "after the spawn")]
