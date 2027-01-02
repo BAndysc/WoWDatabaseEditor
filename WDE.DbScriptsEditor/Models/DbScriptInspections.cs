@@ -45,6 +45,7 @@ namespace WDE.DbScriptsEditor.Models
         public const uint CastCustomSpellCommandId = 46;
         public const uint SpawnGroupCommandId = 51;
         public const uint RecallAccessoriesCommandId = 56;
+        private const uint SpreadFormation = 101;
 
         // Commands that act on a player (target is exactly a Player) and so misbehave in script
         // types that have no guaranteed player at runtime.
@@ -125,9 +126,9 @@ namespace WDE.DbScriptsEditor.Models
                     diags.Add(new DbScriptDiagnostic(DbScriptDiagnosticSeverity.Error,
                         $"data_flags has invalid bits (0x{line.DataFlags & ~DbScriptFlags.ModeledMask:X}); the server skips this row at load."));
                 if (line.Command == QuestExploredCommandId && line.DataLong2 != 0 &&
-                    (line.DataLong2 < 5 || line.DataLong2 > 90))
+                    (line.DataLong2 < 5 || line.DataLong2 > 100))
                     diags.Add(new DbScriptDiagnostic(DbScriptDiagnosticSeverity.Error,
-                        "QUEST_EXPLORED distance must be 0 (disabled) or between 5 and 90; the server skips this row at load."));
+                        "QUEST_EXPLORED distance must be 0 (disabled) or between 5 and 100; the server skips this row at load."));
                 if (line.Command == CreateItemCommandId && line.DataLong2 == 0)
                     diags.Add(new DbScriptDiagnostic(DbScriptDiagnosticSeverity.Error,
                         "CREATE_ITEM amount is 0; the server skips this row at load."));
@@ -146,6 +147,12 @@ namespace WDE.DbScriptsEditor.Models
                 if (line.Command == SpawnGroupCommandId && line.DataLong == 151 && line.DataLong2 == 0)
                     diags.Add(new DbScriptDiagnostic(DbScriptDiagnosticSeverity.Error,
                         "Remove-formation with spawn group 0 is rejected at server load (the own-group form only works for create)."));
+
+                foreach (var limit in DbScriptValueLimits.ProblemsOf(step))
+                    diags.Add(new DbScriptDiagnostic(DbScriptDiagnosticSeverity.Error, limit));
+                if (line.Command == SpawnGroupCommandId && line.DataLong == SpreadFormation && (line.X < 0.5f || line.X > 15))
+                    diags.Add(new DbScriptDiagnostic(DbScriptDiagnosticSeverity.Error,
+                        "The spread of a formation must be between 0.5 and 15; the server skips this row at load."));
 
                 // music (0x8) delivery honours only the target-player and zone/area-wide flags
                 if (line.Command == PlaySoundCommandId && decoded.CommandAdditional && (line.DataLong2 & 0x6) != 0)

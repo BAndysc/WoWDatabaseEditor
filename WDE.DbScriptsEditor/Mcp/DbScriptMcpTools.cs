@@ -637,10 +637,12 @@ public abstract class DbScriptModelToolBase<TInput, TOutput> : McpTool<TInput, T
     {
         var problems = new List<DbScriptProblem>();
         var steps = script.Steps;
+        var objects = new DbScriptObjectChecks(database, added);
         for (int i = 0; i < steps.Count; ++i)
         {
             if (steps[i].Command is not { } command)
                 continue;
+            problems.AddRange((await objects.ProblemsOf(steps[i])).Select(p => new DbScriptProblem { StepIndex = i, Step = steps[i].Readable, Severity = nameof(DbScriptDiagnosticSeverity.Error), Message = p }));
             var (parameters, _, _) = command.Resolve(steps[i].ToLine()); // the variant's parameters
             foreach (var parameter in parameters)
             {

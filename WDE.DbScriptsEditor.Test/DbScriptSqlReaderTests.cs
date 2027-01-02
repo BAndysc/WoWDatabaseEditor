@@ -22,6 +22,7 @@ namespace WDE.DbScriptsEditor.Test
         private const string Columns = "(`id`, `delay`, `command`, `datalong`, `comments`)";
 
         private IDbScriptDatabaseProvider scripts = null!;
+        private IDatabaseProvider database = null!;
         private DbScriptSqlReader reader = null!;
 
         [SetUp]
@@ -32,9 +33,10 @@ namespace WDE.DbScriptsEditor.Test
             var data = new DbScriptDataManager(new DbScriptDataProvider(new TestRuntimeDataService()), factory,
                 Substitute.For<IMangosConditionService>(), Substitute.For<IMangosDatabaseProvider>(), Substitute.For<ITableEditorPickerService>());
             await data.Initialize();
+            database = Substitute.For<IDatabaseProvider>();
             scripts = Substitute.For<IDbScriptDatabaseProvider>();
             scripts.GetScript(Arg.Any<DbScriptType>(), Arg.Any<uint>()).Returns(Task.FromResult<IReadOnlyList<IDbScriptLine>>([]));
-            reader = new DbScriptSqlReader(new(() => scripts), new(() => data), new(() => factory), new(() => Substitute.For<IDatabaseProvider>()));
+            reader = new DbScriptSqlReader(new(() => scripts), new(() => data), new(() => factory), new(() => database));
         }
 
         private static SqlChanges Read(string sql) => SqlChanges.Read(new BaseQueryEvaluator("world", null, DataDatabaseType.World), sql);
@@ -53,6 +55,24 @@ namespace WDE.DbScriptsEditor.Test
 
             Assert.That(await StepsOf(insert), Is.EqualTo(new[] { "1", "14" }));
             Assert.That(await StepsOf("DELETE FROM `dbscripts_on_relay` WHERE `id` = 7; " + insert), Is.EqualTo(new[] { "14" }));
+        }
+
+        [TestCase("`command`, `dataint`, `dataint3`", "42, 100, -1", "accepted: 0 or more")]
+        [TestCase("`command`, `dataint`, `dataint3`", "42, 100, 0", null)]
+        [TestCase("`command`, `datalong`, `datalong2`", "7, 5, 101", "between 5 and 100")]
+        [TestCase("`command`, `datalong`", "20, 7", "accepted: 0 - 4, 15, 18")]
+        [TestCase("`command`, `datalong`", "20, 15", null)]
+        [TestCase("`command`, `datalong`, `x`", "10, 5, 1", null)]
+        [TestCase("`command`, `datalong`, `x`", "10, 6, 1", "creature 6 does not exist")]
+        [TestCase("`command`, `datalong`, `buddy_entry`, `search_radius`", "1, 5, 6, 20", "creature 6 does not exist")]
+        [TestCase("`command`, `datalong`, `buddy_entry`, `search_radius`", "1, 5, 5, 20", null)]
+        public async Task RowsWhichTheServerSkipsAreTold(string columns, string row, string? problem)
+        {
+            database.GetCreatureTemplate(5).Returns(Task.FromResult<ICreatureTemplate?>(Substitute.For<ICreatureTemplate>()));
+            database.GetCreatureTemplate(6).Returns(Task.FromResult<ICreatureTemplate?>(null));
+            var script = (await reader.Read(Read($"INSERT INTO `dbscripts_on_relay` (`id`, {columns}) VALUES (7, {row});"), CancellationToken.None)).Single();
+            var errors = script.Problems.Where(p => p.Message.Contains("skips this row")).Select(p => p.Message).ToList();
+            Assert.That(errors, problem == null ? Is.Empty : Has.Count.EqualTo(1).And.One.Contains(problem).IgnoreCase);
         }
 
         [Test]
