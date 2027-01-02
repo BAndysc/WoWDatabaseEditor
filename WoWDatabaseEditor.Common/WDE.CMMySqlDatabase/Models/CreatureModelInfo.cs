@@ -1,4 +1,4 @@
-﻿using LinqToDB.Mapping;
+using LinqToDB.Mapping;
 using WDE.Common.Database;
 
 namespace WDE.CMMySqlDatabase.Models
@@ -9,19 +9,17 @@ namespace WDE.CMMySqlDatabase.Models
     [Table("creature_model_info")]
     public class CreatureModelInfoWoTLK : ICreatureModelInfo
     {
-        [Column("modelid"             , IsPrimaryKey = true)] public uint  DisplayId          { get; set; } // mediumint(8) unsigned
-        [Column("bounding_radius"                          )] public float BoundingRadius     { get; set; } // float
-        [Column("combat_reach"                             )] public float CombatReach        { get; set; } // float
-        /// <summary>
-        /// Default walking speed for any creature with model
-        /// </summary>
-        [Column("SpeedWalk"                                )] public float SpeedWalk          { get; set; } // float
-        /// <summary>
-        /// Default running speed for any creature with model
-        /// </summary>
-        [Column("SpeedRun"                                 )] public float SpeedRun           { get; set; } // float
-        [Column("gender"                                   )] public uint  Gender             { get; set; } // tinyint(3) unsigned
-        [Column("modelid_other_gender"                     )] public uint  ModelidOtherGender { get; set; } // mediumint(8) unsigned
-        //[Column("modelid_alternative"                      )] public uint  ModelidAlternative { get; set; } // mediumint(8) unsigned
+        [Column("modelid", IsPrimaryKey = true)] public uint DisplayId { get; set; } // mediumint(8) unsigned
+        [Column("gender")] public uint Gender { get; set; } // tinyint(3) unsigned
+
+        /// <summary>Newer databases have it in creature_model_data, by the model of the client, and don't tell which display id has which model.</summary>
+        [OptionalColumn("bounding_radius")] public float? Radius { get; set; }
+
+        /// <summary>As the radius.</summary>
+        [OptionalColumn("combat_reach")] public float? Reach { get; set; }
+
+        public float BoundingRadius => Radius ?? 0;
+        public float CombatReach => Reach ?? 0;
+        public bool IsSizeKnown => Radius != null && Reach != null;
     }
 }

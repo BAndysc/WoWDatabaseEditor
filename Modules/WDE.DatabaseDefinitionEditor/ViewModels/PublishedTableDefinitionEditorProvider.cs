@@ -21,6 +21,6 @@ public class PublishedTableDefinitionEditorProvider : ITableDefinitionEditorProv
     public string Name => "Build";
     public bool IsValid => true;
     public int Order => 2;
-    public IEnumerable<DatabaseTableDefinitionJson> Definitions => definitionProvider.Definitions;
+    public IEnumerable<DatabaseTableDefinitionJson> Definitions => definitionProvider.DefinitionsOfFiles;
     public event Action? DefinitionsChanged;
 }

@@ -74,6 +74,11 @@ namespace WDE.DatabaseEditors.Data.Structs
         [JsonProperty(PropertyName = "skip_quick_load")]
         public bool SkipQuickLoad { get; set; }
 
+        /// <summary>Only some databases of the core have the table, e.g. newer ones. The editor hides it in the others.</summary>
+        [DefaultEquality]
+        [JsonProperty(PropertyName = "optional")]
+        public bool IsOptional { get; set; }
+
         [DefaultEquality]
         [JsonProperty(PropertyName = "group_name")]
         public string? GroupName { get; set; }

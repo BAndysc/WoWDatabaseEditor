@@ -18,8 +18,22 @@ public class CreatureTemplateClassic : ICreatureTemplate
 
     public uint DifficultyEntry3 => 0;
 
-    /// <summary>The database doesn't have it any more, the size comes from the client data.</summary>
-    public float Scale => 1;
+    /// <summary>Only in older databases.</summary>
+    [OptionalColumn("Scale")]
+    public float Scale { get; set; } = 1;
+
+    /// <summary>The scales by model are only in newer databases.</summary>
+    [OptionalColumn("DisplayIdScale1")]
+    public float ModelScale1 { get; set; } = 1;
+
+    [OptionalColumn("DisplayIdScale2")]
+    public float ModelScale2 { get; set; } = 1;
+
+    [OptionalColumn("DisplayIdScale3")]
+    public float ModelScale3 { get; set; } = 1;
+
+    [OptionalColumn("DisplayIdScale4")]
+    public float ModelScale4 { get; set; } = 1;
 
     [Column("GossipMenuId")]
     public uint GossipMenuId { get; set; }
@@ -111,6 +125,11 @@ public class CreatureTemplateClassic : ICreatureTemplate
     public float GetModelProbability(int index) => index switch
     {
         0 => ModelProbability1, 1 => ModelProbability2, 2 => ModelProbability3, _ => ModelProbability4
+    };
+
+    public float GetModelScale(int index) => index switch
+    {
+        0 => ModelScale1, 1 => ModelScale2, 2 => ModelScale3, _ => ModelScale4
     };
 
     public int ModelsCount => 4;

@@ -39,6 +39,7 @@ public partial class DefinitionViewModel : ObservableBase, IDropTarget
     [Notify] private DataDatabaseType dataDatabaseType;
     [Notify] private OnlyConditionMode isOnlyConditionsTable;
     [Notify] private bool skipQuickLoad;
+    [Notify] private bool isOptional;
     [Notify] private string? groupName;
     [Notify] private string? reloadCommand;
     [Notify] private ColumnValueTypeViewModel? picker;
@@ -127,6 +128,7 @@ public partial class DefinitionViewModel : ObservableBase, IDropTarget
         dataDatabaseType = model.DataDatabaseType;
         isOnlyConditionsTable = model.IsOnlyConditionsTable;
         skipQuickLoad = model.SkipQuickLoad;
+        isOptional = model.IsOptional;
         groupName = model.GroupName;
         iconPath = model.IconPath;
         reloadCommand = model.ReloadCommand;

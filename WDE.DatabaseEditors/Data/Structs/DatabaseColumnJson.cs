@@ -223,6 +223,11 @@ namespace WDE.DatabaseEditors.Data.Structs
         [JsonProperty(PropertyName = "can_be_null")]
         public bool CanBeNull { get; set; }
         
+        /// <summary>Only some databases of the core have it, e.g. newer ones. The editor hides it in the others.</summary>
+        [DefaultEquality]
+        [JsonProperty(PropertyName = "optional")]
+        public bool IsOptional { get; set; }
+
         [DefaultEquality]
         [JsonProperty(PropertyName = "is_condition")]
         public bool IsConditionColumn { get; set; }

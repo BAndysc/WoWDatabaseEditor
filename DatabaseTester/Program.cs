@@ -310,6 +310,7 @@ public class Program
         }
 
         var tester = ioc.Resolve<QueryGeneratorTester>();
+        tester.HasModelSizes = (await worldDb.GetCreatureModelInfoAsync()).All(m => m.IsSizeKnown);
         var executor = ioc.Resolve<IMySqlExecutor>();
         var sessionErrors = new SortedSet<string>();
 

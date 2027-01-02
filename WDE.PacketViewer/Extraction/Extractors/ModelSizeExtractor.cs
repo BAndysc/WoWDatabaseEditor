@@ -44,7 +44,7 @@ public class ModelSizeExtractor : ISniffCandidateExtractor
         foreach (var creatures in seen.GroupBy(c => (uint)c.First.DisplayId!.Value))
         {
             token.ThrowIfCancellationRequested();
-            if (await database.GetCreatureModelInfo(creatures.Key) is not { } known || ModelSize.Usual([.. creatures.Select(c => c.First.ModelSize!.Value)]) is not { } size)
+            if (await database.GetCreatureModelInfo(creatures.Key) is not { IsSizeKnown: true } known || ModelSize.Usual([.. creatures.Select(c => c.First.ModelSize!.Value)]) is not { } size)
                 continue;
             var current = new ModelSize(known.BoundingRadius, known.CombatReach);
             var (isNewer, isOlder) = (creatures.All(c => context.AgeOf(c).IsNewer), creatures.All(c => context.AgeOf(c).IsOlder));

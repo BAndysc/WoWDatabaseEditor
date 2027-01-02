@@ -186,6 +186,9 @@ public class QueryGeneratorTester
         this.spawnGroupFormation = spawnGroupFormation;
     }
 
+    /// <summary>false = the database has them by the model of the client, which nothing writes</summary>
+    public bool HasModelSizes { get; set; } = true;
+
     public IEnumerable<DatabaseTable?> Tables()
     {
         yield return creature.TableName;
@@ -195,6 +198,7 @@ public class QueryGeneratorTester
         yield return creatureText.TableName;
         yield return gossipMenuOption.TableName;
         yield return gossipMenu.TableName;
+        yield return DatabaseTable.WorldTable("conditions"); // of the gossip options
         yield return poolTemplate.TableName;
         yield return poolCreature.TableName;
         yield return poolGameObject.TableName;
@@ -514,7 +518,7 @@ public class QueryGeneratorTester
                 questSpell.GetRewardSpells(1).GetAwaiter().GetResult();
                 return questSpell.SetAcceptSpell(0xFFFFFF - 1, 46598, "it's");
             };
-        foreach (var modelSize in modelSizes)
+        foreach (var modelSize in HasModelSizes ? modelSizes : [])
         {
             yield return () => modelSize.SetSize(0xFFFFFF - 1, 0.5f, 1.5f, "it's");
             yield return () => modelSize.SetSize(0xFFFFFF - 1, null, 1.5f, null);

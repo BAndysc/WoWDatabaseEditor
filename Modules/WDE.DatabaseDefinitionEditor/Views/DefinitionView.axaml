@@ -55,6 +55,7 @@ MultiRecord and SingleRow can be used for tables with multi (or single) column p
         <TextBlock>Flags:</TextBlock>
         <StackPanel Spacing="5">
             <CheckBox ToolTip.Tip="If true, the table will not be offered in the quick load panel in the start page." IsChecked="{CompiledBinding SkipQuickLoad}">Skip quick load</CheckBox>
+            <CheckBox ToolTip.Tip="If true, the table is hidden when the connected database doesn't have it, e.g. because the database is older." IsChecked="{CompiledBinding IsOptional}">Optional</CheckBox>
         </StackPanel>
 
         <TextBlock ToolTip.Tip="This will be the group name in Solution Explorer and File -> Add New panel. Purely visual.">Friendly group name:</TextBlock>

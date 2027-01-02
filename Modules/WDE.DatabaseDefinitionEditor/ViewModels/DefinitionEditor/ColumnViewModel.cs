@@ -22,6 +22,7 @@ public partial class ColumnViewModel : ObservableBase, ITableColumnHeader, ITabl
     [Notify] [AlsoNotify(nameof(IsDatabaseColumnType), nameof(IsMetaColumnType), nameof(IsConditionColumnType))] private ColumnType columnType;
     [Notify] private bool isReadOnly;
     [Notify] private bool canBeNull;
+    [Notify] private bool isOptional;
     [Notify] private bool isZeroBlank;
     [Notify] private bool isAutoIncrement;
     [Notify] private string? autogenerateComment;
@@ -50,6 +51,7 @@ public partial class ColumnViewModel : ObservableBase, ITableColumnHeader, ITabl
         header = model.Name;
         isReadOnly = model.IsReadOnly;
         canBeNull = model.CanBeNull;
+        isOptional = model.IsOptional;
         isZeroBlank = model.IsZeroBlank;
         isAutoIncrement = model.AutoIncrement;
         autogenerateComment = model.AutogenerateComment;

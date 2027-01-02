@@ -61,6 +61,7 @@
             <StackPanel Spacing="5">
                 <CheckBox ToolTip.Tip="If true, this column will be part of the table primary key" IsChecked="{CompiledBinding IsPrimaryKey}">Primary key</CheckBox>
                 <CheckBox ToolTip.Tip="If true, the field can represent a null value" IsChecked="{CompiledBinding CanBeNull}">Can be null</CheckBox>
+                <CheckBox ToolTip.Tip="If true, the column is hidden when the connected database doesn't have it, e.g. because the database is older" IsChecked="{CompiledBinding IsOptional}">Optional</CheckBox>
                 <CheckBox ToolTip.Tip="If true and the field value is '0', it won't be displayed in the editor, for cleaner look" IsChecked="{CompiledBinding IsZeroBlank}">Zero is blank</CheckBox>
                 <CheckBox ToolTip.Tip="If true, upon a row insertion, this column will automatically receive a value of MAX_VALUE + 1. I.e. can be used for `groupId` in `creature_text`" IsChecked="{CompiledBinding IsAutoIncrement}">Auto increment</CheckBox>
             </StackPanel>

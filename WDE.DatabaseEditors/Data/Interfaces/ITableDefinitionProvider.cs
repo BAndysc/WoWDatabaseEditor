@@ -17,6 +17,9 @@ namespace WDE.DatabaseEditors.Data.Interfaces
         IEnumerable<DatabaseTableDefinitionJson> IncompatibleDefinitions { get; }
         
         IEnumerable<DatabaseTableDefinitionJson> AllDefinitions { get; }
+
+        /// <summary><see cref="Definitions"/> with the optional columns and tables which the connected database doesn't have, as they are in the files.</summary>
+        IEnumerable<DatabaseTableDefinitionJson> DefinitionsOfFiles { get; }
         
         event Action? DefinitionsChanged;
     }

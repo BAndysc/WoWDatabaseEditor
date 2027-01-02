@@ -1,0 +1,58 @@
+{
+  "compatibility": [
+    "CMaNGOS-Classic",
+    "CMaNGOS-TBC",
+    "CMaNGOS-WoTLK"
+  ],
+  "name": "Creature Model Data",
+  "single_solution_name": "",
+  "multi_solution_name": "",
+  "description": "Per model of the client (CreatureModelData.dbc, shared by all display ids which use it): bounding radius and combat reach at size 1, and the default speeds. The server multiplies the sizes by the scale of the creature.",
+  "table_name": "creature_model_data",
+  "optional": true,
+  "table_index_name": "ModelDataId",
+  "record_mode": "SingleRow",
+  "skip_quick_load": true,
+  "group_name": "Creatures",
+  "icon_path": "Icons/document_creature_model_info.png",
+  "primary_key": [
+    "ModelDataId"
+  ],
+  "groups": [
+    {
+      "group_name": "group",
+      "fields": [
+        {
+          "name": "Model Data Id",
+          "help": "Id in CreatureModelData.dbc, which is not the display id.",
+          "db_column_name": "ModelDataId",
+          "value_type": "uint"
+        },
+        {
+          "name": "Bounding Radius",
+          "help": "Collision radius of the model at size 1.",
+          "db_column_name": "BoundingRadius",
+          "value_type": "float"
+        },
+        {
+          "name": "Combat Reach",
+          "help": "Combat reach of the model at size 1.",
+          "db_column_name": "CombatReach",
+          "value_type": "float"
+        },
+        {
+          "name": "Speed Walk",
+          "help": "Default walking speed in yards per second. 0 = 2.5.",
+          "db_column_name": "SpeedWalk",
+          "value_type": "float"
+        },
+        {
+          "name": "Speed Run",
+          "help": "Default running speed in yards per second. 0 = 7.",
+          "db_column_name": "SpeedRun",
+          "value_type": "float"
+        }
+      ]
+    }
+  ]
+}

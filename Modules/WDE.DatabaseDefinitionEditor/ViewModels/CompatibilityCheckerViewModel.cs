@@ -57,6 +57,12 @@ namespace WDE.DatabaseDefinitionEditor.ViewModels
                 var databaseTable = new DatabaseTable(value.DataDatabaseType, table.Key);
                 if (!await DatabaseContainsTable(databaseTable))
                 {
+                    if (value.IsOptional && table.Key == value.TableName)
+                    {
+                        raport.AppendLine($" [  OK   ] Optional table {databaseTable} doesn't exist in this database");
+                        raport.AppendLine();
+                        continue;
+                    }
                     raport.AppendLine($" [ ERROR ] Table {databaseTable} doesn't exist! Cannot check compatibility");
                     foreach (var column in table.Value)
                         raport.AppendLine($"    [ ERROR ] Therefore column {table.Key}.{column.Name} doesn't exist");
@@ -75,7 +81,8 @@ namespace WDE.DatabaseDefinitionEditor.ViewModels
                 {
                     if (!columnsByName.TryGetValue(column.DbColumnName, out var dbDefinition))
                     {
-                        raport.AppendLine($" [ ERROR ] Column {table.Key}.{column.DbColumnName} doesn't exist!");
+                        raport.AppendLine(column.IsOptional ? $" [  OK   ] Optional column {table.Key}.{column.DbColumnName} doesn't exist in this database"
+                            : $" [ ERROR ] Column {table.Key}.{column.DbColumnName} doesn't exist!");
                         continue;
                     }
 

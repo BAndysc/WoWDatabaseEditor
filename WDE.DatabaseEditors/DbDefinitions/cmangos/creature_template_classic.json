@@ -76,6 +76,43 @@
           "zero_is_blank": true
         },
         {
+          "name": "Scale",
+          "db_column_name": "Scale",
+          "optional": true,
+          "value_type": "float",
+          "help": "Only older databases have it. Size of the creature, 0 = from the client data.",
+          "default": 1.0
+        },
+        {
+          "name": "Display Id Scale 1",
+          "db_column_name": "DisplayIdScale1",
+          "optional": true,
+          "value_type": "float",
+          "help": "Size of the creature with this display id, multiplied by the size from the client data. 1 = normal.",
+          "default": 1
+        },
+        {
+          "name": "Display Id Scale 2",
+          "db_column_name": "DisplayIdScale2",
+          "optional": true,
+          "value_type": "float",
+          "default": 1
+        },
+        {
+          "name": "Display Id Scale 3",
+          "db_column_name": "DisplayIdScale3",
+          "optional": true,
+          "value_type": "float",
+          "default": 1
+        },
+        {
+          "name": "Display Id Scale 4",
+          "db_column_name": "DisplayIdScale4",
+          "optional": true,
+          "value_type": "float",
+          "default": 1
+        },
+        {
           "name": "Display Id Probability 1",
           "db_column_name": "DisplayIdProbability1",
           "value_type": "uint",

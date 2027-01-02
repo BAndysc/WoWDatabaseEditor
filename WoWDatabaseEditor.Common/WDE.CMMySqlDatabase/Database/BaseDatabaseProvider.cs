@@ -2,10 +2,12 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using LinqKit;
 using LinqToDB;
 using LinqToDB.Data;
+using LinqToDB.Mapping;
 using WDE.Common.CoreVersion;
 using WDE.Common.Database;
 using WDE.Common.DBC;
@@ -15,6 +17,7 @@ using WDE.MySqlDatabaseCommon.Database.World;
 using WDE.MySqlDatabaseCommon.Providers;
 using WDE.MySqlDatabaseCommon.Services;
 using WDE.CMMySqlDatabase.Models;
+using WDE.CMMySqlDatabase.Models.Classic;
 using WDE.CMMySqlDatabase.Sqlite;
 
 namespace WDE.CMMySqlDatabase.Database
@@ -45,10 +48,16 @@ namespace WDE.CMMySqlDatabase.Database
         }
 
         private readonly bool useSqlite;
+        private readonly Lazy<MappingSchema> optionalColumns = new(() =>
+        {
+            using var database = new T();
+            return OptionalColumns.MappingFor(database, typeof(CreatureModelInfoWoTLK), typeof(CreatureTemplateClassic));
+        }, LazyThreadSafetyMode.PublicationOnly); // (a failed connection is tried again)
 
         protected T Database()
         {
             var database = new T();
+            database.AddMappingSchema(optionalColumns.Value);
             if (useSqlite)
                 database.AddInterceptor(SqliteWorkerThreadInterceptor.Instance);
             return database;

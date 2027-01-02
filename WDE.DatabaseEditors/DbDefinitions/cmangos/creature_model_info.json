@@ -7,7 +7,7 @@
   "name": "Creature Model Info",
   "single_solution_name": "",
   "multi_solution_name": "",
-  "description": "Per display id (CreatureDisplayInfo.dbc) model data used by the server: bounding radius and combat reach for distance checks, default walk/run speeds, gender and the alternative model of the other gender, plus an alternative (non-combat/spirit healer) model.",
+  "description": "Per display id (CreatureDisplayInfo.dbc) model data used by the server. Newer databases have the sizes and speeds in creature_model_data. Bounding radius and combat reach for distance checks, default walk/run speeds, gender and the alternative model of the other gender, plus an alternative (non-combat/spirit healer) model.",
   "table_name": "creature_model_info",
   "table_index_name": "modelid",
   "record_mode": "SingleRow",
@@ -31,18 +31,21 @@
           "name": "Bounding Radius",
           "help": "Model collision radius, used for melee/interaction distance calculation.",
           "db_column_name": "bounding_radius",
+          "optional": true,
           "value_type": "float"
         },
         {
           "name": "Combat Reach",
           "help": "Combat reach of the model, used for melee range calculation (player models always use 1.5).",
           "db_column_name": "combat_reach",
+          "optional": true,
           "value_type": "float"
         },
         {
           "name": "Speed Walk",
           "help": "Default walking speed for any creature using this model.",
           "db_column_name": "SpeedWalk",
+          "optional": true,
           "value_type": "float",
           "default": 1
         },
@@ -50,6 +53,7 @@
           "name": "Speed Run",
           "help": "Default running speed for any creature using this model.",
           "db_column_name": "SpeedRun",
+          "optional": true,
           "value_type": "float",
           "default": 1.14286
         },
@@ -64,6 +68,7 @@
           "name": "Model Id Other Gender",
           "help": "Display id of the same creature model in the other gender (used when a creature_template offers gendered models). 0 = none.",
           "db_column_name": "modelid_other_gender",
+          "optional": true,
           "value_type": "CreatureModelDataParameter",
           "zero_is_blank": true
         },
