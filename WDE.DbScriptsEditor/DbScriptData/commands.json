@@ -2057,7 +2057,7 @@
     "id": 42,
     "name": "SCRIPT_COMMAND_SET_EQUIPMENT_SLOTS",
     "name_readable": "Set equipment",
-    "help": "Overrides the visible equipment (weapons) of the resulting source creature with the given item entries; 0 clears a slot. 'Reset to default' reloads the equipment template from creature_template instead.",
+    "help": "Overrides the visible equipment (weapons) of the resulting source creature with the given item entries; 0 clears a slot, and there is no value which keeps one (the server skips rows with -1). 'Reset to default' reloads the equipment template from creature_template instead.",
     "search_tags": "equipment weapon virtual item slots",
     "group": "Unit State & Flags",
     "source_types": [

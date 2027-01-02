@@ -43,8 +43,10 @@ namespace WDE.EventAiEditor.Inspections
             eventInspections.Add(new IndentationInspection());
             eventInspections.Add(new TooManyActionsInspection(eventAiDataManager));
             eventInspections.Add(new NoActionInspection());
+            eventInspections.Add(new RepeatWithoutTimerInspection());
             
             actionInspections.Add(new ParameterRangeInspection());
+            actionInspections.Add(new ActionTargetInspection(eventAiDataManager));
             
             scriptInspections.Add(new DuplicateEventsInspection());
             
